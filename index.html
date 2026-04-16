@@ -1016,6 +1016,7 @@ async function loadOrders() {
             .from('orders')
             .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_id, customers(name, phone), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
+            .neq('status', 'cancelled')
             .gte('created_at', startOfTodayISO())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
             .order('created_at', { ascending: false });
