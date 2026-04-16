@@ -147,7 +147,7 @@
 
   // ─── Fleet tab ─────────────────────────────────────────────
   function _initFleetTab() {
-    _renderAllZonesAndBarrios(0.06);
+    _renderCircles(0.08, true);  // Zonas visibles con labels
     _updateFleetMarkers();
     _fleetInterval = setInterval(_updateFleetMarkers, 12000);
   }
@@ -182,7 +182,7 @@
 
   // ─── Heatmap tab ───────────────────────────────────────────
   function _initHeatmapTab() {
-    _renderAllZonesAndBarrios(0.04);
+    _renderBarrios(0.12, true);  // Solo barrios con labels
     document.getElementById('enc-heatmap-filters').classList.remove('hidden');
     document.querySelectorAll('[data-enc-period]').forEach(btn => {
       btn.onclick = () => {
@@ -277,7 +277,6 @@
     _map.off('click');
 
     document.getElementById('enc-mode-' + mode).classList.remove('hidden');
-    _renderAllZonesAndBarrios(mode === 'mapa' ? 0 : 0.15);
 
     if (mode === 'mapa') _initMapMode();
     else if (mode === 'zonas') _initZonasMode();
@@ -533,16 +532,23 @@
       el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — agregá la primera</div>';
       return;
     }
-    el.innerHTML = _zones.map(z => {
-      const info = z.polygon?.type === 'circle' ? `${z.polygon.radius}m` : (z.polygon ? 'polígono' : 'sin forma');
+    // Solo mostrar zonas con círculo (no barrios). Fijas: solo editar precio.
+    const circleZones = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    if (!circleZones.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — usá el slider y "+ Anillo"</div>';
+      return;
+    }
+    el.innerHTML = circleZones.map(z => {
       return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
-        <div>
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded-full" style="background:${z.color}"></div>
           <span class="text-sm text-slate-200">${_esc(z.name)}</span>
-          <span class="text-xs text-slate-500 ml-1">${info} · +$${(z.surcharge||0).toLocaleString('es-AR')}</span>
+          <span class="text-xs text-slate-500">${z.polygon.radius}m</span>
         </div>
-        <div class="flex gap-1">
-          <button onclick="EncargadoModule._editZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">Editar</button>
-          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20">×</button>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
+          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$ Precio</button>
         </div>
       </div>`;
     }).join('');
@@ -558,26 +564,26 @@
     _switchEditMode('zonas');
   }
 
+  async function _editZonePrice(id) {
+    const z = _zones.find(z => z.id === id);
+    if (!z) return;
+    const surcharge = prompt(`Nuevo recargo para "${z.name}" ($):`, z.surcharge);
+    if (surcharge === null) return;
+    await _db.from('delivery_zones').update({ surcharge: parseInt(surcharge, 10) || 0 }).eq('id', id);
+    await _loadZones();
+    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
+    _showToast(`Precio de ${z.name} actualizado`);
+  }
+
   async function _editZone(id) {
     const z = _zones.find(z => z.id === id);
     if (!z) return;
     const name = prompt('Nombre:', z.name);
     if (name === null) return;
-    const surcharge = parseInt(prompt('Recargo ($):', z.surcharge) || '0', 10);
     const color = prompt('Color:', z.color) || z.color;
-    let radius = null;
-    if (z.polygon?.type === 'circle') {
-      radius = parseInt(prompt('Radio (metros):', z.polygon.radius) || z.polygon.radius, 10);
-    }
-
-    const update = { name, surcharge, color };
-    if (radius && z.polygon?.type === 'circle') {
-      update.polygon = { ...z.polygon, radius };
-    }
-    await _db.from('delivery_zones').update(update).eq('id', id);
+    await _db.from('delivery_zones').update({ name, color }).eq('id', id);
     await _loadZones();
-    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
-    else if (_currentEditMode === 'barrios') _switchEditMode('barrios');
+    if (_currentEditMode === 'barrios') _switchEditMode('barrios');
   }
 
   async function _deleteZone(id) {
@@ -590,6 +596,7 @@
   // ─── Mode 3: BARRIOS (polygons/rectangles) ─────────────────
   function _initBarriosMode() {
     _showPlano(0.25);
+    _renderCircles(0.02, false);  // Círculos muy suaves, sin labels
     _renderBarrioPolygons();
     _renderBarrioList();
 
@@ -668,31 +675,38 @@
   }
 
   // ─── Render all zones + barrios (for fleet/heatmap view) ───
-  function _renderAllZonesAndBarrios(opacity) {
-    _zones.forEach(z => {
-      if (!z.polygon) return;
+  // Render solo círculos (zonas de precio)
+  function _renderCircles(opacity, showLabels) {
+    const rings = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (b.polygon.radius || 0) - (a.polygon.radius || 0));
+    rings.forEach(z => {
+      const layer = L.circle(LOCAL_7TRES7, {
+        radius: z.polygon.radius, color: z.color, weight: 2,
+        fillColor: z.color, fillOpacity: opacity
+      }).addTo(_map);
+      if (showLabels) layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      layer.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer, zone: z });
+    });
+  }
+
+  // Render solo barrios (polígonos/rectángulos)
+  function _renderBarrios(opacity, showLabels) {
+    _zones.filter(z => z.description === 'barrio' && z.polygon).forEach(z => {
       let layer;
-      if (z.polygon.type === 'circle') {
-        layer = L.circle(LOCAL_7TRES7, {
-          radius: z.polygon.radius, color: z.color, weight: 1.5,
-          fillColor: z.color, fillOpacity: opacity
-        });
-      } else if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
+      if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
         layer = L.rectangle(z.polygon.bounds, {
-          color: z.color, weight: 1.5, fillColor: z.color, fillOpacity: opacity,
-          dashArray: z.description === 'barrio' ? null : '6 4'
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: opacity
         });
       } else if (Array.isArray(z.polygon)) {
         layer = L.polygon(z.polygon, {
-          color: z.color, weight: 1.5, fillColor: z.color, fillOpacity: opacity,
-          dashArray: z.description === 'barrio' ? null : '6 4'
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: opacity
         });
       }
       if (layer) {
         layer.addTo(_map);
-        layer.bindTooltip(z.name, { permanent: opacity > 0.05, direction: 'center', className: 'barrio-label' });
-        if (z.description === 'barrio') _barrioLayers.push({ layer, barrio: z });
-        else _zoneLayers.push({ layer, zone: z });
+        if (showLabels) layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+        _barrioLayers.push({ layer, barrio: z });
       }
     });
   }
@@ -775,5 +789,5 @@
     setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2000);
   }
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone };
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
 })(window);
