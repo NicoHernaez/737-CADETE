@@ -565,23 +565,13 @@
 
                 <!-- Mode 1: Mapa (ajustar overlay) -->
                 <div id="enc-mode-mapa" class="hidden enc-zone-panel">
-                    <div class="text-xs text-slate-400 mb-2">Mové el plano hasta que coincida con el mapa de fondo.</div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <div class="flex gap-0.5">
-                            <button id="btn-plano-up" class="enc-nudge-btn">↑</button>
-                        </div>
-                        <div class="flex gap-0.5">
-                            <button id="btn-plano-left" class="enc-nudge-btn">←</button>
-                            <button id="btn-plano-down" class="enc-nudge-btn">↓</button>
-                            <button id="btn-plano-right" class="enc-nudge-btn">→</button>
-                        </div>
-                        <div class="flex gap-0.5 ml-2">
-                            <button id="btn-plano-bigger" class="enc-nudge-btn">+</button>
-                            <button id="btn-plano-smaller" class="enc-nudge-btn">−</button>
-                        </div>
-                        <div class="flex gap-1 ml-auto">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs text-slate-400">Arrastrá el plano con el mouse hasta que coincida. Scroll para zoom.</div>
+                        <div class="flex items-center gap-2">
+                            <button id="btn-plano-bigger" class="enc-nudge-btn" title="Agrandar">+</button>
+                            <button id="btn-plano-smaller" class="enc-nudge-btn" title="Achicar">−</button>
                             <button id="btn-plano-reset" class="text-xs px-2 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Reset</button>
-                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">Fijar</button>
+                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Fijar</button>
                         </div>
                     </div>
                 </div>

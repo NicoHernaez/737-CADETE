@@ -234,10 +234,12 @@
   }
 
   function _switchEditMode(mode) {
+    // Cleanup previous mode
+    if (_mapModeCleanup) { _mapModeCleanup(); _mapModeCleanup = null; }
+
     _currentEditMode = mode;
     document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
 
-    // Hide all mode panels
     document.getElementById('enc-mode-mapa').classList.add('hidden');
     document.getElementById('enc-mode-zonas').classList.add('hidden');
     document.getElementById('enc-mode-barrios').classList.add('hidden');
@@ -257,9 +259,14 @@
   }
 
   // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
+  let _dragging = false;
+  let _dragStart = null;
+  let _boundsBeforeDrag = null;
+
   function _initMapMode() {
     _showPlano(0.5);
     _renderOverlayControls();
+    _enableOverlayDrag();
   }
 
   function _showPlano(opacity) {
@@ -275,36 +282,94 @@
     }
   }
 
+  function _enableOverlayDrag() {
+    // Disable map dragging in mapa mode — drag moves the overlay instead
+    _map.dragging.disable();
+
+    const container = _map.getContainer();
+    container.style.cursor = 'grab';
+
+    const onMouseDown = (e) => {
+      if (_currentEditMode !== 'mapa') return;
+      _dragging = true;
+      _dragStart = { x: e.clientX, y: e.clientY };
+      _boundsBeforeDrag = [_planoBounds[0].slice(), _planoBounds[1].slice()];
+      container.style.cursor = 'grabbing';
+      e.preventDefault();
+    };
+    const onMouseMove = (e) => {
+      if (!_dragging || !_dragStart) return;
+      const dx = e.clientX - _dragStart.x;
+      const dy = e.clientY - _dragStart.y;
+
+      // Convert pixel delta to lat/lng delta using map projection
+      const center = _map.getCenter();
+      const zoom = _map.getZoom();
+      const p1 = _map.project(center, zoom);
+      const p2 = L.point(p1.x + dx, p1.y + dy);
+      const ll2 = _map.unproject(p2, zoom);
+      const dLat = -(ll2.lat - center.lat); // inverted because y-axis
+      const dLng = ll2.lng - center.lng;
+
+      _planoBounds[0][0] = _boundsBeforeDrag[0][0] + dLat;
+      _planoBounds[0][1] = _boundsBeforeDrag[0][1] + dLng;
+      _planoBounds[1][0] = _boundsBeforeDrag[1][0] + dLat;
+      _planoBounds[1][1] = _boundsBeforeDrag[1][1] + dLng;
+      _refreshPlano();
+    };
+    const onMouseUp = () => {
+      if (!_dragging) return;
+      _dragging = false;
+      _dragStart = null;
+      _boundsBeforeDrag = null;
+      container.style.cursor = 'grab';
+    };
+
+    container.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    // Store cleanup for when switching modes
+    _mapModeCleanup = () => {
+      container.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      container.style.cursor = '';
+      _map.dragging.enable();
+      _dragging = false;
+    };
+  }
+
+  let _mapModeCleanup = null;
+
   function _renderOverlayControls() {
-    const moveUp = () => _nudgePlano(-NUDGE, 0);
-    const moveDown = () => _nudgePlano(NUDGE, 0);
-    const moveLeft = () => _nudgePlano(0, -NUDGE);
-    const moveRight = () => _nudgePlano(0, NUDGE);
-    const scaleUp = () => _scalePlano(SCALE);
-    const scaleDown = () => _scalePlano(-SCALE);
-    const reset = () => { _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()]; _savePlanoBounds(); _refreshPlano(); };
-    const save = () => { _savePlanoBounds(); _showToast('Posición guardada'); };
-
-    document.getElementById('btn-plano-up').onclick = moveUp;
-    document.getElementById('btn-plano-down').onclick = moveDown;
-    document.getElementById('btn-plano-left').onclick = moveLeft;
-    document.getElementById('btn-plano-right').onclick = moveRight;
-    document.getElementById('btn-plano-bigger').onclick = scaleUp;
-    document.getElementById('btn-plano-smaller').onclick = scaleDown;
-    document.getElementById('btn-plano-reset').onclick = reset;
-    document.getElementById('btn-plano-save').onclick = save;
+    document.getElementById('btn-plano-bigger').onclick = () => _scalePlano(SCALE);
+    document.getElementById('btn-plano-smaller').onclick = () => _scalePlano(-SCALE);
+    document.getElementById('btn-plano-reset').onclick = () => {
+      _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
+      _savePlanoBounds();
+      _refreshPlano();
+    };
+    document.getElementById('btn-plano-save').onclick = () => {
+      _savePlanoBounds();
+      _showToast('Posición guardada');
+    };
   }
 
-  function _nudgePlano(dLat, dLng) {
-    _planoBounds[0][0] += dLat; _planoBounds[0][1] += dLng;
-    _planoBounds[1][0] += dLat; _planoBounds[1][1] += dLng;
-    _refreshPlano();
-  }
   function _scalePlano(delta) {
-    _planoBounds[0][0] -= delta; _planoBounds[0][1] -= delta;
-    _planoBounds[1][0] += delta; _planoBounds[1][1] += delta;
+    // Scale from center
+    const cLat = (_planoBounds[0][0] + _planoBounds[1][0]) / 2;
+    const cLng = (_planoBounds[0][1] + _planoBounds[1][1]) / 2;
+    const hLat = (_planoBounds[1][0] - _planoBounds[0][0]) / 2;
+    const hLng = (_planoBounds[1][1] - _planoBounds[0][1]) / 2;
+    const factor = delta > 0 ? 1.03 : 0.97;
+    _planoBounds[0][0] = cLat - hLat * factor;
+    _planoBounds[0][1] = cLng - hLng * factor;
+    _planoBounds[1][0] = cLat + hLat * factor;
+    _planoBounds[1][1] = cLng + hLng * factor;
     _refreshPlano();
   }
+
   function _refreshPlano() {
     if (_planoOverlay) _map.removeLayer(_planoOverlay);
     const opacity = (document.getElementById('enc-plano-opacity')?.value || 35) / 100;
