@@ -545,7 +545,16 @@
 
             <!-- Zone editor panel -->
             <div id="enc-zone-editor" class="hidden enc-zone-panel">
-                <div class="text-xs text-slate-400 mb-2">Dibujá polígonos en el mapa para crear zonas. Click en una zona existente para editarla.</div>
+                <div class="flex items-center justify-between mb-2">
+                    <div class="text-xs text-slate-400">Dibujá polígonos en el mapa. El plano municipal te sirve de guía.</div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer">
+                            <input type="checkbox" id="enc-plano-toggle" checked class="accent-blue-500">
+                            Plano
+                        </label>
+                        <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-20 h-1 accent-blue-500">
+                    </div>
+                </div>
                 <div id="enc-zone-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
             </div>
 

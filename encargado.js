@@ -13,6 +13,14 @@
   const ENCARGADO_PHONE = '2302515656';
   const GP_CENTER = [-35.6571, -63.7573];
 
+  // Plano municipal georeferenciado (esquinas calibradas con Google Maps)
+  // Ajustar si el overlay queda corrido — mover de a 0.001 (~100m)
+  const PLANO_BOUNDS = [
+    [-35.6895, -63.7905],  // SW corner (bottom-left)
+    [-35.6220, -63.7155]   // NE corner (top-right)
+  ];
+  const PLANO_URL = '/plano-gp.png';
+
   let _map = null;
   let _currentTab = 'fleet';
   let _db = null;
@@ -26,6 +34,7 @@
   let _heatLayer = null;
   let _heatMarkerGroup = null;
   let _sidebarInterval = null;
+  let _planoOverlay = null;
 
   // ─── Init ──────────────────────────────────────────────────
   function isEncargado(session) {
@@ -98,6 +107,7 @@
 
     document.getElementById('enc-zone-editor').classList.add('hidden');
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
+    if (_planoOverlay) { try { _map.removeLayer(_planoOverlay); } catch(_){} _planoOverlay = null; }
 
     if (tab === 'fleet') _initFleetTab();
     else if (tab === 'heatmap') _initHeatmapTab();
@@ -228,6 +238,32 @@
   // ─── Zones editor tab ─────────────────────────────────────
   function _initZonesTab() {
     document.getElementById('enc-zone-editor').classList.remove('hidden');
+
+    // Plano municipal como overlay
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    _planoOverlay = L.imageOverlay(PLANO_URL, PLANO_BOUNDS, {
+      opacity: 0.35,
+      interactive: false
+    }).addTo(_map);
+
+    // Slider de opacidad
+    const slider = document.getElementById('enc-plano-opacity');
+    if (slider) {
+      slider.value = 35;
+      slider.oninput = () => {
+        if (_planoOverlay) _planoOverlay.setOpacity(slider.value / 100);
+      };
+    }
+    // Toggle plano
+    const toggle = document.getElementById('enc-plano-toggle');
+    if (toggle) {
+      toggle.checked = true;
+      toggle.onchange = () => {
+        if (toggle.checked && !_map.hasLayer(_planoOverlay)) _planoOverlay.addTo(_map);
+        else if (!toggle.checked && _map.hasLayer(_planoOverlay)) _map.removeLayer(_planoOverlay);
+      };
+    }
+
     _renderZonePolygons(0.2, true);
 
     if (window.L.Control.Draw) {
