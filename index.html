@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0a0f">
+    <title>7Tres7 Cadete</title>
+    <meta name="build-id" content="2026-04-15-fase1">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="737 Cadete">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="https://7tres7.com/Empanada-avatar.png">
+    <link rel="apple-touch-icon" href="https://7tres7.com/Empanada-avatar.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/geofence.js" defer></script>
+    <script src="/geocoding.js" defer></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0f;
+            color: #f1f5f9;
+            min-height: 100vh;
+            min-height: 100dvh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        input, select, button, textarea { font-family: inherit; }
+
+        .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.06); }
+        .glass-card { background: rgba(255,255,255,0.05); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; }
+        .glass-card-amber { background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(245,158,11,0.03)); backdrop-filter: blur(16px); border: 1px solid rgba(245,158,11,0.25); border-radius: 1rem; }
+        .glass-card-emerald { background: linear-gradient(135deg, rgba(34,197,94,0.08), rgba(34,197,94,0.03)); backdrop-filter: blur(16px); border: 1px solid rgba(34,197,94,0.25); border-radius: 1rem; box-shadow: 0 0 30px rgba(34,197,94,0.08); }
+
+        .btn-glow-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; box-shadow: 0 0 15px rgba(59,130,246,0.3); transition: all 0.2s; }
+        .btn-glow-blue:hover { box-shadow: 0 0 25px rgba(59,130,246,0.5); filter: brightness(1.1); }
+        .btn-glow-blue:active { transform: scale(0.98); }
+        .btn-glow-blue:disabled { opacity: 0.4; filter: grayscale(0.4); cursor: not-allowed; box-shadow: none; }
+
+        .btn-glow-green { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; box-shadow: 0 0 15px rgba(34,197,94,0.3); transition: all 0.2s; }
+        .btn-glow-green:hover { box-shadow: 0 0 25px rgba(34,197,94,0.5); filter: brightness(1.1); }
+        .btn-glow-green:active { transform: scale(0.98); }
+
+        .btn-glow-red { background: linear-gradient(135deg, #ef4444, #dc2626); color: white; box-shadow: 0 0 15px rgba(239,68,68,0.3); transition: all 0.2s; }
+        .btn-glow-red:hover { box-shadow: 0 0 25px rgba(239,68,68,0.5); filter: brightness(1.1); }
+
+        .btn-glow-amber { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; box-shadow: 0 0 15px rgba(245,158,11,0.3); transition: all 0.2s; }
+        .btn-glow-amber:hover { box-shadow: 0 0 25px rgba(245,158,11,0.5); filter: brightness(1.1); }
+
+        .btn-ghost { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: #cbd5e1; transition: all 0.15s; }
+        .btn-ghost:hover { background: rgba(255,255,255,0.08); }
+        .btn-ghost:active { transform: scale(0.98); }
+
+        .input-dark {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.12);
+            color: #f1f5f9;
+            transition: all 0.15s;
+        }
+        .input-dark:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); background: rgba(255,255,255,0.06); }
+        .input-dark::placeholder { color: #475569; }
+
+        .pin-dot {
+            width: 14px; height: 14px; border-radius: 50%;
+            border: 1.5px solid rgba(255,255,255,0.2);
+            transition: all 0.15s;
+        }
+        .pin-dot.filled { background: #3b82f6; border-color: #3b82f6; box-shadow: 0 0 10px rgba(59,130,246,0.5); }
+
+        .keypad-btn {
+            aspect-ratio: 1;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 1rem;
+            color: #f1f5f9;
+            font-size: 1.75rem;
+            font-weight: 500;
+            transition: all 0.1s;
+        }
+        .keypad-btn:active { background: rgba(59,130,246,0.2); border-color: rgba(59,130,246,0.4); transform: scale(0.95); }
+        .keypad-btn.backspace { font-size: 1.25rem; color: #94a3b8; }
+
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .status-online { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.6); animation: pulse 2s infinite; }
+        .status-offline { background: #64748b; }
+        .status-busy { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.5); animation: pulse 2s infinite; }
+
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes newOrderPulse {
+            0%   { background: rgba(59,130,246,0.08); box-shadow: 0 0 0 0 rgba(59,130,246,0.4); }
+            50%  { background: rgba(59,130,246,0.18); box-shadow: 0 0 30px 4px rgba(59,130,246,0.5); }
+            100% { background: rgba(59,130,246,0.08); box-shadow: 0 0 0 0 rgba(59,130,246,0); }
+        }
+        .new-order-flash { animation: newOrderPulse 1.5s ease-in-out 2; }
+
+        .toast {
+            position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
+            padding: 0.75rem 1.25rem; border-radius: 0.75rem;
+            backdrop-filter: blur(8px);
+            font-size: 0.9rem; font-weight: 500;
+            z-index: 200;
+            animation: toastIn 0.25s ease;
+            max-width: 90vw;
+            text-align: center;
+        }
+        .toast-error { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.4); color: #fecaca; }
+        .toast-success { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.4); color: #bbf7d0; }
+        .toast-info { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.4); color: #bfdbfe; }
+        @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+        .screen { display: none; }
+        .screen.active { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            10%,90% { transform: translateX(-1px); }
+            20%,80% { transform: translateX(2px); }
+            30%,50%,70% { transform: translateX(-4px); }
+            40%,60% { transform: translateX(4px); }
+        }
+
+        /* Geofence banner */
+        .geo-banner {
+            background: linear-gradient(90deg, rgba(34,197,94,0.15), rgba(34,197,94,0.08));
+            border: 1px solid rgba(34,197,94,0.35);
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            display: flex; align-items: center; gap: 0.75rem;
+            animation: geoIn 0.4s ease;
+        }
+        @keyframes geoIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+        .geo-pulse {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 0 0 rgba(34,197,94,0.7);
+            animation: geoPulse 1.8s infinite;
+        }
+        @keyframes geoPulse {
+            0%   { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); }
+            70%  { box-shadow: 0 0 0 12px rgba(34,197,94,0); }
+            100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+        }
+
+        /* Modal */
+        .modal-backdrop {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(6px);
+            z-index: 100;
+            display: flex; align-items: flex-end; justify-content: center;
+            padding: 0;
+            animation: fadeIn 0.2s ease;
+        }
+        @media (min-width: 640px) { .modal-backdrop { align-items: center; padding: 1rem; } }
+        .modal-sheet {
+            background: #101016;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            border-radius: 1.5rem 1.5rem 0 0;
+            width: 100%;
+            max-width: 32rem;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: sheetUp 0.25s ease;
+        }
+        @media (min-width: 640px) { .modal-sheet { border-radius: 1.5rem; border: 1px solid rgba(255,255,255,0.1); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes sheetUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .problem-option {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 0.75rem;
+            padding: 0.85rem 1rem;
+            text-align: left;
+            transition: all 0.15s;
+            display: flex; align-items: center; gap: 0.75rem;
+            font-size: 0.95rem;
+            color: #e2e8f0;
+            width: 100%;
+        }
+        .problem-option:active { transform: scale(0.98); }
+        .problem-option.selected { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+
+        /* Check animation al entregar */
+        .check-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 300;
+            animation: fadeIn 0.2s ease;
+            gap: 1rem;
+        }
+        .check-circle {
+            width: 110px; height: 110px; border-radius: 50%;
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 60px rgba(34,197,94,0.6);
+            animation: popIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+        }
+        .check-circle svg { width: 58px; height: 58px; stroke-dasharray: 60; stroke-dashoffset: 60; animation: drawCheck 0.5s 0.15s forwards ease; }
+        @keyframes popIn { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+        @keyframes drawCheck { to { stroke-dashoffset: 0; } }
+
+        .order-card { transition: all 0.15s ease; }
+    </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     LOGIN SCREEN
+     ═══════════════════════════════════════════════════════════ -->
+<div id="screen-login" class="screen active">
+    <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
+
+        <div class="text-center mb-8">
+            <div class="text-5xl mb-3">🛵</div>
+            <h1 class="text-2xl font-bold tracking-tight">7Tres7 Cadete</h1>
+            <p class="text-sm text-slate-400 mt-1">Ingresá para ver tus pedidos</p>
+        </div>
+
+        <div class="glass-card w-full max-w-sm p-6 space-y-5" id="login-card">
+
+            <div id="step-phone">
+                <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Teléfono</label>
+                <input
+                    id="input-phone"
+                    type="tel"
+                    inputmode="numeric"
+                    autocomplete="tel"
+                    placeholder="2302515656"
+                    class="input-dark w-full px-4 py-3 rounded-lg text-lg"
+                    maxlength="15"
+                >
+                <p class="text-xs text-slate-500 mt-2">Sin 0 y sin 15. Ej: 2302515656</p>
+
+                <button id="btn-next-phone" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-5">
+                    Continuar
+                </button>
+            </div>
+
+            <div id="step-pin" class="hidden">
+                <div class="flex items-center gap-2 mb-1">
+                    <button id="btn-back-phone" class="text-slate-400 hover:text-white text-sm">← Cambiar teléfono</button>
+                </div>
+                <p class="text-sm text-slate-300 mb-4" id="pin-greeting">Ingresá tu PIN de 4 dígitos</p>
+
+                <div id="pin-dots" class="flex justify-center gap-4 py-4 mb-2">
+                    <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button class="keypad-btn" data-digit="1">1</button>
+                    <button class="keypad-btn" data-digit="2">2</button>
+                    <button class="keypad-btn" data-digit="3">3</button>
+                    <button class="keypad-btn" data-digit="4">4</button>
+                    <button class="keypad-btn" data-digit="5">5</button>
+                    <button class="keypad-btn" data-digit="6">6</button>
+                    <button class="keypad-btn" data-digit="7">7</button>
+                    <button class="keypad-btn" data-digit="8">8</button>
+                    <button class="keypad-btn" data-digit="9">9</button>
+                    <div></div>
+                    <button class="keypad-btn" data-digit="0">0</button>
+                    <button class="keypad-btn backspace" data-action="back">⌫</button>
+                </div>
+            </div>
+        </div>
+
+        <p class="text-xs text-slate-600 mt-8 text-center max-w-xs">
+            Si no tenés acceso, pedíle al encargado que te dé de alta en el panel de Admin.
+        </p>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     HOME SCREEN
+     ═══════════════════════════════════════════════════════════ -->
+<div id="screen-home" class="screen">
+    <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-lg font-bold" id="home-avatar">–</div>
+            <div>
+                <div class="font-semibold leading-tight" id="home-name">Cadete</div>
+                <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                    <span class="status-dot status-offline" id="home-status-dot"></span>
+                    <span id="home-status-label">Offline</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
+            <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs" title="Salir">↩</button>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 space-y-4 max-w-xl mx-auto w-full">
+
+        <!-- Geofence banner (se muestra cuando está adentro) -->
+        <div id="geo-banner" class="hidden">
+            <div class="geo-banner">
+                <div class="geo-pulse"></div>
+                <div class="flex-1">
+                    <div class="text-sm font-semibold text-emerald-300">Estás en la zona de entrega</div>
+                    <div class="text-xs text-emerald-300/70" id="geo-banner-sub">Se confirmará automáticamente al alejarte</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección ACTIVO -->
+        <section id="section-active" class="hidden">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1">En entrega</h2>
+            <div id="active-container"></div>
+        </section>
+
+        <!-- Sección PENDIENTES -->
+        <section id="section-pending">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1 flex items-center justify-between">
+                <span>Pendientes</span>
+                <span id="pending-count" class="text-slate-500"></span>
+            </h2>
+            <div id="pending-container" class="space-y-2"></div>
+        </section>
+
+        <!-- Empty state general -->
+        <div id="empty-state" class="glass-card p-8 text-center">
+            <div class="text-4xl mb-2 opacity-60">🛵</div>
+            <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
+            <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
+        </div>
+
+        <!-- Sección STATS -->
+        <section class="glass-card p-4">
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div>
+                    <div class="text-xs text-slate-400 uppercase tracking-wider">Entregas</div>
+                    <div class="text-xl font-bold mt-1" id="stat-deliveries">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 uppercase tracking-wider">Rating</div>
+                    <div class="text-xl font-bold mt-1" id="stat-rating">—</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400 uppercase tracking-wider">$ cobrado</div>
+                    <div class="text-xl font-bold mt-1" id="stat-cashed">$0</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="px-4 py-3 text-center text-xs text-slate-600">
+        7Tres7 Cadete · Fase 1
+    </footer>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL PROBLEMA
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-problem" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">Reportar problema</h3>
+            <button id="btn-close-problem" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <p class="text-sm text-slate-400" id="problem-order-label">—</p>
+
+        <div id="problem-options" class="space-y-2"></div>
+
+        <div id="problem-notes-wrap" class="hidden">
+            <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Nota (requerida)</label>
+            <textarea id="problem-notes" rows="3" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="Contanos qué pasó..."></textarea>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+            <button id="btn-cancel-problem" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cancelar</button>
+            <button id="btn-submit-problem" class="btn-glow-red flex-1 py-3 rounded-lg font-semibold" disabled>Confirmar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Overlay check al entregar -->
+<div id="check-overlay" class="check-overlay hidden">
+    <div class="check-circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <div class="text-emerald-300 font-semibold text-lg">Entregado</div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCRIPT
+     ═══════════════════════════════════════════════════════════ -->
+<script>
+// ─── Config ──────────────────────────────────────────────────
+const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const SESSION_KEY = '737cadete_session_v1';
+
+const PROBLEM_TYPES = [
+    { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
+    { id: 'rechazo',               label: '🚫 Me rechazó el pedido',     needsNote: true  },
+    { id: 'direccion_incorrecta',  label: '📍 Dirección incorrecta',     needsNote: true  },
+    { id: 'no_atiende_telefono',   label: '📵 No atiende el teléfono',   needsNote: false },
+    { id: 'otro',                  label: '✏️ Otro motivo',              needsNote: true  }
+];
+
+// ─── State ───────────────────────────────────────────────────
+let state = {
+    phoneDraft: '',
+    pinDraft: '',
+    staffCandidate: null,
+    session: null,               // { id, name, phone }
+    driverStatus: 'offline',
+    orders: [],                  // pedidos de hoy asignados a mí
+    realtimeChannel: null,
+    geofence: null,              // GeofenceService instance
+    geofenceOrderId: null,       // order cuyo geofence está activo
+    geocodeFailed: new Set(),    // orderIds que ya fallaron geocoding (no reintentar en loop)
+    problem: { orderId: null, type: null }
+};
+
+// ─── Utils ───────────────────────────────────────────────────
+async function hashPin(pin) {
+    const data = new TextEncoder().encode(String(pin));
+    const hashBuf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+window.__hashPin = hashPin;
+
+function normalizePhone(raw) { return String(raw || '').replace(/\D/g, ''); }
+
+function phoneVariants(phone) {
+    const digits = normalizePhone(phone);
+    if (!digits) return [];
+    const last10 = digits.slice(-10);
+    const last8 = digits.slice(-8);
+    return [...new Set([digits, last10, last8, '549' + last10, '+549' + last10])];
+}
+
+function showToast(msg, type = 'info', ms = 2600) {
+    const old = document.querySelector('.toast');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.className = `toast toast-${type}`;
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, ms);
+}
+
+function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+}
+
+function parseNotesNameAndPhone(notes) {
+    if (!notes || typeof notes !== 'string') return { name: null, phone: null };
+    const nameMatch = notes.match(/Nombre:\s*([^|\n]+)/i);
+    const phoneMatch = notes.match(/Tel(?:[eé]fono)?:\s*([^\s|\n]+)/i);
+    return {
+        name: nameMatch ? nameMatch[1].trim() : null,
+        phone: phoneMatch ? phoneMatch[1].trim() : null
+    };
+}
+
+function getCustomerName(order) {
+    const parsed = parseNotesNameAndPhone(order.customer_notes);
+    return parsed.name || order.customer_name || 'Cliente';
+}
+function getCustomerPhone(order) {
+    const parsed = parseNotesNameAndPhone(order.customer_notes);
+    return parsed.phone || order.customer_phone || null;
+}
+
+function formatAgo(iso) {
+    if (!iso) return '';
+    const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return 'recién';
+    if (mins < 60) return `hace ${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    return `hace ${hrs} h`;
+}
+
+function formatMoney(n) {
+    const v = Number(n) || 0;
+    return '$' + v.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+}
+
+function formatPaymentMethod(m) {
+    const map = {
+        cash: 'efectivo', efectivo: 'efectivo',
+        debito: 'débito', credito: 'crédito',
+        mercadopago: 'MercadoPago', qr: 'QR',
+        prepaga: 'prepaga', transfer: 'transferencia', transferencia: 'transferencia'
+    };
+    return map[m] || m || '—';
+}
+
+function vibrateSoft() { if (navigator.vibrate) { try { navigator.vibrate([60, 40, 60]); } catch(_){} } }
+
+// ─── Login flow ──────────────────────────────────────────────
+const inputPhone = document.getElementById('input-phone');
+const btnNextPhone = document.getElementById('btn-next-phone');
+const stepPhone = document.getElementById('step-phone');
+const stepPin = document.getElementById('step-pin');
+const pinDots = document.getElementById('pin-dots');
+const pinGreeting = document.getElementById('pin-greeting');
+const loginCard = document.getElementById('login-card');
+
+inputPhone.addEventListener('input', () => {
+    state.phoneDraft = normalizePhone(inputPhone.value);
+    btnNextPhone.disabled = state.phoneDraft.length < 8;
+});
+inputPhone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !btnNextPhone.disabled) btnNextPhone.click();
+});
+btnNextPhone.disabled = true;
+
+btnNextPhone.addEventListener('click', async () => {
+    if (state.phoneDraft.length < 8) return;
+    btnNextPhone.disabled = true;
+    btnNextPhone.textContent = 'Buscando…';
+    try {
+        const variants = phoneVariants(state.phoneDraft);
+        const { data, error } = await db
+            .from('staff')
+            .select('id, name, phone, pin_hash, role, driver_status, is_active')
+            .in('phone', variants)
+            .limit(1);
+        if (error) throw error;
+        if (!data || !data.length) {
+            showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
+            return;
+        }
+        const staff = data[0];
+        if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
+        if (staff.role && staff.role !== 'cadete') { showToast('Este teléfono no está registrado como cadete.', 'error'); return; }
+        if (!staff.pin_hash) { showToast('Falta configurar tu PIN. Avisale al encargado.', 'error', 4000); return; }
+
+        state.staffCandidate = staff;
+        state.pinDraft = '';
+        renderPinDots();
+        pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
+        stepPhone.classList.add('hidden');
+        stepPin.classList.remove('hidden');
+    } catch (err) {
+        console.error('[login] phone lookup', err);
+        showToast('Error de conexión. Probá de nuevo.', 'error');
+    } finally {
+        btnNextPhone.disabled = false;
+        btnNextPhone.textContent = 'Continuar';
+    }
+});
+
+document.getElementById('btn-back-phone').addEventListener('click', () => {
+    state.pinDraft = '';
+    state.staffCandidate = null;
+    renderPinDots();
+    stepPin.classList.add('hidden');
+    stepPhone.classList.remove('hidden');
+    inputPhone.focus();
+});
+
+function renderPinDots() {
+    const dots = pinDots.querySelectorAll('.pin-dot');
+    dots.forEach((d, i) => d.classList.toggle('filled', i < state.pinDraft.length));
+}
+
+document.querySelectorAll('.keypad-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const digit = btn.dataset.digit;
+        const action = btn.dataset.action;
+        if (action === 'back') state.pinDraft = state.pinDraft.slice(0, -1);
+        else if (digit && state.pinDraft.length < 4) state.pinDraft += digit;
+        renderPinDots();
+        if (state.pinDraft.length === 4) await verifyPin();
+    });
+});
+
+async function verifyPin() {
+    const staff = state.staffCandidate;
+    if (!staff) return;
+    try {
+        const attemptHash = await hashPin(state.pinDraft);
+        if (attemptHash !== staff.pin_hash) {
+            loginCard.classList.add('shake');
+            setTimeout(() => loginCard.classList.remove('shake'), 400);
+            state.pinDraft = '';
+            renderPinDots();
+            showToast('PIN incorrecto', 'error');
+            return;
+        }
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        await enterHome();
+    } catch (err) {
+        console.error('[login] verify', err);
+        showToast('Error verificando PIN', 'error');
+    }
+}
+
+// ─── Home / orders ───────────────────────────────────────────
+async function enterHome() {
+    const s = state.session;
+    document.getElementById('home-name').textContent = s.name || 'Cadete';
+    document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
+    initGeofence();
+    await loadDriverStatus();
+    await loadOrders();
+    subscribeRealtime();
+    showScreen('screen-home');
+}
+
+async function loadDriverStatus() {
+    const { data } = await db
+        .from('staff').select('driver_status, rating, total_deliveries')
+        .eq('id', state.session.id).single();
+    applyStatusUI(data?.driver_status || 'offline');
+    if (data?.rating) document.getElementById('stat-rating').textContent = Number(data.rating).toFixed(1);
+}
+
+function applyStatusUI(driverStatus) {
+    state.driverStatus = driverStatus;
+    const dot = document.getElementById('home-status-dot');
+    const label = document.getElementById('home-status-label');
+    const btn = document.getElementById('btn-toggle-status');
+    dot.className = 'status-dot';
+    if (driverStatus === 'online') {
+        dot.classList.add('status-online'); label.textContent = 'Online';
+        btn.textContent = 'Offline'; btn.className = 'btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold';
+    } else if (driverStatus === 'busy') {
+        dot.classList.add('status-busy'); label.textContent = 'En entrega';
+        btn.textContent = 'Offline'; btn.className = 'btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold';
+    } else {
+        dot.classList.add('status-offline'); label.textContent = 'Offline';
+        btn.textContent = 'Ir ONLINE'; btn.className = 'btn-glow-green px-3 py-1.5 rounded-lg text-xs font-semibold';
+    }
+    btn.dataset.current = driverStatus;
+}
+
+document.getElementById('btn-toggle-status').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-toggle-status');
+    const current = btn.dataset.current || 'offline';
+    const next = current === 'offline' ? 'online' : 'offline';
+    btn.disabled = true;
+    const { error } = await db.from('staff').update({ driver_status: next }).eq('id', state.session.id);
+    btn.disabled = false;
+    if (error) { showToast('No se pudo actualizar el estado', 'error'); return; }
+    applyStatusUI(next);
+    showToast(next === 'online' ? 'Estás online — te van a llegar pedidos' : 'Estás offline', 'success');
+});
+
+document.getElementById('btn-logout').addEventListener('click', async () => {
+    if (state.geofence) state.geofence.stop();
+    if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
+    if (state.session) {
+        await db.from('staff').update({ driver_status: 'offline' }).eq('id', state.session.id).then(() => {}, () => {});
+    }
+    localStorage.removeItem(SESSION_KEY);
+    state = { phoneDraft: '', pinDraft: '', staffCandidate: null, session: null,
+              driverStatus: 'offline', orders: [], realtimeChannel: null,
+              geofence: null, geofenceOrderId: null, geocodeFailed: new Set(),
+              problem: { orderId: null, type: null } };
+    inputPhone.value = '';
+    stepPin.classList.add('hidden'); stepPhone.classList.remove('hidden');
+    renderPinDots();
+    showScreen('screen-login');
+});
+
+// ─── Loader de pedidos ──────────────────────────────────────
+function startOfTodayISO() {
+    const d = new Date(); d.setHours(0,0,0,0); return d.toISOString();
+}
+
+async function loadOrders() {
+    const { id, name } = state.session;
+    try {
+        // Matcheamos por driver_id (UUID) o assigned_to (nombre, como lo escribe Caja actualmente)
+        const { data, error } = await db
+            .from('orders')
+            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_name, customer_phone, items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, created_at')
+            .eq('delivery_type', 'delivery')
+            .gte('created_at', startOfTodayISO())
+            .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
+            .order('created_at', { ascending: false });
+        if (error) throw error;
+        state.orders = data || [];
+        renderOrders();
+    } catch (e) {
+        console.error('[orders] load', e);
+        showToast('No se pudieron cargar los pedidos', 'error');
+    }
+}
+
+function subscribeRealtime() {
+    if (state.realtimeChannel) { try { state.realtimeChannel.unsubscribe(); } catch(_){} }
+    state.realtimeChannel = db.channel('cadete-orders-' + state.session.id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
+            const row = payload.new || payload.old;
+            if (!row) return;
+            const matchesMe = row.driver_id === state.session.id || row.assigned_to === state.session.name;
+            if (!matchesMe) return;
+            // Refetch para simplicidad + consistencia
+            loadOrders().then(() => {
+                if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && payload.old?.assigned_to !== row.assigned_to)) {
+                    // Pedido nuevo asignado — notificar
+                    showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
+                    if (navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
+                    // Resalto la card brevemente
+                    setTimeout(() => {
+                        const el = document.querySelector(`[data-order-id="${row.id}"]`);
+                        if (el) el.classList.add('new-order-flash');
+                    }, 100);
+                }
+            });
+        })
+        .subscribe();
+}
+
+// ─── Render ─────────────────────────────────────────────────
+function renderOrders() {
+    const active = state.orders.find(o => o.accepted_at && !o.delivered_at);
+    const pending = state.orders.filter(o => !o.accepted_at && !o.delivered_at);
+    const delivered = state.orders.filter(o => o.delivered_at);
+
+    // Active
+    const activeEl = document.getElementById('section-active');
+    const activeContainer = document.getElementById('active-container');
+    if (active) {
+        activeEl.classList.remove('hidden');
+        activeContainer.innerHTML = renderActiveCard(active);
+        wireActiveCard(active);
+    } else {
+        activeEl.classList.add('hidden');
+        activeContainer.innerHTML = '';
+    }
+
+    // Pending
+    const pendingContainer = document.getElementById('pending-container');
+    const pendingCountEl = document.getElementById('pending-count');
+    if (pending.length) {
+        pendingContainer.innerHTML = pending.map(o => renderPendingCard(o)).join('');
+        pendingCountEl.textContent = pending.length;
+        pending.forEach(o => wirePendingCard(o));
+    } else {
+        pendingContainer.innerHTML = '';
+        pendingCountEl.textContent = '';
+    }
+    document.getElementById('section-pending').classList.toggle('hidden', !pending.length);
+
+    // Empty state
+    const anyVisible = active || pending.length;
+    document.getElementById('empty-state').classList.toggle('hidden', !!anyVisible);
+    if (!anyVisible) {
+        const sub = document.getElementById('empty-state-sub');
+        sub.textContent = state.driverStatus === 'online'
+            ? 'Esperando que Caja te asigne pedidos…'
+            : 'Poneté online para empezar a recibir entregas.';
+    }
+
+    // Stats
+    document.getElementById('stat-deliveries').textContent = delivered.length;
+    const cashed = delivered
+        .filter(o => o.payment_method === 'cash' || o.payment_method === 'efectivo')
+        .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    document.getElementById('stat-cashed').textContent = formatMoney(cashed);
+
+    // Geofence management: arrancar para active si no está activo todavía
+    if (active && !state.geocodeFailed.has(active.id)) {
+        if (state.geofenceOrderId !== active.id) startGeofenceForOrder(active);
+    } else if (!active && state.geofence && state.geofence.isActive()) {
+        state.geofence.stop();
+        state.geofenceOrderId = null;
+        hideGeoBanner();
+    }
+}
+
+function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function renderActiveCard(o) {
+    const name = escHtml(getCustomerName(o));
+    const phone = getCustomerPhone(o);
+    const addr = escHtml(o.delivery_address || 'Sin dirección');
+    const pay = escHtml(formatPaymentMethod(o.payment_method));
+    const total = formatMoney(o.total);
+    const ago = formatAgo(o.accepted_at || o.created_at);
+    const phoneBtn = phone
+        ? `<a href="tel:${encodeURIComponent(phone)}" class="btn-ghost inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs">📞 ${escHtml(phone)}</a>`
+        : '';
+    return `
+      <div class="glass-card-emerald order-card p-4" data-order-id="${o.id}">
+        <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+                <div class="text-xs text-emerald-300/70 uppercase tracking-wider">#${o.order_number || '—'}</div>
+                <div class="font-bold text-lg leading-tight mt-0.5">${name}</div>
+            </div>
+            <div class="text-right">
+                <div class="text-lg font-bold">${total}</div>
+                <div class="text-xs text-slate-400">${pay}</div>
+            </div>
+        </div>
+        <div class="text-sm text-slate-200 mb-2">📍 ${addr}</div>
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-3">
+            <span>${ago}</span>
+            ${phoneBtn}
+        </div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+            <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
+            <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
+        </div>
+        <button data-act="problem" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-300">⚠️ Reportar problema</button>
+      </div>
+    `;
+}
+
+function renderPendingCard(o) {
+    const name = escHtml(getCustomerName(o));
+    const addr = escHtml(o.delivery_address || 'Sin dirección');
+    const total = formatMoney(o.total);
+    const ago = formatAgo(o.created_at);
+    const pay = escHtml(formatPaymentMethod(o.payment_method));
+    return `
+      <div class="glass-card order-card p-4" data-order-id="${o.id}">
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+            <div>
+                <div class="text-xs text-slate-400">#${o.order_number || '—'} · ${ago}</div>
+                <div class="font-semibold mt-0.5">${name}</div>
+            </div>
+            <div class="text-right">
+                <div class="font-bold">${total}</div>
+                <div class="text-xs text-slate-400">${pay}</div>
+            </div>
+        </div>
+        <div class="text-sm text-slate-300 mb-3">📍 ${addr}</div>
+        <div class="grid grid-cols-2 gap-2">
+            <button data-act="accept" class="btn-glow-blue py-2.5 rounded-lg font-semibold">✅ Aceptar</button>
+            <button data-act="reject" class="btn-ghost py-2.5 rounded-lg font-semibold text-slate-300">❌ Rechazar</button>
+        </div>
+      </div>
+    `;
+}
+
+function wireActiveCard(o) {
+    const card = document.querySelector(`[data-order-id="${o.id}"]`);
+    if (!card) return;
+    card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
+    card.querySelector('[data-act="delivered"]').addEventListener('click', () => confirmDelivery(o.id));
+    card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
+}
+
+function wirePendingCard(o) {
+    const card = document.querySelector(`[data-order-id="${o.id}"]`);
+    if (!card) return;
+    card.querySelector('[data-act="accept"]').addEventListener('click', () => acceptOrder(o));
+    card.querySelector('[data-act="reject"]').addEventListener('click', () => rejectOrder(o));
+}
+
+// ─── Actions ─────────────────────────────────────────────────
+async function acceptOrder(order) {
+    const { error } = await db.from('orders').update({
+        accepted_at: new Date().toISOString(),
+        driver_id: state.session.id      // aseguramos el vínculo UUID también
+    }).eq('id', order.id);
+    if (error) { showToast('No se pudo aceptar el pedido', 'error'); return; }
+    // Ponemos al cadete en busy
+    await db.from('staff').update({ driver_status: 'busy' }).eq('id', state.session.id);
+    applyStatusUI('busy');
+    showToast('Pedido aceptado', 'success');
+    vibrateSoft();
+    await loadOrders();
+}
+
+async function rejectOrder(order) {
+    if (!confirm('¿Rechazar este pedido? Vuelve a Caja para reasignar.')) return;
+    const { error } = await db.from('orders').update({
+        assigned_to: null,
+        driver_id: null,
+        accepted_at: null
+    }).eq('id', order.id);
+    if (error) { showToast('No se pudo rechazar el pedido', 'error'); return; }
+    showToast('Pedido rechazado — vuelve a Caja', 'info');
+    await loadOrders();
+}
+
+function openNavigation(order) {
+    const addr = (order.delivery_address || '').trim();
+    if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
+    const query = `${addr}, General Pico, La Pampa, Argentina`;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile) {
+        // geo: URI en Android abre selector (Maps/Waze/etc). En iOS cae al fallback.
+        const geoUri = `geo:0,0?q=${encodeURIComponent(query)}`;
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+        try {
+            // Intentamos geo:, si falla tras 600ms abrimos maps
+            const attempted = window.open(geoUri, '_blank');
+            if (!attempted) window.location.href = mapsUrl;
+            else setTimeout(() => { try { window.open(mapsUrl, '_blank'); } catch(_){} }, 600);
+        } catch (_) {
+            window.open(mapsUrl, '_blank');
+        }
+    } else {
+        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, '_blank');
+    }
+}
+
+async function confirmDelivery(orderId, problemType = null, problemNotes = null) {
+    const update = {
+        status: 'delivered',
+        delivered_at: new Date().toISOString()
+    };
+    if (problemType) {
+        update.delivery_problem_type = problemType;
+        update.delivery_problem_notes = problemNotes || null;
+    }
+    const { error } = await db.from('orders').update(update).eq('id', orderId);
+    if (error) { showToast('No se pudo confirmar la entrega', 'error'); return; }
+
+    // Stop geofence si está activo para este pedido
+    if (state.geofence && state.geofenceOrderId === orderId) {
+        state.geofence.stop();
+        state.geofenceOrderId = null;
+        hideGeoBanner();
+    }
+
+    // Incrementar total_deliveries (best effort)
+    if (!problemType) {
+        try {
+            const { data: staffRow } = await db.from('staff').select('total_deliveries').eq('id', state.session.id).single();
+            await db.from('staff').update({
+                total_deliveries: (staffRow?.total_deliveries || 0) + 1
+            }).eq('id', state.session.id);
+        } catch(_) {}
+    }
+
+    // Check animation (solo en entrega sin problema)
+    if (!problemType) showCheckOverlay();
+
+    // Poner offline? no — seguís online. Pero si no hay más pendientes, volver a online (no busy).
+    setTimeout(async () => {
+        await loadOrders();
+        const hasActive = state.orders.some(o => o.accepted_at && !o.delivered_at);
+        if (!hasActive && state.driverStatus === 'busy') {
+            await db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id);
+            applyStatusUI('online');
+        }
+    }, problemType ? 0 : 900);
+}
+
+function showCheckOverlay() {
+    const overlay = document.getElementById('check-overlay');
+    overlay.classList.remove('hidden');
+    vibrateSoft();
+    setTimeout(() => overlay.classList.add('hidden'), 1100);
+}
+
+// ─── Modal Problema ──────────────────────────────────────────
+function openProblemModal(order) {
+    state.problem = { orderId: order.id, type: null };
+    document.getElementById('problem-order-label').textContent = `#${order.order_number || '—'} · ${getCustomerName(order)}`;
+    const container = document.getElementById('problem-options');
+    container.innerHTML = PROBLEM_TYPES.map(p =>
+        `<button class="problem-option" data-problem-id="${p.id}" data-needs-note="${p.needsNote}">
+             <span class="text-xl">${p.label.split(' ')[0]}</span>
+             <span class="flex-1">${escHtml(p.label.replace(/^\S+\s/, ''))}</span>
+         </button>`
+    ).join('');
+    container.querySelectorAll('[data-problem-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            container.querySelectorAll('.problem-option').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            state.problem.type = btn.dataset.problemId;
+            const needsNote = btn.dataset.needsNote === 'true';
+            document.getElementById('problem-notes-wrap').classList.toggle('hidden', !needsNote);
+            validateProblemSubmit();
+        });
+    });
+    document.getElementById('problem-notes').value = '';
+    document.getElementById('problem-notes-wrap').classList.add('hidden');
+    document.getElementById('btn-submit-problem').disabled = true;
+    document.getElementById('modal-problem').classList.remove('hidden');
+}
+
+function closeProblemModal() {
+    document.getElementById('modal-problem').classList.add('hidden');
+    state.problem = { orderId: null, type: null };
+}
+
+function validateProblemSubmit() {
+    const typeId = state.problem.type;
+    const btn = document.getElementById('btn-submit-problem');
+    if (!typeId) { btn.disabled = true; return; }
+    const cfg = PROBLEM_TYPES.find(p => p.id === typeId);
+    const notesRequired = cfg?.needsNote;
+    const notes = document.getElementById('problem-notes').value.trim();
+    btn.disabled = notesRequired && notes.length < 3;
+}
+document.getElementById('problem-notes').addEventListener('input', validateProblemSubmit);
+document.getElementById('btn-close-problem').addEventListener('click', closeProblemModal);
+document.getElementById('btn-cancel-problem').addEventListener('click', closeProblemModal);
+document.getElementById('btn-submit-problem').addEventListener('click', async () => {
+    const { orderId, type } = state.problem;
+    if (!orderId || !type) return;
+    const notes = document.getElementById('problem-notes').value.trim() || null;
+    document.getElementById('btn-submit-problem').disabled = true;
+    await confirmDelivery(orderId, type, notes);
+    closeProblemModal();
+    showToast('Problema reportado', 'info');
+});
+
+// ─── Geofence integration ───────────────────────────────────
+function initGeofence() {
+    if (!window.GeofenceService) return;
+    state.geofence = new window.GeofenceService({
+        db,
+        getDriverId: () => state.session?.id || null,
+        getActiveOrderIds: () => state.orders.filter(o => o.accepted_at && !o.delivered_at).map(o => o.id)
+    });
+}
+
+async function startGeofenceForOrder(order) {
+    if (!state.geofence || !window.geocodeAddress) return;
+    const addr = order.delivery_address;
+    if (!addr) return;
+    const coords = await window.geocodeAddress(addr);
+    if (!coords) {
+        state.geocodeFailed.add(order.id);
+        console.info('[geofence] no coords para', addr);
+        return;
+    }
+    state.geofenceOrderId = order.id;
+    const ok = state.geofence.start(coords.lat, coords.lng, order.id, (oid) => {
+        // Auto-confirm al salir del geofence (exit)
+        confirmDelivery(oid).then(() => showToast('Entregado (auto)', 'success'));
+    });
+    if (!ok) { state.geofenceOrderId = null; }
+}
+
+function showGeoBanner(sub) {
+    const b = document.getElementById('geo-banner');
+    b.classList.remove('hidden');
+    if (sub) document.getElementById('geo-banner-sub').textContent = sub;
+}
+function hideGeoBanner() { document.getElementById('geo-banner').classList.add('hidden'); }
+
+document.addEventListener('geofence:enter', (e) => {
+    showGeoBanner('Se confirmará automáticamente al alejarte');
+});
+document.addEventListener('geofence:exit-drift', () => {
+    hideGeoBanner();
+});
+document.addEventListener('geofence:exit-delivered', () => {
+    hideGeoBanner();
+});
+document.addEventListener('geofence:error', (e) => {
+    if (e.detail?.code === 1) {
+        showToast('Permiso de GPS denegado — usá el botón manual', 'info', 3500);
+    }
+});
+
+// ─── Session persist ─────────────────────────────────────────
+(async function initFromSession() {
+    try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved?.id) return;
+        const { data, error } = await db
+            .from('staff').select('id, name, phone, is_active, role')
+            .eq('id', saved.id).single();
+        if (error || !data || data.is_active === false) {
+            localStorage.removeItem(SESSION_KEY); return;
+        }
+        state.session = { id: data.id, name: data.name, phone: data.phone };
+        await enterHome();
+    } catch (e) {
+        console.warn('[session] restore failed', e);
+        localStorage.removeItem(SESSION_KEY);
+    }
+})();
+
+// ─── Service worker ──────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(err => console.warn('[sw]', err));
+    });
+}
+</script>
+
+</body>
+</html>
