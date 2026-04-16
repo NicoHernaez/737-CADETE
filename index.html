@@ -328,22 +328,55 @@
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
 
-        <!-- Sección STATS -->
-        <section class="glass-card p-4">
+        <!-- Sección MI CIERRE (cadete individual) -->
+        <section id="section-my-settlement" class="glass-card p-4 space-y-3">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                <span id="settlement-title">Mi turno hoy</span>
+                <span class="text-slate-500 text-xs font-normal" id="settlement-date"></span>
+            </h2>
+
+            <!-- Stats resumen -->
             <div class="grid grid-cols-3 gap-2 text-center">
-                <div>
-                    <div class="text-xs text-slate-400 uppercase tracking-wider">Entregas</div>
-                    <div class="text-xl font-bold mt-1" id="stat-deliveries">0</div>
-                </div>
-                <div>
-                    <div class="text-xs text-slate-400 uppercase tracking-wider">Rating</div>
-                    <div class="text-xl font-bold mt-1" id="stat-rating">—</div>
-                </div>
-                <div>
-                    <div class="text-xs text-slate-400 uppercase tracking-wider">$ cobrado</div>
-                    <div class="text-xl font-bold mt-1" id="stat-cashed">$0</div>
-                </div>
+                <div><div class="text-xs text-slate-500">Entregas</div><div class="text-xl font-bold mt-0.5" id="stat-deliveries">0</div></div>
+                <div><div class="text-xs text-slate-500">Efectivo</div><div class="text-xl font-bold mt-0.5 text-emerald-400" id="stat-cash">$0</div></div>
+                <div><div class="text-xs text-slate-500">Digital</div><div class="text-xl font-bold mt-0.5 text-blue-400" id="stat-digital">$0</div></div>
             </div>
+
+            <!-- Detalle por forma de pago -->
+            <div id="payment-breakdown" class="space-y-1 text-sm"></div>
+
+            <!-- Rendición -->
+            <div id="settlement-calc" class="border-t border-white/10 pt-3 space-y-1.5 text-sm">
+                <div class="flex justify-between"><span class="text-slate-400">Efectivo cobrado</span><span class="font-semibold text-emerald-400" id="calc-cash">$0</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">3.000</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
+                <div class="flex justify-between" id="calc-zones-row"><span class="text-slate-400">Bonus zonas</span><span class="font-semibold text-red-400" id="calc-zones">-$0</span></div>
+                <div class="flex justify-between border-t border-white/10 pt-2">
+                    <span class="font-bold">Debe al local</span>
+                    <span class="font-bold text-lg" id="calc-balance">$0</span>
+                </div>
+                <p class="text-xs text-slate-500" id="calc-balance-note"></p>
+            </div>
+
+            <!-- Botón cierre -->
+            <button id="btn-close-settlement" class="btn-glow-amber w-full py-3 rounded-lg font-semibold mt-2 hidden">
+                Cerrar turno
+            </button>
+        </section>
+
+        <!-- Sección TODOS LOS CADETES (solo Encargado) -->
+        <section id="section-all-cadetes" class="hidden space-y-3">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 px-1">Todos los cadetes</h2>
+            <div id="all-cadetes-container" class="space-y-2"></div>
+        </section>
+
+        <!-- Historial entregas hoy -->
+        <section id="section-history" class="hidden">
+            <details class="glass-card overflow-hidden">
+                <summary class="p-4 cursor-pointer text-xs uppercase tracking-wider text-slate-400 hover:text-slate-300">
+                    Historial de hoy <span id="history-count" class="text-slate-500"></span>
+                </summary>
+                <div id="history-container" class="px-4 pb-4 space-y-1.5 max-h-64 overflow-y-auto"></div>
+            </details>
         </section>
     </main>
 
@@ -377,6 +410,18 @@
     </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL ZONA (se muestra al confirmar entrega)
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-zone" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <h3 class="text-lg font-bold">¿En qué zona entregaste?</h3>
+        <p class="text-sm text-slate-400" id="zone-order-label">—</p>
+        <div id="zone-options" class="space-y-2"></div>
+        <button id="btn-skip-zone" class="btn-ghost w-full py-2.5 rounded-lg text-sm text-slate-400">Saltar (sin zona)</button>
+    </div>
+</div>
+
 <!-- Overlay check al entregar -->
 <div id="check-overlay" class="check-overlay hidden">
     <div class="check-circle">
@@ -395,6 +440,8 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const SESSION_KEY = '737cadete_session_v1';
+
+const BASE_PAY_PER_DELIVERY = 3000;
 
 const PROBLEM_TYPES = [
     { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
@@ -416,7 +463,10 @@ let state = {
     geofence: null,              // GeofenceService instance
     geofenceOrderId: null,       // order cuyo geofence está activo
     geocodeFailed: new Set(),    // orderIds que ya fallaron geocoding (no reintentar en loop)
-    problem: { orderId: null, type: null }
+    problem: { orderId: null, type: null },
+    zones: [],                   // delivery_zones from DB
+    allCadetes: [],              // para vista encargado
+    pendingDeliveryOrderId: null // order esperando selección de zona
 };
 
 // ─── Utils ───────────────────────────────────────────────────
@@ -614,9 +664,14 @@ async function enterHome() {
     const s = state.session;
     document.getElementById('home-name').textContent = s.name || 'Cadete';
     document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
+    const isEncargado = ['Encargado', 'Encargada'].includes(s.role);
+    document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del día' : 'Mi turno hoy';
+    document.getElementById('settlement-date').textContent = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
     initGeofence();
+    await loadZones();
     await loadDriverStatus();
     await loadOrders();
+    if (isEncargado) await loadAllCadetes();
     subscribeRealtime();
     showScreen('screen-home');
 }
@@ -688,7 +743,7 @@ async function loadOrders() {
         // Matcheamos por driver_id (UUID) o assigned_to (nombre, como lo escribe Caja actualmente)
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_name, customer_phone, items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_name, customer_phone, items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .gte('created_at', startOfTodayISO())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
@@ -768,12 +823,8 @@ function renderOrders() {
             : 'Poneté online para empezar a recibir entregas.';
     }
 
-    // Stats
-    document.getElementById('stat-deliveries').textContent = delivered.length;
-    const cashed = delivered
-        .filter(o => o.payment_method === 'cash' || o.payment_method === 'efectivo')
-        .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    document.getElementById('stat-cashed').textContent = formatMoney(cashed);
+    // Settlement / cierre
+    renderSettlement(delivered);
 
     // Geofence management: arrancar para active si no está activo todavía
     if (active && !state.geocodeFailed.has(active.id)) {
@@ -856,7 +907,7 @@ function wireActiveCard(o) {
     const card = document.querySelector(`[data-order-id="${o.id}"]`);
     if (!card) return;
     card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
-    card.querySelector('[data-act="delivered"]').addEventListener('click', () => confirmDelivery(o.id));
+    card.querySelector('[data-act="delivered"]').addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
 }
 
@@ -916,11 +967,54 @@ function openNavigation(order) {
     }
 }
 
+// Cuando cadete toca "Entregado": mostrar zone picker, después confirmar
+function triggerDelivery(orderId) {
+    if (!state.zones.length) {
+        // Sin zonas configuradas → confirmar directo
+        confirmDeliveryFinal(orderId);
+        return;
+    }
+    state.pendingDeliveryOrderId = orderId;
+    const order = state.orders.find(o => o.id === orderId);
+    document.getElementById('zone-order-label').textContent = `#${order?.order_number || '—'} · ${getCustomerName(order || {})}`;
+    const container = document.getElementById('zone-options');
+    container.innerHTML = state.zones.map(z =>
+        `<button class="problem-option" data-zone-id="${z.id}" style="border-left: 4px solid ${z.color}">
+            <span class="flex-1">${escHtml(z.name)}</span>
+            <span class="text-xs text-slate-400">${z.surcharge > 0 ? '+' + formatMoney(z.surcharge) : 'Sin recargo'}</span>
+         </button>`
+    ).join('');
+    container.querySelectorAll('[data-zone-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const zoneId = btn.dataset.zoneId;
+            closeZoneModal();
+            confirmDeliveryFinal(orderId, zoneId);
+        });
+    });
+    document.getElementById('modal-zone').classList.remove('hidden');
+}
+document.getElementById('btn-skip-zone').addEventListener('click', () => {
+    const oid = state.pendingDeliveryOrderId;
+    closeZoneModal();
+    if (oid) confirmDeliveryFinal(oid, null);
+});
+function closeZoneModal() {
+    document.getElementById('modal-zone').classList.add('hidden');
+    state.pendingDeliveryOrderId = null;
+}
+
 async function confirmDelivery(orderId, problemType = null, problemNotes = null) {
+    // Si es problema, no pedir zona
+    if (problemType) return confirmDeliveryFinal(orderId, null, problemType, problemNotes);
+    triggerDelivery(orderId);
+}
+
+async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, problemNotes = null) {
     const update = {
         status: 'delivered',
         delivered_at: new Date().toISOString()
     };
+    if (zoneId) update.delivery_zone_id = zoneId;
     if (problemType) {
         update.delivery_problem_type = problemType;
         update.delivery_problem_notes = problemNotes || null;
@@ -928,27 +1022,20 @@ async function confirmDelivery(orderId, problemType = null, problemNotes = null)
     const { error } = await db.from('orders').update(update).eq('id', orderId);
     if (error) { showToast('No se pudo confirmar la entrega', 'error'); return; }
 
-    // Stop geofence si está activo para este pedido
     if (state.geofence && state.geofenceOrderId === orderId) {
         state.geofence.stop();
         state.geofenceOrderId = null;
         hideGeoBanner();
     }
 
-    // Incrementar total_deliveries (best effort)
     if (!problemType) {
         try {
             const { data: staffRow } = await db.from('staff').select('total_deliveries').eq('id', state.session.id).single();
-            await db.from('staff').update({
-                total_deliveries: (staffRow?.total_deliveries || 0) + 1
-            }).eq('id', state.session.id);
+            await db.from('staff').update({ total_deliveries: (staffRow?.total_deliveries || 0) + 1 }).eq('id', state.session.id);
         } catch(_) {}
+        showCheckOverlay();
     }
 
-    // Check animation (solo en entrega sin problema)
-    if (!problemType) showCheckOverlay();
-
-    // Poner offline? no — seguís online. Pero si no hay más pendientes, volver a online (no busy).
     setTimeout(async () => {
         await loadOrders();
         const hasActive = state.orders.some(o => o.accepted_at && !o.delivered_at);
@@ -964,6 +1051,225 @@ function showCheckOverlay() {
     overlay.classList.remove('hidden');
     vibrateSoft();
     setTimeout(() => overlay.classList.add('hidden'), 1100);
+}
+
+// ─── Zones ───────────────────────────────────────────────────
+async function loadZones() {
+    const { data } = await db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    state.zones = data || [];
+}
+
+// ─── Settlement / Cierre ─────────────────────────────────────
+function isCashMethod(m) { return m === 'cash' || m === 'efectivo'; }
+function isDigitalMethod(m) { return ['mercadopago','qr','transfer','transferencia','debito','credito','prepaga'].includes(m); }
+
+function renderSettlement(deliveredOrders) {
+    const delivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
+    const count = delivered.length;
+
+    // Agrupar por forma de pago
+    const byMethod = {};
+    let cashTotal = 0, digitalTotal = 0;
+    delivered.forEach(o => {
+        const method = o.payment_method || 'sin_dato';
+        const total = Number(o.total) || 0;
+        if (!byMethod[method]) byMethod[method] = { count: 0, total: 0 };
+        byMethod[method].count++;
+        byMethod[method].total += total;
+        if (isCashMethod(method)) cashTotal += total;
+        else digitalTotal += total;
+    });
+
+    document.getElementById('stat-deliveries').textContent = count;
+    document.getElementById('stat-cash').textContent = formatMoney(cashTotal);
+    document.getElementById('stat-digital').textContent = formatMoney(digitalTotal);
+
+    // Detalle por forma de pago
+    const breakdownEl = document.getElementById('payment-breakdown');
+    const entries = Object.entries(byMethod).sort((a, b) => b[1].total - a[1].total);
+    if (entries.length) {
+        breakdownEl.innerHTML = entries.map(([method, d]) => {
+            const icon = isCashMethod(method) ? '💵' : '💳';
+            return `<div class="flex justify-between text-slate-300">
+                <span>${icon} ${escHtml(formatPaymentMethod(method))} <span class="text-slate-500">(${d.count})</span></span>
+                <span class="font-medium">${formatMoney(d.total)}</span>
+            </div>`;
+        }).join('');
+    } else {
+        breakdownEl.innerHTML = '';
+    }
+
+    // Cálculo rendición
+    const basePay = count * BASE_PAY_PER_DELIVERY;
+    let zoneBonuses = 0;
+    delivered.forEach(o => {
+        if (o.delivery_zone_id) {
+            const zone = state.zones.find(z => z.id === o.delivery_zone_id);
+            if (zone) zoneBonuses += zone.surcharge;
+        }
+    });
+    const balance = cashTotal - basePay - zoneBonuses;
+
+    document.getElementById('calc-cash').textContent = formatMoney(cashTotal);
+    document.getElementById('calc-count').textContent = count;
+    document.getElementById('calc-base').textContent = BASE_PAY_PER_DELIVERY.toLocaleString('es-AR');
+    document.getElementById('calc-base-total').textContent = '-' + formatMoney(basePay);
+    document.getElementById('calc-zones').textContent = zoneBonuses > 0 ? '-' + formatMoney(zoneBonuses) : '$0';
+    document.getElementById('calc-zones-row').classList.toggle('hidden', zoneBonuses === 0);
+
+    const balanceEl = document.getElementById('calc-balance');
+    const noteEl = document.getElementById('calc-balance-note');
+    balanceEl.textContent = (balance >= 0 ? '' : '-') + formatMoney(Math.abs(balance));
+    if (balance > 0) {
+        balanceEl.className = 'font-bold text-lg text-emerald-400';
+        noteEl.textContent = 'El cadete rinde este monto al local.';
+    } else if (balance < 0) {
+        balanceEl.className = 'font-bold text-lg text-red-400';
+        noteEl.textContent = 'El local le debe este monto al cadete.';
+    } else {
+        balanceEl.className = 'font-bold text-lg text-slate-300';
+        noteEl.textContent = 'Estamos a mano.';
+    }
+
+    // Botón cierre (solo si hay entregas y es encargado o el propio cadete)
+    const btnClose = document.getElementById('btn-close-settlement');
+    btnClose.classList.toggle('hidden', count === 0);
+
+    // Historial
+    const historySection = document.getElementById('section-history');
+    const historyContainer = document.getElementById('history-container');
+    if (delivered.length) {
+        historySection.classList.remove('hidden');
+        document.getElementById('history-count').textContent = `(${delivered.length})`;
+        historyContainer.innerHTML = delivered.map(o => {
+            const method = o.payment_method || '—';
+            const icon = isCashMethod(method) ? '💵' : '💳';
+            const problem = o.delivery_problem_type ? ' ⚠️' : '';
+            const zone = o.delivery_zone_id ? state.zones.find(z => z.id === o.delivery_zone_id) : null;
+            const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';
+            const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+            return `<div class="flex items-center justify-between text-sm text-slate-300 py-1">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500">${time}</span>
+                    <span>#${o.order_number || '—'} ${escHtml(getCustomerName(o))}${problem}</span>
+                    ${zoneBadge}
+                </div>
+                <span>${icon} ${formatMoney(o.total)}</span>
+            </div>`;
+        }).join('');
+    } else {
+        historySection.classList.add('hidden');
+    }
+}
+
+// ─── Cierre de turno ─────────────────────────────────────────
+document.getElementById('btn-close-settlement').addEventListener('click', async () => {
+    const delivered = state.orders.filter(o => o.delivered_at);
+    if (!delivered.length) return;
+    if (!confirm('¿Cerrar turno y registrar esta rendición?')) return;
+
+    const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const otherTotal = delivered.filter(o => !isCashMethod(o.payment_method) && !['transfer','transferencia','mercadopago','qr'].includes(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+    const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+    let zoneBonuses = 0;
+    delivered.forEach(o => {
+        if (o.delivery_zone_id) {
+            const z = state.zones.find(z => z.id === o.delivery_zone_id);
+            if (z) zoneBonuses += z.surcharge;
+        }
+    });
+    const balance = cashTotal - basePay - zoneBonuses;
+
+    const { error } = await db.from('delivery_settlements').insert({
+        driver_id: state.session.id,
+        settled_by: state.session.id,
+        total_deliveries: delivered.length,
+        cash_collected: cashTotal,
+        transfer_collected: transferTotal,
+        mp_collected: mpTotal,
+        other_collected: otherTotal,
+        base_pay: basePay,
+        zone_bonuses: zoneBonuses,
+        balance: balance,
+        order_ids: delivered.map(o => o.id)
+    });
+    if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
+    showToast('Turno cerrado y rendición guardada', 'success', 3000);
+    document.getElementById('btn-close-settlement').classList.add('hidden');
+});
+
+// ─── Vista Encargado (todos los cadetes) ─────────────────────
+async function loadAllCadetes() {
+    const section = document.getElementById('section-all-cadetes');
+    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    if (!isEncargado) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+
+    // Todos los cadetes activos
+    const { data: cadetes } = await db.from('staff')
+        .select('id, name, driver_status, phone, total_deliveries, rating')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true)
+        .order('name');
+    if (!cadetes?.length) return;
+
+    // Todos los pedidos delivery de hoy
+    const { data: allOrders } = await db.from('orders')
+        .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
+        .eq('delivery_type', 'delivery')
+        .gte('created_at', startOfTodayISO())
+        .order('created_at', { ascending: false });
+
+    const container = document.getElementById('all-cadetes-container');
+    container.innerHTML = cadetes.map(c => {
+        const myOrders = (allOrders || []).filter(o => o.driver_id === c.id || o.assigned_to === c.name);
+        const delivered = myOrders.filter(o => o.delivered_at);
+        const active = myOrders.filter(o => !o.delivered_at);
+
+        const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+        const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+        let zoneBonuses = 0;
+        delivered.forEach(o => {
+            if (o.delivery_zone_id) {
+                const z = state.zones.find(z => z.id === o.delivery_zone_id);
+                if (z) zoneBonuses += z.surcharge;
+            }
+        });
+        const balance = cashTotal - basePay - zoneBonuses;
+
+        const statusDot = c.driver_status === 'online' ? 'status-online'
+            : c.driver_status === 'busy' ? 'status-busy' : 'status-offline';
+        const statusLabel = c.driver_status === 'online' ? 'Online'
+            : c.driver_status === 'busy' ? 'En entrega' : 'Offline';
+
+        const balanceColor = balance > 0 ? 'text-emerald-400' : balance < 0 ? 'text-red-400' : 'text-slate-400';
+        const balanceLabel = balance > 0 ? 'rinde' : balance < 0 ? 'se le debe' : '';
+
+        return `
+        <div class="glass-card p-4">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-sm font-bold">${(c.name || '?').charAt(0)}</div>
+                    <div>
+                        <div class="font-semibold">${escHtml(c.name)}</div>
+                        <div class="text-xs text-slate-400 flex items-center gap-1"><span class="status-dot ${statusDot}" style="width:8px;height:8px"></span> ${statusLabel}</div>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-lg font-bold">${delivered.length}</div>
+                    <div class="text-xs text-slate-500">entregas</div>
+                </div>
+            </div>
+            ${active.length ? `<div class="text-xs text-amber-400 mb-2">🛵 ${active.length} pedido${active.length > 1 ? 's' : ''} en curso</div>` : ''}
+            <div class="flex items-center justify-between text-sm">
+                <span class="text-slate-400">Efectivo: <span class="text-emerald-400 font-medium">${formatMoney(cashTotal)}</span></span>
+                <span class="${balanceColor} font-semibold">${(balance >= 0 ? '' : '-') + formatMoney(Math.abs(balance))} ${balanceLabel}</span>
+            </div>
+        </div>`;
+    }).join('');
 }
 
 // ─── Modal Problema ──────────────────────────────────────────
