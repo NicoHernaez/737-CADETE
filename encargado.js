@@ -331,8 +331,13 @@
       await new Promise(r => setTimeout(r, 1100)); // Nominatim rate limit
 
       try {
-        const q = `${item.addr}, General Pico, La Pampa, Argentina`;
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`);
+        // Structured query: funciona mucho mejor para calles numeradas de GP
+        let cleaned = item.addr.replace(/,\s*General Pico.*/i, '').replace(/,\s*La Pampa.*/i, '');
+        cleaned = cleaned.replace(/\s*entre\s+\d+\s*(bis)?\s*y\s*\d+\s*(bis)?/gi, '');
+        cleaned = cleaned.replace(/\s*(depto|dpto|dto|piso|casa|pb|pa)\s*.*/gi, '');
+        cleaned = cleaned.replace(/\s*n[°º]\s*/gi, ' ').replace(/\s*nro\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (/^\d/.test(cleaned) && !/^calle/i.test(cleaned)) cleaned = 'Calle ' + cleaned;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?street=${encodeURIComponent(cleaned)}&city=General+Pico&state=La+Pampa&country=Argentina&format=json&limit=1`);
         if (!res.ok) continue;
         const data = await res.json();
 
