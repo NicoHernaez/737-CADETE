@@ -999,11 +999,6 @@ function wireDeliveryCard(o) {
 }
 
 // ─── Actions ─────────────────────────────────────────────────
-    showToast('Pedido aceptado', 'success');
-    vibrateSoft();
-    await loadOrders();
-}
-
 function openNavigation(order) {
     const addr = (order.delivery_address || '').trim();
     if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
