@@ -767,11 +767,11 @@ function parseNotesNameAndPhone(notes) {
 
 function getCustomerName(order) {
     const parsed = parseNotesNameAndPhone(order.customer_notes);
-    return parsed.name || order.customer_name || 'Cliente';
+    return parsed.name || order.customers?.name || 'Cliente';
 }
 function getCustomerPhone(order) {
     const parsed = parseNotesNameAndPhone(order.customer_notes);
-    return parsed.phone || order.customer_phone || null;
+    return parsed.phone || order.customers?.phone || null;
 }
 
 function formatAgo(iso) {
@@ -1014,7 +1014,7 @@ async function loadOrders() {
         // Matcheamos por driver_id (UUID) o assigned_to (nombre, como lo escribe Caja actualmente)
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_name, customer_phone, items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_id, customers(name, phone), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .gte('created_at', startOfTodayISO())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)

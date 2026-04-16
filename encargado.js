@@ -848,7 +848,7 @@
       .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
     const today = new Date(); today.setHours(0,0,0,0);
     const { data: todayOrders } = await _db.from('orders')
-      .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, created_at')
+      .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
       .eq('delivery_type', 'delivery').gte('created_at', today.toISOString())
       .order('created_at', { ascending: false });
     const orders = todayOrders || [];
@@ -896,7 +896,7 @@
   function _normalizeKey(a) { return String(a||'').trim().toLowerCase().replace(/[.,;:#°\-]+/g,' ').replace(/\s+/g,' ').trim(); }
   function _parseCustomerName(o) {
     if (o.customer_notes) { const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i); if (m) return m[1].trim(); }
-    return o.customer_name || 'Cliente';
+    return o.customers?.name || 'Cliente';
   }
   function _showToast(msg) {
     const old = document.querySelector('.toast');
