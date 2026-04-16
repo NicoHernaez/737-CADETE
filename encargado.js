@@ -272,7 +272,7 @@
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
-    if (_zoneDrawing) _cancelZoneDraw();
+    if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
 
@@ -413,113 +413,94 @@
     localStorage.setItem(PLANO_BOUNDS_KEY, JSON.stringify(_planoBounds));
   }
 
-  // ─── Mode 2: ZONAS (circles) ──────────────────────────────
-  let _zoneDrawing = false;
-  let _zoneCenter = null;
-  let _zonePreview = null;
+  // ─── Mode 2: ZONAS (anillos concéntricos desde el local) ───
+  let _ringPreview = null;
 
   function _initZonasMode() {
     _showPlano(0.15);
-    _renderZoneCircles();
+    _renderZoneRings();
     _renderZoneList();
 
-    const drawBtn = document.getElementById('btn-start-zone-draw');
-    if (drawBtn) {
-      drawBtn.onclick = () => {
-        if (_zoneDrawing) { _cancelZoneDraw(); return; }
-        _zoneDrawing = true;
-        _zoneCenter = null;
-        drawBtn.textContent = '✕ Cancelar';
-        drawBtn.className = 'text-xs px-3 py-1.5 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold';
-        document.getElementById('zone-draw-hint').textContent = '① Clickeá en el mapa para el CENTRO de la zona';
-        document.getElementById('zone-draw-hint').classList.remove('hidden');
-        _map.getContainer().style.cursor = 'crosshair';
-
-        _map.on('click', _onZoneMapClick);
-        _map.on('mousemove', _onZoneMouseMove);
+    // Preview ring while adjusting slider
+    const slider = document.getElementById('zone-ring-radius');
+    const radiusLabel = document.getElementById('zone-ring-radius-label');
+    if (slider) {
+      slider.oninput = () => {
+        const r = parseInt(slider.value, 10);
+        radiusLabel.textContent = r + 'm';
+        if (_ringPreview) _map.removeLayer(_ringPreview);
+        _ringPreview = L.circle(LOCAL_7TRES7, {
+          radius: r, color: '#ffffff', fillColor: '#ffffff',
+          fillOpacity: 0.05, weight: 2, dashArray: '8 4'
+        }).addTo(_map);
       };
     }
-  }
 
-  function _onZoneMapClick(e) {
-    if (!_zoneDrawing) return;
-    if (!_zoneCenter) {
-      // First click = center
-      _zoneCenter = e.latlng;
-      _zonePreview = L.circle(_zoneCenter, {
-        radius: 100, color: '#3b82f6', fillColor: '#3b82f6',
-        fillOpacity: 0.1, weight: 2, dashArray: '6 4'
-      }).addTo(_map);
-      document.getElementById('zone-draw-hint').textContent = '② Clickeá de nuevo para fijar el RADIO (o mové el mouse)';
-    } else {
-      // Second click = set radius
-      const radius = Math.round(_zoneCenter.distanceTo(e.latlng));
-      _map.off('click', _onZoneMapClick);
-      _map.off('mousemove', _onZoneMouseMove);
-      _map.getContainer().style.cursor = '';
-      document.getElementById('zone-draw-hint').classList.add('hidden');
-      _showZoneForm(_zoneCenter, Math.max(radius, 50));
-    }
-  }
+    document.getElementById('btn-add-ring').onclick = () => {
+      const form = document.getElementById('enc-zone-form');
+      form.classList.remove('hidden');
+      const radius = parseInt(slider.value, 10);
+      document.getElementById('zone-form-radius').textContent = radius + 'm';
+      document.getElementById('zone-form-name').value = '';
+      document.getElementById('zone-form-surcharge').value = '0';
 
-  function _onZoneMouseMove(e) {
-    if (!_zoneDrawing || !_zoneCenter || !_zonePreview) return;
-    const radius = Math.round(_zoneCenter.distanceTo(e.latlng));
-    _zonePreview.setRadius(Math.max(radius, 50));
-    document.getElementById('zone-draw-hint').textContent = `② Radio: ${Math.max(radius, 50)}m — clickeá para fijar`;
-  }
+      // Auto-suggest name based on ring count
+      const existingRings = _zones.filter(z => z.polygon?.type === 'circle').length;
+      if (existingRings === 0) document.getElementById('zone-form-name').value = 'Centro';
+      else document.getElementById('zone-form-name').value = 'Zona ' + existingRings;
 
-  function _cancelZoneDraw() {
-    _zoneDrawing = false;
-    _zoneCenter = null;
-    if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
-    _map.off('click', _onZoneMapClick);
-    _map.off('mousemove', _onZoneMouseMove);
-    _map.getContainer().style.cursor = '';
-    document.getElementById('zone-draw-hint').classList.add('hidden');
-    const btn = document.getElementById('btn-start-zone-draw');
-    if (btn) { btn.textContent = '⭕ Dibujar zona'; btn.className = 'text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold'; }
-  }
-
-  function _showZoneForm(center, radius) {
-    const form = document.getElementById('enc-zone-form');
-    if (!form) return;
-    form.classList.remove('hidden');
-    document.getElementById('zone-form-radius').textContent = radius + 'm';
-    document.getElementById('zone-form-name').value = '';
-    document.getElementById('zone-form-surcharge').value = '0';
-
-    const colorContainer = document.getElementById('zone-form-colors');
-    colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
-      `<button class="w-6 h-6 rounded-full border-2 ${i === 0 ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
-    ).join('');
-    let selectedColor = COLOR_OPTIONS[0];
-    colorContainer.querySelectorAll('button').forEach(btn => {
-      btn.onclick = () => {
-        colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
-        btn.style.borderColor = 'white';
-        selectedColor = btn.dataset.color;
-        if (_zonePreview) _zonePreview.setStyle({ color: selectedColor, fillColor: selectedColor });
-      };
-    });
-
-    document.getElementById('zone-form-save').onclick = async () => {
-      const name = document.getElementById('zone-form-name').value.trim();
-      if (!name) { _showToast('Poné un nombre'); return; }
-      const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
-      form.classList.add('hidden');
-      if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
-      _cancelZoneDraw();
-      await _saveZone({
-        name, surcharge, color: selectedColor,
-        polygon: { type: 'circle', center: [center.lat, center.lng], radius }
+      // Color picker
+      const colorIdx = Math.min(existingRings, COLOR_OPTIONS.length - 1);
+      const colorContainer = document.getElementById('zone-form-colors');
+      colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
+        `<button class="w-6 h-6 rounded-full border-2 ${i === colorIdx ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
+      ).join('');
+      let selectedColor = COLOR_OPTIONS[colorIdx];
+      if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
+      colorContainer.querySelectorAll('button').forEach(btn => {
+        btn.onclick = () => {
+          colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
+          btn.style.borderColor = 'white';
+          selectedColor = btn.dataset.color;
+          if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
+        };
       });
+
+      document.getElementById('zone-form-save').onclick = async () => {
+        const name = document.getElementById('zone-form-name').value.trim();
+        if (!name) { _showToast('Poné un nombre'); return; }
+        const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
+        form.classList.add('hidden');
+        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+        await _saveZone({
+          name, surcharge, color: selectedColor,
+          polygon: { type: 'circle', center: LOCAL_7TRES7, radius }
+        });
+      };
+      document.getElementById('zone-form-cancel').onclick = () => {
+        form.classList.add('hidden');
+        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+      };
     };
-    document.getElementById('zone-form-cancel').onclick = () => {
-      form.classList.add('hidden');
-      if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
-      _cancelZoneDraw();
-    };
+  }
+
+  function _renderZoneRings() {
+    // Sort by radius ascending so they stack correctly (biggest behind)
+    const rings = _zones.filter(z => z.polygon?.type === 'circle').sort((a, b) =>
+      (b.polygon.radius || 0) - (a.polygon.radius || 0)
+    );
+    rings.forEach(z => {
+      const circle = L.circle(LOCAL_7TRES7, {
+        radius: z.polygon.radius,
+        color: z.color || '#3b82f6',
+        weight: 2.5,
+        fillColor: z.color || '#3b82f6',
+        fillOpacity: 0.08,
+      }).addTo(_map);
+      circle.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>Recargo: +$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer: circle, zone: z });
+    });
   }
 
   function _renderZoneCircles() {
@@ -692,9 +673,9 @@
       if (!z.polygon) return;
       let layer;
       if (z.polygon.type === 'circle') {
-        layer = L.circle(z.polygon.center, {
+        layer = L.circle(LOCAL_7TRES7, {
           radius: z.polygon.radius, color: z.color, weight: 1.5,
-          fillColor: z.color, fillOpacity: opacity, dashArray: '6 4'
+          fillColor: z.color, fillOpacity: opacity
         });
       } else if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
         layer = L.rectangle(z.polygon.bounds, {
