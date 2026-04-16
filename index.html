@@ -533,10 +533,21 @@ btnNextPhone.addEventListener('click', async () => {
         }
         const staff = data[0];
         if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-        if (staff.role && staff.role !== 'cadete') { showToast('Este teléfono no está registrado como cadete.', 'error'); return; }
-        if (!staff.pin_hash) { showToast('Falta configurar tu PIN. Avisale al encargado.', 'error', 4000); return; }
+        const allowedRoles = ['cadete', 'Cadete', 'Encargado', 'Encargada'];
+        if (staff.role && !allowedRoles.includes(staff.role)) {
+            showToast('Este teléfono no tiene acceso a la app cadete.', 'error'); return;
+        }
 
         state.staffCandidate = staff;
+
+        if (!staff.pin_hash) {
+            // Sin PIN → login directo
+            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
+            localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+            await enterHome();
+            return;
+        }
+
         state.pinDraft = '';
         renderPinDots();
         pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
@@ -589,7 +600,7 @@ async function verifyPin() {
             showToast('PIN incorrecto', 'error');
             return;
         }
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone };
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
         localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
         await enterHome();
     } catch (err) {
