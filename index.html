@@ -16,6 +16,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="/heatmap.js" defer></script>
+    <script src="/barrios.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
     <script src="/geocoding.js" defer></script>
@@ -205,6 +208,28 @@
         @keyframes drawCheck { to { stroke-dashoffset: 0; } }
 
         .order-card { transition: all 0.15s ease; }
+
+        .heatmap-period-btn {
+            flex: 1; padding: 0.5rem; border-radius: 0.5rem;
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            color: #94a3b8; font-size: 0.75rem; font-weight: 600;
+            text-align: center; transition: all 0.15s; cursor: pointer;
+        }
+        .heatmap-period-btn:active { transform: scale(0.97); }
+        .heatmap-period-btn.active {
+            background: rgba(59,130,246,0.15); border-color: rgba(59,130,246,0.4);
+            color: #60a5fa;
+        }
+        .barrio-label {
+            background: rgba(0,0,0,0.6) !important;
+            border: none !important;
+            color: #cbd5e1 !important;
+            font-size: 10px !important;
+            font-weight: 600 !important;
+            padding: 1px 5px !important;
+            border-radius: 4px !important;
+            box-shadow: none !important;
+        }
     </style>
 </head>
 <body>
@@ -329,6 +354,61 @@
             <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1">Mapa cadetes</h2>
             <div class="glass-card overflow-hidden" style="border-radius:1rem">
                 <div id="fleet-map" style="height:300px;width:100%;background:#1a1a2e"></div>
+            </div>
+        </section>
+
+        <!-- Mapa de calor pedidos (solo encargado) -->
+        <section id="section-heatmap" class="hidden space-y-3">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-xs uppercase tracking-wider text-slate-400">Dónde piden</h2>
+                <span class="text-xs text-slate-500" id="heatmap-status">—</span>
+            </div>
+
+            <!-- Filtros período -->
+            <div class="flex gap-1.5">
+                <button class="heatmap-period-btn active" data-period="all">Todo</button>
+                <button class="heatmap-period-btn" data-period="month">Mes</button>
+                <button class="heatmap-period-btn" data-period="week">Semana</button>
+                <button class="heatmap-period-btn" data-period="today">Hoy</button>
+            </div>
+
+            <!-- Mapa -->
+            <div class="glass-card overflow-hidden" style="border-radius:1rem">
+                <div id="heatmap-container" style="height:350px;width:100%;background:#1a1a2e"></div>
+            </div>
+
+            <!-- Stats rápidos -->
+            <div class="grid grid-cols-3 gap-2 text-center" id="heatmap-stats">
+                <div class="glass-card p-3">
+                    <div class="text-xs text-slate-500">Pedidos</div>
+                    <div class="text-lg font-bold" id="hm-stat-orders">—</div>
+                </div>
+                <div class="glass-card p-3">
+                    <div class="text-xs text-slate-500">Direcciones</div>
+                    <div class="text-lg font-bold" id="hm-stat-addresses">—</div>
+                </div>
+                <div class="glass-card p-3">
+                    <div class="text-xs text-slate-500">Repiten</div>
+                    <div class="text-lg font-bold text-amber-400" id="hm-stat-repeat">—</div>
+                </div>
+            </div>
+
+            <!-- Precios por zona -->
+            <div class="glass-card p-4">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Precio envío por zona</h3>
+                <div id="heatmap-zone-prices" class="space-y-1.5"></div>
+            </div>
+
+            <!-- Stats por barrio -->
+            <div class="glass-card p-4">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Pedidos por barrio</h3>
+                <div id="heatmap-barrio-stats" class="space-y-3"></div>
+            </div>
+
+            <!-- Top 10 direcciones -->
+            <div class="glass-card p-4">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Top 10 — Direcciones que más piden</h3>
+                <div id="heatmap-top-zones" class="space-y-2"></div>
             </div>
         </section>
 
@@ -676,7 +756,7 @@ async function enterHome() {
     await loadZones();
     await loadDriverStatus();
     await loadOrders();
-    if (isEncargado) { await loadAllCadetes(); initFleetMap(); }
+    if (isEncargado) { await loadAllCadetes(); initFleetMap(); initHeatmap(); }
     subscribeRealtime();
     showScreen('screen-home');
 }
@@ -1282,7 +1362,8 @@ function initFleetMap() {
         maxZoom: 19
     }).addTo(_fleetMap);
 
-    // Forzar resize por si el container estaba hidden
+    if (window.BarriosModule) BarriosModule.addBarriosToMap(_fleetMap, { opacity: 0.08 });
+
     setTimeout(() => _fleetMap.invalidateSize(), 200);
 
     updateFleetMarkers();
@@ -1338,6 +1419,62 @@ async function updateFleetMarkers() {
     for (const id of Object.keys(_fleetMarkers)) {
         if (!seen.has(id)) { _fleetMap.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
     }
+}
+
+// ─── Heatmap (Encargado) ──────────────────────────────────────
+function initHeatmap() {
+    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    if (!isEncargado || !window.HeatmapModule) return;
+    document.getElementById('section-heatmap').classList.remove('hidden');
+
+    HeatmapModule.init({
+        db,
+        onProgress: (info) => {
+            document.getElementById('heatmap-status').textContent = info.text || '';
+            if (info.phase === 'done') updateHeatmapStats();
+        }
+    });
+
+    // Period buttons
+    document.querySelectorAll('.heatmap-period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.heatmap-period-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            HeatmapModule.loadAndRender(btn.dataset.period);
+        });
+    });
+
+    // Render zone pricing
+    const pricesEl = document.getElementById('heatmap-zone-prices');
+    if (pricesEl && state.zones.length) {
+        const deliveryBase = 3500; // precio base envío al cliente (ajustable)
+        pricesEl.innerHTML = state.zones.map(z => {
+            const totalPrice = deliveryBase + z.surcharge;
+            const colors = { Centro: '#22c55e', 'Zona 1': '#3b82f6', 'Zona 2': '#f59e0b', 'Zona 3': '#ef4444' };
+            const c = colors[z.name] || z.color || '#64748b';
+            return `<div class="flex items-center justify-between text-sm py-1.5 px-3 rounded-lg" style="background:${c}15;border-left:3px solid ${c}">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full" style="background:${c}"></div>
+                    <span class="text-slate-200 font-medium">${escHtml(z.name)}</span>
+                </div>
+                <div class="text-right">
+                    <span class="font-bold" style="color:${c}">${formatMoney(totalPrice)}</span>
+                    ${z.surcharge > 0 ? `<span class="text-xs text-slate-500 ml-1">(+${formatMoney(z.surcharge)})</span>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    // Load default (todo)
+    HeatmapModule.loadAndRender('all');
+}
+
+function updateHeatmapStats() {
+    if (!window.HeatmapModule) return;
+    const s = HeatmapModule.getStats();
+    document.getElementById('hm-stat-orders').textContent = s.totalOrders;
+    document.getElementById('hm-stat-addresses').textContent = `${s.geocoded}/${s.uniqueAddresses}`;
+    document.getElementById('hm-stat-repeat').textContent = s.repeatCustomers;
 }
 
 // ─── Modal Problema ──────────────────────────────────────────
