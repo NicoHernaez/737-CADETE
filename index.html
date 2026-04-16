@@ -1706,7 +1706,7 @@ document.addEventListener('geofence:error', (e) => {
         if (error || !data || data.is_active === false) {
             localStorage.removeItem(SESSION_KEY); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
