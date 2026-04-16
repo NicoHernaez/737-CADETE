@@ -14,6 +14,8 @@
     <link rel="icon" href="https://7tres7.com/Empanada-avatar.png">
     <link rel="apple-touch-icon" href="https://7tres7.com/Empanada-avatar.png">
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
     <script src="/geocoding.js" defer></script>
@@ -306,27 +308,29 @@
             </div>
         </div>
 
-        <!-- Sección ACTIVO -->
-        <section id="section-active" class="hidden">
-            <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1">En entrega</h2>
-            <div id="active-container"></div>
-        </section>
-
-        <!-- Sección PENDIENTES -->
-        <section id="section-pending">
+        <!-- Sección ENTREGAS (sin aceptar/rechazar — cadete solo entrega) -->
+        <section id="section-deliveries">
             <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1 flex items-center justify-between">
-                <span>Pendientes</span>
-                <span id="pending-count" class="text-slate-500"></span>
+                <span>Tus entregas</span>
+                <span id="deliveries-count" class="text-slate-500"></span>
             </h2>
-            <div id="pending-container" class="space-y-2"></div>
+            <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state general -->
+        <!-- Empty state -->
         <div id="empty-state" class="glass-card p-8 text-center">
             <div class="text-4xl mb-2 opacity-60">🛵</div>
             <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
+
+        <!-- Mapa fleet (solo encargado) -->
+        <section id="section-fleet-map" class="hidden">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1">Mapa cadetes</h2>
+            <div class="glass-card overflow-hidden" style="border-radius:1rem">
+                <div id="fleet-map" style="height:300px;width:100%;background:#1a1a2e"></div>
+            </div>
+        </section>
 
         <!-- Sección MI CIERRE (cadete individual) -->
         <section id="section-my-settlement" class="glass-card p-4 space-y-3">
@@ -672,7 +676,7 @@ async function enterHome() {
     await loadZones();
     await loadDriverStatus();
     await loadOrders();
-    if (isEncargado) await loadAllCadetes();
+    if (isEncargado) { await loadAllCadetes(); initFleetMap(); }
     subscribeRealtime();
     showScreen('screen-home');
 }
@@ -719,6 +723,9 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     if (state.geofence) state.geofence.stop();
     if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
+    if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
+    if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; _fleetMarkers = {}; }
+    stopLiveTimers();
     if (state.session) {
         await db.from('staff').update({ driver_status: 'offline' }).eq('id', state.session.id).then(() => {}, () => {});
     }
@@ -784,42 +791,47 @@ function subscribeRealtime() {
 }
 
 // ─── Render ─────────────────────────────────────────────────
+// ─── Timer en vivo ───────────────────────────────────────────
+let _timerInterval = null;
+function startLiveTimers() {
+    stopLiveTimers();
+    _timerInterval = setInterval(() => {
+        document.querySelectorAll('[data-timer-from]').forEach(el => {
+            const from = el.dataset.timerFrom;
+            if (!from) return;
+            const secs = Math.max(0, Math.floor((Date.now() - new Date(from).getTime()) / 1000));
+            const m = Math.floor(secs / 60);
+            const s = secs % 60;
+            el.textContent = `${m}:${String(s).padStart(2, '0')}`;
+        });
+    }, 1000);
+}
+function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
+
 function renderOrders() {
-    const active = state.orders.find(o => o.accepted_at && !o.delivered_at);
-    const pending = state.orders.filter(o => !o.accepted_at && !o.delivered_at);
+    const undelivered = state.orders.filter(o => !o.delivered_at);
     const delivered = state.orders.filter(o => o.delivered_at);
 
-    // Active
-    const activeEl = document.getElementById('section-active');
-    const activeContainer = document.getElementById('active-container');
-    if (active) {
-        activeEl.classList.remove('hidden');
-        activeContainer.innerHTML = renderActiveCard(active);
-        wireActiveCard(active);
-    } else {
-        activeEl.classList.add('hidden');
-        activeContainer.innerHTML = '';
-    }
+    const container = document.getElementById('deliveries-container');
+    const countEl = document.getElementById('deliveries-count');
 
-    // Pending
-    const pendingContainer = document.getElementById('pending-container');
-    const pendingCountEl = document.getElementById('pending-count');
-    if (pending.length) {
-        pendingContainer.innerHTML = pending.map(o => renderPendingCard(o)).join('');
-        pendingCountEl.textContent = pending.length;
-        pending.forEach(o => wirePendingCard(o));
+    if (undelivered.length) {
+        document.getElementById('section-deliveries').classList.remove('hidden');
+        countEl.textContent = undelivered.length;
+        container.innerHTML = undelivered.map(o => renderDeliveryCard(o)).join('');
+        undelivered.forEach(o => wireDeliveryCard(o));
+        startLiveTimers();
     } else {
-        pendingContainer.innerHTML = '';
-        pendingCountEl.textContent = '';
+        document.getElementById('section-deliveries').classList.add('hidden');
+        container.innerHTML = '';
+        countEl.textContent = '';
+        stopLiveTimers();
     }
-    document.getElementById('section-pending').classList.toggle('hidden', !pending.length);
 
     // Empty state
-    const anyVisible = active || pending.length;
-    document.getElementById('empty-state').classList.toggle('hidden', !!anyVisible);
-    if (!anyVisible) {
-        const sub = document.getElementById('empty-state-sub');
-        sub.textContent = state.driverStatus === 'online'
+    document.getElementById('empty-state').classList.toggle('hidden', !!undelivered.length);
+    if (!undelivered.length) {
+        document.getElementById('empty-state-sub').textContent = state.driverStatus === 'online'
             ? 'Esperando que Caja te asigne pedidos…'
             : 'Poneté online para empezar a recibir entregas.';
     }
@@ -827,10 +839,11 @@ function renderOrders() {
     // Settlement / cierre
     renderSettlement(delivered);
 
-    // Geofence management: arrancar para active si no está activo todavía
-    if (active && !state.geocodeFailed.has(active.id)) {
-        if (state.geofenceOrderId !== active.id) startGeofenceForOrder(active);
-    } else if (!active && state.geofence && state.geofence.isActive()) {
+    // Geofence: arrancar para el primer pedido no entregado
+    const first = undelivered[0];
+    if (first && !state.geocodeFailed.has(first.id)) {
+        if (state.geofenceOrderId !== first.id) startGeofenceForOrder(first);
+    } else if (!first && state.geofence && state.geofence.isActive()) {
         state.geofence.stop();
         state.geofenceOrderId = null;
         hideGeoBanner();
@@ -841,70 +854,63 @@ function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
 
-function renderActiveCard(o) {
+function renderItemsList(items) {
+    if (!items || !Array.isArray(items) || !items.length) return '';
+    const lines = items.slice(0, 12).map(it => {
+        const qty = it.quantity || 1;
+        const name = it.label || it.name || it.productId || '?';
+        return `<div class="flex justify-between text-xs text-slate-300/80">
+            <span>${qty}× ${escHtml(name)}</span>
+            ${it.price ? `<span class="text-slate-500">${formatMoney(it.price * qty)}</span>` : ''}
+        </div>`;
+    });
+    if (items.length > 12) lines.push(`<div class="text-xs text-slate-500">+${items.length - 12} más</div>`);
+    return `<details class="mt-2"><summary class="text-xs text-slate-400 cursor-pointer hover:text-slate-300">Ver items (${items.length})</summary><div class="mt-1.5 space-y-0.5 pl-1">${lines.join('')}</div></details>`;
+}
+
+function renderDeliveryCard(o) {
     const name = escHtml(getCustomerName(o));
     const phone = getCustomerPhone(o);
     const addr = escHtml(o.delivery_address || 'Sin dirección');
-    const pay = escHtml(formatPaymentMethod(o.payment_method));
+    const payStyle = getPayStyle(o.payment_method);
     const total = formatMoney(o.total);
-    const ago = formatAgo(o.accepted_at || o.created_at);
-    const phoneBtn = phone
-        ? `<a href="tel:${encodeURIComponent(phone)}" class="btn-ghost inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs">📞 ${escHtml(phone)}</a>`
-        : '';
+    const timerFrom = o.created_at;
+    const items = typeof o.items === 'string' ? JSON.parse(o.items || '[]') : (o.items || []);
+
+    const phoneBtns = phone ? `
+        <div class="flex gap-2 mb-3">
+            <a href="tel:${encodeURIComponent(phone)}" class="btn-glow-green flex-1 py-2.5 rounded-lg font-semibold text-center text-sm">📞 Llamar ${escHtml(phone)}</a>
+            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">💬</a>
+        </div>` : '';
+
     return `
-      <div class="glass-card-emerald order-card p-4" data-order-id="${o.id}">
-        <div class="flex items-start justify-between gap-2 mb-2">
+      <div class="glass-card-amber order-card p-4" data-order-id="${o.id}">
+        <div class="flex items-start justify-between gap-2 mb-1.5">
             <div>
-                <div class="text-xs text-emerald-300/70 uppercase tracking-wider">#${o.order_number || '—'}</div>
+                <div class="text-xs text-amber-300/70 uppercase tracking-wider flex items-center gap-2">
+                    #${o.order_number || '—'}
+                    <span class="font-mono font-bold text-amber-200" data-timer-from="${timerFrom}">0:00</span>
+                </div>
                 <div class="font-bold text-lg leading-tight mt-0.5">${name}</div>
             </div>
             <div class="text-right">
                 <div class="text-lg font-bold">${total}</div>
-                <div class="text-xs text-slate-400">${pay}</div>
+                <div class="text-xs font-medium" style="color:${payStyle.color}">${payStyle.icon} ${payStyle.label}</div>
             </div>
         </div>
         <div class="text-sm text-slate-200 mb-2">📍 ${addr}</div>
-        <div class="flex items-center justify-between text-xs text-slate-400 mb-3">
-            <span>${ago}</span>
-            ${phoneBtn}
-        </div>
-        <div class="grid grid-cols-2 gap-2 mb-2">
+        ${renderItemsList(items)}
+        ${phoneBtns}
+        <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
             <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
-        <button data-act="problem" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-300">⚠️ Reportar problema</button>
+        <button data-act="problem" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-300 mt-2">⚠️ Reportar problema</button>
       </div>
     `;
 }
 
-function renderPendingCard(o) {
-    const name = escHtml(getCustomerName(o));
-    const addr = escHtml(o.delivery_address || 'Sin dirección');
-    const total = formatMoney(o.total);
-    const ago = formatAgo(o.created_at);
-    const pay = escHtml(formatPaymentMethod(o.payment_method));
-    return `
-      <div class="glass-card order-card p-4" data-order-id="${o.id}">
-        <div class="flex items-start justify-between gap-2 mb-1.5">
-            <div>
-                <div class="text-xs text-slate-400">#${o.order_number || '—'} · ${ago}</div>
-                <div class="font-semibold mt-0.5">${name}</div>
-            </div>
-            <div class="text-right">
-                <div class="font-bold">${total}</div>
-                <div class="text-xs text-slate-400">${pay}</div>
-            </div>
-        </div>
-        <div class="text-sm text-slate-300 mb-3">📍 ${addr}</div>
-        <div class="grid grid-cols-2 gap-2">
-            <button data-act="accept" class="btn-glow-blue py-2.5 rounded-lg font-semibold">✅ Aceptar</button>
-            <button data-act="reject" class="btn-ghost py-2.5 rounded-lg font-semibold text-slate-300">❌ Rechazar</button>
-        </div>
-      </div>
-    `;
-}
-
-function wireActiveCard(o) {
+function wireDeliveryCard(o) {
     const card = document.querySelector(`[data-order-id="${o.id}"]`);
     if (!card) return;
     card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
@@ -912,37 +918,9 @@ function wireActiveCard(o) {
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
 }
 
-function wirePendingCard(o) {
-    const card = document.querySelector(`[data-order-id="${o.id}"]`);
-    if (!card) return;
-    card.querySelector('[data-act="accept"]').addEventListener('click', () => acceptOrder(o));
-    card.querySelector('[data-act="reject"]').addEventListener('click', () => rejectOrder(o));
-}
-
 // ─── Actions ─────────────────────────────────────────────────
-async function acceptOrder(order) {
-    const { error } = await db.from('orders').update({
-        accepted_at: new Date().toISOString(),
-        driver_id: state.session.id      // aseguramos el vínculo UUID también
-    }).eq('id', order.id);
-    if (error) { showToast('No se pudo aceptar el pedido', 'error'); return; }
-    // Ponemos al cadete en busy
-    await db.from('staff').update({ driver_status: 'busy' }).eq('id', state.session.id);
-    applyStatusUI('busy');
     showToast('Pedido aceptado', 'success');
     vibrateSoft();
-    await loadOrders();
-}
-
-async function rejectOrder(order) {
-    if (!confirm('¿Rechazar este pedido? Vuelve a Caja para reasignar.')) return;
-    const { error } = await db.from('orders').update({
-        assigned_to: null,
-        driver_id: null,
-        accepted_at: null
-    }).eq('id', order.id);
-    if (error) { showToast('No se pudo rechazar el pedido', 'error'); return; }
-    showToast('Pedido rechazado — vuelve a Caja', 'info');
     await loadOrders();
 }
 
@@ -1284,6 +1262,82 @@ async function loadAllCadetes() {
             </div>
         </div>`;
     }).join('');
+}
+
+// ─── Fleet Map (Encargado) ────────────────────────────────────
+let _fleetMap = null;
+let _fleetMarkers = {};
+let _fleetInterval = null;
+const GP_CENTER = [-35.6566, -63.7568]; // General Pico
+
+function initFleetMap() {
+    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    if (!isEncargado || !window.L) return;
+    document.getElementById('section-fleet-map').classList.remove('hidden');
+
+    if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; }
+    _fleetMap = L.map('fleet-map', { zoomControl: true, attributionControl: false })
+        .setView(GP_CENTER, 14);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19
+    }).addTo(_fleetMap);
+
+    // Forzar resize por si el container estaba hidden
+    setTimeout(() => _fleetMap.invalidateSize(), 200);
+
+    updateFleetMarkers();
+    _fleetInterval = setInterval(updateFleetMarkers, 15000);
+}
+
+async function updateFleetMarkers() {
+    if (!_fleetMap) return;
+    const { data: cadetes } = await db.from('staff')
+        .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true);
+    if (!cadetes) return;
+
+    const seen = new Set();
+    cadetes.forEach(c => {
+        seen.add(c.id);
+        if (!c.last_location_lat || !c.last_location_lng) return;
+
+        const statusColor = c.driver_status === 'online' ? '#22c55e'
+            : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
+        const statusLabel = c.driver_status === 'online' ? 'Online'
+            : c.driver_status === 'busy' ? 'En entrega' : 'Offline';
+
+        const icon = L.divIcon({
+            className: '',
+            html: `<div style="
+                background:${statusColor};
+                width:32px;height:32px;border-radius:50%;
+                display:flex;align-items:center;justify-content:center;
+                font-size:16px;font-weight:bold;color:white;
+                border:2px solid rgba(255,255,255,0.3);
+                box-shadow:0 0 12px ${statusColor}80;
+            ">${(c.name||'?').charAt(0)}</div>`,
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+
+        const ago = c.last_location_at ? formatAgo(c.last_location_at) : 'sin dato';
+        const popup = `<div style="color:#111;font-size:13px"><b>${escHtml(c.name)}</b><br>${statusLabel} · ${ago}</div>`;
+
+        if (_fleetMarkers[c.id]) {
+            _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]);
+            _fleetMarkers[c.id].setIcon(icon);
+            _fleetMarkers[c.id].setPopupContent(popup);
+        } else {
+            _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon })
+                .bindPopup(popup)
+                .addTo(_fleetMap);
+        }
+    });
+    // Limpiar markers de cadetes que ya no existen
+    for (const id of Object.keys(_fleetMarkers)) {
+        if (!seen.has(id)) { _fleetMap.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
+    }
 }
 
 // ─── Modal Problema ──────────────────────────────────────────
