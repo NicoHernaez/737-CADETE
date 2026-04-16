@@ -215,14 +215,9 @@
 
     const { data: orders } = await query;
 
-    // 2) Clientes con dirección (para ver todas las ubicaciones aunque no tengan pedidos en el período)
-    const { data: customers } = await _db.from('customers')
-      .select('id, name, phone, address')
-      .not('address', 'is', null).neq('address', '');
-
-    // 3) Traer todo el geocode_cache
+    // 2) Traer todo el geocode_cache (339+ puntos geocodeados)
     const { data: allCache } = await _db.from('geocode_cache')
-      .select('address_key, lat, lng, found')
+      .select('address_key, original_address, lat, lng, found')
       .eq('found', true);
     const cacheMap = {};
     (allCache || []).forEach(c => { cacheMap[c.address_key] = c; });
@@ -238,22 +233,26 @@
       if (lat && lng) orderPoints.push({ lat, lng, addr: o.delivery_address, total: Number(o.total) || 0 });
     });
 
-    // 5) Agrupar pedidos por dirección
+    // 5) Empezar con TODOS los puntos geocodeados (339+) como base gris
     const byAddr = {};
-    orderPoints.forEach(p => {
-      const k = _normalizeKey(p.addr);
-      if (!byAddr[k]) byAddr[k] = { lat: p.lat, lng: p.lng, addr: p.addr, count: 0, total: 0, source: 'order' };
-      byAddr[k].count++;
-      byAddr[k].total += p.total;
+    (allCache || []).forEach(c => {
+      byAddr[c.address_key] = {
+        lat: parseFloat(c.lat), lng: parseFloat(c.lng),
+        addr: c.original_address || c.address_key,
+        count: 0, total: 0, source: 'cache'
+      };
     });
 
-    // 6) Agregar clientes que NO tienen pedidos en el período (puntos grises)
-    (customers || []).forEach(c => {
-      const k = _normalizeKey(c.address);
-      if (byAddr[k]) return; // ya tiene pedidos
-      const cached = cacheMap[k];
-      if (!cached) return;
-      byAddr[k] = { lat: parseFloat(cached.lat), lng: parseFloat(cached.lng), addr: c.address, count: 0, total: 0, source: 'customer' };
+    // 6) Sumar pedidos del período encima de los puntos
+    orderPoints.forEach(p => {
+      const k = _normalizeKey(p.addr);
+      if (byAddr[k]) {
+        byAddr[k].count++;
+        byAddr[k].total += p.total;
+        byAddr[k].source = 'order';
+      } else {
+        byAddr[k] = { lat: p.lat, lng: p.lng, addr: p.addr, count: 1, total: p.total, source: 'order' };
+      }
     });
 
     // 7) Render
@@ -292,9 +291,9 @@
     });
 
     const withOrders = sorted.filter(a => a.count > 0).length;
-    const withoutOrders = sorted.filter(a => a.count === 0).length;
+    const totalPoints = sorted.length;
     document.getElementById('enc-heatmap-status').textContent =
-      `${(orders||[]).length} pedidos · ${withOrders} direcciones activas · ${withoutOrders} clientes sin pedidos`;
+      `${(orders||[]).length} pedidos · ${withOrders} con pedidos · ${totalPoints} puntos en mapa`;
   }
 
   // ─── Background geocoding (procesa direcciones de clientes sin cache)
