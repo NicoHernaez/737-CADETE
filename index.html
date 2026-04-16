@@ -19,6 +19,9 @@
     <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
     <script src="/heatmap.js" defer></script>
     <script src="/barrios.js" defer></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" defer></script>
+    <script src="/encargado.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
     <script src="/geocoding.js" defer></script>
@@ -220,6 +223,52 @@
             background: rgba(59,130,246,0.15); border-color: rgba(59,130,246,0.4);
             color: #60a5fa;
         }
+        /* Encargado desktop layout */
+        .enc-layout {
+            display: flex; height: 100vh; height: 100dvh; overflow: hidden;
+        }
+        .enc-map-panel {
+            flex: 1; display: flex; flex-direction: column; min-width: 0;
+        }
+        .enc-sidebar {
+            width: 280px; min-width: 280px;
+            background: rgba(255,255,255,0.02);
+            border-left: 1px solid rgba(255,255,255,0.06);
+            overflow-y: auto;
+            display: flex; flex-direction: column;
+        }
+        .enc-sidebar-section {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .enc-sidebar-title {
+            font-size: 0.65rem; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.06em;
+            color: #64748b; margin-bottom: 0.5rem;
+        }
+        .enc-tabs {
+            display: flex; gap: 2px; padding: 6px;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .enc-tab {
+            padding: 0.4rem 0.85rem; border-radius: 0.4rem;
+            font-size: 0.8rem; font-weight: 500; color: #94a3b8;
+            background: transparent; transition: all 0.15s; cursor: pointer;
+        }
+        .enc-tab:hover { background: rgba(255,255,255,0.05); }
+        .enc-tab.active { background: rgba(59,130,246,0.15); color: #60a5fa; }
+        .enc-sub-tabs { display: flex; gap: 4px; padding: 4px 8px; background: rgba(0,0,0,0.2); }
+        .enc-zone-panel { padding: 6px 10px; background: rgba(0,0,0,0.2); border-bottom: 1px solid rgba(255,255,255,0.06); }
+        .enc-map-container { flex: 1; background: #1a1a2e; }
+
+        /* Leaflet draw toolbar dark theme */
+        .leaflet-draw-toolbar a { background-color: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
+        .leaflet-draw-toolbar a:hover { background-color: #334155 !important; }
+        .leaflet-draw-actions { background-color: #1e293b !important; }
+        .leaflet-draw-actions a { color: #e2e8f0 !important; background-color: #1e293b !important; }
+        .leaflet-draw-actions a:hover { background-color: #334155 !important; }
+
         .barrio-label {
             background: rgba(0,0,0,0.6) !important;
             border: none !important;
@@ -468,6 +517,59 @@
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
         7Tres7 Cadete · Fase 1
     </footer>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCREEN ENCARGADO (desktop 80/20, solo 2302515656)
+     ═══════════════════════════════════════════════════════════ -->
+<div id="screen-encargado" class="screen">
+    <div class="enc-layout">
+        <!-- LEFT 80% — Map -->
+        <div class="enc-map-panel">
+            <div class="enc-tabs">
+                <button data-enc-tab="fleet" class="enc-tab active">🛵 Fleet</button>
+                <button data-enc-tab="heatmap" class="enc-tab">🔥 Dónde piden</button>
+                <button data-enc-tab="zones" class="enc-tab">🗺️ Zonas</button>
+                <span class="flex-1"></span>
+                <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
+                <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
+            </div>
+
+            <!-- Heatmap period filters -->
+            <div id="enc-heatmap-filters" class="hidden enc-sub-tabs">
+                <button data-enc-period="all" class="heatmap-period-btn active">Todo</button>
+                <button data-enc-period="month" class="heatmap-period-btn">Mes</button>
+                <button data-enc-period="week" class="heatmap-period-btn">Semana</button>
+                <button data-enc-period="today" class="heatmap-period-btn">Hoy</button>
+            </div>
+
+            <!-- Zone editor panel -->
+            <div id="enc-zone-editor" class="hidden enc-zone-panel">
+                <div class="text-xs text-slate-400 mb-2">Dibujá polígonos en el mapa para crear zonas. Click en una zona existente para editarla.</div>
+                <div id="enc-zone-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+            </div>
+
+            <div id="enc-map" class="enc-map-container"></div>
+        </div>
+
+        <!-- RIGHT 20% — Sidebar -->
+        <div class="enc-sidebar">
+            <div class="enc-sidebar-section">
+                <h3 class="enc-sidebar-title">Cadetes</h3>
+                <div id="enc-sidebar-cadetes" class="space-y-0.5"></div>
+            </div>
+
+            <div class="enc-sidebar-section">
+                <h3 class="enc-sidebar-title">Pedidos activos</h3>
+                <div id="enc-sidebar-active" class="space-y-0"></div>
+            </div>
+
+            <div class="enc-sidebar-section">
+                <h3 class="enc-sidebar-title">Hoy</h3>
+                <div id="enc-sidebar-stats" class="space-y-1"></div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
@@ -755,8 +857,23 @@ async function enterHome() {
     initGeofence();
     await loadZones();
     await loadDriverStatus();
+
+    // Encargado desktop → panel dedicado
+    if (window.EncargadoModule && EncargadoModule.isEncargado(s)) {
+        const ok = await EncargadoModule.init({ db, session: s });
+        if (ok) {
+            // Encargado logout
+            document.getElementById('enc-logout').addEventListener('click', async () => {
+                EncargadoModule.destroy();
+                localStorage.removeItem(SESSION_KEY);
+                state.session = null;
+                showScreen('screen-login');
+            });
+            return;
+        }
+    }
+
     await loadOrders();
-    if (isEncargado) { await loadAllCadetes(); initFleetMap(); initHeatmap(); }
     subscribeRealtime();
     showScreen('screen-home');
 }
