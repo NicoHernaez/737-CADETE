@@ -1,10 +1,9 @@
 // ============================================================
 // encargado.js — Panel desktop para Nico (2302515656)
 // ============================================================
-// Layout 80/20: mapa grande + sidebar derecha.
-// Tabs: Fleet (cadetes vivo) / Heatmap (dónde piden) / Zonas (editor)
-// Sidebar: cadetes, pedidos activos, resumen cierre.
-// Zonas editables con Leaflet.draw → guardadas en delivery_zones.
+// Layout 80/20: mapa grande + sidebar.
+// Main tabs: Fleet / Heatmap / Editor
+// Editor sub-modes: Mapa (overlay) / Zonas (circles) / Barrios (polygons)
 // ============================================================
 
 (function (global) {
@@ -12,29 +11,36 @@
 
   const ENCARGADO_PHONE = '2302515656';
   const GP_CENTER = [-35.6571, -63.7573];
-
-  // Plano municipal georeferenciado (esquinas calibradas con Google Maps)
-  // Ajustar si el overlay queda corrido — mover de a 0.001 (~100m)
-  const PLANO_BOUNDS = [
-    [-35.6895, -63.7905],  // SW corner (bottom-left)
-    [-35.6220, -63.7155]   // NE corner (top-right)
-  ];
   const PLANO_URL = '/plano-gp.png';
+  const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
+  const DEFAULT_BOUNDS = [[-35.6895, -63.7905], [-35.6220, -63.7155]];
+  const NUDGE = 0.0003; // ~33m per click
+  const SCALE = 0.0005; // scale step
 
   let _map = null;
-  let _currentTab = 'fleet';
   let _db = null;
   let _session = null;
-  let _zones = [];
-  let _zoneLayers = [];  // { layer, zone } para editar
-  let _drawControl = null;
-  let _drawnItems = null;
+  let _currentTab = 'fleet';
+  let _currentEditMode = null;
+
+  // Layers
+  let _planoOverlay = null;
+  let _planoBounds = null;
   let _fleetMarkers = {};
   let _fleetInterval = null;
   let _heatLayer = null;
   let _heatMarkerGroup = null;
   let _sidebarInterval = null;
-  let _planoOverlay = null;
+
+  // Editor state
+  let _zones = [];
+  let _barrios = [];
+  let _zoneLayers = [];
+  let _barrioLayers = [];
+  let _drawControl = null;
+  let _drawnItems = null;
+  let _circlePreview = null;
+  let _circleCenter = null;
 
   // ─── Init ──────────────────────────────────────────────────
   function isEncargado(session) {
@@ -46,10 +52,10 @@
     _session = opts.session;
     if (!isEncargado(_session)) return false;
 
-    // Hide ALL screens, show encargado layout
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById('screen-encargado').classList.add('active');
 
+    _planoBounds = _loadPlanoBounds();
     await _loadZones();
     _initMap();
     _switchTab('fleet');
@@ -63,26 +69,18 @@
     if (_map) { _map.remove(); _map = null; }
     _fleetMarkers = {};
     _zoneLayers = [];
+    _barrioLayers = [];
   }
 
   // ─── Map ───────────────────────────────────────────────────
   function _initMap() {
     if (_map) _map.remove();
-    _map = L.map('enc-map', {
-      zoomControl: true,
-      attributionControl: false
-    }).setView(GP_CENTER, 14);
-
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19
-    }).addTo(_map);
-
+    _map = L.map('enc-map', { zoomControl: true, attributionControl: false }).setView(GP_CENTER, 14);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(_map);
     _drawnItems = new L.FeatureGroup().addTo(_map);
     _heatMarkerGroup = L.layerGroup().addTo(_map);
-
     setTimeout(() => _map && _map.invalidateSize(), 200);
 
-    // Tab buttons
     document.querySelectorAll('[data-enc-tab]').forEach(btn => {
       btn.addEventListener('click', () => _switchTab(btn.dataset.encTab));
     });
@@ -90,11 +88,10 @@
 
   function _switchTab(tab) {
     _currentTab = tab;
-    document.querySelectorAll('[data-enc-tab]').forEach(b => {
-      b.classList.toggle('active', b.dataset.encTab === tab);
-    });
+    _currentEditMode = null;
+    document.querySelectorAll('[data-enc-tab]').forEach(b => b.classList.toggle('active', b.dataset.encTab === tab));
 
-    // Clean layers
+    // Clean
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
     _fleetMarkers = {};
@@ -102,21 +99,30 @@
     _heatMarkerGroup.clearLayers();
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
-    _zoneLayers.forEach(zl => _map.removeLayer(zl.layer));
-    _zoneLayers = [];
+    _clearEditorLayers();
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
+    _map.off('click');
 
-    document.getElementById('enc-zone-editor').classList.add('hidden');
+    // Hide all editor panels
+    document.getElementById('enc-editor-panel').classList.add('hidden');
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
-    if (_planoOverlay) { try { _map.removeLayer(_planoOverlay); } catch(_){} _planoOverlay = null; }
 
     if (tab === 'fleet') _initFleetTab();
     else if (tab === 'heatmap') _initHeatmapTab();
-    else if (tab === 'zones') _initZonesTab();
+    else if (tab === 'editor') _initEditorTab();
+  }
+
+  function _clearEditorLayers() {
+    _zoneLayers.forEach(zl => { try { _map.removeLayer(zl.layer); } catch(_){} });
+    _zoneLayers = [];
+    _barrioLayers.forEach(bl => { try { _map.removeLayer(bl.layer); } catch(_){} });
+    _barrioLayers = [];
   }
 
   // ─── Fleet tab ─────────────────────────────────────────────
   function _initFleetTab() {
-    _renderZonePolygons(0.06);
+    _renderAllZonesAndBarrios(0.06);
     _updateFleetMarkers();
     _fleetInterval = setInterval(_updateFleetMarkers, 12000);
   }
@@ -127,24 +133,21 @@
       .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
       .in('role', ['cadete', 'Cadete']).eq('is_active', true);
     if (!cadetes) return;
-
     const seen = new Set();
     cadetes.forEach(c => {
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
-      const color = c.driver_status === 'online' ? '#22c55e'
-        : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
+      const color = c.driver_status === 'online' ? '#22c55e' : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
       const icon = L.divIcon({
         className: '',
-        html: `<div style="background:${color};width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:white;border:2px solid rgba(255,255,255,0.3);box-shadow:0 0 14px ${color}80">${(c.name || '?').charAt(0)}</div>`,
+        html: `<div style="background:${color};width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:white;border:2px solid rgba(255,255,255,0.3);box-shadow:0 0 14px ${color}80">${(c.name||'?').charAt(0)}</div>`,
         iconSize: [36, 36], iconAnchor: [18, 18]
       });
-      const status = c.driver_status === 'online' ? 'Online' : c.driver_status === 'busy' ? 'En entrega' : 'Offline';
-      const popup = `<b>${_esc(c.name)}</b><br>${status}`;
       if (_fleetMarkers[c.id]) {
         _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
       } else {
-        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon }).bindPopup(popup).addTo(_map);
+        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon })
+          .bindPopup(`<b>${_esc(c.name)}</b><br>${c.driver_status}`).addTo(_map);
       }
     });
     for (const id of Object.keys(_fleetMarkers)) {
@@ -154,9 +157,8 @@
 
   // ─── Heatmap tab ───────────────────────────────────────────
   function _initHeatmapTab() {
-    _renderZonePolygons(0.04);
+    _renderAllZonesAndBarrios(0.04);
     document.getElementById('enc-heatmap-filters').classList.remove('hidden');
-
     document.querySelectorAll('[data-enc-period]').forEach(btn => {
       btn.onclick = () => {
         document.querySelectorAll('[data-enc-period]').forEach(b => b.classList.remove('active'));
@@ -170,40 +172,29 @@
   async function _loadHeatmapData(period) {
     let query = _db.from('orders')
       .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
-      .eq('delivery_type', 'delivery')
-      .not('delivery_address', 'is', null)
+      .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
       .order('created_at', { ascending: false });
-
     const now = new Date();
     if (period === 'today') { const s = new Date(now); s.setHours(0,0,0,0); query = query.gte('created_at', s.toISOString()); }
     else if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
     else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
-
     const { data: orders } = await query;
     if (!orders) return;
 
-    // Use geocode_cache for addresses without coords
     const needGeo = orders.filter(o => !o.delivery_lat);
     if (needGeo.length) {
       const keys = [...new Set(needGeo.map(o => _normalizeKey(o.delivery_address)))];
-      const { data: cached } = await _db.from('geocode_cache')
-        .select('address_key, lat, lng, found').in('address_key', keys);
-      const cacheMap = {};
-      (cached || []).forEach(c => { if (c.found) cacheMap[c.address_key] = c; });
+      const { data: cached } = await _db.from('geocode_cache').select('address_key, lat, lng, found').in('address_key', keys);
+      const cm = {};
+      (cached || []).forEach(c => { if (c.found) cm[c.address_key] = c; });
       orders.forEach(o => {
-        if (!o.delivery_lat) {
-          const c = cacheMap[_normalizeKey(o.delivery_address)];
-          if (c) { o.delivery_lat = parseFloat(c.lat); o.delivery_lng = parseFloat(c.lng); }
-        }
+        if (!o.delivery_lat) { const c = cm[_normalizeKey(o.delivery_address)]; if (c) { o.delivery_lat = parseFloat(c.lat); o.delivery_lng = parseFloat(c.lng); } }
       });
     }
 
-    const points = orders.filter(o => o.delivery_lat && o.delivery_lng)
-      .map(o => [parseFloat(o.delivery_lat), parseFloat(o.delivery_lng), 0.5]);
-
+    const points = orders.filter(o => o.delivery_lat).map(o => [parseFloat(o.delivery_lat), parseFloat(o.delivery_lng), 0.5]);
     if (_heatLayer) _map.removeLayer(_heatLayer);
     _heatMarkerGroup.clearLayers();
-
     if (points.length && window.L.heatLayer) {
       _heatLayer = L.heatLayer(points, {
         radius: 30, blur: 22, maxZoom: 17, max: 1.0,
@@ -211,114 +202,172 @@
       }).addTo(_map);
     }
 
-    // Small markers
     const byAddr = {};
     orders.filter(o => o.delivery_lat).forEach(o => {
       const k = _normalizeKey(o.delivery_address);
       if (!byAddr[k]) byAddr[k] = { lat: o.delivery_lat, lng: o.delivery_lng, addr: o.delivery_address, count: 0, total: 0 };
-      byAddr[k].count++;
-      byAddr[k].total += Number(o.total) || 0;
+      byAddr[k].count++; byAddr[k].total += Number(o.total) || 0;
     });
     Object.values(byAddr).forEach(a => {
       const sz = Math.min(8 + a.count * 2, 20);
       const c = a.count >= 5 ? '#ef4444' : a.count >= 3 ? '#f59e0b' : '#3b82f6';
-      const icon = L.divIcon({
-        className: '', iconSize: [sz, sz], iconAnchor: [sz/2, sz/2],
-        html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${c};opacity:0.7;border:1px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:8px;color:white;font-weight:bold">${a.count > 1 ? a.count : ''}</div>`
-      });
-      L.marker([a.lat, a.lng], { icon })
-        .bindPopup(`<b>${_esc(a.addr)}</b><br>${a.count} pedidos · $${a.total.toLocaleString('es-AR')}`)
-        .addTo(_heatMarkerGroup);
+      L.marker([a.lat, a.lng], {
+        icon: L.divIcon({ className: '', iconSize: [sz,sz], iconAnchor: [sz/2,sz/2],
+          html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${c};opacity:0.7;border:1px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:8px;color:white;font-weight:bold">${a.count>1?a.count:''}</div>` })
+      }).bindPopup(`<b>${_esc(a.addr)}</b><br>${a.count} pedidos · $${a.total.toLocaleString('es-AR')}`).addTo(_heatMarkerGroup);
+    });
+    document.getElementById('enc-heatmap-status').textContent = `${orders.length} pedidos · ${points.length} geocodeadas`;
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // EDITOR TAB — 3 sub-modes: Mapa / Zonas / Barrios
+  // ═════════════════════════════════════════════════════════════
+  function _initEditorTab() {
+    document.getElementById('enc-editor-panel').classList.remove('hidden');
+    _showPlano();
+
+    document.querySelectorAll('[data-edit-mode]').forEach(btn => {
+      btn.onclick = () => _switchEditMode(btn.dataset.editMode);
     });
 
-    document.getElementById('enc-heatmap-status').textContent =
-      `${orders.length} pedidos · ${Object.keys(byAddr).length} direcciones · ${points.length} geocodeadas`;
+    _switchEditMode('mapa');
   }
 
-  // ─── Zones editor tab ─────────────────────────────────────
-  function _initZonesTab() {
-    document.getElementById('enc-zone-editor').classList.remove('hidden');
+  function _switchEditMode(mode) {
+    _currentEditMode = mode;
+    document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
 
-    // Plano municipal como overlay
-    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
-    _planoOverlay = L.imageOverlay(PLANO_URL, PLANO_BOUNDS, {
-      opacity: 0.35,
-      interactive: false
+    // Hide all mode panels
+    document.getElementById('enc-mode-mapa').classList.add('hidden');
+    document.getElementById('enc-mode-zonas').classList.add('hidden');
+    document.getElementById('enc-mode-barrios').classList.add('hidden');
+
+    if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
+    _drawnItems.clearLayers();
+    _clearEditorLayers();
+    if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
+    _map.off('click');
+
+    document.getElementById('enc-mode-' + mode).classList.remove('hidden');
+    _renderAllZonesAndBarrios(mode === 'mapa' ? 0 : 0.15);
+
+    if (mode === 'mapa') _initMapMode();
+    else if (mode === 'zonas') _initZonasMode();
+    else if (mode === 'barrios') _initBarriosMode();
+  }
+
+  // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
+  function _initMapMode() {
+    _showPlano(0.5);
+    _renderOverlayControls();
+  }
+
+  function _showPlano(opacity) {
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); }
+    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, {
+      opacity: opacity || 0.35, interactive: false
     }).addTo(_map);
 
-    // Slider de opacidad
     const slider = document.getElementById('enc-plano-opacity');
     if (slider) {
-      slider.value = 35;
-      slider.oninput = () => {
-        if (_planoOverlay) _planoOverlay.setOpacity(slider.value / 100);
-      };
+      slider.value = (opacity || 0.35) * 100;
+      slider.oninput = () => { if (_planoOverlay) _planoOverlay.setOpacity(slider.value / 100); };
     }
-    // Toggle plano
-    const toggle = document.getElementById('enc-plano-toggle');
-    if (toggle) {
-      toggle.checked = true;
-      toggle.onchange = () => {
-        if (toggle.checked && !_map.hasLayer(_planoOverlay)) _planoOverlay.addTo(_map);
-        else if (!toggle.checked && _map.hasLayer(_planoOverlay)) _map.removeLayer(_planoOverlay);
-      };
-    }
-
-    _renderZonePolygons(0.2, true);
-
-    if (window.L.Control.Draw) {
-      _drawControl = new L.Control.Draw({
-        position: 'topleft',
-        draw: {
-          polygon: { shapeOptions: { color: '#3b82f6', fillOpacity: 0.15, weight: 2 } },
-          polyline: false, rectangle: false, circle: false, circlemarker: false, marker: false
-        },
-        edit: { featureGroup: _drawnItems, remove: true }
-      });
-      _map.addControl(_drawControl);
-
-      _map.off('draw:created').on('draw:created', async (e) => {
-        const layer = e.layer;
-        _drawnItems.addLayer(layer);
-        const coords = layer.getLatLngs()[0].map(ll => [ll.lat, ll.lng]);
-        const name = prompt('Nombre de la zona:');
-        if (!name) { _drawnItems.removeLayer(layer); return; }
-        const surcharge = parseInt(prompt('Recargo por envío (ej: 500):') || '0', 10);
-        const color = prompt('Color (ej: #3b82f6):') || '#3b82f6';
-
-        const { data, error } = await _db.from('delivery_zones').insert({
-          name, surcharge, color, polygon: coords, is_active: true, sort_order: _zones.length + 1
-        }).select().single();
-
-        if (error) { alert('Error guardando: ' + error.message); _drawnItems.removeLayer(layer); return; }
-        await _loadZones();
-        _switchTab('zones');
-      });
-    }
-
-    _renderZoneList();
   }
 
-  function _renderZonePolygons(opacity, editable) {
-    _zoneLayers.forEach(zl => _map.removeLayer(zl.layer));
-    _zoneLayers = [];
+  function _renderOverlayControls() {
+    const moveUp = () => _nudgePlano(-NUDGE, 0);
+    const moveDown = () => _nudgePlano(NUDGE, 0);
+    const moveLeft = () => _nudgePlano(0, -NUDGE);
+    const moveRight = () => _nudgePlano(0, NUDGE);
+    const scaleUp = () => _scalePlano(SCALE);
+    const scaleDown = () => _scalePlano(-SCALE);
+    const reset = () => { _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()]; _savePlanoBounds(); _refreshPlano(); };
+    const save = () => { _savePlanoBounds(); _showToast('Posición guardada'); };
 
+    document.getElementById('btn-plano-up').onclick = moveUp;
+    document.getElementById('btn-plano-down').onclick = moveDown;
+    document.getElementById('btn-plano-left').onclick = moveLeft;
+    document.getElementById('btn-plano-right').onclick = moveRight;
+    document.getElementById('btn-plano-bigger').onclick = scaleUp;
+    document.getElementById('btn-plano-smaller').onclick = scaleDown;
+    document.getElementById('btn-plano-reset').onclick = reset;
+    document.getElementById('btn-plano-save').onclick = save;
+  }
+
+  function _nudgePlano(dLat, dLng) {
+    _planoBounds[0][0] += dLat; _planoBounds[0][1] += dLng;
+    _planoBounds[1][0] += dLat; _planoBounds[1][1] += dLng;
+    _refreshPlano();
+  }
+  function _scalePlano(delta) {
+    _planoBounds[0][0] -= delta; _planoBounds[0][1] -= delta;
+    _planoBounds[1][0] += delta; _planoBounds[1][1] += delta;
+    _refreshPlano();
+  }
+  function _refreshPlano() {
+    if (_planoOverlay) _map.removeLayer(_planoOverlay);
+    const opacity = (document.getElementById('enc-plano-opacity')?.value || 35) / 100;
+    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, { opacity, interactive: false }).addTo(_map);
+  }
+
+  function _loadPlanoBounds() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLANO_BOUNDS_KEY));
+      if (saved && saved[0] && saved[1]) return saved;
+    } catch(_) {}
+    return [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
+  }
+  function _savePlanoBounds() {
+    localStorage.setItem(PLANO_BOUNDS_KEY, JSON.stringify(_planoBounds));
+  }
+
+  // ─── Mode 2: ZONAS (circles) ──────────────────────────────
+  function _initZonasMode() {
+    _showPlano(0.2);
+    _renderZoneCircles();
+    _renderZoneList();
+
+    const addBtn = document.getElementById('btn-add-zone-circle');
+    if (addBtn) {
+      addBtn.onclick = () => {
+        _showToast('Clickeá en el mapa para colocar el centro del círculo');
+        _map.once('click', (e) => {
+          _circleCenter = e.latlng;
+          const radius = parseInt(document.getElementById('input-zone-radius')?.value || '800', 10);
+          const name = prompt('Nombre de la zona:');
+          if (!name) return;
+          const surcharge = parseInt(prompt('Recargo envío ($):') || '0', 10);
+          const color = prompt('Color (#hex):', '#3b82f6') || '#3b82f6';
+
+          _saveZone({
+            name, surcharge, color,
+            polygon: { type: 'circle', center: [e.latlng.lat, e.latlng.lng], radius }
+          });
+        });
+      };
+    }
+  }
+
+  function _renderZoneCircles() {
+    _zones.filter(z => z.polygon && z.polygon.type === 'circle').forEach(z => {
+      const circle = L.circle(z.polygon.center, {
+        radius: z.polygon.radius,
+        color: z.color || '#3b82f6',
+        weight: 2,
+        fillColor: z.color || '#3b82f6',
+        fillOpacity: 0.08,
+        dashArray: '6 4'
+      }).addTo(_map);
+      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer: circle, zone: z });
+    });
+    // Also render polygon-type zones (legacy)
     _zones.filter(z => z.polygon && Array.isArray(z.polygon)).forEach(z => {
       const poly = L.polygon(z.polygon, {
-        color: z.color || '#3b82f6',
-        weight: editable ? 2.5 : 1.5,
-        fillColor: z.color || '#3b82f6',
-        fillOpacity: opacity,
-        dashArray: editable ? null : '4 4'
+        color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.08, dashArray: '6 4'
       }).addTo(_map);
-
-      poly.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
-      const fmt = '$' + (z.surcharge || 0).toLocaleString('es-AR');
-      poly.bindPopup(`<b>${_esc(z.name)}</b><br>Recargo: ${fmt}`);
-
-      if (editable) {
-        _drawnItems.addLayer(poly);
-      }
+      poly.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
       _zoneLayers.push({ layer: poly, zone: z });
     });
   }
@@ -327,51 +376,176 @@
     const el = document.getElementById('enc-zone-list');
     if (!el) return;
     if (!_zones.length) {
-      el.innerHTML = '<div class="text-sm text-slate-500 py-4 text-center">Sin zonas — dibujá la primera en el mapa</div>';
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — agregá la primera</div>';
       return;
     }
     el.innerHTML = _zones.map(z => {
-      const hasPolygon = z.polygon && Array.isArray(z.polygon) && z.polygon.length > 0;
-      return `<div class="flex items-center justify-between py-2 px-3 rounded-lg" style="background:${z.color}15;border-left:3px solid ${z.color}">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-full" style="background:${z.color}"></div>
-          <div>
-            <div class="text-sm font-medium text-slate-200">${_esc(z.name)}</div>
-            <div class="text-xs text-slate-500">${hasPolygon ? z.polygon.length + ' puntos' : 'Sin polígono'} · +$${(z.surcharge||0).toLocaleString('es-AR')}</div>
-          </div>
+      const info = z.polygon?.type === 'circle' ? `${z.polygon.radius}m` : (z.polygon ? 'polígono' : 'sin forma');
+      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
+        <div>
+          <span class="text-sm text-slate-200">${_esc(z.name)}</span>
+          <span class="text-xs text-slate-500 ml-1">${info} · +$${(z.surcharge||0).toLocaleString('es-AR')}</span>
         </div>
         <div class="flex gap-1">
-          <button onclick="EncargadoModule._editZone('${z.id}')" class="text-xs px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-slate-400">Editar</button>
-          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-2 py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400">×</button>
+          <button onclick="EncargadoModule._editZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">Editar</button>
+          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20">×</button>
         </div>
       </div>`;
     }).join('');
   }
 
-  async function _editZone(zoneId) {
-    const z = _zones.find(z => z.id === zoneId);
+  async function _saveZone(data) {
+    const { error } = await _db.from('delivery_zones').insert({
+      name: data.name, surcharge: data.surcharge, color: data.color,
+      polygon: data.polygon, is_active: true, sort_order: _zones.length + 1
+    });
+    if (error) { alert('Error: ' + error.message); return; }
+    await _loadZones();
+    _switchEditMode('zonas');
+  }
+
+  async function _editZone(id) {
+    const z = _zones.find(z => z.id === id);
     if (!z) return;
     const name = prompt('Nombre:', z.name);
     if (name === null) return;
-    const surcharge = parseInt(prompt('Recargo:', z.surcharge) || '0', 10);
+    const surcharge = parseInt(prompt('Recargo ($):', z.surcharge) || '0', 10);
     const color = prompt('Color:', z.color) || z.color;
+    let radius = null;
+    if (z.polygon?.type === 'circle') {
+      radius = parseInt(prompt('Radio (metros):', z.polygon.radius) || z.polygon.radius, 10);
+    }
 
-    await _db.from('delivery_zones').update({ name, surcharge, color }).eq('id', zoneId);
+    const update = { name, surcharge, color };
+    if (radius && z.polygon?.type === 'circle') {
+      update.polygon = { ...z.polygon, radius };
+    }
+    await _db.from('delivery_zones').update(update).eq('id', id);
     await _loadZones();
-    _switchTab('zones');
+    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
+    else if (_currentEditMode === 'barrios') _switchEditMode('barrios');
   }
 
-  async function _deleteZone(zoneId) {
-    if (!confirm('¿Eliminar esta zona?')) return;
-    await _db.from('delivery_zones').delete().eq('id', zoneId);
+  async function _deleteZone(id) {
+    if (!confirm('¿Eliminar?')) return;
+    await _db.from('delivery_zones').delete().eq('id', id);
     await _loadZones();
-    _switchTab('zones');
+    if (_currentEditMode) _switchEditMode(_currentEditMode);
+  }
+
+  // ─── Mode 3: BARRIOS (polygons/rectangles) ─────────────────
+  function _initBarriosMode() {
+    _showPlano(0.25);
+    _renderBarrioPolygons();
+    _renderBarrioList();
+
+    if (window.L.Control.Draw) {
+      _drawControl = new L.Control.Draw({
+        position: 'topleft',
+        draw: {
+          polygon: { shapeOptions: { color: '#a78bfa', fillOpacity: 0.1, weight: 2 } },
+          rectangle: { shapeOptions: { color: '#a78bfa', fillOpacity: 0.1, weight: 2 } },
+          polyline: false, circle: false, circlemarker: false, marker: false
+        },
+        edit: { featureGroup: _drawnItems, remove: true }
+      });
+      _map.addControl(_drawControl);
+
+      _map.off('draw:created').on('draw:created', async (e) => {
+        const layer = e.layer;
+        _drawnItems.addLayer(layer);
+        let coords;
+        if (layer instanceof L.Rectangle) {
+          const b = layer.getBounds();
+          coords = { type: 'rectangle', bounds: [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] };
+        } else {
+          coords = layer.getLatLngs()[0].map(ll => [ll.lat, ll.lng]);
+        }
+        const name = prompt('Nombre del barrio:');
+        if (!name) { _drawnItems.removeLayer(layer); return; }
+        const color = prompt('Color (#hex):', '#a78bfa') || '#a78bfa';
+
+        await _db.from('delivery_zones').insert({
+          name, surcharge: 0, color, polygon: coords, is_active: true,
+          sort_order: _zones.length + 1, description: 'barrio'
+        });
+        await _loadZones();
+        _switchEditMode('barrios');
+      });
+    }
+  }
+
+  function _renderBarrioPolygons() {
+    _zones.filter(z => z.description === 'barrio' && z.polygon).forEach(z => {
+      let layer;
+      if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
+        layer = L.rectangle(z.polygon.bounds, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.1
+        });
+      } else if (Array.isArray(z.polygon)) {
+        layer = L.polygon(z.polygon, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.1
+        });
+      } else return;
+
+      layer.addTo(_map);
+      layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      _barrioLayers.push({ layer, barrio: z });
+    });
+  }
+
+  function _renderBarrioList() {
+    const el = document.getElementById('enc-barrio-list');
+    if (!el) return;
+    const barrios = _zones.filter(z => z.description === 'barrio');
+    if (!barrios.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin barrios — dibujá el primero</div>';
+      return;
+    }
+    el.innerHTML = barrios.map(z => {
+      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
+        <span class="text-sm text-slate-200">${_esc(z.name)}</span>
+        <div class="flex gap-1">
+          <button onclick="EncargadoModule._editZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">Editar</button>
+          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20">×</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ─── Render all zones + barrios (for fleet/heatmap view) ───
+  function _renderAllZonesAndBarrios(opacity) {
+    _zones.forEach(z => {
+      if (!z.polygon) return;
+      let layer;
+      if (z.polygon.type === 'circle') {
+        layer = L.circle(z.polygon.center, {
+          radius: z.polygon.radius, color: z.color, weight: 1.5,
+          fillColor: z.color, fillOpacity: opacity, dashArray: '6 4'
+        });
+      } else if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
+        layer = L.rectangle(z.polygon.bounds, {
+          color: z.color, weight: 1.5, fillColor: z.color, fillOpacity: opacity,
+          dashArray: z.description === 'barrio' ? null : '6 4'
+        });
+      } else if (Array.isArray(z.polygon)) {
+        layer = L.polygon(z.polygon, {
+          color: z.color, weight: 1.5, fillColor: z.color, fillOpacity: opacity,
+          dashArray: z.description === 'barrio' ? null : '6 4'
+        });
+      }
+      if (layer) {
+        layer.addTo(_map);
+        layer.bindTooltip(z.name, { permanent: opacity > 0.05, direction: 'center', className: 'barrio-label' });
+        if (z.description === 'barrio') _barrioLayers.push({ layer, barrio: z });
+        else _zoneLayers.push({ layer, zone: z });
+      }
+    });
   }
 
   // ─── Zones DB ──────────────────────────────────────────────
   async function _loadZones() {
-    const { data } = await _db.from('delivery_zones')
-      .select('*').eq('is_active', true).order('sort_order');
+    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
     _zones = data || [];
   }
 
@@ -382,62 +556,51 @@
   }
 
   async function _updateSidebar() {
-    // Cadetes
     const { data: cadetes } = await _db.from('staff')
       .select('id, name, driver_status, total_deliveries')
       .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
-
     const today = new Date(); today.setHours(0,0,0,0);
     const { data: todayOrders } = await _db.from('orders')
-      .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, customer_notes, delivery_address, created_at')
-      .eq('delivery_type', 'delivery')
-      .gte('created_at', today.toISOString())
+      .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, created_at')
+      .eq('delivery_type', 'delivery').gte('created_at', today.toISOString())
       .order('created_at', { ascending: false });
-
     const orders = todayOrders || [];
     const active = orders.filter(o => !o.delivered_at);
     const delivered = orders.filter(o => o.delivered_at);
 
-    // Cadete cards
     const cadeteEl = document.getElementById('enc-sidebar-cadetes');
     if (cadeteEl && cadetes) {
       cadeteEl.innerHTML = cadetes.map(c => {
         const dot = c.driver_status === 'online' ? '#22c55e' : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
-        const label = c.driver_status === 'online' ? 'Online' : c.driver_status === 'busy' ? 'Entregando' : 'Off';
-        const myDelivered = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
         const myActive = active.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
+        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
         return `<div class="flex items-center gap-2 py-1.5">
           <div class="w-2 h-2 rounded-full shrink-0" style="background:${dot}"></div>
           <span class="text-sm text-slate-200 flex-1 truncate">${_esc(c.name)}</span>
-          ${myActive ? `<span class="text-xs bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">${myActive} activo</span>` : ''}
-          <span class="text-xs text-slate-500">${myDelivered} ent.</span>
+          ${myActive ? `<span class="text-xs bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">${myActive}</span>` : ''}
+          <span class="text-xs text-slate-500">${myDone} ent.</span>
         </div>`;
       }).join('');
     }
 
-    // Active orders
     const activeEl = document.getElementById('enc-sidebar-active');
     if (activeEl) {
-      if (active.length) {
-        activeEl.innerHTML = active.map(o => {
-          const name = _parseCustomerName(o);
-          return `<div class="text-xs py-1.5 border-b border-white/5">
-            <div class="flex justify-between"><span class="text-slate-200">#${o.order_number} ${_esc(name)}</span><span class="text-amber-400 font-medium">$${(o.total||0).toLocaleString('es-AR')}</span></div>
-            <div class="text-slate-500 truncate">${_esc(o.delivery_address || '')}</div>
-          </div>`;
-        }).join('');
-      } else {
-        activeEl.innerHTML = '<div class="text-xs text-slate-600 py-2">Sin pedidos activos</div>';
-      }
+      activeEl.innerHTML = active.length ? active.map(o => {
+        const name = _parseCustomerName(o);
+        return `<div class="text-xs py-1.5 border-b border-white/5">
+          <div class="flex justify-between"><span class="text-slate-200">#${o.order_number} ${_esc(name)}</span><span class="text-amber-400 font-medium">$${(o.total||0).toLocaleString('es-AR')}</span></div>
+          <div class="text-slate-500 truncate">${_esc(o.delivery_address || '')}</div>
+        </div>`;
+      }).join('') : '<div class="text-xs text-slate-600 py-2">Sin pedidos activos</div>';
     }
 
-    // Stats
     const statsEl = document.getElementById('enc-sidebar-stats');
     if (statsEl) {
-      const totalRevenue = delivered.reduce((s, o) => s + (Number(o.total) || 0), 0);
-      statsEl.innerHTML = `<div class="flex justify-between text-xs"><span class="text-slate-500">Entregados</span><span class="text-slate-200 font-bold">${delivered.length}</span></div>
+      const rev = delivered.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      statsEl.innerHTML = `
+        <div class="flex justify-between text-xs"><span class="text-slate-500">Entregados</span><span class="text-slate-200 font-bold">${delivered.length}</span></div>
         <div class="flex justify-between text-xs"><span class="text-slate-500">En curso</span><span class="text-amber-400 font-bold">${active.length}</span></div>
-        <div class="flex justify-between text-xs"><span class="text-slate-500">Revenue</span><span class="text-emerald-400 font-bold">$${totalRevenue.toLocaleString('es-AR')}</span></div>`;
+        <div class="flex justify-between text-xs"><span class="text-slate-500">Revenue</span><span class="text-emerald-400 font-bold">$${rev.toLocaleString('es-AR')}</span></div>`;
     }
   }
 
@@ -445,11 +608,17 @@
   function _esc(s) { return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
   function _normalizeKey(a) { return String(a||'').trim().toLowerCase().replace(/[.,;:#°\-]+/g,' ').replace(/\s+/g,' ').trim(); }
   function _parseCustomerName(o) {
-    if (o.customer_notes) {
-      const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i);
-      if (m) return m[1].trim();
-    }
+    if (o.customer_notes) { const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i); if (m) return m[1].trim(); }
     return o.customer_name || 'Cliente';
+  }
+  function _showToast(msg) {
+    const old = document.querySelector('.toast');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.className = 'toast toast-success';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2000);
   }
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone };

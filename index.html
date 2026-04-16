@@ -269,6 +269,15 @@
         .leaflet-draw-actions a { color: #e2e8f0 !important; background-color: #1e293b !important; }
         .leaflet-draw-actions a:hover { background-color: #334155 !important; }
 
+        .enc-nudge-btn {
+            width: 28px; height: 28px; border-radius: 4px;
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+            color: #cbd5e1; font-size: 14px; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.1s;
+        }
+        .enc-nudge-btn:hover { background: rgba(255,255,255,0.12); }
+        .enc-nudge-btn:active { background: rgba(59,130,246,0.2); transform: scale(0.95); }
+
         .barrio-label {
             background: rgba(0,0,0,0.6) !important;
             border: none !important;
@@ -529,7 +538,7 @@
             <div class="enc-tabs">
                 <button data-enc-tab="fleet" class="enc-tab active">🛵 Fleet</button>
                 <button data-enc-tab="heatmap" class="enc-tab">🔥 Dónde piden</button>
-                <button data-enc-tab="zones" class="enc-tab">🗺️ Zonas</button>
+                <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
@@ -543,19 +552,59 @@
                 <button data-enc-period="today" class="heatmap-period-btn">Hoy</button>
             </div>
 
-            <!-- Zone editor panel -->
-            <div id="enc-zone-editor" class="hidden enc-zone-panel">
-                <div class="flex items-center justify-between mb-2">
-                    <div class="text-xs text-slate-400">Dibujá polígonos en el mapa. El plano municipal te sirve de guía.</div>
-                    <div class="flex items-center gap-3 shrink-0">
-                        <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer">
-                            <input type="checkbox" id="enc-plano-toggle" checked class="accent-blue-500">
-                            Plano
-                        </label>
-                        <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-20 h-1 accent-blue-500">
+            <!-- Editor panel (3 sub-modes) -->
+            <div id="enc-editor-panel" class="hidden">
+                <!-- Sub-mode tabs -->
+                <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06)">
+                    <button data-edit-mode="mapa" class="heatmap-period-btn active">📐 Mapa</button>
+                    <button data-edit-mode="zonas" class="heatmap-period-btn">⭕ Zonas</button>
+                    <button data-edit-mode="barrios" class="heatmap-period-btn">🏘️ Barrios</button>
+                    <span class="flex-1"></span>
+                    <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-24 h-1 accent-blue-500 self-center">
+                </div>
+
+                <!-- Mode 1: Mapa (ajustar overlay) -->
+                <div id="enc-mode-mapa" class="hidden enc-zone-panel">
+                    <div class="text-xs text-slate-400 mb-2">Mové el plano hasta que coincida con el mapa de fondo.</div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="flex gap-0.5">
+                            <button id="btn-plano-up" class="enc-nudge-btn">↑</button>
+                        </div>
+                        <div class="flex gap-0.5">
+                            <button id="btn-plano-left" class="enc-nudge-btn">←</button>
+                            <button id="btn-plano-down" class="enc-nudge-btn">↓</button>
+                            <button id="btn-plano-right" class="enc-nudge-btn">→</button>
+                        </div>
+                        <div class="flex gap-0.5 ml-2">
+                            <button id="btn-plano-bigger" class="enc-nudge-btn">+</button>
+                            <button id="btn-plano-smaller" class="enc-nudge-btn">−</button>
+                        </div>
+                        <div class="flex gap-1 ml-auto">
+                            <button id="btn-plano-reset" class="text-xs px-2 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Reset</button>
+                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">Fijar</button>
+                        </div>
                     </div>
                 </div>
-                <div id="enc-zone-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+
+                <!-- Mode 2: Zonas (círculos) -->
+                <div id="enc-mode-zonas" class="hidden enc-zone-panel">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="text-xs text-slate-400">Zonas circulares para precios de envío.</div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs text-slate-500">Radio:</label>
+                            <input type="number" id="input-zone-radius" value="800" min="100" max="5000" step="100" class="input-dark w-20 px-2 py-1 rounded text-xs text-center">
+                            <span class="text-xs text-slate-600">m</span>
+                            <button id="btn-add-zone-circle" class="text-xs px-3 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">+ Zona</button>
+                        </div>
+                    </div>
+                    <div id="enc-zone-list" class="space-y-1 max-h-32 overflow-y-auto"></div>
+                </div>
+
+                <!-- Mode 3: Barrios (polígonos/rectángulos) -->
+                <div id="enc-mode-barrios" class="hidden enc-zone-panel">
+                    <div class="text-xs text-slate-400 mb-2">Dibujá barrios con polígonos o rectángulos. Usá las herramientas de la izquierda del mapa.</div>
+                    <div id="enc-barrio-list" class="space-y-1 max-h-32 overflow-y-auto"></div>
+                </div>
             </div>
 
             <div id="enc-map" class="enc-map-container"></div>
