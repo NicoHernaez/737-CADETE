@@ -46,7 +46,7 @@
       attributionControl: false
     }).setView(GP_CENTER, 14);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
       maxZoom: 19
     }).addTo(_map);
 

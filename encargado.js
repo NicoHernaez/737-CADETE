@@ -11,7 +11,9 @@
 
   const ENCARGADO_PHONE = '2302515656';
   const GP_CENTER = [-35.6571, -63.7573];
+  const LOCAL_7TRES7 = [-35.6571, -63.7573]; // Ubicación del local
   const PLANO_URL = '/plano-gp.png';
+  const COLOR_OPTIONS = ['#22c55e','#3b82f6','#f59e0b','#ef4444','#a78bfa','#ec4899','#06b6d4','#84cc16'];
   const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
   const DEFAULT_BOUNDS = [[-35.6895, -63.7905], [-35.6220, -63.7155]];
   const NUDGE = 0.0003; // ~33m per click
@@ -76,7 +78,30 @@
   function _initMap() {
     if (_map) _map.remove();
     _map = L.map('enc-map', { zoomControl: true, attributionControl: false }).setView(GP_CENTER, 14);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(_map);
+
+    // Google Maps tiles (mapa real interactivo)
+    const gmaps = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      maxZoom: 20, attribution: '© Google Maps'
+    });
+    const satellite = L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
+      maxZoom: 20, attribution: '© Google Maps'
+    });
+    const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19
+    });
+    gmaps.addTo(_map);
+    L.control.layers({ 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark }, null, { position: 'topright' }).addTo(_map);
+
+    // Pin del local 7Tres7
+    const localIcon = L.divIcon({
+      className: '',
+      html: `<div style="background:#ef4444;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4)">🏪</div>`,
+      iconSize: [28, 28], iconAnchor: [14, 14]
+    });
+    L.marker(LOCAL_7TRES7, { icon: localIcon, zIndexOffset: 1000 })
+      .bindPopup('<b>7Tres7</b><br>El local')
+      .addTo(_map);
+
     _drawnItems = new L.FeatureGroup().addTo(_map);
     _heatMarkerGroup = L.layerGroup().addTo(_map);
     setTimeout(() => _map && _map.invalidateSize(), 200);
@@ -388,30 +413,74 @@
   }
 
   // ─── Mode 2: ZONAS (circles) ──────────────────────────────
+  let _drawingCircle = false;
+  let _previewCircle = null;
+
   function _initZonasMode() {
-    _showPlano(0.2);
+    _showPlano(0.15);
     _renderZoneCircles();
     _renderZoneList();
 
-    const addBtn = document.getElementById('btn-add-zone-circle');
-    if (addBtn) {
-      addBtn.onclick = () => {
-        _showToast('Clickeá en el mapa para colocar el centro del círculo');
-        _map.once('click', (e) => {
-          _circleCenter = e.latlng;
-          const radius = parseInt(document.getElementById('input-zone-radius')?.value || '800', 10);
-          const name = prompt('Nombre de la zona:');
-          if (!name) return;
-          const surcharge = parseInt(prompt('Recargo envío ($):') || '0', 10);
-          const color = prompt('Color (#hex):', '#3b82f6') || '#3b82f6';
+    // Leaflet.draw circle tool
+    if (window.L.Control.Draw) {
+      _drawControl = new L.Control.Draw({
+        position: 'topleft',
+        draw: {
+          circle: { shapeOptions: { color: '#3b82f6', fillOpacity: 0.1, weight: 2, dashArray: '6 4' } },
+          polygon: false, polyline: false, rectangle: false, circlemarker: false, marker: false
+        },
+        edit: { featureGroup: _drawnItems, remove: false }
+      });
+      _map.addControl(_drawControl);
 
-          _saveZone({
-            name, surcharge, color,
-            polygon: { type: 'circle', center: [e.latlng.lat, e.latlng.lng], radius }
-          });
-        });
-      };
+      _map.off('draw:created').on('draw:created', (e) => {
+        const layer = e.layer;
+        const center = layer.getLatLng();
+        const radius = Math.round(layer.getRadius());
+        // Show inline form instead of prompts
+        _showZoneForm(center, radius, layer);
+      });
     }
+  }
+
+  function _showZoneForm(center, radius, previewLayer) {
+    if (previewLayer) _drawnItems.addLayer(previewLayer);
+    const form = document.getElementById('enc-zone-form');
+    if (!form) return;
+    form.classList.remove('hidden');
+    document.getElementById('zone-form-radius').textContent = radius + 'm';
+    document.getElementById('zone-form-name').value = '';
+    document.getElementById('zone-form-surcharge').value = '0';
+    // Color buttons
+    const colorContainer = document.getElementById('zone-form-colors');
+    colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
+      `<button class="w-6 h-6 rounded-full border-2 ${i === 0 ? 'border-white' : 'border-transparent'}" style="background:${c}" data-color="${c}"></button>`
+    ).join('');
+    let selectedColor = COLOR_OPTIONS[0];
+    colorContainer.querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => {
+        colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
+        btn.style.borderColor = 'white';
+        selectedColor = btn.dataset.color;
+        if (previewLayer) { previewLayer.setStyle({ color: selectedColor, fillColor: selectedColor }); }
+      };
+    });
+
+    document.getElementById('zone-form-save').onclick = async () => {
+      const name = document.getElementById('zone-form-name').value.trim();
+      if (!name) { _showToast('Poné un nombre'); return; }
+      const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
+      form.classList.add('hidden');
+      if (previewLayer) _drawnItems.removeLayer(previewLayer);
+      await _saveZone({
+        name, surcharge, color: selectedColor,
+        polygon: { type: 'circle', center: [center.lat, center.lng], radius }
+      });
+    };
+    document.getElementById('zone-form-cancel').onclick = () => {
+      form.classList.add('hidden');
+      if (previewLayer) _drawnItems.removeLayer(previewLayer);
+    };
   }
 
   function _renderZoneCircles() {
