@@ -37,8 +37,8 @@
     _session = opts.session;
     if (!isEncargado(_session)) return false;
 
-    // Hide mobile home, show encargado layout
-    document.getElementById('screen-home').classList.remove('active');
+    // Hide ALL screens, show encargado layout
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     document.getElementById('screen-encargado').classList.add('active');
 
     await _loadZones();
