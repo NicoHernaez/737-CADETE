@@ -11,7 +11,7 @@
 
   const ENCARGADO_PHONE = '2302515656';
   const GP_CENTER = [-35.6571, -63.7573];
-  const LOCAL_7TRES7 = [-35.6571, -63.7573]; // Ubicación del local
+  const LOCAL_7TRES7 = [-35.6606454, -63.7539181]; // 737 Resto — Calle 18 n 737 entre 15 y 17
   const PLANO_URL = '/plano-gp.png';
   const COLOR_OPTIONS = ['#22c55e','#3b82f6','#f59e0b','#ef4444','#a78bfa','#ec4899','#06b6d4','#84cc16'];
   const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
@@ -272,6 +272,7 @@
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
+    if (_zoneDrawing) _cancelZoneDraw();
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
 
@@ -413,48 +414,84 @@
   }
 
   // ─── Mode 2: ZONAS (circles) ──────────────────────────────
-  let _drawingCircle = false;
-  let _previewCircle = null;
+  let _zoneDrawing = false;
+  let _zoneCenter = null;
+  let _zonePreview = null;
 
   function _initZonasMode() {
     _showPlano(0.15);
     _renderZoneCircles();
     _renderZoneList();
 
-    // Leaflet.draw circle tool
-    if (window.L.Control.Draw) {
-      _drawControl = new L.Control.Draw({
-        position: 'topleft',
-        draw: {
-          circle: { shapeOptions: { color: '#3b82f6', fillOpacity: 0.1, weight: 2, dashArray: '6 4' } },
-          polygon: false, polyline: false, rectangle: false, circlemarker: false, marker: false
-        },
-        edit: { featureGroup: _drawnItems, remove: false }
-      });
-      _map.addControl(_drawControl);
+    const drawBtn = document.getElementById('btn-start-zone-draw');
+    if (drawBtn) {
+      drawBtn.onclick = () => {
+        if (_zoneDrawing) { _cancelZoneDraw(); return; }
+        _zoneDrawing = true;
+        _zoneCenter = null;
+        drawBtn.textContent = '✕ Cancelar';
+        drawBtn.className = 'text-xs px-3 py-1.5 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold';
+        document.getElementById('zone-draw-hint').textContent = '① Clickeá en el mapa para el CENTRO de la zona';
+        document.getElementById('zone-draw-hint').classList.remove('hidden');
+        _map.getContainer().style.cursor = 'crosshair';
 
-      _map.off('draw:created').on('draw:created', (e) => {
-        const layer = e.layer;
-        const center = layer.getLatLng();
-        const radius = Math.round(layer.getRadius());
-        // Show inline form instead of prompts
-        _showZoneForm(center, radius, layer);
-      });
+        _map.on('click', _onZoneMapClick);
+        _map.on('mousemove', _onZoneMouseMove);
+      };
     }
   }
 
-  function _showZoneForm(center, radius, previewLayer) {
-    if (previewLayer) _drawnItems.addLayer(previewLayer);
+  function _onZoneMapClick(e) {
+    if (!_zoneDrawing) return;
+    if (!_zoneCenter) {
+      // First click = center
+      _zoneCenter = e.latlng;
+      _zonePreview = L.circle(_zoneCenter, {
+        radius: 100, color: '#3b82f6', fillColor: '#3b82f6',
+        fillOpacity: 0.1, weight: 2, dashArray: '6 4'
+      }).addTo(_map);
+      document.getElementById('zone-draw-hint').textContent = '② Clickeá de nuevo para fijar el RADIO (o mové el mouse)';
+    } else {
+      // Second click = set radius
+      const radius = Math.round(_zoneCenter.distanceTo(e.latlng));
+      _map.off('click', _onZoneMapClick);
+      _map.off('mousemove', _onZoneMouseMove);
+      _map.getContainer().style.cursor = '';
+      document.getElementById('zone-draw-hint').classList.add('hidden');
+      _showZoneForm(_zoneCenter, Math.max(radius, 50));
+    }
+  }
+
+  function _onZoneMouseMove(e) {
+    if (!_zoneDrawing || !_zoneCenter || !_zonePreview) return;
+    const radius = Math.round(_zoneCenter.distanceTo(e.latlng));
+    _zonePreview.setRadius(Math.max(radius, 50));
+    document.getElementById('zone-draw-hint').textContent = `② Radio: ${Math.max(radius, 50)}m — clickeá para fijar`;
+  }
+
+  function _cancelZoneDraw() {
+    _zoneDrawing = false;
+    _zoneCenter = null;
+    if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
+    _map.off('click', _onZoneMapClick);
+    _map.off('mousemove', _onZoneMouseMove);
+    _map.getContainer().style.cursor = '';
+    document.getElementById('zone-draw-hint').classList.add('hidden');
+    const btn = document.getElementById('btn-start-zone-draw');
+    if (btn) { btn.textContent = '⭕ Dibujar zona'; btn.className = 'text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold'; }
+  }
+
+  function _showZoneForm(center, radius) {
     const form = document.getElementById('enc-zone-form');
     if (!form) return;
     form.classList.remove('hidden');
     document.getElementById('zone-form-radius').textContent = radius + 'm';
     document.getElementById('zone-form-name').value = '';
     document.getElementById('zone-form-surcharge').value = '0';
-    // Color buttons
+
     const colorContainer = document.getElementById('zone-form-colors');
     colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
-      `<button class="w-6 h-6 rounded-full border-2 ${i === 0 ? 'border-white' : 'border-transparent'}" style="background:${c}" data-color="${c}"></button>`
+      `<button class="w-6 h-6 rounded-full border-2 ${i === 0 ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
     ).join('');
     let selectedColor = COLOR_OPTIONS[0];
     colorContainer.querySelectorAll('button').forEach(btn => {
@@ -462,7 +499,7 @@
         colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
         btn.style.borderColor = 'white';
         selectedColor = btn.dataset.color;
-        if (previewLayer) { previewLayer.setStyle({ color: selectedColor, fillColor: selectedColor }); }
+        if (_zonePreview) _zonePreview.setStyle({ color: selectedColor, fillColor: selectedColor });
       };
     });
 
@@ -471,7 +508,8 @@
       if (!name) { _showToast('Poné un nombre'); return; }
       const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
       form.classList.add('hidden');
-      if (previewLayer) _drawnItems.removeLayer(previewLayer);
+      if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
+      _cancelZoneDraw();
       await _saveZone({
         name, surcharge, color: selectedColor,
         polygon: { type: 'circle', center: [center.lat, center.lng], radius }
@@ -479,7 +517,8 @@
     };
     document.getElementById('zone-form-cancel').onclick = () => {
       form.classList.add('hidden');
-      if (previewLayer) _drawnItems.removeLayer(previewLayer);
+      if (_zonePreview) { _map.removeLayer(_zonePreview); _zonePreview = null; }
+      _cancelZoneDraw();
     };
   }
 

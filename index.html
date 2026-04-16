@@ -578,7 +578,12 @@
 
                 <!-- Mode 2: Zonas (círculos) -->
                 <div id="enc-mode-zonas" class="hidden enc-zone-panel">
-                    <div class="text-xs text-slate-400 mb-2">Usá la herramienta de círculo (izquierda del mapa) para dibujar zonas. Arrastrá el radio.</div>
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <span id="zone-draw-hint" class="hidden text-xs text-blue-300 font-medium"></span>
+                        </div>
+                        <button id="btn-start-zone-draw" class="text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">⭕ Dibujar zona</button>
+                    </div>
                     <div id="enc-zone-list" class="space-y-1 max-h-28 overflow-y-auto"></div>
                     <!-- Inline form after drawing a circle -->
                     <div id="enc-zone-form" class="hidden mt-2 p-3 rounded-lg bg-white/5 border border-white/10 space-y-2">
