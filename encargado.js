@@ -181,8 +181,10 @@
   }
 
   // ─── Heatmap tab ───────────────────────────────────────────
+  let _geocodingInProgress = false;
+
   function _initHeatmapTab() {
-    _renderBarrios(0.12, true);  // Solo barrios con labels
+    _renderBarrios(0.12, true);
     document.getElementById('enc-heatmap-filters').classList.remove('hidden');
     document.querySelectorAll('[data-enc-period]').forEach(btn => {
       btn.onclick = () => {
@@ -192,56 +194,169 @@
       };
     });
     _loadHeatmapData('all');
+    _startBackgroundGeocoding();
   }
 
   async function _loadHeatmapData(period) {
+    document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
+
+    // 1) Pedidos con filtro de período
     let query = _db.from('orders')
       .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
       .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
       .order('created_at', { ascending: false });
+
     const now = new Date();
-    if (period === 'today') { const s = new Date(now); s.setHours(0,0,0,0); query = query.gte('created_at', s.toISOString()); }
-    else if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
+    if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
     else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
+    else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
+    else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
+    // 'all' → sin filtro
+
     const { data: orders } = await query;
-    if (!orders) return;
 
-    const needGeo = orders.filter(o => !o.delivery_lat);
-    if (needGeo.length) {
-      const keys = [...new Set(needGeo.map(o => _normalizeKey(o.delivery_address)))];
-      const { data: cached } = await _db.from('geocode_cache').select('address_key, lat, lng, found').in('address_key', keys);
-      const cm = {};
-      (cached || []).forEach(c => { if (c.found) cm[c.address_key] = c; });
-      orders.forEach(o => {
-        if (!o.delivery_lat) { const c = cm[_normalizeKey(o.delivery_address)]; if (c) { o.delivery_lat = parseFloat(c.lat); o.delivery_lng = parseFloat(c.lng); } }
-      });
-    }
+    // 2) Clientes con dirección (para ver todas las ubicaciones aunque no tengan pedidos en el período)
+    const { data: customers } = await _db.from('customers')
+      .select('id, name, phone, address')
+      .not('address', 'is', null).neq('address', '');
 
-    const points = orders.filter(o => o.delivery_lat).map(o => [parseFloat(o.delivery_lat), parseFloat(o.delivery_lng), 0.5]);
+    // 3) Traer todo el geocode_cache
+    const { data: allCache } = await _db.from('geocode_cache')
+      .select('address_key, lat, lng, found')
+      .eq('found', true);
+    const cacheMap = {};
+    (allCache || []).forEach(c => { cacheMap[c.address_key] = c; });
+
+    // 4) Mapear pedidos a coordenadas
+    const orderPoints = [];
+    (orders || []).forEach(o => {
+      let lat = o.delivery_lat, lng = o.delivery_lng;
+      if (!lat) {
+        const c = cacheMap[_normalizeKey(o.delivery_address)];
+        if (c) { lat = parseFloat(c.lat); lng = parseFloat(c.lng); }
+      }
+      if (lat && lng) orderPoints.push({ lat, lng, addr: o.delivery_address, total: Number(o.total) || 0 });
+    });
+
+    // 5) Agrupar pedidos por dirección
+    const byAddr = {};
+    orderPoints.forEach(p => {
+      const k = _normalizeKey(p.addr);
+      if (!byAddr[k]) byAddr[k] = { lat: p.lat, lng: p.lng, addr: p.addr, count: 0, total: 0, source: 'order' };
+      byAddr[k].count++;
+      byAddr[k].total += p.total;
+    });
+
+    // 6) Agregar clientes que NO tienen pedidos en el período (puntos grises)
+    (customers || []).forEach(c => {
+      const k = _normalizeKey(c.address);
+      if (byAddr[k]) return; // ya tiene pedidos
+      const cached = cacheMap[k];
+      if (!cached) return;
+      byAddr[k] = { lat: parseFloat(cached.lat), lng: parseFloat(cached.lng), addr: c.address, count: 0, total: 0, source: 'customer' };
+    });
+
+    // 7) Render
     if (_heatLayer) _map.removeLayer(_heatLayer);
     _heatMarkerGroup.clearLayers();
-    if (points.length && window.L.heatLayer) {
-      _heatLayer = L.heatLayer(points, {
-        radius: 30, blur: 22, maxZoom: 17, max: 1.0,
+
+    const heatPoints = Object.values(byAddr).filter(a => a.count > 0)
+      .map(a => [a.lat, a.lng, Math.min(a.count * 0.3, 1)]);
+
+    if (heatPoints.length && window.L.heatLayer) {
+      _heatLayer = L.heatLayer(heatPoints, {
+        radius: 28, blur: 20, maxZoom: 17, max: 1.0,
         gradient: { 0.2:'#1e40af', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' }
       }).addTo(_map);
     }
 
-    const byAddr = {};
-    orders.filter(o => o.delivery_lat).forEach(o => {
-      const k = _normalizeKey(o.delivery_address);
-      if (!byAddr[k]) byAddr[k] = { lat: o.delivery_lat, lng: o.delivery_lng, addr: o.delivery_address, count: 0, total: 0 };
-      byAddr[k].count++; byAddr[k].total += Number(o.total) || 0;
+    // 8) Markers con (cantidad) al lado
+    const sorted = Object.values(byAddr).sort((a, b) => b.count - a.count);
+    sorted.forEach(a => {
+      const hasOrders = a.count > 0;
+      const sz = hasOrders ? Math.min(10 + a.count * 2.5, 26) : 6;
+      const color = !hasOrders ? '#475569' : a.count >= 5 ? '#ef4444' : a.count >= 3 ? '#f59e0b' : '#3b82f6';
+      const label = hasOrders ? `(${a.count})` : '';
+      const icon = L.divIcon({
+        className: '', iconSize: [sz + (label ? 30 : 0), sz], iconAnchor: [sz/2, sz/2],
+        html: `<div style="display:flex;align-items:center;gap:3px">
+          <div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:${hasOrders ? 0.85 : 0.35};border:1px solid rgba(255,255,255,${hasOrders ? 0.3 : 0.1})"></div>
+          ${label ? `<span style="font-size:10px;font-weight:bold;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.8)">${label}</span>` : ''}
+        </div>`
+      });
+      const totalFmt = a.total > 0 ? ` · $${a.total.toLocaleString('es-AR')}` : '';
+      const popup = hasOrders
+        ? `<b>${_esc(a.addr)}</b><br><b>${a.count} pedido${a.count>1?'s':''}</b>${totalFmt}`
+        : `<b>${_esc(a.addr)}</b><br><i style="color:#999">Cliente sin pedidos en este período</i>`;
+      L.marker([a.lat, a.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
     });
-    Object.values(byAddr).forEach(a => {
-      const sz = Math.min(8 + a.count * 2, 20);
-      const c = a.count >= 5 ? '#ef4444' : a.count >= 3 ? '#f59e0b' : '#3b82f6';
-      L.marker([a.lat, a.lng], {
-        icon: L.divIcon({ className: '', iconSize: [sz,sz], iconAnchor: [sz/2,sz/2],
-          html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${c};opacity:0.7;border:1px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:8px;color:white;font-weight:bold">${a.count>1?a.count:''}</div>` })
-      }).bindPopup(`<b>${_esc(a.addr)}</b><br>${a.count} pedidos · $${a.total.toLocaleString('es-AR')}`).addTo(_heatMarkerGroup);
-    });
-    document.getElementById('enc-heatmap-status').textContent = `${orders.length} pedidos · ${points.length} geocodeadas`;
+
+    const withOrders = sorted.filter(a => a.count > 0).length;
+    const withoutOrders = sorted.filter(a => a.count === 0).length;
+    document.getElementById('enc-heatmap-status').textContent =
+      `${(orders||[]).length} pedidos · ${withOrders} direcciones activas · ${withoutOrders} clientes sin pedidos`;
+  }
+
+  // ─── Background geocoding (procesa direcciones de clientes sin cache)
+  async function _startBackgroundGeocoding() {
+    if (_geocodingInProgress) return;
+
+    const { data: customers } = await _db.from('customers')
+      .select('address').not('address', 'is', null).neq('address', '');
+    if (!customers?.length) return;
+
+    const uniqueAddrs = [...new Set(customers.map(c => c.address).filter(a => a && a.trim().length > 3))];
+    const keys = uniqueAddrs.map(a => ({ addr: a, key: _normalizeKey(a) }));
+
+    // Check which ones are already cached
+    const allKeys = keys.map(k => k.key);
+    const { data: cached } = await _db.from('geocode_cache').select('address_key').in('address_key', allKeys);
+    const cachedSet = new Set((cached || []).map(c => c.address_key));
+    const toDo = keys.filter(k => !cachedSet.has(k.key));
+
+    if (!toDo.length) return;
+
+    _geocodingInProgress = true;
+    const statusEl = document.getElementById('enc-heatmap-status');
+    let done = 0;
+
+    for (const item of toDo) {
+      if (_currentTab !== 'heatmap') break; // stop if user switched tabs
+
+      done++;
+      if (done % 5 === 0 && statusEl) {
+        statusEl.textContent = `Geocodeando ${done}/${toDo.length}...`;
+      }
+
+      await new Promise(r => setTimeout(r, 1100)); // Nominatim rate limit
+
+      try {
+        const q = `${item.addr}, General Pico, La Pampa, Argentina`;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`);
+        if (!res.ok) continue;
+        const data = await res.json();
+
+        if (data?.length) {
+          const lat = parseFloat(data[0].lat), lng = parseFloat(data[0].lon);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            await _db.from('geocode_cache').upsert({
+              address_key: item.key, original_address: item.addr, lat, lng, found: true
+            }, { onConflict: 'address_key' });
+            continue;
+          }
+        }
+        await _db.from('geocode_cache').upsert({
+          address_key: item.key, original_address: item.addr, lat: null, lng: null, found: false
+        }, { onConflict: 'address_key' });
+      } catch (_) {}
+    }
+
+    _geocodingInProgress = false;
+    // Reload data when done
+    if (_currentTab === 'heatmap') {
+      const activeBtn = document.querySelector('[data-enc-period].active');
+      _loadHeatmapData(activeBtn?.dataset.encPeriod || 'all');
+    }
   }
 
   // ═════════════════════════════════════════════════════════════
