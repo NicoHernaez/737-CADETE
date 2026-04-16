@@ -336,10 +336,11 @@
             </h2>
 
             <!-- Stats resumen -->
-            <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="grid grid-cols-4 gap-1 text-center">
                 <div><div class="text-xs text-slate-500">Entregas</div><div class="text-xl font-bold mt-0.5" id="stat-deliveries">0</div></div>
-                <div><div class="text-xs text-slate-500">Efectivo</div><div class="text-xl font-bold mt-0.5 text-emerald-400" id="stat-cash">$0</div></div>
-                <div><div class="text-xs text-slate-500">Digital</div><div class="text-xl font-bold mt-0.5 text-blue-400" id="stat-digital">$0</div></div>
+                <div><div class="text-xs text-slate-500">💵 Efect.</div><div class="text-xl font-bold mt-0.5" style="color:#22c55e" id="stat-cash">$0</div></div>
+                <div><div class="text-xs text-slate-500">🔵 MP</div><div class="text-xl font-bold mt-0.5" style="color:#38bdf8" id="stat-mp">$0</div></div>
+                <div><div class="text-xs text-slate-500">🟣 Transf.</div><div class="text-xl font-bold mt-0.5" style="color:#a78bfa" id="stat-transfer">$0</div></div>
             </div>
 
             <!-- Detalle por forma de pago -->
@@ -1060,46 +1061,52 @@ async function loadZones() {
 }
 
 // ─── Settlement / Cierre ─────────────────────────────────────
-function isCashMethod(m) { return m === 'cash' || m === 'efectivo'; }
-function isDigitalMethod(m) { return ['mercadopago','qr','transfer','transferencia','debito','credito','prepaga'].includes(m); }
+// Tres categorías de pago con colores
+const PAY_CATEGORIES = {
+    efectivo:      { match: m => m === 'cash' || m === 'efectivo',                             label: 'Efectivo',      icon: '💵', color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  border: 'rgba(34,197,94,0.35)'  },
+    mercadopago:   { match: m => m === 'mercadopago' || m === 'qr',                            label: 'MercadoPago',   icon: '🔵', color: '#38bdf8', bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.35)' },
+    transferencia: { match: m => m === 'transfer' || m === 'transferencia',                     label: 'Transferencia', icon: '🟣', color: '#a78bfa', bg: 'rgba(167,139,250,0.12)',border: 'rgba(167,139,250,0.35)'},
+};
+function getPayCategory(method) {
+    for (const [key, cat] of Object.entries(PAY_CATEGORIES)) {
+        if (cat.match(method)) return key;
+    }
+    return 'efectivo'; // fallback: debito/credito/prepaga → efectivo (es cash que rinde)
+}
+function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
+function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.efectivo; }
 
 function renderSettlement(deliveredOrders) {
     const delivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
     const count = delivered.length;
 
-    // Agrupar por forma de pago
-    const byMethod = {};
-    let cashTotal = 0, digitalTotal = 0;
+    // Agrupar en 3 categorías
+    const totals = { efectivo: { count: 0, total: 0 }, mercadopago: { count: 0, total: 0 }, transferencia: { count: 0, total: 0 } };
     delivered.forEach(o => {
-        const method = o.payment_method || 'sin_dato';
+        const cat = getPayCategory(o.payment_method);
         const total = Number(o.total) || 0;
-        if (!byMethod[method]) byMethod[method] = { count: 0, total: 0 };
-        byMethod[method].count++;
-        byMethod[method].total += total;
-        if (isCashMethod(method)) cashTotal += total;
-        else digitalTotal += total;
+        totals[cat].count++;
+        totals[cat].total += total;
     });
 
     document.getElementById('stat-deliveries').textContent = count;
-    document.getElementById('stat-cash').textContent = formatMoney(cashTotal);
-    document.getElementById('stat-digital').textContent = formatMoney(digitalTotal);
+    document.getElementById('stat-cash').textContent = formatMoney(totals.efectivo.total);
+    document.getElementById('stat-mp').textContent = formatMoney(totals.mercadopago.total);
+    document.getElementById('stat-transfer').textContent = formatMoney(totals.transferencia.total);
 
-    // Detalle por forma de pago
+    // Detalle: 3 filas fijas con color
     const breakdownEl = document.getElementById('payment-breakdown');
-    const entries = Object.entries(byMethod).sort((a, b) => b[1].total - a[1].total);
-    if (entries.length) {
-        breakdownEl.innerHTML = entries.map(([method, d]) => {
-            const icon = isCashMethod(method) ? '💵' : '💳';
-            return `<div class="flex justify-between text-slate-300">
-                <span>${icon} ${escHtml(formatPaymentMethod(method))} <span class="text-slate-500">(${d.count})</span></span>
-                <span class="font-medium">${formatMoney(d.total)}</span>
-            </div>`;
-        }).join('');
-    } else {
-        breakdownEl.innerHTML = '';
-    }
+    breakdownEl.innerHTML = Object.entries(PAY_CATEGORIES).map(([key, cat]) => {
+        const d = totals[key];
+        if (!d.count) return `<div class="flex justify-between text-slate-500 text-sm"><span>${cat.icon} ${cat.label} <span class="text-slate-600">(0)</span></span><span>$0</span></div>`;
+        return `<div class="flex justify-between text-sm" style="color:${cat.color}">
+            <span>${cat.icon} ${cat.label} <span style="opacity:0.6">(${d.count})</span></span>
+            <span class="font-semibold">${formatMoney(d.total)}</span>
+        </div>`;
+    }).join('');
 
-    // Cálculo rendición
+    // Cálculo rendición (solo efectivo entra en la rendición)
+    const cashTotal = totals.efectivo.total;
     const basePay = count * BASE_PAY_PER_DELIVERY;
     let zoneBonuses = 0;
     delivered.forEach(o => {
@@ -1131,30 +1138,29 @@ function renderSettlement(deliveredOrders) {
         noteEl.textContent = 'Estamos a mano.';
     }
 
-    // Botón cierre (solo si hay entregas y es encargado o el propio cadete)
     const btnClose = document.getElementById('btn-close-settlement');
     btnClose.classList.toggle('hidden', count === 0);
 
-    // Historial
+    // Historial con colores por forma de pago
     const historySection = document.getElementById('section-history');
     const historyContainer = document.getElementById('history-container');
     if (delivered.length) {
         historySection.classList.remove('hidden');
         document.getElementById('history-count').textContent = `(${delivered.length})`;
         historyContainer.innerHTML = delivered.map(o => {
-            const method = o.payment_method || '—';
-            const icon = isCashMethod(method) ? '💵' : '💳';
+            const pay = getPayStyle(o.payment_method);
             const problem = o.delivery_problem_type ? ' ⚠️' : '';
             const zone = o.delivery_zone_id ? state.zones.find(z => z.id === o.delivery_zone_id) : null;
             const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';
             const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
-            return `<div class="flex items-center justify-between text-sm text-slate-300 py-1">
+            return `<div class="flex items-center justify-between text-sm py-1.5 px-2.5 rounded-lg" style="background:${pay.bg};border-left:3px solid ${pay.border}">
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500">${time}</span>
-                    <span>#${o.order_number || '—'} ${escHtml(getCustomerName(o))}${problem}</span>
+                    <span style="color:${pay.color}">#${o.order_number || '—'}</span>
+                    <span class="text-slate-200">${escHtml(getCustomerName(o))}${problem}</span>
                     ${zoneBadge}
                 </div>
-                <span>${icon} ${formatMoney(o.total)}</span>
+                <span class="font-semibold" style="color:${pay.color}">${pay.icon} ${formatMoney(o.total)}</span>
             </div>`;
         }).join('');
     } else {
@@ -1229,7 +1235,10 @@ async function loadAllCadetes() {
         const delivered = myOrders.filter(o => o.delivered_at);
         const active = myOrders.filter(o => !o.delivered_at);
 
-        const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+        // 3 categorías de pago
+        const totC = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+        delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
+        const cashTotal = totC.efectivo;
         const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
         let zoneBonuses = 0;
         delivered.forEach(o => {
@@ -1264,8 +1273,13 @@ async function loadAllCadetes() {
                 </div>
             </div>
             ${active.length ? `<div class="text-xs text-amber-400 mb-2">🛵 ${active.length} pedido${active.length > 1 ? 's' : ''} en curso</div>` : ''}
-            <div class="flex items-center justify-between text-sm">
-                <span class="text-slate-400">Efectivo: <span class="text-emerald-400 font-medium">${formatMoney(cashTotal)}</span></span>
+            <div class="grid grid-cols-3 gap-1 text-xs mb-2">
+                <span style="color:#22c55e">💵 ${formatMoney(totC.efectivo)}</span>
+                <span style="color:#38bdf8">🔵 ${formatMoney(totC.mercadopago)}</span>
+                <span style="color:#a78bfa">🟣 ${formatMoney(totC.transferencia)}</span>
+            </div>
+            <div class="flex items-center justify-between text-sm border-t border-white/10 pt-2">
+                <span class="text-slate-400">Balance</span>
                 <span class="${balanceColor} font-semibold">${(balance >= 0 ? '' : '-') + formatMoney(Math.abs(balance))} ${balanceLabel}</span>
             </div>
         </div>`;
