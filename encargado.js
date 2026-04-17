@@ -1129,23 +1129,23 @@
 
     const color = _getCadeteColor(cadeteId);
 
-    // Fetch cadete info + today's orders
-    const today = new Date(); today.setHours(0,0,0,0);
-    const [staffRes, ordersRes] = await Promise.all([
-      _db.from('staff').select('id, name, phone, driver_status, last_location_at').eq('id', cadeteId).single(),
-      _db.from('orders')
-        .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
-        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
-        .gte('created_at', today.toISOString())
-        .or(`driver_id.eq.${cadeteId},assigned_to.eq.${_esc(staffRes.data?.name || '')}`)
-        .order('created_at', { ascending: true })
-    ]);
-
-    const cadete = staffRes.data;
+    // Fetch cadete info first (need name for order query)
+    const { data: cadete } = await _db.from('staff')
+      .select('id, name, phone, driver_status, last_location_at')
+      .eq('id', cadeteId).single();
     if (!cadete) return;
-    const allOrders = ordersRes.data || [];
-    const delivered = allOrders.filter(o => o.delivered_at);
-    const active = allOrders.filter(o => !o.delivered_at);
+
+    // Then fetch orders using cadete name
+    const today = new Date(); today.setHours(0,0,0,0);
+    const { data: allOrders } = await _db.from('orders')
+      .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+      .gte('created_at', today.toISOString())
+      .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
+      .order('created_at', { ascending: true });
+    const orders = allOrders || [];
+    const delivered = orders.filter(o => o.delivered_at);
+    const active = orders.filter(o => !o.delivered_at);
 
     // Header
     document.getElementById('enc-det-avatar').style.background = color;
