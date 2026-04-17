@@ -1063,7 +1063,7 @@
         const secAgo = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 1000) : 99999;
         const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
 
-        return `<div class="flex items-center gap-2 py-1.5">
+        return `<div class="flex items-center gap-2 py-1.5 cursor-pointer hover:bg-white/5 rounded px-1 -mx-1" data-cadete-id="${c.id}" data-cadete-name="${_esc(c.name)}">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1">
@@ -1075,6 +1075,10 @@
           ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive}</span>` : ''}
         </div>`;
       }).join('');
+      // Click handler: open cadete detail panel
+      cadeteEl.querySelectorAll('[data-cadete-id]').forEach(el => {
+        el.addEventListener('click', () => _openCadeteDetail(el.dataset.cadeteId));
+      });
     }
 
     const activeEl = document.getElementById('enc-sidebar-active');
@@ -1114,6 +1118,170 @@
     document.body.appendChild(t);
     setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2000);
   }
+
+  // ─── Cadete Detail Panel (cierre de caja) ──────────────────
+  const BASE_PAY = 3000;
+
+  async function _openCadeteDetail(cadeteId) {
+    const panel = document.getElementById('enc-cadete-detail');
+    const body = document.getElementById('enc-det-body');
+    if (!panel || !body) return;
+
+    const color = _getCadeteColor(cadeteId);
+
+    // Fetch cadete info + today's orders
+    const today = new Date(); today.setHours(0,0,0,0);
+    const [staffRes, ordersRes] = await Promise.all([
+      _db.from('staff').select('id, name, phone, driver_status, last_location_at').eq('id', cadeteId).single(),
+      _db.from('orders')
+        .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .gte('created_at', today.toISOString())
+        .or(`driver_id.eq.${cadeteId},assigned_to.eq.${_esc(staffRes.data?.name || '')}`)
+        .order('created_at', { ascending: true })
+    ]);
+
+    const cadete = staffRes.data;
+    if (!cadete) return;
+    const allOrders = ordersRes.data || [];
+    const delivered = allOrders.filter(o => o.delivered_at);
+    const active = allOrders.filter(o => !o.delivered_at);
+
+    // Header
+    document.getElementById('enc-det-avatar').style.background = color;
+    document.getElementById('enc-det-avatar').textContent = (cadete.name || '?').charAt(0);
+    document.getElementById('enc-det-name').textContent = cadete.name;
+    document.getElementById('enc-det-name').style.color = color;
+    const secAgo = cadete.last_location_at ? Math.floor((Date.now() - new Date(cadete.last_location_at).getTime()) / 1000) : 99999;
+    const signalTxt = secAgo < 120 ? 'GPS EN VIVO' : secAgo < 600 ? 'GPS hace ' + Math.floor(secAgo/60) + 'min' : 'SIN SEÑAL GPS';
+    const signalCol = secAgo < 120 ? '#22c55e' : secAgo < 600 ? '#f59e0b' : '#ef4444';
+    document.getElementById('enc-det-status').innerHTML = `${cadete.driver_status} &middot; <span style="color:${signalCol};font-weight:600">${signalTxt}</span>`;
+
+    // Payment categories
+    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    delivered.forEach(o => {
+      const cat = _payCategory(o.payment_method);
+      totals[cat] += Number(o.total) || 0;
+      counts[cat]++;
+    });
+
+    // Zone bonuses
+    let zoneBonuses = 0;
+    const zoneDetails = [];
+    delivered.forEach(o => {
+      if (o.delivery_zone_id) {
+        const z = _zones.find(z => z.id === o.delivery_zone_id);
+        if (z && z.surcharge > 0) {
+          zoneBonuses += z.surcharge;
+          zoneDetails.push({ order: o.order_number, zone: z.name, surcharge: z.surcharge, color: z.color });
+        }
+      }
+    });
+
+    const basePay = delivered.length * BASE_PAY;
+    const cashTotal = totals.efectivo;
+    const balance = cashTotal - basePay - zoneBonuses;
+
+    // Build HTML
+    let html = '';
+
+    // Active orders
+    if (active.length) {
+      html += `<div class="mb-3 p-2.5 rounded-lg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2)">
+        <div class="text-xs text-amber-400 font-semibold mb-1">En curso (${active.length})</div>
+        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
+      </div>`;
+    }
+
+    // Delivered summary
+    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas hoy: ${delivered.length}</div>`;
+
+    // Payment breakdown
+    const payCats = [
+      { key: 'efectivo', label: 'Efectivo', icon: '\uD83D\uDCB5', color: '#22c55e' },
+      { key: 'mercadopago', label: 'MercadoPago', icon: '\uD83D\uDD35', color: '#38bdf8' },
+      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' }
+    ];
+    html += `<div class="space-y-1 mb-3">`;
+    payCats.forEach(p => {
+      const t = totals[p.key], c = counts[p.key];
+      html += `<div class="flex justify-between text-sm" style="color:${c ? p.color : '#475569'}">
+        <span>${p.icon} ${p.label} <span style="opacity:0.5">(${c})</span></span>
+        <span class="font-semibold">$${t.toLocaleString('es-AR')}</span>
+      </div>`;
+    });
+    html += `</div>`;
+
+    // Settlement calc
+    html += `<div class="p-3 rounded-lg" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+      <div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Rendicion</div>
+      <div class="flex justify-between text-sm text-slate-300 mb-1">
+        <span>Efectivo cobrado</span><span class="font-semibold">$${cashTotal.toLocaleString('es-AR')}</span>
+      </div>
+      <div class="flex justify-between text-sm text-red-400 mb-1">
+        <span>Base ${delivered.length} entregas x $${BASE_PAY.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
+      </div>`;
+    if (zoneBonuses > 0) {
+      html += `<div class="flex justify-between text-sm text-red-400 mb-1">
+        <span>Extras por zona</span><span>-$${zoneBonuses.toLocaleString('es-AR')}</span>
+      </div>`;
+      // Zone detail
+      html += `<div class="ml-3 mb-1">`;
+      zoneDetails.forEach(zd => {
+        html += `<div class="flex justify-between text-xs" style="color:${zd.color}">
+          <span>#${zd.order_number} &middot; ${_esc(zd.zone)}</span><span>+$${zd.surcharge.toLocaleString('es-AR')}</span>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+    const balColor = balance > 0 ? '#22c55e' : balance < 0 ? '#ef4444' : '#94a3b8';
+    const balLabel = balance > 0 ? 'Cadete rinde al local' : balance < 0 ? 'Local le debe al cadete' : 'A mano';
+    html += `<div class="flex justify-between text-lg font-bold mt-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.1);color:${balColor}">
+        <span>Balance</span><span>${balance >= 0 ? '' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}</span>
+      </div>
+      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>
+    </div>`;
+
+    // Order history
+    if (delivered.length) {
+      html += `<div class="mt-3"><div class="text-xs text-slate-500 uppercase tracking-wider mb-1 font-semibold">Detalle entregas</div>`;
+      delivered.forEach((o, idx) => {
+        const zone = o.delivery_zone_id ? _zones.find(z => z.id === o.delivery_zone_id) : null;
+        const zBadge = zone ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>` : '<span class="text-xs text-slate-600">Sin zona</span>';
+        const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
+        const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+        const pCat = _payCategory(o.payment_method);
+        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+        html += `<div class="flex items-center justify-between py-1.5 text-sm" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+          <div class="flex items-center gap-2 flex-1 min-w-0">
+            <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
+            <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${zBadge}
+            <span class="font-semibold" style="color:${pColor}">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
+          </div>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+
+    body.innerHTML = html;
+    panel.classList.remove('hidden');
+  }
+
+  function _payCategory(method) {
+    if (method === 'cash' || method === 'efectivo') return 'efectivo';
+    if (method === 'mercadopago' || method === 'qr') return 'mercadopago';
+    if (method === 'transfer' || method === 'transferencia') return 'transferencia';
+    return 'efectivo'; // debito/credito/prepaga = cash
+  }
+
+  // Close button
+  document.getElementById('enc-det-close')?.addEventListener('click', () => {
+    document.getElementById('enc-cadete-detail')?.classList.add('hidden');
+  });
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
 })(window);

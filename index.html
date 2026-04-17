@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v5">
+    <meta name="build-id" content="2026-04-16-v6">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -635,6 +635,23 @@
             </div>
 
             <div id="enc-map" class="enc-map-container"></div>
+        </div>
+
+        <!-- Cadete settlement detail panel (overlay on map) -->
+        <div id="enc-cadete-detail" class="hidden" style="position:absolute;top:40px;left:16px;z-index:500;width:380px;max-height:calc(100vh - 60px);overflow-y:auto;background:#101016;border:1px solid rgba(255,255,255,0.12);border-radius:1rem;box-shadow:0 8px 40px rgba(0,0,0,0.6)">
+            <div class="p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-3">
+                        <div id="enc-det-avatar" style="width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:bold;color:white"></div>
+                        <div>
+                            <div id="enc-det-name" class="font-bold text-lg"></div>
+                            <div id="enc-det-status" class="text-xs text-slate-400"></div>
+                        </div>
+                    </div>
+                    <button id="enc-det-close" class="text-slate-400 hover:text-white text-2xl leading-none px-2">&times;</button>
+                </div>
+                <div id="enc-det-body"></div>
+            </div>
         </div>
 
         <!-- RIGHT 20% — Sidebar -->
