@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v2">
+    <meta name="build-id" content="2026-04-16-v3">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -935,6 +935,9 @@ async function verifyPin() {
 // ─── Home / orders ───────────────────────────────────────────
 async function enterHome() {
     const s = state.session;
+    // Ensure deferred scripts are loaded
+    if (!window.EncargadoModule) await _waitForDeferredScripts();
+
     document.getElementById('home-name').textContent = s.name || 'Cadete';
     document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
     const isEncargado = ['Encargado', 'Encargada'].includes(s.role);
@@ -1825,12 +1828,27 @@ document.addEventListener('geofence:error', (e) => {
 });
 
 // ─── Session persist ─────────────────────────────────────────
+// Wait for deferred scripts (encargado.js etc) before restoring session
+function _waitForDeferredScripts() {
+    if (window.EncargadoModule) return Promise.resolve();
+    return new Promise(resolve => {
+        // deferred scripts fire before DOMContentLoaded
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', resolve, { once: true });
+        } else {
+            // Already loaded — small delay just in case
+            setTimeout(resolve, 50);
+        }
+    });
+}
+
 (async function initFromSession() {
     try {
         const raw = localStorage.getItem(SESSION_KEY);
         if (!raw) return;
         const saved = JSON.parse(raw);
         if (!saved?.id) return;
+        await _waitForDeferredScripts();
         const { data, error } = await db
             .from('staff').select('id, name, phone, is_active, role')
             .eq('id', saved.id).single();

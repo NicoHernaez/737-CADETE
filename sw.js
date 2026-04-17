@@ -1,5 +1,5 @@
-const CACHE = '737-cadete-v2';
-const CORE = ['/', '/index.html', '/manifest.json'];
+const CACHE = '737-cadete-v3';
+const CORE = ['/', '/index.html', '/manifest.json', '/encargado.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));
