@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v8">
+    <meta name="build-id" content="2026-04-16-v9">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1045,6 +1045,77 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     showScreen('screen-login');
 });
 
+// ─── Offline support ────────────────────────────────────────
+const ORDERS_CACHE_KEY = 'cadete_orders_cache';
+const SYNC_QUEUE_KEY = 'cadete_sync_queue';
+let _isOnline = navigator.onLine;
+
+function _cacheOrders(orders) {
+    try { localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify({ orders, at: Date.now() })); }
+    catch(_){}
+}
+function _getCachedOrders() {
+    try {
+        const raw = localStorage.getItem(ORDERS_CACHE_KEY);
+        if (!raw) return null;
+        const { orders, at } = JSON.parse(raw);
+        // Cache valid for 4 hours
+        if (Date.now() - at > 4 * 60 * 60 * 1000) return null;
+        return orders;
+    } catch(_) { return null; }
+}
+function _addToSyncQueue(action) {
+    try {
+        const q = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+        q.push({ ...action, queuedAt: Date.now() });
+        localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(q));
+    } catch(_){}
+}
+async function _flushSyncQueue() {
+    const raw = localStorage.getItem(SYNC_QUEUE_KEY);
+    if (!raw) return;
+    const q = JSON.parse(raw);
+    if (!q.length) return;
+    const remaining = [];
+    for (const item of q) {
+        try {
+            if (item.type === 'delivery') {
+                const { error } = await db.from('orders').update(item.update).eq('id', item.orderId);
+                if (error) throw error;
+            } else if (item.type === 'location') {
+                await db.from('staff').update(item.update).eq('id', item.driverId);
+            }
+        } catch(e) {
+            remaining.push(item);
+        }
+    }
+    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remaining));
+    if (remaining.length < q.length) {
+        console.info(`[sync] flushed ${q.length - remaining.length} items, ${remaining.length} remaining`);
+        if (!remaining.length) _hideOfflineBanner();
+    }
+}
+
+// Network status listeners
+window.addEventListener('online', () => { _isOnline = true; _hideOfflineBanner(); _flushSyncQueue(); loadOrders(); });
+window.addEventListener('offline', () => { _isOnline = false; _showOfflineBanner(); });
+
+function _showOfflineBanner() {
+    let b = document.getElementById('offline-banner');
+    if (!b) {
+        b = document.createElement('div');
+        b.id = 'offline-banner';
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:4px;font-size:12px;font-weight:600';
+        b.textContent = 'SIN CONEXIÓN — modo offline';
+        document.body.appendChild(b);
+    }
+    b.style.display = 'block';
+}
+function _hideOfflineBanner() {
+    const b = document.getElementById('offline-banner');
+    if (b) b.style.display = 'none';
+}
+
 // ─── Loader de pedidos ──────────────────────────────────────
 function startOfTodayISO() {
     const d = new Date(); d.setHours(0,0,0,0); return d.toISOString();
@@ -1053,10 +1124,9 @@ function startOfTodayISO() {
 async function loadOrders() {
     const { id, name } = state.session;
     try {
-        // Matcheamos por driver_id (UUID) o assigned_to (nombre, como lo escribe Caja actualmente)
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, customer_notes, customer_id, customers(name, phone), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, customer_notes, customer_id, customers(name, phone), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfTodayISO())
@@ -1064,10 +1134,19 @@ async function loadOrders() {
             .order('created_at', { ascending: false });
         if (error) throw error;
         state.orders = data || [];
+        _cacheOrders(state.orders);
         renderOrders();
     } catch (e) {
         console.error('[orders] load', e);
-        showToast('No se pudieron cargar los pedidos', 'error');
+        // Offline fallback: use cached orders
+        const cached = _getCachedOrders();
+        if (cached) {
+            state.orders = cached;
+            renderOrders();
+            showToast('Usando pedidos cacheados (sin conexión)', 'info');
+        } else {
+            showToast('No se pudieron cargar los pedidos', 'error');
+        }
     }
 }
 
@@ -1204,7 +1283,8 @@ function renderDeliveryCard(o) {
                 <div class="text-xs font-medium" style="color:${payStyle.color}">${payStyle.icon} ${payStyle.label}</div>
             </div>
         </div>
-        <div class="text-sm text-slate-200 mb-2">📍 ${addr}</div>
+        <div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>
+        <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
         ${phoneBtns}
         <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
@@ -1216,12 +1296,65 @@ function renderDeliveryCard(o) {
     `;
 }
 
+const LOCAL_7TRES7_CARD = [-35.6606454, -63.7539181];
+let _minimaps = {};
+
 function wireDeliveryCard(o) {
     const card = document.querySelector(`[data-order-id="${o.id}"]`);
     if (!card) return;
     card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
     card.querySelector('[data-act="delivered"]').addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
+    // Init mini map
+    _initMinimap(o);
+}
+
+async function _initMinimap(o) {
+    const el = document.getElementById('minimap-' + o.id);
+    if (!el || !window.L) return;
+    // Cleanup old map
+    if (_minimaps[o.id]) { try { _minimaps[o.id].remove(); } catch(_){} }
+
+    const addr = (o.delivery_address || '').trim();
+    let destCoords = null;
+    if (o.delivery_lat && o.delivery_lng) {
+        destCoords = [parseFloat(o.delivery_lat), parseFloat(o.delivery_lng)];
+    } else if (addr && window.geocodeAddress) {
+        const gc = await window.geocodeAddress(addr);
+        if (gc) destCoords = [gc.lat, gc.lng];
+    }
+    if (!destCoords) { el.style.display = 'none'; return; }
+
+    const map = L.map(el, {
+        zoomControl: false, attributionControl: false,
+        dragging: true, touchZoom: true, scrollWheelZoom: false,
+        doubleClickZoom: false, boxZoom: false
+    }).setView(destCoords, 15);
+
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
+
+    // Destination pin
+    const destIcon = L.divIcon({
+        className: '',
+        html: '<div style="background:#ef4444;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:12px">📍</div>',
+        iconSize: [24, 24], iconAnchor: [12, 12]
+    });
+    L.marker(destCoords, { icon: destIcon }).addTo(map);
+
+    // Local pin
+    const localIcon = L.divIcon({
+        className: '',
+        html: '<div style="background:#3b82f6;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:10px">🏪</div>',
+        iconSize: [20, 20], iconAnchor: [10, 10]
+    });
+    L.marker(LOCAL_7TRES7_CARD, { icon: localIcon }).addTo(map);
+
+    // Fit both points
+    const bounds = L.latLngBounds([destCoords, LOCAL_7TRES7_CARD]);
+    map.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
+
+    _minimaps[o.id] = map;
+    setTimeout(() => map.invalidateSize(), 100);
 }
 
 // ─── Actions ─────────────────────────────────────────────────
@@ -1309,8 +1442,20 @@ async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, 
         update.delivery_problem_type = problemType;
         update.delivery_problem_notes = problemNotes || null;
     }
-    const { error } = await db.from('orders').update(update).eq('id', orderId);
-    if (error) { showToast('No se pudo confirmar la entrega', 'error'); return; }
+    let syncFailed = false;
+    try {
+        const { error } = await db.from('orders').update(update).eq('id', orderId);
+        if (error) throw error;
+    } catch(e) {
+        // Offline: queue for sync
+        _addToSyncQueue({ type: 'delivery', orderId, update });
+        syncFailed = true;
+        showToast('Guardado offline — se sincronizará al volver la red', 'info', 3000);
+        // Mark locally as delivered
+        const o = state.orders.find(o => o.id === orderId);
+        if (o) { o.delivered_at = update.delivered_at; o.status = 'delivered'; }
+        _cacheOrders(state.orders);
+    }
 
     if (state.geofence && state.geofenceOrderId === orderId) {
         state.geofence.stop();
@@ -1826,14 +1971,17 @@ async function _bgSavePosition(pos) {
     const driverId = state.session?.id;
     if (!driverId) return;
     const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    const locUpdate = {
+        last_location_lat: latitude,
+        last_location_lng: longitude,
+        last_location_at: new Date().toISOString()
+    };
     try {
-        await db.from('staff').update({
-            last_location_lat: latitude,
-            last_location_lng: longitude,
-            last_location_at: new Date().toISOString()
-        }).eq('id', driverId);
+        const { error } = await db.from('staff').update(locUpdate).eq('id', driverId);
+        if (error) throw error;
     } catch(e) {
-        console.warn('[bg-gps] save failed', e?.message);
+        // Don't queue every GPS update offline, just the latest
+        console.warn('[bg-gps] save failed (offline?)', e?.message);
     }
 }
 

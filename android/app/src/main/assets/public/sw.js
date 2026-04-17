@@ -1,5 +1,6 @@
-const CACHE = '737-cadete-v8';
-const CORE = ['/', '/index.html', '/manifest.json', '/encargado.js'];
+const CACHE = '737-cadete-v9';
+const TILE_CACHE = '737-cadete-tiles';
+const CORE = ['/', '/index.html', '/manifest.json', '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));
@@ -8,17 +9,63 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(
+      keys.filter(k => k !== CACHE && k !== TILE_CACHE).map(k => caches.delete(k))
+    ))
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  // Nunca cachear Supabase/CDNs ni POSTs
   if (e.request.method !== 'GET') return;
-  if (url.hostname.includes('supabase.co') || url.hostname.includes('cdn.')) return;
+
+  // Supabase: never cache (realtime data)
+  if (url.hostname.includes('supabase.co')) return;
+
+  // Map tiles (Google, OSM, Carto): cache-first, network fallback
+  // This means tiles auto-cache as the cadete views areas
+  if (url.hostname.includes('mt1.google.com') ||
+      url.hostname.includes('tile.openstreetmap.org') ||
+      url.hostname.includes('basemaps.cartocdn.com')) {
+    e.respondWith(
+      caches.open(TILE_CACHE).then(cache =>
+        cache.match(e.request).then(cached => {
+          if (cached) return cached;
+          return fetch(e.request).then(response => {
+            if (response.ok) cache.put(e.request, response.clone());
+            return response;
+          }).catch(() => new Response('', { status: 404 }));
+        })
+      )
+    );
+    return;
+  }
+
+  // CDN scripts (Tailwind, Leaflet, Supabase JS): cache with network update
+  if (url.hostname.includes('cdn.') || url.hostname.includes('unpkg.com') || url.hostname.includes('cdn.jsdelivr.net')) {
+    e.respondWith(
+      caches.open(CACHE).then(cache =>
+        cache.match(e.request).then(cached => {
+          const fetchPromise = fetch(e.request).then(response => {
+            if (response.ok) cache.put(e.request, response.clone());
+            return response;
+          }).catch(() => cached);
+          return cached || fetchPromise;
+        })
+      )
+    );
+    return;
+  }
+
+  // App files: network-first, cache fallback
   e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request).then(r => r || caches.match('/')))
+    fetch(e.request).then(response => {
+      if (response.ok) {
+        const clone = response.clone();
+        caches.open(CACHE).then(c => c.put(e.request, clone));
+      }
+      return response;
+    }).catch(() => caches.match(e.request).then(r => r || caches.match('/')))
   );
 });
