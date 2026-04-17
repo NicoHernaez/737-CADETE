@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v3">
+    <meta name="build-id" content="2026-04-16-v4">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1230,54 +1230,64 @@ function openNavigation(order) {
     }
 }
 
-// Cuando cadete toca "Entregado": mostrar zone picker, después confirmar
-function triggerDelivery(orderId) {
-    if (!state.zones.length) {
-        // Sin zonas configuradas → confirmar directo
-        confirmDeliveryFinal(orderId);
-        return;
-    }
-    state.pendingDeliveryOrderId = orderId;
+// Cuando cadete toca "Entregado": auto-detectar zona por geocoding y confirmar
+async function triggerDelivery(orderId) {
     const order = state.orders.find(o => o.id === orderId);
-    document.getElementById('zone-order-label').textContent = `#${order?.order_number || '—'} · ${getCustomerName(order || {})}`;
-    const container = document.getElementById('zone-options');
-    container.innerHTML = state.zones.map(z =>
-        `<button class="problem-option" data-zone-id="${z.id}" style="border-left: 4px solid ${z.color}">
-            <span class="flex-1">${escHtml(z.name)}</span>
-            <span class="text-xs text-slate-400">${z.surcharge > 0 ? '+' + formatMoney(z.surcharge) : 'Sin recargo'}</span>
-         </button>`
-    ).join('');
-    container.querySelectorAll('[data-zone-id]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const zoneId = btn.dataset.zoneId;
-            closeZoneModal();
-            confirmDeliveryFinal(orderId, zoneId);
-        });
-    });
-    document.getElementById('modal-zone').classList.remove('hidden');
+    if (!order) { confirmDeliveryFinal(orderId); return; }
+
+    // Auto-detect zone from delivery address
+    let detectedZoneId = null;
+    let deliveryLat = null, deliveryLng = null;
+    const addr = (order.delivery_address || '').trim();
+
+    if (addr && state.zones.length && window.geocodeAddress) {
+        try {
+            const coords = await window.geocodeAddress(addr);
+            if (coords) {
+                deliveryLat = coords.lat;
+                deliveryLng = coords.lng;
+                detectedZoneId = _detectZone(coords.lat, coords.lng);
+            }
+        } catch(_) {}
+    }
+
+    confirmDeliveryFinal(orderId, detectedZoneId, null, null, deliveryLat, deliveryLng);
 }
-document.getElementById('btn-skip-zone').addEventListener('click', () => {
-    const oid = state.pendingDeliveryOrderId;
-    closeZoneModal();
-    if (oid) confirmDeliveryFinal(oid, null);
-});
-function closeZoneModal() {
-    document.getElementById('modal-zone').classList.add('hidden');
-    state.pendingDeliveryOrderId = null;
+
+// Detect which zone a point falls in (smallest matching circle)
+function _detectZone(lat, lng) {
+    if (!state.zones.length) return null;
+    const haversine = window.__geofenceHaversine;
+    if (!haversine) return null;
+
+    // Sort zones by radius ascending so we match the smallest (innermost) first
+    const circleZones = state.zones
+        .filter(z => z.polygon && z.polygon.type === 'circle' && z.polygon.center && z.polygon.radius)
+        .sort((a, b) => a.polygon.radius - b.polygon.radius);
+
+    for (const z of circleZones) {
+        const [cLat, cLng] = z.polygon.center;
+        const dist = haversine(lat, lng, cLat, cLng);
+        if (dist <= z.polygon.radius) return z.id;
+    }
+    // Outside all zones → use the largest zone (furthest delivery)
+    if (circleZones.length) return circleZones[circleZones.length - 1].id;
+    return null;
 }
 
 async function confirmDelivery(orderId, problemType = null, problemNotes = null) {
     // Si es problema, no pedir zona
     if (problemType) return confirmDeliveryFinal(orderId, null, problemType, problemNotes);
-    triggerDelivery(orderId);
+    await triggerDelivery(orderId);
 }
 
-async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, problemNotes = null) {
+async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, problemNotes = null, deliveryLat = null, deliveryLng = null) {
     const update = {
         status: 'delivered',
         delivered_at: new Date().toISOString()
     };
     if (zoneId) update.delivery_zone_id = zoneId;
+    if (deliveryLat) { update.delivery_lat = deliveryLat; update.delivery_lng = deliveryLng; }
     if (problemType) {
         update.delivery_problem_type = problemType;
         update.delivery_problem_notes = problemNotes || null;
@@ -1799,8 +1809,10 @@ async function startGeofenceForOrder(order) {
     }
     state.geofenceOrderId = order.id;
     const ok = state.geofence.start(coords.lat, coords.lng, order.id, (oid) => {
-        // Auto-confirm al salir del geofence (exit)
-        confirmDelivery(oid).then(() => showToast('Entregado (auto)', 'success'));
+        // Auto-confirm al salir del geofence (exit) — con zona auto-detectada
+        const zoneId = _detectZone(coords.lat, coords.lng);
+        confirmDeliveryFinal(oid, zoneId, null, null, coords.lat, coords.lng)
+            .then(() => showToast('Entregado (auto)', 'success'));
     });
     if (!ok) { state.geofenceOrderId = null; }
 }
