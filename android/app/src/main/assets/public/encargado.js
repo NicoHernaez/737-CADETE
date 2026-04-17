@@ -1,0 +1,1287 @@
+// ============================================================
+// encargado.js — Panel desktop para Nico (2302515656)
+// ============================================================
+// Layout 80/20: mapa grande + sidebar.
+// Main tabs: Fleet / Heatmap / Editor
+// Editor sub-modes: Mapa (overlay) / Zonas (circles) / Barrios (polygons)
+// ============================================================
+
+(function (global) {
+  'use strict';
+
+  const ENCARGADO_PHONE = '2302515656';
+  const GP_CENTER = [-35.6571, -63.7573];
+  const LOCAL_7TRES7 = [-35.6606454, -63.7539181]; // 737 Resto — Calle 18 n 737 entre 15 y 17
+  const PLANO_URL = '/plano-gp.png';
+  const COLOR_OPTIONS = ['#22c55e','#3b82f6','#f59e0b','#ef4444','#a78bfa','#ec4899','#06b6d4','#84cc16'];
+  const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
+  const DEFAULT_BOUNDS = [[-35.6895, -63.7905], [-35.6220, -63.7155]];
+  const NUDGE = 0.0003; // ~33m per click
+  const SCALE = 0.0005; // scale step
+
+  let _map = null;
+  let _db = null;
+  let _session = null;
+  let _currentTab = 'fleet';
+  let _currentEditMode = null;
+
+  // Cadete color palette — distinct, high-contrast
+  const CADETE_COLORS = ['#3b82f6','#f59e0b','#ef4444','#a78bfa','#06b6d4','#ec4899','#84cc16','#f97316'];
+  let _cadeteColorMap = {}; // id → color
+
+  // Layers
+  let _planoOverlay = null;
+  let _planoBounds = null;
+  let _fleetMarkers = {};
+  let _fleetDestMarkers = []; // destination markers (orders)
+  let _fleetInterval = null;
+  let _heatLayer = null;
+  let _heatMarkerGroup = null;
+  let _sidebarInterval = null;
+
+  // Editor state
+  let _zones = [];
+  let _barrios = [];
+  let _zoneLayers = [];
+  let _barrioLayers = [];
+  let _drawControl = null;
+  let _drawnItems = null;
+  let _circlePreview = null;
+  let _circleCenter = null;
+
+  // ─── Init ──────────────────────────────────────────────────
+  function isEncargado(session) {
+    return session && session.phone === ENCARGADO_PHONE;
+  }
+
+  async function init(opts) {
+    _db = opts.db;
+    _session = opts.session;
+    if (!isEncargado(_session)) return false;
+
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-encargado').classList.add('active');
+
+    _planoBounds = _loadPlanoBounds();
+    await _loadZones();
+    _initMap();
+    _switchTab('fleet');
+    _startSidebarUpdates();
+    return true;
+  }
+
+  function destroy() {
+    if (_fleetInterval) clearInterval(_fleetInterval);
+    if (_sidebarInterval) clearInterval(_sidebarInterval);
+    if (_map) { _map.remove(); _map = null; }
+    _fleetMarkers = {};
+    _zoneLayers = [];
+    _barrioLayers = [];
+  }
+
+  // ─── Map ───────────────────────────────────────────────────
+  function _initMap() {
+    if (_map) _map.remove();
+    _map = L.map('enc-map', { zoomControl: true, attributionControl: false }).setView(GP_CENTER, 14);
+
+    // Google Maps tiles (mapa real interactivo)
+    const gmaps = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      maxZoom: 20, attribution: '© Google Maps'
+    });
+    const satellite = L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
+      maxZoom: 20, attribution: '© Google Maps'
+    });
+    const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19
+    });
+    gmaps.addTo(_map);
+    L.control.layers({ 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark }, null, { position: 'topright' }).addTo(_map);
+
+    // Pin del local 7Tres7
+    const localIcon = L.divIcon({
+      className: '',
+      html: `<div style="background:#ef4444;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4)">🏪</div>`,
+      iconSize: [28, 28], iconAnchor: [14, 14]
+    });
+    L.marker(LOCAL_7TRES7, { icon: localIcon, zIndexOffset: 1000 })
+      .bindPopup('<b>7Tres7</b><br>El local')
+      .addTo(_map);
+
+    _drawnItems = new L.FeatureGroup().addTo(_map);
+    _heatMarkerGroup = L.layerGroup().addTo(_map);
+    setTimeout(() => _map && _map.invalidateSize(), 200);
+
+    document.querySelectorAll('[data-enc-tab]').forEach(btn => {
+      btn.addEventListener('click', () => _switchTab(btn.dataset.encTab));
+    });
+  }
+
+  function _switchTab(tab) {
+    _currentTab = tab;
+    _currentEditMode = null;
+    document.querySelectorAll('[data-enc-tab]').forEach(b => b.classList.toggle('active', b.dataset.encTab === tab));
+
+    // Clean
+    if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
+    Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
+    _fleetMarkers = {};
+    _clearDestMarkers();
+    if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
+    _heatMarkerGroup.clearLayers();
+    if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
+    _drawnItems.clearLayers();
+    _clearEditorLayers();
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
+    _map.off('click');
+
+    // Hide all editor panels
+    document.getElementById('enc-editor-panel').classList.add('hidden');
+    document.getElementById('enc-heatmap-filters').classList.add('hidden');
+
+    if (tab === 'fleet') _initFleetTab();
+    else if (tab === 'heatmap') _initHeatmapTab();
+    else if (tab === 'editor') _initEditorTab();
+  }
+
+  function _clearEditorLayers() {
+    _zoneLayers.forEach(zl => { try { _map.removeLayer(zl.layer); } catch(_){} });
+    _zoneLayers = [];
+    _barrioLayers.forEach(bl => { try { _map.removeLayer(bl.layer); } catch(_){} });
+    _barrioLayers = [];
+  }
+
+  // ─── Fleet tab ─────────────────────────────────────────────
+  function _initFleetTab() {
+    _renderCircles(0.08, true);
+    _updateFleet();
+    _fleetInterval = setInterval(_updateFleet, 8000);
+  }
+
+  function _getCadeteColor(id) {
+    if (!_cadeteColorMap[id]) {
+      const idx = Object.keys(_cadeteColorMap).length % CADETE_COLORS.length;
+      _cadeteColorMap[id] = CADETE_COLORS[idx];
+    }
+    return _cadeteColorMap[id];
+  }
+
+  function _clearDestMarkers() {
+    _fleetDestMarkers.forEach(m => { try { _map.removeLayer(m); } catch(_){} });
+    _fleetDestMarkers = [];
+  }
+
+  function _timeAgo(isoStr) {
+    const sec = Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000);
+    if (sec < 60) return 'ahora';
+    if (sec < 3600) return `hace ${Math.floor(sec/60)}m`;
+    return `hace ${Math.floor(sec/3600)}h`;
+  }
+
+  async function _updateFleet() {
+    if (!_map || _currentTab !== 'fleet') return;
+
+    const today = new Date(); today.setHours(0,0,0,0);
+    const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
+      _db.from('staff')
+        .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true),
+      _db.from('orders')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, driver_id, assigned_to, created_at')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .is('delivered_at', null)
+        .gte('created_at', today.toISOString())
+        .order('created_at', { ascending: true }),
+      _db.from('orders')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .not('delivered_at', 'is', null)
+        .gte('created_at', today.toISOString())
+        .order('delivered_at', { ascending: true }),
+      _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
+      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
+    ]);
+
+    const cadetes = cadeteRes.data || [];
+    const activeOrders = activeRes.data || [];
+    const deliveredOrders = deliveredRes.data || [];
+    const zones = zonesRes.data || [];
+    const geoCache = {};
+    (cacheRes.data || []).forEach(c => { geoCache[_normalizeKey(c.address_key)] = c; });
+    const zoneMap = {};
+    zones.forEach(z => { zoneMap[z.id] = z; });
+
+    cadetes.forEach(c => _getCadeteColor(c.id));
+
+    // Helper: resolve order coords from delivery_lat/lng or geocode cache
+    function _resolveCoords(o) {
+      let lat = o.delivery_lat ? parseFloat(o.delivery_lat) : null;
+      let lng = o.delivery_lng ? parseFloat(o.delivery_lng) : null;
+      if (!lat && o.delivery_address) {
+        const cached = geoCache[_normalizeKey(o.delivery_address)];
+        if (cached) { lat = parseFloat(cached.lat); lng = parseFloat(cached.lng); }
+      }
+      return (lat && lng) ? { lat, lng } : null;
+    }
+
+    // ── Cadete position markers ──
+    const seen = new Set();
+    cadetes.forEach(c => {
+      seen.add(c.id);
+      if (!c.last_location_lat || !c.last_location_lng) return;
+      const color = _getCadeteColor(c.id);
+      const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
+      const isLive = secAgo < 120; // signal within 2 min
+      const isRecent = secAgo < 600; // within 10 min
+      const signalColor = isLive ? '#22c55e' : isRecent ? '#f59e0b' : '#ef4444';
+      const signalLabel = isLive ? 'EN VIVO' : isRecent ? _timeAgo(c.last_location_at) : 'SIN SEÑAL';
+      const doPulse = isLive && (c.driver_status === 'online' || c.driver_status === 'busy');
+      const pulseRing = doPulse
+        ? `<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ${color};opacity:0;animation:encPulse 2s infinite"></div>`
+        : '';
+      const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="position:relative;width:44px;height:44px">
+          ${pulseRing}
+          <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
+          ${signalDot}
+        </div>`,
+        iconSize: [44, 44], iconAnchor: [22, 22]
+      });
+      const ago = c.last_location_at ? _timeAgo(c.last_location_at) : 'sin datos';
+      const popupHtml = `<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status}<br><span style="color:${signalColor};font-weight:bold">${signalLabel}</span> &middot; ${ago}`;
+      if (_fleetMarkers[c.id]) {
+        _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
+        _fleetMarkers[c.id].setPopupContent(popupHtml);
+      } else {
+        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: 1000 })
+          .bindPopup(popupHtml).addTo(_map);
+      }
+    });
+    for (const id of Object.keys(_fleetMarkers)) {
+      if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
+    }
+
+    // ── Destination markers ──
+    _clearDestMarkers();
+
+    // Active orders: numbered pins with cadete color + route lines
+    const activeByCadete = {};
+    activeOrders.forEach(o => {
+      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      if (!cId) return;
+      if (!activeByCadete[cId]) activeByCadete[cId] = [];
+      activeByCadete[cId].push(o);
+    });
+
+    for (const [cId, orders] of Object.entries(activeByCadete)) {
+      const color = _getCadeteColor(cId);
+      const cadete = cadetes.find(c => c.id === cId);
+      const initial = (cadete?.name || '?').charAt(0);
+      let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
+
+      orders.forEach((o, idx) => {
+        const coords = _resolveCoords(o);
+        if (!coords) return;
+        const num = idx + 1;
+        const custName = _parseCustomerName(o);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="display:flex;flex-direction:column;align-items:center">
+            <div style="background:${color};color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;border:2px solid white;box-shadow:0 0 14px ${color}80,0 2px 6px rgba(0,0,0,0.4)">${num}</div>
+            <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${color};margin-top:-2px"></div>
+          </div>`,
+          iconSize: [30, 40], iconAnchor: [15, 40]
+        });
+        const m = L.marker([coords.lat, coords.lng], { icon })
+          .bindPopup(`<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>${_esc(o.delivery_address || '')}<br><span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`)
+          .addTo(_map);
+        _fleetDestMarkers.push(m);
+
+        if (prevLat && prevLng) {
+          const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
+            { color, weight: 2.5, opacity: 0.45, dashArray: '8,6' }).addTo(_map);
+          _fleetDestMarkers.push(line);
+        }
+        prevLat = coords.lat; prevLng = coords.lng;
+      });
+    }
+
+    // Delivered orders: checkmark pins, faded color, zone + $ info
+    const deliveredByCadete = {};
+    deliveredOrders.forEach(o => {
+      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      if (!cId) return;
+      if (!deliveredByCadete[cId]) deliveredByCadete[cId] = [];
+      deliveredByCadete[cId].push(o);
+    });
+
+    for (const [cId, orders] of Object.entries(deliveredByCadete)) {
+      const color = _getCadeteColor(cId);
+      const cadete = cadetes.find(c => c.id === cId);
+      const cName = cadete?.name || '?';
+      let runningTotal = 0;
+      let runningPay = 0;
+
+      orders.forEach((o, idx) => {
+        const coords = _resolveCoords(o);
+        if (!coords) return;
+        const zone = o.delivery_zone_id ? zoneMap[o.delivery_zone_id] : null;
+        const zoneColor = zone ? zone.color : '#64748b';
+        const zoneName = zone ? zone.name : 'Sin zona';
+        const surcharge = zone ? zone.surcharge : 0;
+        const total = Number(o.total) || 0;
+        runningTotal += total;
+        runningPay += 3000 + surcharge; // BASE_PAY + zone bonus
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="display:flex;flex-direction:column;align-items:center;opacity:0.7">
+            <div style="background:${zoneColor};color:white;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid ${color};box-shadow:0 0 8px ${zoneColor}60">✓</div>
+            <div style="font-size:9px;font-weight:700;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;margin-top:1px">$${(total/1000).toFixed(0)}k</div>
+          </div>`,
+          iconSize: [30, 32], iconAnchor: [15, 16]
+        });
+
+        const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+        const custName = _parseCustomerName(o);
+        const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
+          ${_esc(o.delivery_address || '')}<br>
+          <span style="color:${zoneColor};font-weight:bold">${_esc(zoneName)}</span>${surcharge ? ` (+$${surcharge.toLocaleString('es-AR')})` : ''}<br>
+          Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
+          <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
+        const m = L.marker([coords.lat, coords.lng], { icon })
+          .bindPopup(popup).addTo(_map);
+        _fleetDestMarkers.push(m);
+      });
+
+      // Summary tooltip on cadete marker
+      if (_fleetMarkers[cId] && orders.length) {
+        const existing = _fleetMarkers[cId].getPopup()?.getContent() || '';
+        _fleetMarkers[cId].setPopupContent(
+          existing + `<br><hr style="border-color:rgba(255,255,255,0.1);margin:4px 0">` +
+          `<b>${orders.length} entregados</b> &middot; Cobr\u00f3 $${runningTotal.toLocaleString('es-AR')}<br>` +
+          `Pago cadete: <b>$${runningPay.toLocaleString('es-AR')}</b>`
+        );
+      }
+    }
+  }
+
+  // ─── Heatmap tab ───────────────────────────────────────────
+  let _geocodingInProgress = false;
+
+  function _initHeatmapTab() {
+    _renderBarrios(0.12, true);
+    document.getElementById('enc-heatmap-filters').classList.remove('hidden');
+    document.querySelectorAll('[data-enc-period]').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('[data-enc-period]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        _loadHeatmapData(btn.dataset.encPeriod);
+      };
+    });
+    _loadHeatmapData('all');
+    _startBackgroundGeocoding();
+  }
+
+  async function _loadHeatmapData(period) {
+    document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
+
+    // 1) Pedidos con filtro de período
+    let query = _db.from('orders')
+      .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
+      .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
+      .order('created_at', { ascending: false });
+
+    const now = new Date();
+    if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
+    else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
+    else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
+    else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
+    // 'all' → sin filtro
+
+    const { data: orders } = await query;
+
+    // 2) Traer todo el geocode_cache (339+ puntos geocodeados)
+    const { data: allCache } = await _db.from('geocode_cache')
+      .select('address_key, original_address, lat, lng, found')
+      .eq('found', true);
+    const cacheMap = {};
+    (allCache || []).forEach(c => { cacheMap[c.address_key] = c; });
+
+    // 4) Mapear pedidos a coordenadas
+    const orderPoints = [];
+    (orders || []).forEach(o => {
+      let lat = o.delivery_lat, lng = o.delivery_lng;
+      if (!lat) {
+        const c = cacheMap[_normalizeKey(o.delivery_address)];
+        if (c) { lat = parseFloat(c.lat); lng = parseFloat(c.lng); }
+      }
+      if (lat && lng) orderPoints.push({ lat, lng, addr: o.delivery_address, total: Number(o.total) || 0 });
+    });
+
+    // 5) Empezar con TODOS los puntos geocodeados (339+) como base gris
+    const byAddr = {};
+    (allCache || []).forEach(c => {
+      byAddr[c.address_key] = {
+        lat: parseFloat(c.lat), lng: parseFloat(c.lng),
+        addr: c.original_address || c.address_key,
+        count: 0, total: 0, source: 'cache'
+      };
+    });
+
+    // 6) Sumar pedidos del período encima de los puntos
+    orderPoints.forEach(p => {
+      const k = _normalizeKey(p.addr);
+      if (byAddr[k]) {
+        byAddr[k].count++;
+        byAddr[k].total += p.total;
+        byAddr[k].source = 'order';
+      } else {
+        byAddr[k] = { lat: p.lat, lng: p.lng, addr: p.addr, count: 1, total: p.total, source: 'order' };
+      }
+    });
+
+    // 7) Render
+    if (_heatLayer) _map.removeLayer(_heatLayer);
+    _heatMarkerGroup.clearLayers();
+
+    const heatPoints = Object.values(byAddr).filter(a => a.count > 0)
+      .map(a => [a.lat, a.lng, Math.min(a.count * 0.3, 1)]);
+
+    if (heatPoints.length && window.L.heatLayer) {
+      _heatLayer = L.heatLayer(heatPoints, {
+        radius: 28, blur: 20, maxZoom: 17, max: 1.0,
+        gradient: { 0.2:'#1e40af', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' }
+      }).addTo(_map);
+    }
+
+    // 8) Markers con (cantidad) al lado
+    const sorted = Object.values(byAddr).sort((a, b) => b.count - a.count);
+    sorted.forEach(a => {
+      const hasOrders = a.count > 0;
+      const sz = hasOrders ? Math.min(10 + a.count * 2.5, 26) : 6;
+      const color = !hasOrders ? '#475569' : a.count >= 5 ? '#ef4444' : a.count >= 3 ? '#f59e0b' : '#3b82f6';
+      const label = hasOrders ? `(${a.count})` : '';
+      const icon = L.divIcon({
+        className: '', iconSize: [sz + (label ? 30 : 0), sz], iconAnchor: [sz/2, sz/2],
+        html: `<div style="display:flex;align-items:center;gap:3px">
+          <div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:${hasOrders ? 0.85 : 0.35};border:1px solid rgba(255,255,255,${hasOrders ? 0.3 : 0.1})"></div>
+          ${label ? `<span style="font-size:10px;font-weight:bold;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.8)">${label}</span>` : ''}
+        </div>`
+      });
+      const totalFmt = a.total > 0 ? ` · $${a.total.toLocaleString('es-AR')}` : '';
+      const popup = hasOrders
+        ? `<b>${_esc(a.addr)}</b><br><b>${a.count} pedido${a.count>1?'s':''}</b>${totalFmt}`
+        : `<b>${_esc(a.addr)}</b><br><i style="color:#999">Cliente sin pedidos en este período</i>`;
+      L.marker([a.lat, a.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
+    });
+
+    const withOrders = sorted.filter(a => a.count > 0).length;
+    const totalPoints = sorted.length;
+    document.getElementById('enc-heatmap-status').textContent =
+      `${(orders||[]).length} pedidos · ${withOrders} con pedidos · ${totalPoints} puntos en mapa`;
+  }
+
+  // ─── Background geocoding (procesa direcciones de clientes sin cache)
+  async function _startBackgroundGeocoding() {
+    if (_geocodingInProgress) return;
+
+    const { data: customers } = await _db.from('customers')
+      .select('address').not('address', 'is', null).neq('address', '');
+    if (!customers?.length) return;
+
+    const uniqueAddrs = [...new Set(customers.map(c => c.address).filter(a => a && a.trim().length > 3))];
+    const keys = uniqueAddrs.map(a => ({ addr: a, key: _normalizeKey(a) }));
+
+    // Check which ones are already cached
+    const allKeys = keys.map(k => k.key);
+    const { data: cached } = await _db.from('geocode_cache').select('address_key').in('address_key', allKeys);
+    const cachedSet = new Set((cached || []).map(c => c.address_key));
+    const toDo = keys.filter(k => !cachedSet.has(k.key));
+
+    if (!toDo.length) return;
+
+    _geocodingInProgress = true;
+    const statusEl = document.getElementById('enc-heatmap-status');
+    let done = 0;
+
+    for (const item of toDo) {
+      if (_currentTab !== 'heatmap') break; // stop if user switched tabs
+
+      done++;
+      if (done % 5 === 0 && statusEl) {
+        statusEl.textContent = `Geocodeando ${done}/${toDo.length}...`;
+      }
+
+      await new Promise(r => setTimeout(r, 1100)); // Nominatim rate limit
+
+      try {
+        // Structured query: funciona mucho mejor para calles numeradas de GP
+        let cleaned = item.addr.replace(/,\s*General Pico.*/i, '').replace(/,\s*La Pampa.*/i, '');
+        cleaned = cleaned.replace(/\s*entre\s+\d+\s*(bis)?\s*y\s*\d+\s*(bis)?/gi, '');
+        cleaned = cleaned.replace(/\s*(depto|dpto|dto|piso|casa|pb|pa)\s*.*/gi, '');
+        cleaned = cleaned.replace(/\s*n[°º]\s*/gi, ' ').replace(/\s*nro\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (/^\d/.test(cleaned) && !/^calle/i.test(cleaned)) cleaned = 'Calle ' + cleaned;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?street=${encodeURIComponent(cleaned)}&city=General+Pico&state=La+Pampa&country=Argentina&format=json&limit=1`);
+        if (!res.ok) continue;
+        const data = await res.json();
+
+        if (data?.length) {
+          const lat = parseFloat(data[0].lat), lng = parseFloat(data[0].lon);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            await _db.from('geocode_cache').upsert({
+              address_key: item.key, original_address: item.addr, lat, lng, found: true
+            }, { onConflict: 'address_key' });
+            continue;
+          }
+        }
+        await _db.from('geocode_cache').upsert({
+          address_key: item.key, original_address: item.addr, lat: null, lng: null, found: false
+        }, { onConflict: 'address_key' });
+      } catch (_) {}
+    }
+
+    _geocodingInProgress = false;
+    // Reload data when done
+    if (_currentTab === 'heatmap') {
+      const activeBtn = document.querySelector('[data-enc-period].active');
+      _loadHeatmapData(activeBtn?.dataset.encPeriod || 'all');
+    }
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // EDITOR TAB — 3 sub-modes: Mapa / Zonas / Barrios
+  // ═════════════════════════════════════════════════════════════
+  function _initEditorTab() {
+    document.getElementById('enc-editor-panel').classList.remove('hidden');
+    _showPlano();
+
+    document.querySelectorAll('[data-edit-mode]').forEach(btn => {
+      btn.onclick = () => _switchEditMode(btn.dataset.editMode);
+    });
+
+    _switchEditMode('mapa');
+  }
+
+  function _switchEditMode(mode) {
+    // Cleanup previous mode
+    if (_mapModeCleanup) { _mapModeCleanup(); _mapModeCleanup = null; }
+
+    _currentEditMode = mode;
+    document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
+
+    document.getElementById('enc-mode-mapa').classList.add('hidden');
+    document.getElementById('enc-mode-zonas').classList.add('hidden');
+    document.getElementById('enc-mode-barrios').classList.add('hidden');
+
+    if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
+    _drawnItems.clearLayers();
+    _clearEditorLayers();
+    if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+    if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
+    _map.off('click');
+
+    document.getElementById('enc-mode-' + mode).classList.remove('hidden');
+
+    if (mode === 'mapa') _initMapMode();
+    else if (mode === 'zonas') _initZonasMode();
+    else if (mode === 'barrios') _initBarriosMode();
+  }
+
+  // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
+  let _dragging = false;
+  let _dragStart = null;
+  let _boundsBeforeDrag = null;
+
+  function _initMapMode() {
+    _showPlano(0.5);
+    _renderOverlayControls();
+    _enableOverlayDrag();
+  }
+
+  function _showPlano(opacity) {
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); }
+    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, {
+      opacity: opacity || 0.35, interactive: false
+    }).addTo(_map);
+
+    const slider = document.getElementById('enc-plano-opacity');
+    if (slider) {
+      slider.value = (opacity || 0.35) * 100;
+      slider.oninput = () => { if (_planoOverlay) _planoOverlay.setOpacity(slider.value / 100); };
+    }
+  }
+
+  function _enableOverlayDrag() {
+    // Disable map dragging in mapa mode — drag moves the overlay instead
+    _map.dragging.disable();
+
+    const container = _map.getContainer();
+    container.style.cursor = 'grab';
+
+    const onMouseDown = (e) => {
+      if (_currentEditMode !== 'mapa') return;
+      _dragging = true;
+      _dragStart = { x: e.clientX, y: e.clientY };
+      _boundsBeforeDrag = [_planoBounds[0].slice(), _planoBounds[1].slice()];
+      container.style.cursor = 'grabbing';
+      e.preventDefault();
+    };
+    const onMouseMove = (e) => {
+      if (!_dragging || !_dragStart) return;
+      const dx = e.clientX - _dragStart.x;
+      const dy = e.clientY - _dragStart.y;
+
+      // Convert pixel delta to lat/lng delta using map projection
+      const center = _map.getCenter();
+      const zoom = _map.getZoom();
+      const p1 = _map.project(center, zoom);
+      const p2 = L.point(p1.x + dx, p1.y + dy);
+      const ll2 = _map.unproject(p2, zoom);
+      const dLat = -(ll2.lat - center.lat); // inverted because y-axis
+      const dLng = ll2.lng - center.lng;
+
+      _planoBounds[0][0] = _boundsBeforeDrag[0][0] + dLat;
+      _planoBounds[0][1] = _boundsBeforeDrag[0][1] + dLng;
+      _planoBounds[1][0] = _boundsBeforeDrag[1][0] + dLat;
+      _planoBounds[1][1] = _boundsBeforeDrag[1][1] + dLng;
+      _refreshPlano();
+    };
+    const onMouseUp = () => {
+      if (!_dragging) return;
+      _dragging = false;
+      _dragStart = null;
+      _boundsBeforeDrag = null;
+      container.style.cursor = 'grab';
+    };
+
+    container.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    // Store cleanup for when switching modes
+    _mapModeCleanup = () => {
+      container.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      container.style.cursor = '';
+      _map.dragging.enable();
+      _dragging = false;
+    };
+  }
+
+  let _mapModeCleanup = null;
+
+  function _renderOverlayControls() {
+    document.getElementById('btn-plano-bigger').onclick = () => _scalePlano(SCALE);
+    document.getElementById('btn-plano-smaller').onclick = () => _scalePlano(-SCALE);
+    document.getElementById('btn-plano-reset').onclick = () => {
+      _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
+      _savePlanoBounds();
+      _refreshPlano();
+    };
+    document.getElementById('btn-plano-save').onclick = () => {
+      _savePlanoBounds();
+      _showToast('Posición guardada');
+    };
+  }
+
+  function _scalePlano(delta) {
+    // Scale from center
+    const cLat = (_planoBounds[0][0] + _planoBounds[1][0]) / 2;
+    const cLng = (_planoBounds[0][1] + _planoBounds[1][1]) / 2;
+    const hLat = (_planoBounds[1][0] - _planoBounds[0][0]) / 2;
+    const hLng = (_planoBounds[1][1] - _planoBounds[0][1]) / 2;
+    const factor = delta > 0 ? 1.03 : 0.97;
+    _planoBounds[0][0] = cLat - hLat * factor;
+    _planoBounds[0][1] = cLng - hLng * factor;
+    _planoBounds[1][0] = cLat + hLat * factor;
+    _planoBounds[1][1] = cLng + hLng * factor;
+    _refreshPlano();
+  }
+
+  function _refreshPlano() {
+    if (_planoOverlay) _map.removeLayer(_planoOverlay);
+    const opacity = (document.getElementById('enc-plano-opacity')?.value || 35) / 100;
+    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, { opacity, interactive: false }).addTo(_map);
+  }
+
+  function _loadPlanoBounds() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLANO_BOUNDS_KEY));
+      if (saved && saved[0] && saved[1]) return saved;
+    } catch(_) {}
+    return [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
+  }
+  function _savePlanoBounds() {
+    localStorage.setItem(PLANO_BOUNDS_KEY, JSON.stringify(_planoBounds));
+  }
+
+  // ─── Mode 2: ZONAS (anillos concéntricos desde el local) ───
+  let _ringPreview = null;
+
+  function _initZonasMode() {
+    _showPlano(0.15);
+    _renderZoneRings();
+    _renderZoneList();
+
+    // Preview ring while adjusting slider
+    const slider = document.getElementById('zone-ring-radius');
+    const radiusLabel = document.getElementById('zone-ring-radius-label');
+    if (slider) {
+      slider.oninput = () => {
+        const r = parseInt(slider.value, 10);
+        radiusLabel.textContent = r + 'm';
+        if (_ringPreview) _map.removeLayer(_ringPreview);
+        _ringPreview = L.circle(LOCAL_7TRES7, {
+          radius: r, color: '#ffffff', fillColor: '#ffffff',
+          fillOpacity: 0.05, weight: 2, dashArray: '8 4'
+        }).addTo(_map);
+      };
+    }
+
+    document.getElementById('btn-add-ring').onclick = () => {
+      const form = document.getElementById('enc-zone-form');
+      form.classList.remove('hidden');
+      const radius = parseInt(slider.value, 10);
+      document.getElementById('zone-form-radius').textContent = radius + 'm';
+      document.getElementById('zone-form-name').value = '';
+      document.getElementById('zone-form-surcharge').value = '0';
+
+      // Auto-suggest name based on ring count
+      const existingRings = _zones.filter(z => z.polygon?.type === 'circle').length;
+      if (existingRings === 0) document.getElementById('zone-form-name').value = 'Centro';
+      else document.getElementById('zone-form-name').value = 'Zona ' + existingRings;
+
+      // Color picker
+      const colorIdx = Math.min(existingRings, COLOR_OPTIONS.length - 1);
+      const colorContainer = document.getElementById('zone-form-colors');
+      colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
+        `<button class="w-6 h-6 rounded-full border-2 ${i === colorIdx ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
+      ).join('');
+      let selectedColor = COLOR_OPTIONS[colorIdx];
+      if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
+      colorContainer.querySelectorAll('button').forEach(btn => {
+        btn.onclick = () => {
+          colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
+          btn.style.borderColor = 'white';
+          selectedColor = btn.dataset.color;
+          if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
+        };
+      });
+
+      document.getElementById('zone-form-save').onclick = async () => {
+        const name = document.getElementById('zone-form-name').value.trim();
+        if (!name) { _showToast('Poné un nombre'); return; }
+        const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
+        form.classList.add('hidden');
+        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+        await _saveZone({
+          name, surcharge, color: selectedColor,
+          polygon: { type: 'circle', center: LOCAL_7TRES7, radius }
+        });
+      };
+      document.getElementById('zone-form-cancel').onclick = () => {
+        form.classList.add('hidden');
+        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+      };
+    };
+  }
+
+  function _renderZoneRings() {
+    // Sort by radius ascending so they stack correctly (biggest behind)
+    const rings = _zones.filter(z => z.polygon?.type === 'circle').sort((a, b) =>
+      (b.polygon.radius || 0) - (a.polygon.radius || 0)
+    );
+    rings.forEach(z => {
+      const circle = L.circle(LOCAL_7TRES7, {
+        radius: z.polygon.radius,
+        color: z.color || '#3b82f6',
+        weight: 2.5,
+        fillColor: z.color || '#3b82f6',
+        fillOpacity: 0.08,
+      }).addTo(_map);
+      circle.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>Recargo: +$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer: circle, zone: z });
+    });
+  }
+
+  function _renderZoneCircles() {
+    _zones.filter(z => z.polygon && z.polygon.type === 'circle').forEach(z => {
+      const circle = L.circle(z.polygon.center, {
+        radius: z.polygon.radius,
+        color: z.color || '#3b82f6',
+        weight: 2,
+        fillColor: z.color || '#3b82f6',
+        fillOpacity: 0.08,
+        dashArray: '6 4'
+      }).addTo(_map);
+      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer: circle, zone: z });
+    });
+    // Also render polygon-type zones (legacy)
+    _zones.filter(z => z.polygon && Array.isArray(z.polygon)).forEach(z => {
+      const poly = L.polygon(z.polygon, {
+        color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.08, dashArray: '6 4'
+      }).addTo(_map);
+      poly.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer: poly, zone: z });
+    });
+  }
+
+  function _renderZoneList() {
+    const el = document.getElementById('enc-zone-list');
+    if (!el) return;
+    if (!_zones.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — agregá la primera</div>';
+      return;
+    }
+    // Solo mostrar zonas con círculo (no barrios). Fijas: solo editar precio.
+    const circleZones = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    if (!circleZones.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — usá el slider y "+ Anillo"</div>';
+      return;
+    }
+    el.innerHTML = circleZones.map(z => {
+      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded-full" style="background:${z.color}"></div>
+          <span class="text-sm text-slate-200">${_esc(z.name)}</span>
+          <span class="text-xs text-slate-500">${z.polygon.radius}m</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
+          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$ Precio</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function _saveZone(data) {
+    const { error } = await _db.from('delivery_zones').insert({
+      name: data.name, surcharge: data.surcharge, color: data.color,
+      polygon: data.polygon, is_active: true, sort_order: _zones.length + 1
+    });
+    if (error) { alert('Error: ' + error.message); return; }
+    await _loadZones();
+    _switchEditMode('zonas');
+  }
+
+  async function _editZonePrice(id) {
+    const z = _zones.find(z => z.id === id);
+    if (!z) return;
+    const surcharge = prompt(`Nuevo recargo para "${z.name}" ($):`, z.surcharge);
+    if (surcharge === null) return;
+    await _db.from('delivery_zones').update({ surcharge: parseInt(surcharge, 10) || 0 }).eq('id', id);
+    await _loadZones();
+    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
+    _showToast(`Precio de ${z.name} actualizado`);
+  }
+
+  async function _editZone(id) {
+    const z = _zones.find(z => z.id === id);
+    if (!z) return;
+    const name = prompt('Nombre:', z.name);
+    if (name === null) return;
+    const color = prompt('Color:', z.color) || z.color;
+    await _db.from('delivery_zones').update({ name, color }).eq('id', id);
+    await _loadZones();
+    if (_currentEditMode === 'barrios') _switchEditMode('barrios');
+  }
+
+  async function _deleteZone(id) {
+    if (!confirm('¿Eliminar?')) return;
+    await _db.from('delivery_zones').delete().eq('id', id);
+    await _loadZones();
+    if (_currentEditMode) _switchEditMode(_currentEditMode);
+  }
+
+  // ─── Mode 3: BARRIOS (polygons/rectangles) ─────────────────
+  function _initBarriosMode() {
+    _showPlano(0.25);
+    _renderCircles(0.02, false);  // Círculos muy suaves, sin labels
+    _renderBarrioPolygons();
+    _renderBarrioList();
+
+    if (window.L.Control.Draw) {
+      _drawControl = new L.Control.Draw({
+        position: 'topleft',
+        draw: {
+          polygon: { shapeOptions: { color: '#a78bfa', fillOpacity: 0.1, weight: 2 } },
+          rectangle: { shapeOptions: { color: '#a78bfa', fillOpacity: 0.1, weight: 2 } },
+          polyline: false, circle: false, circlemarker: false, marker: false
+        },
+        edit: { featureGroup: _drawnItems, remove: true }
+      });
+      _map.addControl(_drawControl);
+
+      _map.off('draw:created').on('draw:created', async (e) => {
+        const layer = e.layer;
+        _drawnItems.addLayer(layer);
+        let coords;
+        if (layer instanceof L.Rectangle) {
+          const b = layer.getBounds();
+          coords = { type: 'rectangle', bounds: [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] };
+        } else {
+          coords = layer.getLatLngs()[0].map(ll => [ll.lat, ll.lng]);
+        }
+        const name = prompt('Nombre del barrio:');
+        if (!name) { _drawnItems.removeLayer(layer); return; }
+        const color = prompt('Color (#hex):', '#a78bfa') || '#a78bfa';
+
+        await _db.from('delivery_zones').insert({
+          name, surcharge: 0, color, polygon: coords, is_active: true,
+          sort_order: _zones.length + 1, description: 'barrio'
+        });
+        await _loadZones();
+        _switchEditMode('barrios');
+      });
+    }
+  }
+
+  function _renderBarrioPolygons() {
+    _zones.filter(z => z.description === 'barrio' && z.polygon).forEach(z => {
+      let layer;
+      if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
+        layer = L.rectangle(z.polygon.bounds, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.1
+        });
+      } else if (Array.isArray(z.polygon)) {
+        layer = L.polygon(z.polygon, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.1
+        });
+      } else return;
+
+      layer.addTo(_map);
+      layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      _barrioLayers.push({ layer, barrio: z });
+    });
+  }
+
+  function _renderBarrioList() {
+    const el = document.getElementById('enc-barrio-list');
+    if (!el) return;
+    const barrios = _zones.filter(z => z.description === 'barrio');
+    if (!barrios.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin barrios — dibujá el primero</div>';
+      return;
+    }
+    el.innerHTML = barrios.map(z => {
+      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
+        <span class="text-sm text-slate-200">${_esc(z.name)}</span>
+        <div class="flex gap-1">
+          <button onclick="EncargadoModule._editZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">Editar</button>
+          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20">×</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ─── Render all zones + barrios (for fleet/heatmap view) ───
+  // Render solo círculos (zonas de precio)
+  function _renderCircles(opacity, showLabels) {
+    const rings = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (b.polygon.radius || 0) - (a.polygon.radius || 0));
+    rings.forEach(z => {
+      const layer = L.circle(LOCAL_7TRES7, {
+        radius: z.polygon.radius, color: z.color, weight: 2,
+        fillColor: z.color, fillOpacity: opacity
+      }).addTo(_map);
+      if (showLabels) layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+      layer.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
+      _zoneLayers.push({ layer, zone: z });
+    });
+  }
+
+  // Render solo barrios (polígonos/rectángulos)
+  function _renderBarrios(opacity, showLabels) {
+    _zones.filter(z => z.description === 'barrio' && z.polygon).forEach(z => {
+      let layer;
+      if (z.polygon.type === 'rectangle' && z.polygon.bounds) {
+        layer = L.rectangle(z.polygon.bounds, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: opacity
+        });
+      } else if (Array.isArray(z.polygon)) {
+        layer = L.polygon(z.polygon, {
+          color: z.color, weight: 2, fillColor: z.color, fillOpacity: opacity
+        });
+      }
+      if (layer) {
+        layer.addTo(_map);
+        if (showLabels) layer.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
+        _barrioLayers.push({ layer, barrio: z });
+      }
+    });
+  }
+
+  // ─── Zones DB ──────────────────────────────────────────────
+  async function _loadZones() {
+    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    _zones = data || [];
+  }
+
+  // ─── Sidebar ───────────────────────────────────────────────
+  function _startSidebarUpdates() {
+    _updateSidebar();
+    _sidebarInterval = setInterval(_updateSidebar, 15000);
+  }
+
+  async function _updateSidebar() {
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name, driver_status, total_deliveries')
+      .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
+    const today = new Date(); today.setHours(0,0,0,0);
+    const { data: todayOrders } = await _db.from('orders')
+      .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
+      .eq('delivery_type', 'delivery').gte('created_at', today.toISOString())
+      .order('created_at', { ascending: false });
+    const orders = todayOrders || [];
+    const active = orders.filter(o => !o.delivered_at);
+    const delivered = orders.filter(o => o.delivered_at);
+
+    const cadeteEl = document.getElementById('enc-sidebar-cadetes');
+    if (cadeteEl && cadetes) {
+      // Fetch GPS freshness from staff
+      const { data: staffGps } = await _db.from('staff')
+        .select('id, last_location_at')
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true);
+      const gpsMap = {};
+      (staffGps || []).forEach(s => { gpsMap[s.id] = s.last_location_at; });
+
+      cadeteEl.innerHTML = cadetes.map(c => {
+        const color = _getCadeteColor(c.id);
+        const myActive = active.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
+        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name);
+        const myTotal = myDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+        // GPS signal indicator
+        const lastAt = gpsMap[c.id];
+        const secAgo = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 1000) : 99999;
+        const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
+
+        return `<div class="flex items-center gap-2 py-1.5 cursor-pointer hover:bg-white/5 rounded px-1 -mx-1" data-cadete-id="${c.id}" data-cadete-name="${_esc(c.name)}">
+          <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1">
+              <span class="text-sm truncate" style="color:${color};font-weight:600">${_esc(c.name)}</span>
+              <span style="font-size:8px">${gpsIcon}</span>
+            </div>
+            ${myDone.length ? `<div class="text-xs text-slate-400">${myDone.length} ent. &middot; $${myTotal.toLocaleString('es-AR')}</div>` : ''}
+          </div>
+          ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive}</span>` : ''}
+        </div>`;
+      }).join('');
+      // Click handler: open cadete detail panel
+      cadeteEl.querySelectorAll('[data-cadete-id]').forEach(el => {
+        el.addEventListener('click', () => _openCadeteDetail(el.dataset.cadeteId));
+      });
+    }
+
+    const activeEl = document.getElementById('enc-sidebar-active');
+    if (activeEl) {
+      activeEl.innerHTML = active.length ? active.map(o => {
+        const name = _parseCustomerName(o);
+        return `<div class="text-xs py-1.5 border-b border-white/5">
+          <div class="flex justify-between"><span class="text-slate-200">#${o.order_number} ${_esc(name)}</span><span class="text-amber-400 font-medium">$${(o.total||0).toLocaleString('es-AR')}</span></div>
+          <div class="text-slate-500 truncate">${_esc(o.delivery_address || '')}</div>
+        </div>`;
+      }).join('') : '<div class="text-xs text-slate-600 py-2">Sin pedidos activos</div>';
+    }
+
+    const statsEl = document.getElementById('enc-sidebar-stats');
+    if (statsEl) {
+      const rev = delivered.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      statsEl.innerHTML = `
+        <div class="flex justify-between text-xs"><span class="text-slate-500">Entregados</span><span class="text-slate-200 font-bold">${delivered.length}</span></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500">En curso</span><span class="text-amber-400 font-bold">${active.length}</span></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500">Revenue</span><span class="text-emerald-400 font-bold">$${rev.toLocaleString('es-AR')}</span></div>`;
+    }
+  }
+
+  // ─── Utils ─────────────────────────────────────────────────
+  function _esc(s) { return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  function _normalizeKey(a) { return String(a||'').trim().toLowerCase().replace(/[.,;:#°\-]+/g,' ').replace(/\s+/g,' ').trim(); }
+  function _parseCustomerName(o) {
+    if (o.customer_notes) { const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i); if (m) return m[1].trim(); }
+    return o.customers?.name || 'Cliente';
+  }
+  function _showToast(msg) {
+    const old = document.querySelector('.toast');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.className = 'toast toast-success';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2000);
+  }
+
+  // ─── Cadete Detail Panel (cierre de caja) ──────────────────
+  const BASE_PAY = 3000;
+
+  async function _openCadeteDetail(cadeteId) {
+    const panel = document.getElementById('enc-cadete-detail');
+    const body = document.getElementById('enc-det-body');
+    if (!panel || !body) return;
+
+    const color = _getCadeteColor(cadeteId);
+
+    // Fetch cadete info first (need name for order query)
+    const { data: cadete } = await _db.from('staff')
+      .select('id, name, phone, driver_status, last_location_at')
+      .eq('id', cadeteId).single();
+    if (!cadete) return;
+
+    // Then fetch orders using cadete name
+    const today = new Date(); today.setHours(0,0,0,0);
+    const { data: allOrders } = await _db.from('orders')
+      .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+      .gte('created_at', today.toISOString())
+      .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
+      .order('created_at', { ascending: true });
+    const orders = allOrders || [];
+    const delivered = orders.filter(o => o.delivered_at);
+    const active = orders.filter(o => !o.delivered_at);
+
+    // Header
+    document.getElementById('enc-det-avatar').style.background = color;
+    document.getElementById('enc-det-avatar').textContent = (cadete.name || '?').charAt(0);
+    document.getElementById('enc-det-name').textContent = cadete.name;
+    document.getElementById('enc-det-name').style.color = color;
+    const secAgo = cadete.last_location_at ? Math.floor((Date.now() - new Date(cadete.last_location_at).getTime()) / 1000) : 99999;
+    const signalTxt = secAgo < 120 ? 'GPS EN VIVO' : secAgo < 600 ? 'GPS hace ' + Math.floor(secAgo/60) + 'min' : 'SIN SEÑAL GPS';
+    const signalCol = secAgo < 120 ? '#22c55e' : secAgo < 600 ? '#f59e0b' : '#ef4444';
+    document.getElementById('enc-det-status').innerHTML = `${cadete.driver_status} &middot; <span style="color:${signalCol};font-weight:600">${signalTxt}</span>`;
+
+    // Payment categories
+    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    delivered.forEach(o => {
+      const cat = _payCategory(o.payment_method);
+      totals[cat] += Number(o.total) || 0;
+      counts[cat]++;
+    });
+
+    // Zone bonuses
+    let zoneBonuses = 0;
+    const zoneDetails = [];
+    delivered.forEach(o => {
+      if (o.delivery_zone_id) {
+        const z = _zones.find(z => z.id === o.delivery_zone_id);
+        if (z && z.surcharge > 0) {
+          zoneBonuses += z.surcharge;
+          zoneDetails.push({ order: o.order_number, zone: z.name, surcharge: z.surcharge, color: z.color });
+        }
+      }
+    });
+
+    const basePay = delivered.length * BASE_PAY;
+    const cashTotal = totals.efectivo;
+    const balance = cashTotal - basePay - zoneBonuses;
+
+    // Build HTML
+    let html = '';
+
+    // Active orders
+    if (active.length) {
+      html += `<div class="mb-3 p-2.5 rounded-lg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2)">
+        <div class="text-xs text-amber-400 font-semibold mb-1">En curso (${active.length})</div>
+        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
+      </div>`;
+    }
+
+    // Delivered summary
+    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas hoy: ${delivered.length}</div>`;
+
+    // Payment breakdown
+    const payCats = [
+      { key: 'efectivo', label: 'Efectivo', icon: '\uD83D\uDCB5', color: '#22c55e' },
+      { key: 'mercadopago', label: 'MercadoPago', icon: '\uD83D\uDD35', color: '#38bdf8' },
+      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' }
+    ];
+    html += `<div class="space-y-1 mb-3">`;
+    payCats.forEach(p => {
+      const t = totals[p.key], c = counts[p.key];
+      html += `<div class="flex justify-between text-sm" style="color:${c ? p.color : '#475569'}">
+        <span>${p.icon} ${p.label} <span style="opacity:0.5">(${c})</span></span>
+        <span class="font-semibold">$${t.toLocaleString('es-AR')}</span>
+      </div>`;
+    });
+    html += `</div>`;
+
+    // Settlement calc
+    html += `<div class="p-3 rounded-lg" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+      <div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Rendicion</div>
+      <div class="flex justify-between text-sm text-slate-300 mb-1">
+        <span>Efectivo cobrado</span><span class="font-semibold">$${cashTotal.toLocaleString('es-AR')}</span>
+      </div>
+      <div class="flex justify-between text-sm text-red-400 mb-1">
+        <span>Base ${delivered.length} entregas x $${BASE_PAY.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
+      </div>`;
+    if (zoneBonuses > 0) {
+      html += `<div class="flex justify-between text-sm text-red-400 mb-1">
+        <span>Extras por zona</span><span>-$${zoneBonuses.toLocaleString('es-AR')}</span>
+      </div>`;
+      // Zone detail
+      html += `<div class="ml-3 mb-1">`;
+      zoneDetails.forEach(zd => {
+        html += `<div class="flex justify-between text-xs" style="color:${zd.color}">
+          <span>#${zd.order_number} &middot; ${_esc(zd.zone)}</span><span>+$${zd.surcharge.toLocaleString('es-AR')}</span>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+    const balColor = balance > 0 ? '#22c55e' : balance < 0 ? '#ef4444' : '#94a3b8';
+    const balLabel = balance > 0 ? 'Cadete rinde al local' : balance < 0 ? 'Local le debe al cadete' : 'A mano';
+    html += `<div class="flex justify-between text-lg font-bold mt-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.1);color:${balColor}">
+        <span>Balance</span><span>${balance >= 0 ? '' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}</span>
+      </div>
+      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>
+    </div>`;
+
+    // Order history
+    if (delivered.length) {
+      html += `<div class="mt-3"><div class="text-xs text-slate-500 uppercase tracking-wider mb-1 font-semibold">Detalle entregas</div>`;
+      delivered.forEach((o, idx) => {
+        const zone = o.delivery_zone_id ? _zones.find(z => z.id === o.delivery_zone_id) : null;
+        const zBadge = zone ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>` : '<span class="text-xs text-slate-600">Sin zona</span>';
+        const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
+        const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+        const pCat = _payCategory(o.payment_method);
+        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+        html += `<div class="flex items-center justify-between py-1.5 text-sm" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+          <div class="flex items-center gap-2 flex-1 min-w-0">
+            <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
+            <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${zBadge}
+            <span class="font-semibold" style="color:${pColor}">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
+          </div>
+        </div>`;
+      });
+      html += `</div>`;
+    }
+
+    body.innerHTML = html;
+    panel.classList.remove('hidden');
+  }
+
+  function _payCategory(method) {
+    if (method === 'cash' || method === 'efectivo') return 'efectivo';
+    if (method === 'mercadopago' || method === 'qr') return 'mercadopago';
+    if (method === 'transfer' || method === 'transferencia') return 'transferencia';
+    return 'efectivo'; // debito/credito/prepaga = cash
+  }
+
+  // Close button
+  document.getElementById('enc-det-close')?.addEventListener('click', () => {
+    document.getElementById('enc-cadete-detail')?.classList.add('hidden');
+  });
+
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
+})(window);

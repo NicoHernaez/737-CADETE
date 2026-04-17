@@ -1,0 +1,20 @@
+{
+	"appId": "com.sietetres7.cadete",
+	"appName": "7Tres7 Cadete",
+	"webDir": "www",
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"Geolocation": {},
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_delivery",
+			"iconColor": "#3b82f6"
+		}
+	},
+	"android": {
+		"backgroundColor": "#0a0a0f",
+		"allowMixedContent": true,
+		"keepScreenOn": true
+	}
+}

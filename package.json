@@ -1,0 +1,33 @@
+{
+  "name": "737-cadete",
+  "version": "1.0.0",
+  "description": "App para cadetes/repartidores de 7Tres7. Cierra el ciclo del pedido: Online/Caja crean → Caja confirma → **Cadete entrega**.",
+  "main": "barrios.js",
+  "scripts": {
+    "build:web": "cp index.html encargado.js geofence.js geocoding.js barrios.js heatmap.js manifest.json sw.js plano-gp.png www/",
+    "build:android": "npm run build:web && npx cap copy android && cd android && ./gradlew assembleDebug",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NicoHernaez/737-CADETE.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/NicoHernaez/737-CADETE/issues"
+  },
+  "homepage": "https://github.com/NicoHernaez/737-CADETE#readme",
+  "dependencies": {
+    "@capacitor/android": "^8.3.1",
+    "@capacitor/cli": "^8.3.1",
+    "@capacitor/core": "^8.3.1",
+    "@capacitor/geolocation": "^8.2.0",
+    "@capacitor/local-notifications": "^8.0.2",
+    "@capacitor/network": "^8.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}
