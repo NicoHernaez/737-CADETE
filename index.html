@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v4">
+    <meta name="build-id" content="2026-04-16-v5">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1757,25 +1757,48 @@ function initGeofence() {
 
 // ─── Continuous background GPS tracking ─────────────────────
 // Runs from login regardless of active orders so Encargado always
-// sees the cadete on the Fleet map.
+// sees the cadete on the Fleet map. Uses watchPosition + keepalive
+// fallback (getCurrentPosition every 20s) for when browser throttles.
 let _bgLastSavedAt = 0;
-const BG_SAVE_INTERVAL = 15000; // 15s
+let _bgKeepaliveId = null;
+const BG_SAVE_INTERVAL = 12000; // 12s
 
 function startBackgroundTracking() {
     stopBackgroundTracking();
     if (!('geolocation' in navigator) || !state.session?.id) return;
+    // Primary: watchPosition (fires on movement)
     state.bgWatchId = navigator.geolocation.watchPosition(
         pos => _bgSavePosition(pos),
-        err => console.warn('[bg-gps] error', err?.message),
-        { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+        err => console.warn('[bg-gps] watch error', err?.message),
+        { enableHighAccuracy: true, maximumAge: 8000, timeout: 20000 }
     );
-    console.info('[bg-gps] tracking started');
+    // Keepalive fallback: getCurrentPosition every 20s
+    // Catches cases where watchPosition is throttled (screen off, background tab)
+    _bgKeepaliveId = setInterval(() => {
+        const elapsed = Date.now() - _bgLastSavedAt;
+        if (elapsed > 25000) { // no update in 25s = watchPosition stalled
+            navigator.geolocation.getCurrentPosition(
+                pos => _bgSavePosition(pos),
+                () => {},
+                { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 }
+            );
+        }
+    }, 20000);
+    // Also set driver_status to online if offline
+    if (state.driverStatus === 'offline') {
+        db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
+    }
+    console.info('[bg-gps] tracking started (watch + keepalive)');
 }
 
 function stopBackgroundTracking() {
     if (state.bgWatchId !== null) {
         try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
         state.bgWatchId = null;
+    }
+    if (_bgKeepaliveId !== null) {
+        clearInterval(_bgKeepaliveId);
+        _bgKeepaliveId = null;
     }
 }
 

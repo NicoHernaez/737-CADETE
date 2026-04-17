@@ -182,7 +182,7 @@
     if (!_map || _currentTab !== 'fleet') return;
 
     const today = new Date(); today.setHours(0,0,0,0);
-    const [cadeteRes, orderRes, cacheRes] = await Promise.all([
+    const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
       _db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true),
@@ -192,72 +192,98 @@
         .is('delivered_at', null)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true }),
-      _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true)
+      _db.from('orders')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .not('delivered_at', 'is', null)
+        .gte('created_at', today.toISOString())
+        .order('delivered_at', { ascending: true }),
+      _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
+      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
     ]);
 
     const cadetes = cadeteRes.data || [];
-    const activeOrders = orderRes.data || [];
+    const activeOrders = activeRes.data || [];
+    const deliveredOrders = deliveredRes.data || [];
+    const zones = zonesRes.data || [];
     const geoCache = {};
     (cacheRes.data || []).forEach(c => { geoCache[_normalizeKey(c.address_key)] = c; });
+    const zoneMap = {};
+    zones.forEach(z => { zoneMap[z.id] = z; });
 
-    // Assign stable colors
     cadetes.forEach(c => _getCadeteColor(c.id));
 
-    // ── Cadete position markers (pulsing) ──
+    // Helper: resolve order coords from delivery_lat/lng or geocode cache
+    function _resolveCoords(o) {
+      let lat = o.delivery_lat ? parseFloat(o.delivery_lat) : null;
+      let lng = o.delivery_lng ? parseFloat(o.delivery_lng) : null;
+      if (!lat && o.delivery_address) {
+        const cached = geoCache[_normalizeKey(o.delivery_address)];
+        if (cached) { lat = parseFloat(cached.lat); lng = parseFloat(cached.lng); }
+      }
+      return (lat && lng) ? { lat, lng } : null;
+    }
+
+    // ── Cadete position markers ──
     const seen = new Set();
     cadetes.forEach(c => {
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
       const color = _getCadeteColor(c.id);
-      const isMoving = c.driver_status === 'online' || c.driver_status === 'busy';
-      const pulseRing = isMoving
+      const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
+      const isLive = secAgo < 120; // signal within 2 min
+      const isRecent = secAgo < 600; // within 10 min
+      const signalColor = isLive ? '#22c55e' : isRecent ? '#f59e0b' : '#ef4444';
+      const signalLabel = isLive ? 'EN VIVO' : isRecent ? _timeAgo(c.last_location_at) : 'SIN SEÑAL';
+      const doPulse = isLive && (c.driver_status === 'online' || c.driver_status === 'busy');
+      const pulseRing = doPulse
         ? `<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ${color};opacity:0;animation:encPulse 2s infinite"></div>`
         : '';
+      const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
       const icon = L.divIcon({
         className: '',
         html: `<div style="position:relative;width:44px;height:44px">
           ${pulseRing}
-          <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2">${(c.name||'?').charAt(0)}</div>
+          <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
+          ${signalDot}
         </div>`,
         iconSize: [44, 44], iconAnchor: [22, 22]
       });
       const ago = c.last_location_at ? _timeAgo(c.last_location_at) : 'sin datos';
+      const popupHtml = `<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status}<br><span style="color:${signalColor};font-weight:bold">${signalLabel}</span> &middot; ${ago}`;
       if (_fleetMarkers[c.id]) {
         _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
-        _fleetMarkers[c.id].setPopupContent(`<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status} &middot; ${ago}`);
+        _fleetMarkers[c.id].setPopupContent(popupHtml);
       } else {
         _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: 1000 })
-          .bindPopup(`<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status} &middot; ${ago}`).addTo(_map);
+          .bindPopup(popupHtml).addTo(_map);
       }
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
     }
 
-    // ── Destination markers: numbered pins + route lines ──
+    // ── Destination markers ──
     _clearDestMarkers();
-    const ordersByCadete = {};
+
+    // Active orders: numbered pins with cadete color + route lines
+    const activeByCadete = {};
     activeOrders.forEach(o => {
       const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
       if (!cId) return;
-      if (!ordersByCadete[cId]) ordersByCadete[cId] = [];
-      ordersByCadete[cId].push(o);
+      if (!activeByCadete[cId]) activeByCadete[cId] = [];
+      activeByCadete[cId].push(o);
     });
 
-    for (const [cId, orders] of Object.entries(ordersByCadete)) {
+    for (const [cId, orders] of Object.entries(activeByCadete)) {
       const color = _getCadeteColor(cId);
       const cadete = cadetes.find(c => c.id === cId);
       const initial = (cadete?.name || '?').charAt(0);
       let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
 
       orders.forEach((o, idx) => {
-        let lat = o.delivery_lat, lng = o.delivery_lng;
-        if (!lat && o.delivery_address) {
-          const cached = geoCache[_normalizeKey(o.delivery_address)];
-          if (cached) { lat = parseFloat(cached.lat); lng = parseFloat(cached.lng); }
-        }
-        if (!lat || !lng) return;
-
+        const coords = _resolveCoords(o);
+        if (!coords) return;
         const num = idx + 1;
         const custName = _parseCustomerName(o);
         const icon = L.divIcon({
@@ -268,22 +294,77 @@
           </div>`,
           iconSize: [30, 40], iconAnchor: [15, 40]
         });
-        const m = L.marker([lat, lng], { icon })
-          .bindPopup(`<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>${_esc(o.delivery_address || 'Sin direcci\u00f3n')}<br><span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`)
+        const m = L.marker([coords.lat, coords.lng], { icon })
+          .bindPopup(`<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>${_esc(o.delivery_address || '')}<br><span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`)
           .addTo(_map);
         _fleetDestMarkers.push(m);
 
-        // Dashed line from previous point (cadete or previous order)
         if (prevLat && prevLng) {
-          const line = L.polyline(
-            [[prevLat, prevLng], [lat, lng]],
-            { color, weight: 2.5, opacity: 0.45, dashArray: '8,6' }
-          ).addTo(_map);
+          const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
+            { color, weight: 2.5, opacity: 0.45, dashArray: '8,6' }).addTo(_map);
           _fleetDestMarkers.push(line);
         }
-        prevLat = lat;
-        prevLng = lng;
+        prevLat = coords.lat; prevLng = coords.lng;
       });
+    }
+
+    // Delivered orders: checkmark pins, faded color, zone + $ info
+    const deliveredByCadete = {};
+    deliveredOrders.forEach(o => {
+      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      if (!cId) return;
+      if (!deliveredByCadete[cId]) deliveredByCadete[cId] = [];
+      deliveredByCadete[cId].push(o);
+    });
+
+    for (const [cId, orders] of Object.entries(deliveredByCadete)) {
+      const color = _getCadeteColor(cId);
+      const cadete = cadetes.find(c => c.id === cId);
+      const cName = cadete?.name || '?';
+      let runningTotal = 0;
+      let runningPay = 0;
+
+      orders.forEach((o, idx) => {
+        const coords = _resolveCoords(o);
+        if (!coords) return;
+        const zone = o.delivery_zone_id ? zoneMap[o.delivery_zone_id] : null;
+        const zoneColor = zone ? zone.color : '#64748b';
+        const zoneName = zone ? zone.name : 'Sin zona';
+        const surcharge = zone ? zone.surcharge : 0;
+        const total = Number(o.total) || 0;
+        runningTotal += total;
+        runningPay += 3000 + surcharge; // BASE_PAY + zone bonus
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="display:flex;flex-direction:column;align-items:center;opacity:0.7">
+            <div style="background:${zoneColor};color:white;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid ${color};box-shadow:0 0 8px ${zoneColor}60">✓</div>
+            <div style="font-size:9px;font-weight:700;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.9);white-space:nowrap;margin-top:1px">$${(total/1000).toFixed(0)}k</div>
+          </div>`,
+          iconSize: [30, 32], iconAnchor: [15, 16]
+        });
+
+        const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+        const custName = _parseCustomerName(o);
+        const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
+          ${_esc(o.delivery_address || '')}<br>
+          <span style="color:${zoneColor};font-weight:bold">${_esc(zoneName)}</span>${surcharge ? ` (+$${surcharge.toLocaleString('es-AR')})` : ''}<br>
+          Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
+          <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
+        const m = L.marker([coords.lat, coords.lng], { icon })
+          .bindPopup(popup).addTo(_map);
+        _fleetDestMarkers.push(m);
+      });
+
+      // Summary tooltip on cadete marker
+      if (_fleetMarkers[cId] && orders.length) {
+        const existing = _fleetMarkers[cId].getPopup()?.getContent() || '';
+        _fleetMarkers[cId].setPopupContent(
+          existing + `<br><hr style="border-color:rgba(255,255,255,0.1);margin:4px 0">` +
+          `<b>${orders.length} entregados</b> &middot; Cobr\u00f3 $${runningTotal.toLocaleString('es-AR')}<br>` +
+          `Pago cadete: <b>$${runningPay.toLocaleString('es-AR')}</b>`
+        );
+      }
     }
   }
 
@@ -964,16 +1045,34 @@
 
     const cadeteEl = document.getElementById('enc-sidebar-cadetes');
     if (cadeteEl && cadetes) {
+      // Fetch GPS freshness from staff
+      const { data: staffGps } = await _db.from('staff')
+        .select('id, last_location_at')
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true);
+      const gpsMap = {};
+      (staffGps || []).forEach(s => { gpsMap[s.id] = s.last_location_at; });
+
       cadeteEl.innerHTML = cadetes.map(c => {
         const color = _getCadeteColor(c.id);
-        const statusLabel = c.driver_status === 'online' ? 'online' : c.driver_status === 'busy' ? 'busy' : 'offline';
         const myActive = active.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
-        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
+        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name);
+        const myTotal = myDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+        // GPS signal indicator
+        const lastAt = gpsMap[c.id];
+        const secAgo = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 1000) : 99999;
+        const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
+
         return `<div class="flex items-center gap-2 py-1.5">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>
-          <span class="text-sm flex-1 truncate" style="color:${color};font-weight:600">${_esc(c.name)}</span>
-          ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive} activo${myActive>1?'s':''}</span>` : ''}
-          <span class="text-xs text-slate-500">${myDone} ent.</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1">
+              <span class="text-sm truncate" style="color:${color};font-weight:600">${_esc(c.name)}</span>
+              <span style="font-size:8px">${gpsIcon}</span>
+            </div>
+            ${myDone.length ? `<div class="text-xs text-slate-400">${myDone.length} ent. &middot; $${myTotal.toLocaleString('es-AR')}</div>` : ''}
+          </div>
+          ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive}</span>` : ''}
         </div>`;
       }).join('');
     }
