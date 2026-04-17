@@ -48,10 +48,20 @@
 
     // 3) Nominatim structured query (funciona mejor para calles numeradas de GP)
     let cleaned = address.replace(/,\s*General Pico.*/i, '').replace(/,\s*La Pampa.*/i, '');
+    // Strip "entre X y Z", apartment info, observations
     cleaned = cleaned.replace(/\s*entre\s+\d+\s*(bis)?\s*y\s*\d+\s*(bis)?/gi, '');
-    cleaned = cleaned.replace(/\s*(depto|dpto|dto|piso|casa|pb|pa)\s*.*/gi, '');
-    cleaned = cleaned.replace(/\s*n[°º]\s*/gi, ' ').replace(/\s*nro\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+    cleaned = cleaned.replace(/\s*[eE]\s+\d+\s*(bis)?\s*[yY]\s*\d+\s*(bis)?/gi, ''); // "E 2 Y 102"
+    cleaned = cleaned.replace(/\s*(depto|dpto|dto|piso|casa|pb|pa|complejo)\s*.*/gi, '');
+    // Normalize number indicators: "n 59", "N°59", "nro 59", "Numero 59" → just space
+    cleaned = cleaned.replace(/\s*[Nn](?:[°ºu](?:mero)?|ro)?\s*/g, ' ');
+    // Normalize "esq" / "esquina" → just space (Nominatim finds intersections without it)
+    cleaned = cleaned.replace(/\s*esq(?:uina)?\s*/gi, ' y ');
+    // Collapse spaces
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    // GP streets are numbered: ensure "Calle" prefix for Nominatim
     if (/^\d/.test(cleaned) && !/^calle/i.test(cleaned)) cleaned = 'Calle ' + cleaned;
+    // "Calle" prefix for "calle" lowercase (Nominatim likes capitalized)
+    cleaned = cleaned.replace(/^calle\b/i, 'Calle');
     const url = `https://nominatim.openstreetmap.org/search?street=${encodeURIComponent(cleaned)}&city=General+Pico&state=La+Pampa&country=Argentina&format=json&limit=1`;
     try {
       const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
