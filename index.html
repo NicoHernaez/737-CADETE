@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-15-fase1">
+    <meta name="build-id" content="2026-04-16-v2">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -223,7 +223,7 @@
             background: rgba(59,130,246,0.15); border-color: rgba(59,130,246,0.4);
             color: #60a5fa;
         }
-        /* Encargado desktop layout */
+        /* Encargado layout — responsive */
         .enc-layout {
             display: flex; height: 100vh; height: 100dvh; overflow: hidden;
         }
@@ -236,6 +236,18 @@
             border-left: 1px solid rgba(255,255,255,0.06);
             overflow-y: auto;
             display: flex; flex-direction: column;
+        }
+        /* Mobile: sidebar becomes bottom sheet */
+        @media (max-width: 768px) {
+            .enc-layout { flex-direction: column; }
+            .enc-map-panel { flex: 1; min-height: 0; }
+            .enc-sidebar {
+                width: 100%; min-width: 100%;
+                max-height: 35vh;
+                border-left: none;
+                border-top: 1px solid rgba(255,255,255,0.1);
+            }
+            .enc-tabs { overflow-x: auto; white-space: nowrap; }
         }
         .enc-sidebar-section {
             padding: 0.75rem 1rem;
@@ -716,6 +728,7 @@ let state = {
     geofence: null,              // GeofenceService instance
     geofenceOrderId: null,       // order cuyo geofence está activo
     geocodeFailed: new Set(),    // orderIds que ya fallaron geocoding (no reintentar en loop)
+    bgWatchId: null,             // watchPosition ID for continuous background tracking
     problem: { orderId: null, type: null },
     zones: [],                   // delivery_zones from DB
     allCadetes: [],              // para vista encargado
@@ -921,6 +934,7 @@ async function enterHome() {
     document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del día' : 'Mi turno hoy';
     document.getElementById('settlement-date').textContent = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
     initGeofence();
+    startBackgroundTracking();
     await loadZones();
     await loadDriverStatus();
 
@@ -985,6 +999,7 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     if (state.geofence) state.geofence.stop();
+    stopBackgroundTracking();
     if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; _fleetMarkers = {}; }
@@ -996,7 +1011,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     state = { phoneDraft: '', pinDraft: '', staffCandidate: null, session: null,
               driverStatus: 'offline', orders: [], realtimeChannel: null,
               geofence: null, geofenceOrderId: null, geocodeFailed: new Set(),
-              problem: { orderId: null, type: null } };
+              problem: { orderId: null, type: null }, bgWatchId: null };
     inputPhone.value = '';
     stepPin.classList.add('hidden'); stepPhone.classList.remove('hidden');
     renderPinDots();
@@ -1718,6 +1733,48 @@ function initGeofence() {
         getDriverId: () => state.session?.id || null,
         getActiveOrderIds: () => state.orders.filter(o => o.accepted_at && !o.delivered_at).map(o => o.id)
     });
+}
+
+// ─── Continuous background GPS tracking ─────────────────────
+// Runs from login regardless of active orders so Encargado always
+// sees the cadete on the Fleet map.
+let _bgLastSavedAt = 0;
+const BG_SAVE_INTERVAL = 15000; // 15s
+
+function startBackgroundTracking() {
+    stopBackgroundTracking();
+    if (!('geolocation' in navigator) || !state.session?.id) return;
+    state.bgWatchId = navigator.geolocation.watchPosition(
+        pos => _bgSavePosition(pos),
+        err => console.warn('[bg-gps] error', err?.message),
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+    );
+    console.info('[bg-gps] tracking started');
+}
+
+function stopBackgroundTracking() {
+    if (state.bgWatchId !== null) {
+        try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
+        state.bgWatchId = null;
+    }
+}
+
+async function _bgSavePosition(pos) {
+    const now = Date.now();
+    if (now - _bgLastSavedAt < BG_SAVE_INTERVAL) return;
+    _bgLastSavedAt = now;
+    const driverId = state.session?.id;
+    if (!driverId) return;
+    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    try {
+        await db.from('staff').update({
+            last_location_lat: latitude,
+            last_location_lng: longitude,
+            last_location_at: new Date().toISOString()
+        }).eq('id', driverId);
+    } catch(e) {
+        console.warn('[bg-gps] save failed', e?.message);
+    }
 }
 
 async function startGeofenceForOrder(order) {

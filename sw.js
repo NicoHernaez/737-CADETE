@@ -1,4 +1,4 @@
-const CACHE = '737-cadete-v1';
+const CACHE = '737-cadete-v2';
 const CORE = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', e => {
