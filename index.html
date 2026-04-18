@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-17-v10">
+    <meta name="build-id" content="2026-04-17-v11">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -117,6 +117,10 @@
         .toast-info { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.4); color: #bfdbfe; }
         .toast-warning { background: rgba(234,179,8,0.15); border: 1px solid rgba(234,179,8,0.4); color: #fde68a; }
         @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+        /* Highlight de order marker cuando se selecciona desde panel encargado */
+        .enc-order-focused { z-index: 9999 !important; transform: scale(1.35) !important; filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px #facc15); animation: encOrderFocus 1.2s ease-in-out infinite; }
+        @keyframes encOrderFocus { 0%,100% { filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px #facc15); } 50% { filter: drop-shadow(0 0 18px #fde047) drop-shadow(0 0 32px #facc15); } }
 
         .screen { display: none; }
         .screen.active { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }

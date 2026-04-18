@@ -34,6 +34,9 @@
   let _planoBounds = null;
   let _fleetMarkers = {};
   let _fleetDestMarkers = []; // destination markers (orders)
+  let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
+  let _selectedCadeteId = null; // si hay uno, filtra mapa a ese cadete
+  let _focusedOrderId = null;  // order resaltado actualmente
   let _fleetInterval = null;
   let _heatLayer = null;
   let _heatMarkerGroup = null;
@@ -169,6 +172,31 @@
   function _clearDestMarkers() {
     _fleetDestMarkers.forEach(m => { try { _map.removeLayer(m); } catch(_){} });
     _fleetDestMarkers = [];
+    _orderMarkers = {};
+  }
+
+  // Unicidad: dueño de un pedido. driver_id gana; si no hay, se usa assigned_to por nombre.
+  function _ownerIdOf(o, cadetes) {
+    if (o.driver_id) return o.driver_id;
+    const c = (cadetes || []).find(c => c.name === o.assigned_to);
+    return c ? c.id : null;
+  }
+
+  // Foca un pedido: pan+zoom+popup y resalta el marker
+  function _focusOrder(orderId) {
+    const m = _orderMarkers[orderId];
+    if (!m) return;
+    _focusedOrderId = orderId;
+    try {
+      _map.flyTo(m.getLatLng(), Math.max(_map.getZoom(), 17), { duration: 0.6 });
+      setTimeout(() => m.openPopup(), 700);
+      // Toggle highlight class en el icon div
+      const el = m.getElement ? m.getElement() : null;
+      if (el) {
+        document.querySelectorAll('.enc-order-focused').forEach(x => x.classList.remove('enc-order-focused'));
+        el.classList.add('enc-order-focused');
+      }
+    } catch(_) {}
   }
 
   function _timeAgo(isoStr) {
@@ -187,13 +215,13 @@
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, driver_id, assigned_to, created_at')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .is('delivered_at', null)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true }),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .not('delivered_at', 'is', null)
         .gte('created_at', today.toISOString())
@@ -229,6 +257,11 @@
     cadetes.forEach(c => {
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
+      // Si hay filtro de cadete seleccionado, saltar los demás
+      if (_selectedCadeteId && c.id !== _selectedCadeteId) {
+        if (_fleetMarkers[c.id]) { _map.removeLayer(_fleetMarkers[c.id]); delete _fleetMarkers[c.id]; }
+        return;
+      }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -269,8 +302,9 @@
     // Active orders: numbered pins with cadete color + route lines
     const activeByCadete = {};
     activeOrders.forEach(o => {
-      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
+      if (_selectedCadeteId && cId !== _selectedCadeteId) return;
       if (!activeByCadete[cId]) activeByCadete[cId] = [];
       activeByCadete[cId].push(o);
     });
@@ -294,10 +328,17 @@
           </div>`,
           iconSize: [30, 40], iconAnchor: [15, 40]
         });
+        const itemsHtml = _formatItems(o.items);
+        const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
+          ${_esc(o.delivery_address || '')}<br>
+          ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
+          <span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`;
         const m = L.marker([coords.lat, coords.lng], { icon })
-          .bindPopup(`<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>${_esc(o.delivery_address || '')}<br><span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`)
+          .bindPopup(popup)
           .addTo(_map);
         _fleetDestMarkers.push(m);
+        _orderMarkers[o.id] = m;
+        if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
         if (prevLat && prevLng) {
           const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
@@ -311,8 +352,9 @@
     // Delivered orders: checkmark pins, faded color, zone + $ info
     const deliveredByCadete = {};
     deliveredOrders.forEach(o => {
-      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
+      if (_selectedCadeteId && cId !== _selectedCadeteId) return;
       if (!deliveredByCadete[cId]) deliveredByCadete[cId] = [];
       deliveredByCadete[cId].push(o);
     });
@@ -346,14 +388,18 @@
 
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const custName = _parseCustomerName(o);
+        const itemsHtml = _formatItems(o.items);
         const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
           ${_esc(o.delivery_address || '')}<br>
           <span style="color:${zoneColor};font-weight:bold">${_esc(zoneName)}</span>${surcharge ? ` (+$${surcharge.toLocaleString('es-AR')})` : ''}<br>
           Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
+          ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
         const m = L.marker([coords.lat, coords.lng], { icon })
           .bindPopup(popup).addTo(_map);
         _fleetDestMarkers.push(m);
+        _orderMarkers[o.id] = m;
+        if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
       });
 
       // Summary tooltip on cadete marker
@@ -1054,8 +1100,9 @@
 
       cadeteEl.innerHTML = cadetes.map(c => {
         const color = _getCadeteColor(c.id);
-        const myActive = active.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
-        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name);
+        const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
+        const myActive = active.filter(mine).length;
+        const myDone = delivered.filter(mine);
         const myTotal = myDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
         // GPS signal indicator
@@ -1109,6 +1156,18 @@
     if (o.customer_notes) { const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i); if (m) return m[1].trim(); }
     return o.customers?.name || 'Cliente';
   }
+  function _formatItems(items) {
+    let arr = items;
+    if (typeof items === 'string') { try { arr = JSON.parse(items); } catch(_) { return _esc(items); } }
+    if (!Array.isArray(arr) || !arr.length) return '';
+    const lines = arr.slice(0, 8).map(it => {
+      const q = it.quantity || it.qty || 1;
+      const name = it.name || it.product_name || it.title || 'Item';
+      return `${q}× ${_esc(String(name))}`;
+    });
+    const more = arr.length > 8 ? `<br>&hellip; +${arr.length - 8} más` : '';
+    return lines.join('<br>') + more;
+  }
   function _showToast(msg) {
     const old = document.querySelector('.toast');
     if (old) old.remove();
@@ -1138,14 +1197,20 @@
     // Then fetch orders using cadete name
     const today = new Date(); today.setHours(0,0,0,0);
     const { data: allOrders } = await _db.from('orders')
-      .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
       .gte('created_at', today.toISOString())
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
       .order('created_at', { ascending: true });
-    const orders = allOrders || [];
+    // Filtro de unicidad: si tiene driver_id, debe ser exactamente este cadete.
+    // Si no tiene driver_id, confiamos en assigned_to === cadete.name.
+    const orders = (allOrders || []).filter(o => o.driver_id ? o.driver_id === cadeteId : o.assigned_to === cadete.name);
     const delivered = orders.filter(o => o.delivered_at);
     const active = orders.filter(o => !o.delivered_at);
+
+    // Filtrar el mapa a este cadete
+    _selectedCadeteId = cadeteId;
+    _updateFleet();
 
     // Header
     document.getElementById('enc-det-avatar').style.background = color;
@@ -1190,7 +1255,7 @@
     if (active.length) {
       html += `<div class="mb-3 p-2.5 rounded-lg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2)">
         <div class="text-xs text-amber-400 font-semibold mb-1">En curso (${active.length})</div>
-        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
+        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5 cursor-pointer hover:bg-white/5 rounded px-1" data-order-id="${o.id}">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
       </div>`;
     }
 
@@ -1253,7 +1318,7 @@
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
         const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
-        html += `<div class="flex items-center justify-between py-1.5 text-sm" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+        html += `<div class="flex items-center justify-between py-1.5 text-sm cursor-pointer hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)" data-order-id="${o.id}">
           <div class="flex items-center gap-2 flex-1 min-w-0">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
             <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
@@ -1269,6 +1334,11 @@
 
     body.innerHTML = html;
     panel.classList.remove('hidden');
+
+    // Click en cualquier pedido (activo o delivered) del panel → focus en mapa
+    body.querySelectorAll('[data-order-id]').forEach(el => {
+      el.addEventListener('click', () => _focusOrder(el.dataset.orderId));
+    });
   }
 
   function _payCategory(method) {
@@ -1278,9 +1348,12 @@
     return 'efectivo'; // debito/credito/prepaga = cash
   }
 
-  // Close button
+  // Close button: cerrar panel + limpiar filtro de mapa
   document.getElementById('enc-det-close')?.addEventListener('click', () => {
     document.getElementById('enc-cadete-detail')?.classList.add('hidden');
+    _selectedCadeteId = null;
+    _focusedOrderId = null;
+    _updateFleet();
   });
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
