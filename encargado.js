@@ -37,6 +37,7 @@
   let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
   let _selectedCadeteId = null; // si hay uno, filtra mapa a ese cadete
   let _focusedOrderId = null;  // order resaltado actualmente
+  let _geocodeAttempted = new Set(); // orderIds que ya intentamos geocodear on-demand
   let _fleetInterval = null;
   let _heatLayer = null;
   let _heatMarkerGroup = null;
@@ -185,12 +186,14 @@
   // Foca un pedido: pan+zoom+popup y resalta el marker
   function _focusOrder(orderId) {
     const m = _orderMarkers[orderId];
-    if (!m) return;
+    if (!m) {
+      _showToast('Sin ubicación todavía — geocodeando en el próximo refresh');
+      return;
+    }
     _focusedOrderId = orderId;
     try {
-      _map.flyTo(m.getLatLng(), Math.max(_map.getZoom(), 17), { duration: 0.6 });
-      setTimeout(() => m.openPopup(), 700);
-      // Toggle highlight class en el icon div
+      _map.flyTo(m.getLatLng(), Math.max(_map.getZoom(), 15), { duration: 0.5 });
+      setTimeout(() => m.openPopup(), 550);
       const el = m.getElement ? m.getElement() : null;
       if (el) {
         document.querySelectorAll('.enc-order-focused').forEach(x => x.classList.remove('enc-order-focused'));
@@ -250,6 +253,25 @@
         if (cached) { lat = parseFloat(cached.lat); lng = parseFloat(cached.lng); }
       }
       return (lat && lng) ? { lat, lng } : null;
+    }
+
+    // Geocoding on-demand: orders sin coords -> buscar con Nominatim + persistir.
+    // Limitado a 3 por tick para no saturar. Se reintenta en siguientes ticks.
+    const needGc = [...activeOrders, ...deliveredOrders].filter(o =>
+      !_resolveCoords(o) && o.delivery_address && !_geocodeAttempted.has(o.id)
+    ).slice(0, 3);
+    needGc.forEach(o => _geocodeAttempted.add(o.id));
+    if (needGc.length && window.geocodeAddress) {
+      (async () => {
+        for (const o of needGc) {
+          try {
+            const c = await window.geocodeAddress(o.delivery_address);
+            if (c && c.lat && c.lng) {
+              await _db.from('orders').update({ delivery_lat: c.lat, delivery_lng: c.lng }).eq('id', o.id);
+            }
+          } catch(_){}
+        }
+      })();
     }
 
     // ── Cadete position markers ──
