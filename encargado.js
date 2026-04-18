@@ -894,17 +894,33 @@
     }
     el.innerHTML = circleZones.map(z => {
       return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-full" style="background:${z.color}"></div>
-          <span class="text-sm text-slate-200">${_esc(z.name)}</span>
-          <span class="text-xs text-slate-500">${z.polygon.radius}m</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-3 h-3 rounded-full shrink-0" style="background:${z.color}"></div>
+          <span class="text-sm text-slate-200 truncate">${_esc(z.name)}</span>
+          <button onclick="EncargadoModule._editZoneRadius('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros">${z.polygon.radius}m</button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0">
           <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
-          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$ Precio</button>
+          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$</button>
+          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Eliminar">×</button>
         </div>
       </div>`;
     }).join('');
+  }
+
+  async function _editZoneRadius(id) {
+    const z = _zones.find(z => z.id === id);
+    if (!z || !z.polygon || z.polygon.type !== 'circle') return;
+    const input = prompt(`Metros de "${z.name}" (radio desde el local):`, z.polygon.radius);
+    if (input === null) return;
+    const r = parseInt(input, 10);
+    if (!r || r < 100 || r > 20000) { alert('Ingresá un número entre 100 y 20000'); return; }
+    const newPolygon = { ...z.polygon, radius: r };
+    const { error } = await _db.from('delivery_zones').update({ polygon: newPolygon }).eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    await _loadZones();
+    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
+    _showToast(`${z.name}: ${r}m`);
   }
 
   async function _saveZone(data) {
@@ -1356,5 +1372,5 @@
     _updateFleet();
   });
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone };
 })(window);
