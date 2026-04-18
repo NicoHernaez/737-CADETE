@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v9">
+    <meta name="build-id" content="2026-04-17-v10">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -115,6 +115,7 @@
         .toast-error { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.4); color: #fecaca; }
         .toast-success { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.4); color: #bbf7d0; }
         .toast-info { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.4); color: #bfdbfe; }
+        .toast-warning { background: rgba(234,179,8,0.15); border: 1px solid rgba(234,179,8,0.4); color: #fde68a; }
         @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
         .screen { display: none; }
@@ -756,7 +757,8 @@ let state = {
     problem: { orderId: null, type: null },
     zones: [],                   // delivery_zones from DB
     allCadetes: [],              // para vista encargado
-    pendingDeliveryOrderId: null // order esperando selección de zona
+    pendingDeliveryOrderId: null, // order esperando selección de zona
+    lastKnownPosition: null      // { lat, lng, at } — fallback para detectar zona si geocoder falla
 };
 
 // ─── Utils ───────────────────────────────────────────────────
@@ -1380,25 +1382,60 @@ function openNavigation(order) {
     }
 }
 
-// Cuando cadete toca "Entregado": auto-detectar zona por geocoding y confirmar
+// Cuando cadete toca "Entregado": auto-detectar zona por coords/geocoding/GPS actual
 async function triggerDelivery(orderId) {
     const order = state.orders.find(o => o.id === orderId);
     if (!order) { confirmDeliveryFinal(orderId); return; }
 
-    // Auto-detect zone from delivery address
     let detectedZoneId = null;
     let deliveryLat = null, deliveryLng = null;
-    const addr = (order.delivery_address || '').trim();
+    let source = 'none';
 
-    if (addr && state.zones.length && window.geocodeAddress) {
-        try {
-            const coords = await window.geocodeAddress(addr);
-            if (coords) {
-                deliveryLat = coords.lat;
-                deliveryLng = coords.lng;
-                detectedZoneId = _detectZone(coords.lat, coords.lng);
-            }
-        } catch(_) {}
+    // 1) Si la orden ya tiene coords (cargadas desde Caja o geofence), usarlas
+    if (order.delivery_lat && order.delivery_lng) {
+        deliveryLat = order.delivery_lat;
+        deliveryLng = order.delivery_lng;
+        detectedZoneId = _detectZone(deliveryLat, deliveryLng);
+        source = 'order-coords';
+    }
+
+    // 2) Sino, intentar geocodear la dirección
+    if (!detectedZoneId) {
+        const addr = (order.delivery_address || '').trim();
+        if (addr && state.zones.length && window.geocodeAddress) {
+            try {
+                const coords = await window.geocodeAddress(addr);
+                if (coords) {
+                    deliveryLat = coords.lat;
+                    deliveryLng = coords.lng;
+                    detectedZoneId = _detectZone(coords.lat, coords.lng);
+                    source = 'geocoder';
+                }
+            } catch(_) {}
+        }
+    }
+
+    // 3) Fallback final: posición GPS actual del cadete (está físicamente en el destino)
+    if (!detectedZoneId && state.lastKnownPosition) {
+        const ageMs = Date.now() - (state.lastKnownPosition.at || 0);
+        if (ageMs < 10 * 60 * 1000) {
+            deliveryLat = state.lastKnownPosition.lat;
+            deliveryLng = state.lastKnownPosition.lng;
+            detectedZoneId = _detectZone(deliveryLat, deliveryLng);
+            source = 'gps-cadete';
+        }
+    }
+
+    console.info('[zone-detect]', { orderId, source, zoneId: detectedZoneId, lat: deliveryLat, lng: deliveryLng });
+
+    // Toast visible al cadete con la zona detectada (o aviso si no se detectó)
+    const zone = detectedZoneId ? state.zones.find(z => z.id === detectedZoneId) : null;
+    if (zone) {
+        const recargo = Number(zone.surcharge || 0);
+        const label = recargo > 0 ? `${zone.name} (+$${recargo})` : zone.name;
+        showToast(`Entregado · ${label}`, 'success', 2500);
+    } else {
+        showToast('Entregado · sin zona (avisar al encargado)', 'warning', 3500);
     }
 
     confirmDeliveryFinal(orderId, detectedZoneId, null, null, deliveryLat, deliveryLng);
@@ -1965,12 +2002,14 @@ function stopBackgroundTracking() {
 }
 
 async function _bgSavePosition(pos) {
+    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    // Siempre actualizar lastKnownPosition en memoria (usado como fallback para zona)
+    state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
     const now = Date.now();
     if (now - _bgLastSavedAt < BG_SAVE_INTERVAL) return;
     _bgLastSavedAt = now;
     const driverId = state.session?.id;
     if (!driverId) return;
-    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
     const locUpdate = {
         last_location_lat: latitude,
         last_location_lng: longitude,
