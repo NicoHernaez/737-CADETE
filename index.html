@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0f">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-17-v13">
+    <meta name="build-id" content="2026-04-19-v14">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -59,6 +59,10 @@
         .btn-ghost { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: #cbd5e1; transition: all 0.15s; }
         .btn-ghost:hover { background: rgba(255,255,255,0.08); }
         .btn-ghost:active { transform: scale(0.98); }
+
+        .shift-tab { background: transparent; color: #94a3b8; border: 1px solid transparent; transition: all 0.15s; }
+        .shift-tab:hover { background: rgba(255,255,255,0.04); color: #e2e8f0; }
+        .shift-tab.active { background: rgba(59,130,246,0.18); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
 
         .input-dark {
             background: rgba(255,255,255,0.04);
@@ -501,6 +505,13 @@
                 <span class="text-slate-500 text-xs font-normal" id="settlement-date"></span>
             </h2>
 
+            <!-- Tabs de turno -->
+            <div class="flex gap-1 bg-black/30 p-1 rounded-lg" id="shift-tabs">
+                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">☀️ Mediodía <span class="opacity-60 text-[10px]">11-16</span></button>
+                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">🌙 Noche <span class="opacity-60 text-[10px]">18-01</span></button>
+                <button data-shift="all" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">📅 Todo</button>
+            </div>
+
             <!-- Stats resumen -->
             <div class="grid grid-cols-4 gap-1 text-center">
                 <div><div class="text-xs text-slate-500">Entregas</div><div class="text-xl font-bold mt-0.5" id="stat-deliveries">0</div></div>
@@ -716,6 +727,27 @@
     </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL EDITAR PEDIDO (reasignar / cancelar / pickup)
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-edit-order" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <h3 class="text-lg font-bold">¿Qué hacés con este pedido?</h3>
+        <p class="text-sm text-slate-400" id="edit-order-label">—</p>
+
+        <div>
+            <div class="text-xs uppercase tracking-wider text-slate-500 mb-2">Pasar a otro cadete</div>
+            <div id="edit-order-cadetes" class="space-y-1.5"></div>
+        </div>
+
+        <div class="border-t border-white/10 pt-3 space-y-2">
+            <button id="btn-edit-pickup" class="btn-ghost w-full py-2.5 rounded-lg text-sm">🏃 Lo vinieron a buscar al local</button>
+            <button id="btn-edit-cancel" class="btn-ghost w-full py-2.5 rounded-lg text-sm" style="color:#fca5a5">🚫 Cancelar pedido</button>
+            <button id="btn-edit-close" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-400">Cerrar</button>
+        </div>
+    </div>
+</div>
+
 <!-- Overlay check al entregar -->
 <div id="check-overlay" class="check-overlay hidden">
     <div class="check-circle">
@@ -762,8 +794,28 @@ let state = {
     zones: [],                   // delivery_zones from DB
     allCadetes: [],              // para vista encargado
     pendingDeliveryOrderId: null, // order esperando selección de zona
-    lastKnownPosition: null      // { lat, lng, at } — fallback para detectar zona si geocoder falla
+    lastKnownPosition: null,      // { lat, lng, at } — fallback para detectar zona si geocoder falla
+    shiftView: null              // 'mediodia' | 'noche' — turno seleccionado en cierre
 };
+
+// Turno mediodia: 11:00 a 16:00 hora local. Turno noche: 18:00 a 02:00 (cruza medianoche).
+function _shiftForDate(d) {
+    if (!d) return null;
+    const dt = (d instanceof Date) ? d : new Date(d);
+    const h = dt.getHours();
+    if (h >= 11 && h < 16) return 'mediodia';
+    if (h >= 18 || h < 2) return 'noche';
+    return null; // gap 16-18 o 02-11
+}
+function _shiftForOrder(o) {
+    return o.delivered_at ? _shiftForDate(o.delivered_at) : _shiftForDate(o.created_at);
+}
+function _currentShift() {
+    const h = new Date().getHours();
+    if (h >= 16 && h < 18) return 'noche';   // pre-noche: mostrar lo que viene
+    if (h >= 2 && h < 11) return 'noche';    // madrugada: mostrar la noche que termina
+    return _shiftForDate(new Date()) || 'mediodia';
+}
 
 // ─── Utils ───────────────────────────────────────────────────
 async function hashPin(pin) {
@@ -969,6 +1021,7 @@ async function enterHome() {
     initGeofence();
     startBackgroundTracking();
     await loadZones();
+    await loadCadetes();
     await loadDriverStatus();
 
     // Encargado desktop → panel dedicado
@@ -1142,6 +1195,8 @@ async function loadOrders() {
         state.orders = data || [];
         _cacheOrders(state.orders);
         renderOrders();
+        // Backfill zonas faltantes en background (no bloqueante)
+        _backfillMissingZones().then(() => renderOrders()).catch(() => {});
     } catch (e) {
         console.error('[orders] load', e);
         // Offline fallback: use cached orders
@@ -1297,7 +1352,10 @@ function renderDeliveryCard(o) {
             <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
-        <button data-act="problem" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-300 mt-2">⚠️ Reportar problema</button>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+            <button data-act="problem" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">⚠️ Problema</button>
+            <button data-act="edit" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">✏️ Editar pedido</button>
+        </div>
       </div>
     `;
 }
@@ -1311,6 +1369,7 @@ function wireDeliveryCard(o) {
     card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
     card.querySelector('[data-act="delivered"]').addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
+    card.querySelector('[data-act="edit"]').addEventListener('click', () => openEditOrderModal(o.id));
     // Init mini map
     _initMinimap(o);
 }
@@ -1466,6 +1525,58 @@ function _detectZone(lat, lng) {
     return null;
 }
 
+// Resuelve la zona efectiva de una orden:
+// 1) Si tiene delivery_zone_id en BD → usar esa
+// 2) Sino, si tiene lat/lng → detectar al vuelo (y guardar en BD en background)
+function _zoneForOrder(o) {
+    if (o.delivery_zone_id) {
+        return state.zones.find(z => z.id === o.delivery_zone_id) || null;
+    }
+    if (o.delivery_lat && o.delivery_lng) {
+        const zid = _detectZone(parseFloat(o.delivery_lat), parseFloat(o.delivery_lng));
+        if (zid) return state.zones.find(z => z.id === zid) || null;
+    }
+    return null;
+}
+
+// Backfill: para pedidos entregados sin delivery_zone_id pero con coords,
+// detectar la zona y guardarla. Corre en background sin bloquear UI.
+async function _backfillMissingZones() {
+    if (!state.zones.length) return;
+    const pending = state.orders.filter(o =>
+        o.delivered_at && !o.delivery_zone_id && o.delivery_lat && o.delivery_lng
+    );
+    for (const o of pending) {
+        const zid = _detectZone(parseFloat(o.delivery_lat), parseFloat(o.delivery_lng));
+        if (!zid) continue;
+        try {
+            await db.from('orders').update({ delivery_zone_id: zid }).eq('id', o.id);
+            o.delivery_zone_id = zid;
+        } catch(e) { console.warn('[backfill-zone]', o.order_number, e?.message); }
+    }
+    // Para los que NO tienen lat/lng, intentar geocodear
+    const noCoords = state.orders.filter(o =>
+        o.delivered_at && !o.delivery_zone_id && (!o.delivery_lat || !o.delivery_lng) && o.delivery_address
+    );
+    for (const o of noCoords) {
+        if (!window.geocodeAddress) break;
+        try {
+            const coords = await window.geocodeAddress(o.delivery_address);
+            if (!coords) continue;
+            const zid = _detectZone(coords.lat, coords.lng);
+            if (!zid) continue;
+            await db.from('orders').update({
+                delivery_zone_id: zid,
+                delivery_lat: coords.lat,
+                delivery_lng: coords.lng
+            }).eq('id', o.id);
+            o.delivery_zone_id = zid;
+            o.delivery_lat = coords.lat;
+            o.delivery_lng = coords.lng;
+        } catch(e) { console.warn('[backfill-geocode]', o.order_number, e?.message); }
+    }
+}
+
 async function confirmDelivery(orderId, problemType = null, problemNotes = null) {
     // Si es problema, no pedir zona
     if (problemType) return confirmDeliveryFinal(orderId, null, problemType, problemNotes);
@@ -1535,6 +1646,100 @@ async function loadZones() {
     state.zones = data || [];
 }
 
+// ─── Cadetes (para reasignar) ────────────────────────────────
+async function loadCadetes() {
+    const { data } = await db.from('staff')
+        .select('id, name, driver_status')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true)
+        .order('name');
+    state.cadetes = data || [];
+}
+
+// ─── Editar pedido (reasignar / cancelar / pickup) ───────────
+function openEditOrderModal(orderId) {
+    const o = state.orders.find(x => x.id === orderId);
+    if (!o) return;
+    state._editingOrderId = orderId;
+    document.getElementById('edit-order-label').textContent =
+        `#${o.order_number || '—'} · ${getCustomerName(o)}`;
+
+    // Lista de otros cadetes (excluir al que está logueado)
+    const others = state.cadetes.filter(c => c.id !== state.session.id);
+    const list = document.getElementById('edit-order-cadetes');
+    if (others.length === 0) {
+        list.innerHTML = '<div class="text-xs text-slate-500 text-center py-2">No hay otros cadetes activos</div>';
+    } else {
+        list.innerHTML = others.map(c => {
+            const dotColor = c.driver_status === 'online' ? '#22c55e'
+                : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
+            return `<button data-reassign="${c.id}" data-name="${escHtml(c.name)}" class="btn-ghost w-full py-2.5 px-3 rounded-lg text-sm flex items-center gap-2">
+                <span style="width:8px;height:8px;border-radius:50%;background:${dotColor};display:inline-block"></span>
+                Pasar a <strong>${escHtml(c.name)}</strong>
+            </button>`;
+        }).join('');
+        list.querySelectorAll('[data-reassign]').forEach(btn => {
+            btn.addEventListener('click', () => reassignOrder(orderId, btn.dataset.reassign, btn.dataset.name));
+        });
+    }
+    document.getElementById('modal-edit-order').classList.remove('hidden');
+}
+function closeEditOrderModal() {
+    document.getElementById('modal-edit-order').classList.add('hidden');
+    state._editingOrderId = null;
+}
+
+async function reassignOrder(orderId, newDriverId, newDriverName) {
+    if (!confirm(`¿Pasar este pedido a ${newDriverName}?`)) return;
+    try {
+        const { error } = await db.from('orders').update({
+            driver_id: newDriverId,
+            assigned_to: newDriverName
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast(`Pedido pasado a ${newDriverName}`, 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo reasignar: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+async function cancelOrderFromCadete(orderId) {
+    if (!confirm('¿Cancelar este pedido? El cliente no lo va a recibir.')) return;
+    try {
+        const { error } = await db.from('orders').update({
+            status: 'cancelled',
+            updated_at: new Date().toISOString()
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast('Pedido cancelado', 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo cancelar: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+async function markAsPickup(orderId) {
+    if (!confirm('¿Marcar como retirado en el local? Se quita de tu lista.')) return;
+    try {
+        const { error } = await db.from('orders').update({
+            delivery_type: 'pickup',
+            driver_id: null,
+            assigned_to: null,
+            status: 'delivered',
+            delivered_at: new Date().toISOString()
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast('Marcado como retirado en el local', 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo actualizar: ' + (e?.message || 'error'), 'error');
+    }
+}
+
 // ─── Settlement / Cierre ─────────────────────────────────────
 // Tres categorías de pago con colores
 const PAY_CATEGORIES = {
@@ -1552,7 +1757,30 @@ function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
 function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.efectivo; }
 
 function renderSettlement(deliveredOrders) {
-    const delivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
+    const allDelivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
+    if (!state.shiftView) state.shiftView = _currentShift();
+
+    // Conteos por turno (para badges en tabs)
+    const counts = { mediodia: 0, noche: 0, all: allDelivered.length };
+    allDelivered.forEach(o => {
+        const s = _shiftForOrder(o);
+        if (s === 'mediodia') counts.mediodia++;
+        else if (s === 'noche') counts.noche++;
+    });
+    document.querySelectorAll('#shift-tabs .shift-tab').forEach(btn => {
+        const sk = btn.dataset.shift;
+        btn.classList.toggle('active', sk === state.shiftView);
+        const labelMap = {
+            mediodia: `☀️ Mediodía <span class="opacity-60 text-[10px]">(${counts.mediodia})</span>`,
+            noche:    `🌙 Noche <span class="opacity-60 text-[10px]">(${counts.noche})</span>`,
+            all:      `📅 Todo <span class="opacity-60 text-[10px]">(${counts.all})</span>`
+        };
+        btn.innerHTML = labelMap[sk];
+    });
+
+    const delivered = state.shiftView === 'all'
+        ? allDelivered
+        : allDelivered.filter(o => _shiftForOrder(o) === state.shiftView);
     const count = delivered.length;
 
     // Agrupar en 3 categorías
@@ -1585,10 +1813,8 @@ function renderSettlement(deliveredOrders) {
     const basePay = count * BASE_PAY_PER_DELIVERY;
     let zoneBonuses = 0;
     delivered.forEach(o => {
-        if (o.delivery_zone_id) {
-            const zone = state.zones.find(z => z.id === o.delivery_zone_id);
-            if (zone) zoneBonuses += zone.surcharge;
-        }
+        const zone = _zoneForOrder(o);
+        if (zone) zoneBonuses += Number(zone.surcharge || 0);
     });
     const balance = cashTotal - basePay - zoneBonuses;
 
@@ -1625,7 +1851,7 @@ function renderSettlement(deliveredOrders) {
         historyContainer.innerHTML = delivered.map(o => {
             const pay = getPayStyle(o.payment_method);
             const problem = o.delivery_problem_type ? ' ⚠️' : '';
-            const zone = o.delivery_zone_id ? state.zones.find(z => z.id === o.delivery_zone_id) : null;
+            const zone = _zoneForOrder(o);
             const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';
             const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
             return `<div class="flex items-center justify-between text-sm py-1.5 px-2.5 rounded-lg" style="background:${pay.bg};border-left:3px solid ${pay.border}">
@@ -1643,11 +1869,33 @@ function renderSettlement(deliveredOrders) {
     }
 }
 
+// Wire shift tabs (una sola vez)
+document.querySelectorAll('#shift-tabs .shift-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+        state.shiftView = btn.dataset.shift;
+        renderSettlement();
+    });
+});
+
+// Wire modal-edit-order
+document.getElementById('btn-edit-close').addEventListener('click', closeEditOrderModal);
+document.getElementById('btn-edit-pickup').addEventListener('click', () => {
+    if (state._editingOrderId) markAsPickup(state._editingOrderId);
+});
+document.getElementById('btn-edit-cancel').addEventListener('click', () => {
+    if (state._editingOrderId) cancelOrderFromCadete(state._editingOrderId);
+});
+document.getElementById('modal-edit-order').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-edit-order') closeEditOrderModal();
+});
+
 // ─── Cierre de turno ─────────────────────────────────────────
 document.getElementById('btn-close-settlement').addEventListener('click', async () => {
-    const delivered = state.orders.filter(o => o.delivered_at);
+    const all = state.orders.filter(o => o.delivered_at);
+    const delivered = state.shiftView === 'all' ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
     if (!delivered.length) return;
-    if (!confirm('¿Cerrar turno y registrar esta rendición?')) return;
+    const turnoLabel = state.shiftView === 'mediodia' ? 'mediodía' : (state.shiftView === 'noche' ? 'noche' : 'todo el día');
+    if (!confirm(`¿Cerrar turno (${turnoLabel}) y registrar esta rendición?`)) return;
 
     const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
     const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -1657,10 +1905,8 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
     let zoneBonuses = 0;
     delivered.forEach(o => {
-        if (o.delivery_zone_id) {
-            const z = state.zones.find(z => z.id === o.delivery_zone_id);
-            if (z) zoneBonuses += z.surcharge;
-        }
+        const z = _zoneForOrder(o);
+        if (z) zoneBonuses += Number(z.surcharge || 0);
     });
     const balance = cashTotal - basePay - zoneBonuses;
 
@@ -1717,10 +1963,8 @@ async function loadAllCadetes() {
         const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
         let zoneBonuses = 0;
         delivered.forEach(o => {
-            if (o.delivery_zone_id) {
-                const z = state.zones.find(z => z.id === o.delivery_zone_id);
-                if (z) zoneBonuses += z.surcharge;
-            }
+            const z = _zoneForOrder(o);
+            if (z) zoneBonuses += Number(z.surcharge || 0);
         });
         const balance = cashTotal - basePay - zoneBonuses;
 
