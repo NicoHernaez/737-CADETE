@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- CAD-05: ícono verde para diferenciar de las otras apps de 7Tres7. -->
+  <rect width="512" height="512" rx="96" fill="#16a34a"/>
+  <!-- Moto silueta blanca -->
+  <g fill="#ffffff" transform="translate(64,108)">
+    <!-- rueda trasera -->
+    <circle cx="80" cy="248" r="60" fill="none" stroke="#ffffff" stroke-width="14"/>
+    <circle cx="80" cy="248" r="22"/>
+    <!-- rueda delantera -->
+    <circle cx="304" cy="248" r="60" fill="none" stroke="#ffffff" stroke-width="14"/>
+    <circle cx="304" cy="248" r="22"/>
+    <!-- chasis -->
+    <path d="M 80 248 L 156 156 L 240 156 L 280 220 L 304 248 L 248 248 L 220 196 L 168 196 L 130 248 Z"/>
+    <!-- caja delivery encima -->
+    <rect x="120" y="92" width="120" height="76" rx="10"/>
+    <text x="180" y="142" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="38" fill="#16a34a">737</text>
+    <!-- manubrio -->
+    <path d="M 280 196 L 320 168 L 348 174" stroke="#ffffff" stroke-width="14" stroke-linecap="round" fill="none"/>
+  </g>
+  <!-- ribbon "CADETE" abajo -->
+  <rect x="96" y="408" width="320" height="56" rx="14" fill="#15803d"/>
+  <text x="256" y="448" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="32" fill="#ffffff" letter-spacing="4">CADETE</text>
+</svg>

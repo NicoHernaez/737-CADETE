@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Maskable: contenido en zona segura central (40%-60%), padding 20% all-round.
+       Android recorta los bordes en distintos shapes (circle, squircle, etc). -->
+  <rect width="512" height="512" fill="#16a34a"/>
+  <g transform="translate(0,28)">
+    <rect x="156" y="146" width="200" height="120" rx="14" fill="#ffffff"/>
+    <text x="256" y="226" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="64" fill="#16a34a">737</text>
+    <text x="256" y="320" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="36" fill="#ffffff" letter-spacing="4">CADETE</text>
+    <text x="256" y="370" text-anchor="middle" font-size="48">🛵</text>
+  </g>
+</svg>

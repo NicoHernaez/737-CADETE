@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0a0a0f">
+    <meta name="theme-color" content="#16a34a">
     <title>7Tres7 Cadete</title>
     <meta name="build-id" content="2026-04-19-v14">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -12,7 +12,10 @@
     <meta name="apple-mobile-web-app-title" content="737 Cadete">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="https://7tres7.com/Empanada-avatar.png">
-    <link rel="apple-touch-icon" href="https://7tres7.com/Empanada-avatar.png">
+    <!-- CAD-05: ícono verde propio (antes usaba el avatar empanada compartido
+         con la app online — los cadetes confundían las apps en la home). -->
+    <link rel="apple-touch-icon" href="/icons/icon.svg">
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1041,6 +1044,7 @@ async function enterHome() {
 
     await loadOrders();
     subscribeRealtime();
+    startOrdersPolling(); // CAD-01: backup si Realtime se cae
     showScreen('screen-home');
 }
 
@@ -1086,6 +1090,7 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     if (state.geofence) state.geofence.stop();
     stopBackgroundTracking();
+    stopOrdersPolling(); // CAD-01
     if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; _fleetMarkers = {}; }
@@ -1215,25 +1220,58 @@ function subscribeRealtime() {
     if (state.realtimeChannel) { try { state.realtimeChannel.unsubscribe(); } catch(_){} }
     state.realtimeChannel = db.channel('cadete-orders-' + state.session.id)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
-            const row = payload.new || payload.old;
-            if (!row) return;
-            const matchesMe = row.driver_id === state.session.id || row.assigned_to === state.session.name;
-            if (!matchesMe) return;
+            const newRow = payload.new || null;
+            const oldRow = payload.old || null;
+            // CAD-01: matchesMe contempla AMBOS lados del cambio. Antes solo
+            // miraba payload.new — si Caja reasignaba un pedido de cadete A → B,
+            // A nunca se enteraba (newRow.driver_id ya era B → matchesMe false)
+            // y el pedido seguía en su lista. Ahora si OLD me incluía o NEW me
+            // incluye, refetch.
+            const myId = state.session.id;
+            const myName = state.session.name;
+            const matchedNew = newRow && (newRow.driver_id === myId || newRow.assigned_to === myName);
+            const matchedOld = oldRow && (oldRow.driver_id === myId || oldRow.assigned_to === myName);
+            if (!matchedNew && !matchedOld) return;
             // Refetch para simplicidad + consistencia
             loadOrders().then(() => {
-                if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && payload.old?.assigned_to !== row.assigned_to)) {
-                    // Pedido nuevo asignado — notificar
+                // Detectar nueva asignación: antes no era mío, ahora sí
+                const justAssigned = !matchedOld && matchedNew;
+                // Detectar des-asignación: era mío, ya no
+                const justUnassigned = matchedOld && !matchedNew;
+                // Detectar cambio de payment_method en pedido mío (CAD-01)
+                const paymentChanged = matchedNew && newRow && oldRow &&
+                    newRow.payment_method !== oldRow.payment_method;
+                if (payload.eventType === 'INSERT' || justAssigned) {
                     showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
                     if (navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
-                    // Resalto la card brevemente
                     setTimeout(() => {
-                        const el = document.querySelector(`[data-order-id="${row.id}"]`);
+                        const el = document.querySelector(`[data-order-id="${(newRow||{}).id}"]`);
                         if (el) el.classList.add('new-order-flash');
                     }, 100);
+                } else if (justUnassigned) {
+                    showToast('Un pedido fue reasignado a otro cadete', 'info', 3000);
+                } else if (paymentChanged) {
+                    showToast('Caja cambió la forma de pago de un pedido', 'info', 3000);
                 }
             });
         })
         .subscribe();
+}
+
+// CAD-01: polling backup cada 30s. Si Realtime se cae (TIMED_OUT, websocket
+// muerto, red intermitente del cadete), igual nos enteramos de los cambios.
+// Mismo patrón que el print-server v3.4.
+let _ordersPollingTimer = null;
+function startOrdersPolling() {
+    if (_ordersPollingTimer) return;
+    _ordersPollingTimer = setInterval(() => {
+        if (!state.session || !state.session.id) return;
+        if (!_isOnline) return;
+        loadOrders().catch(() => {});
+    }, 30000);
+}
+function stopOrdersPolling() {
+    if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
 
 // ─── Render ─────────────────────────────────────────────────
@@ -1642,8 +1680,20 @@ function showCheckOverlay() {
 
 // ─── Zones ───────────────────────────────────────────────────
 async function loadZones() {
-    const { data } = await db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    // CAD-02: orden primario por surcharge ascendente (la zona más chica/cercana
+    // siempre va primera, sin importar el sort_order manual). Antes varias zonas
+    // tenían el mismo sort_order y el orden era arbitrario → el cadete veía la
+    // lista con "Zona 3" antes que "Zona 0". sort_order como secondary tie-break.
+    const { data, error } = await db.from('delivery_zones')
+        .select('*')
+        .eq('is_active', true)
+        .order('surcharge', { ascending: true })
+        .order('sort_order', { ascending: true });
+    if (error) { console.warn('[zones] load error:', error.message); state.zones = []; return; }
     state.zones = data || [];
+    if (state.zones.length === 0) {
+        console.warn('[zones] DB devolvió 0 zonas activas');
+    }
 }
 
 // ─── Cadetes (para reasignar) ────────────────────────────────
