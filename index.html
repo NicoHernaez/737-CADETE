@@ -1231,6 +1231,13 @@ function subscribeRealtime() {
             const myName = state.session.name;
             const matchedNew = newRow && (newRow.driver_id === myId || newRow.assigned_to === myName);
             const matchedOld = oldRow && (oldRow.driver_id === myId || oldRow.assigned_to === myName);
+            // El encargado no es dueño de pedidos (driver_id != Nico) pero igual necesita
+            // ver en vivo la reasignación entre cadetes en la PC del local. Antes el handler
+            // retornaba acá y la lista de cards quedaba vieja hasta el próximo F5.
+            const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+            if (isEncargado && typeof loadAllCadetes === 'function') {
+                loadAllCadetes();
+            }
             if (!matchedNew && !matchedOld) return;
             // Refetch para simplicidad + consistencia
             loadOrders().then(() => {
