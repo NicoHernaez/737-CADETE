@@ -109,3 +109,39 @@ leaflet-offline + localforage (tiles offline)
 - El usuario (Nico) quiere que Claude EJECUTE, no guíe paso a paso.
 - Service Worker cache version debe bumpearse en cada deploy (sw.js `CACHE` + index.html `build-id`).
 - Siempre editar tanto el repo como verificar que el push llegue a Vercel.
+
+## Fixes registrados
+
+### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)
+
+**Síntoma**: el operador (rol encargado, tel `2302515656`) actualizó la
+tarifa por viaje de Cami de $3000 a $3500 desde el admin staff. La
+vista mobile del cadete (index.html) ya mostraba $3500 (lee
+`staff.trip_fee` de la DB). Pero al abrir desde su celular el panel
+Fleet → cadete detail, el encargado seguía viendo "Base 2 entregas x
+$3.000" → balance $11.000 vs $10.000 que veía Cami en su mobile.
+
+**Causa raíz**: `encargado.js` tenía `const BASE_PAY = 3000` hardcoded
+en la sección "Cadete Detail Panel" (línea 1220) y `runningPay += 3000
++ surcharge` (línea 400 del mapa). Inconsistente con la mobile que sí
+leía DB.
+
+**Fix**:
+- `_openCadeteDetail` agrega `trip_fee` al SELECT de `staff` y usa
+  `cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK)`.
+- `BASE_PAY` constante renombrada a `BASE_PAY_FALLBACK = 3500` (default
+  si DB tiene NULL).
+- `runningPay` del mapa actualizado a $3500 default (refactor mayor para
+  per-cadete fee en el mapa queda fuera de scope; el caso crítico es
+  el panel detalle de rendición individual).
+- `sw.js` CACHE `v19 → v20`.
+- `index.html` `build-id` meta `2026-04-19-v14` → `2026-05-02-v20`.
+
+**Lección**: el constante `BASE_PAY_PER_DELIVERY = 3500` ya estaba
+correcto en `index.html` línea 775 desde un fix previo, pero
+`encargado.js` quedó atrás. Cualquier ajuste de tarifa requiere
+revisar AMBOS archivos. Idealmente ambos leen DB y la constante es
+solo fallback — esa es la dirección del fix actual.
+
+**Reset.html** ya existía del commit `0150622` para forzar unregister
+del SW en cadetes con caché vieja. Útil ante "no veo el cambio".
