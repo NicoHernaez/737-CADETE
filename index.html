@@ -770,7 +770,9 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const SESSION_KEY = '737cadete_session_v1';
 
-const BASE_PAY_PER_DELIVERY = 3000;
+// Fallback si el cadete no tiene staff.trip_fee cargado en DB.
+// El valor real por cadete viene de state.session.trip_fee (cargado en login).
+const BASE_PAY_PER_DELIVERY = 3500;
 
 const PROBLEM_TYPES = [
     { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
@@ -924,7 +926,7 @@ btnNextPhone.addEventListener('click', async () => {
         const variants = phoneVariants(state.phoneDraft);
         const { data, error } = await db
             .from('staff')
-            .select('id, name, phone, pin_hash, role, driver_status, is_active')
+            .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee')
             .in('phone', variants)
             .limit(1);
         if (error) throw error;
@@ -943,7 +945,7 @@ btnNextPhone.addEventListener('click', async () => {
 
         if (!staff.pin_hash) {
             // Sin PIN → login directo
-            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
+            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
@@ -1001,7 +1003,7 @@ async function verifyPin() {
             showToast('PIN incorrecto', 'error');
             return;
         }
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
         localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
         await enterHome();
     } catch (err) {
@@ -1867,7 +1869,8 @@ function renderSettlement(deliveredOrders) {
 
     // Cálculo rendición (solo efectivo entra en la rendición)
     const cashTotal = totals.efectivo.total;
-    const basePay = count * BASE_PAY_PER_DELIVERY;
+    const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
+    const basePay = count * myTripFee;
     let zoneBonuses = 0;
     delivered.forEach(o => {
         const zone = _zoneForOrder(o);
@@ -1877,7 +1880,7 @@ function renderSettlement(deliveredOrders) {
 
     document.getElementById('calc-cash').textContent = formatMoney(cashTotal);
     document.getElementById('calc-count').textContent = count;
-    document.getElementById('calc-base').textContent = BASE_PAY_PER_DELIVERY.toLocaleString('es-AR');
+    document.getElementById('calc-base').textContent = myTripFee.toLocaleString('es-AR');
     document.getElementById('calc-base-total').textContent = '-' + formatMoney(basePay);
     document.getElementById('calc-zones').textContent = zoneBonuses > 0 ? '-' + formatMoney(zoneBonuses) : '$0';
     document.getElementById('calc-zones-row').classList.toggle('hidden', zoneBonuses === 0);
@@ -1959,7 +1962,8 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
     const otherTotal = delivered.filter(o => !isCashMethod(o.payment_method) && !['transfer','transferencia','mercadopago','qr'].includes(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
-    const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+    const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
+    const basePay = delivered.length * myTripFee;
     let zoneBonuses = 0;
     delivered.forEach(o => {
         const z = _zoneForOrder(o);
@@ -1994,7 +1998,7 @@ async function loadAllCadetes() {
 
     // Todos los cadetes activos
     const { data: cadetes } = await db.from('staff')
-        .select('id, name, driver_status, phone, total_deliveries, rating')
+        .select('id, name, driver_status, phone, total_deliveries, rating, trip_fee')
         .in('role', ['cadete', 'Cadete'])
         .eq('is_active', true)
         .order('name');
@@ -2017,7 +2021,8 @@ async function loadAllCadetes() {
         const totC = { efectivo: 0, mercadopago: 0, transferencia: 0 };
         delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
         const cashTotal = totC.efectivo;
-        const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+        const cTripFee = parseFloat(c.trip_fee ?? BASE_PAY_PER_DELIVERY);
+        const basePay = delivered.length * cTripFee;
         let zoneBonuses = 0;
         delivered.forEach(o => {
             const z = _zoneForOrder(o);
@@ -2394,12 +2399,12 @@ function _waitForDeferredScripts() {
         if (!saved?.id) return;
         await _waitForDeferredScripts();
         const { data, error } = await db
-            .from('staff').select('id, name, phone, is_active, role')
+            .from('staff').select('id, name, phone, is_active, role, trip_fee')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             localStorage.removeItem(SESSION_KEY); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY) };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
