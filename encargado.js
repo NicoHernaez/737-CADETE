@@ -397,7 +397,7 @@
         const surcharge = zone ? zone.surcharge : 0;
         const total = Number(o.total) || 0;
         runningTotal += total;
-        runningPay += 3000 + surcharge; // BASE_PAY + zone bonus
+        runningPay += 3500 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
 
         const icon = L.divIcon({
           className: '',
@@ -1217,7 +1217,11 @@
   }
 
   // ─── Cadete Detail Panel (cierre de caja) ──────────────────
-  const BASE_PAY = 3000;
+  // Fallback si el cadete no tiene staff.trip_fee cargado en DB.
+  // Hasta el 2026-05-02 esta constante era $3000 hardcoded y la rendición
+  // del encargado no reflejaba el aumento a $3500 que sí mostraba la vista
+  // mobile del cadete (que sí leía staff.trip_fee). Caso real Cami 2 may.
+  const BASE_PAY_FALLBACK = 3500;
 
   async function _openCadeteDetail(cadeteId) {
     const panel = document.getElementById('enc-cadete-detail');
@@ -1228,9 +1232,10 @@
 
     // Fetch cadete info first (need name for order query)
     const { data: cadete } = await _db.from('staff')
-      .select('id, name, phone, driver_status, last_location_at')
+      .select('id, name, phone, driver_status, last_location_at, trip_fee')
       .eq('id', cadeteId).single();
     if (!cadete) return;
+    const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
 
     // Then fetch orders using cadete name
     const today = new Date(); today.setHours(0,0,0,0);
@@ -1282,7 +1287,7 @@
       }
     });
 
-    const basePay = delivered.length * BASE_PAY;
+    const basePay = delivered.length * cadeteTripFee;
     const cashTotal = totals.efectivo;
     const balance = cashTotal - basePay - zoneBonuses;
 
@@ -1323,7 +1328,7 @@
         <span>Efectivo cobrado</span><span class="font-semibold">$${cashTotal.toLocaleString('es-AR')}</span>
       </div>
       <div class="flex justify-between text-sm text-red-400 mb-1">
-        <span>Base ${delivered.length} entregas x $${BASE_PAY.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
+        <span>Base ${delivered.length} entregas x $${cadeteTripFee.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
       </div>`;
     if (zoneBonuses > 0) {
       html += `<div class="flex justify-between text-sm text-red-400 mb-1">
