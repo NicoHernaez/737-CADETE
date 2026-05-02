@@ -938,9 +938,12 @@ btnNextPhone.addEventListener('click', async () => {
         }
         const staff = data[0];
         if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-        const allowedRoles = ['cadete', 'Cadete', 'Encargado', 'Encargada'];
-        if (staff.role && !allowedRoles.includes(staff.role)) {
-            showToast('Este teléfono no tiene acceso a la app cadete.', 'error'); return;
+        // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
+        // 'cadete') y los chequeos previos asumian capitalizacion exacta.
+        const allowedRoles = ['cadete', 'encargado', 'encargada'];
+        const staffRoleLower = (staff.role || '').toLowerCase();
+        if (staff.role && !allowedRoles.includes(staffRoleLower)) {
+            showToast('Tu rol "' + staff.role + '" no tiene acceso a la app cadete.', 'error', 4000); return;
         }
 
         state.staffCandidate = staff;
@@ -1022,7 +1025,7 @@ async function enterHome() {
 
     document.getElementById('home-name').textContent = s.name || 'Cadete';
     document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
-    const isEncargado = ['Encargado', 'Encargada'].includes(s.role);
+    const isEncargado = ['encargado', 'encargada'].includes((s.role || '').toLowerCase());
     document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del día' : 'Mi turno hoy';
     document.getElementById('settlement-date').textContent = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
     initGeofence();
@@ -1238,7 +1241,7 @@ function subscribeRealtime() {
             // El encargado no es dueño de pedidos (driver_id != Nico) pero igual necesita
             // ver en vivo la reasignación entre cadetes en la PC del local. Antes el handler
             // retornaba acá y la lista de cards quedaba vieja hasta el próximo F5.
-            const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+            const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
             if (isEncargado && typeof loadAllCadetes === 'function') {
                 loadAllCadetes();
             }
@@ -1994,7 +1997,7 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
 // ─── Vista Encargado (todos los cadetes) ─────────────────────
 async function loadAllCadetes() {
     const section = document.getElementById('section-all-cadetes');
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado) { section.classList.add('hidden'); return; }
     section.classList.remove('hidden');
 
@@ -2076,7 +2079,7 @@ let _fleetInterval = null;
 const GP_CENTER = [-35.6566, -63.7568]; // General Pico
 
 function initFleetMap() {
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado || !window.L) return;
     document.getElementById('section-fleet-map').classList.remove('hidden');
 
@@ -2148,7 +2151,7 @@ async function updateFleetMarkers() {
 
 // ─── Heatmap (Encargado) ──────────────────────────────────────
 function initHeatmap() {
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado || !window.HeatmapModule) return;
     document.getElementById('section-heatmap').classList.remove('hidden');
 
