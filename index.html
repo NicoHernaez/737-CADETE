@@ -510,8 +510,8 @@
 
             <!-- Tabs de turno -->
             <div class="flex gap-1 bg-black/30 p-1 rounded-lg" id="shift-tabs">
-                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">☀️ Mediodía <span class="opacity-60 text-[10px]">11-16</span></button>
-                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">🌙 Noche <span class="opacity-60 text-[10px]">18-01</span></button>
+                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">☀️ Mediodía <span class="opacity-60 text-[10px]">10-16</span></button>
+                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">🌙 Noche <span class="opacity-60 text-[10px]">18-02</span></button>
                 <button data-shift="all" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">📅 Todo</button>
             </div>
 
@@ -803,14 +803,16 @@ let state = {
     shiftView: null              // 'mediodia' | 'noche' — turno seleccionado en cierre
 };
 
-// Turno mediodia: 11:00 a 16:00 hora local. Turno noche: 18:00 a 02:00 (cruza medianoche).
+// Turno mediodia: 10:00 a 16:00 hora local. Turno noche: 18:00 a 02:00 (cruza medianoche).
+// Pre-noche (16-18): asignamos a 'noche' (es la transicion previa al turno).
+// Madrugada (02-10): asignamos a 'noche' (la noche que termina).
 function _shiftForDate(d) {
     if (!d) return null;
     const dt = (d instanceof Date) ? d : new Date(d);
     const h = dt.getHours();
-    if (h >= 11 && h < 16) return 'mediodia';
+    if (h >= 10 && h < 16) return 'mediodia';
     if (h >= 18 || h < 2) return 'noche';
-    return null; // gap 16-18 o 02-11
+    return null; // gap 16-18 o 02-10
 }
 function _shiftForOrder(o) {
     return o.delivered_at ? _shiftForDate(o.delivered_at) : _shiftForDate(o.created_at);
@@ -818,7 +820,7 @@ function _shiftForOrder(o) {
 function _currentShift() {
     const h = new Date().getHours();
     if (h >= 16 && h < 18) return 'noche';   // pre-noche: mostrar lo que viene
-    if (h >= 2 && h < 11) return 'noche';    // madrugada: mostrar la noche que termina
+    if (h >= 2 && h < 10) return 'noche';    // madrugada: mostrar la noche que termina
     return _shiftForDate(new Date()) || 'mediodia';
 }
 
