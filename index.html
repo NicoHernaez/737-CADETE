@@ -2413,9 +2413,19 @@ function _waitForDeferredScripts() {
 })();
 
 // ─── Service worker ──────────────────────────────────────────
+// Auto-reload cuando entra un SW nuevo (skipWaiting + claim ya estan en sw.js)
+// Sin esto, el cadete con la PWA abierta sigue corriendo el JS viejo aunque
+// el SW se haya actualizado. Resultado: BASE_PAY hardcoded, sin zonas, etc.
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(err => console.warn('[sw]', err));
+    });
+    let _swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (_swReloaded) return;
+        _swReloaded = true;
+        console.log('[sw] nuevo controlador activo — recargando para tomar la version nueva');
+        window.location.reload();
     });
 }
 </script>
