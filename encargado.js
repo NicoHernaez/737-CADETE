@@ -42,6 +42,9 @@
   let _heatLayer = null;
   let _heatMarkerGroup = null;
   let _sidebarInterval = null;
+  // Sprint 5 — tracking moto vivo
+  let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
+  let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
 
   // Editor state
   let _zones = [];
@@ -129,6 +132,8 @@
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
     _fleetMarkers = {};
+    Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
+    _breadcrumbLayers = {};
     _clearDestMarkers();
     if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
     _heatMarkerGroup.clearLayers();
@@ -296,6 +301,7 @@
       // Si hay filtro de cadete seleccionado, saltar los demás
       if (_selectedCadeteId && c.id !== _selectedCadeteId) {
         if (_fleetMarkers[c.id]) { _map.removeLayer(_fleetMarkers[c.id]); delete _fleetMarkers[c.id]; }
+        if (_breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
         return;
       }
       const color = _getCadeteColor(c.id);
@@ -310,7 +316,7 @@
         : '';
       const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
       const icon = L.divIcon({
-        className: '',
+        className: 'enc-cadete-marker',
         html: `<div style="position:relative;width:44px;height:44px">
           ${pulseRing}
           <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
@@ -327,6 +333,8 @@
         _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: 1000 })
           .bindPopup(popupHtml).addTo(_map);
       }
+      // Sprint 5: actualizar breadcrumb del cadete (best-effort, no bloquea)
+      if (isRecent) _updateBreadcrumb(c, color);
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
@@ -447,6 +455,65 @@
           `Pago cadete: <b>$${runningPay.toLocaleString('es-AR')}</b>`
         );
       }
+    }
+  }
+
+  // ─── Sprint 5: breadcrumb del recorrido del cadete con snap-to-road ──
+  async function _updateBreadcrumb(cadete, color) {
+    if (_currentTab !== 'fleet') return;
+    try {
+      const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data: locs } = await _db.from('delivery_locations')
+        .select('latitude, longitude, created_at')
+        .eq('driver_id', cadete.id)
+        .gte('created_at', since)
+        .order('created_at', { ascending: true })
+        .limit(30);
+
+      if (!locs || locs.length < 2) {
+        if (_breadcrumbLayers[cadete.id]) {
+          try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
+          delete _breadcrumbLayers[cadete.id];
+        }
+        return;
+      }
+
+      // Cache: si el último timestamp no cambió, reusar snap previo (no llamar Roads API)
+      const lastTs = locs[locs.length - 1].created_at;
+      const cacheKey = `${cadete.id}|${lastTs}|${locs.length}`;
+      let snappedPoints = _snapCache.get(cacheKey);
+
+      if (!snappedPoints) {
+        const points = locs
+          .map(l => [Number(l.latitude), Number(l.longitude)])
+          .filter(p => !Number.isNaN(p[0]) && !Number.isNaN(p[1]));
+        if (points.length < 2) return;
+        try {
+          const { data: snapResp } = await _db.functions.invoke('snap-to-road', { body: { points } });
+          snappedPoints = (snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length)
+            ? snapResp.snapped
+            : points;
+        } catch (e) {
+          snappedPoints = points;
+        }
+        _snapCache.set(cacheKey, snappedPoints);
+        // Limpiar cache vieja (mantener máx 20 entries)
+        if (_snapCache.size > 20) {
+          const firstKey = _snapCache.keys().next().value;
+          _snapCache.delete(firstKey);
+        }
+      }
+
+      // Reemplazar polyline previa
+      if (_breadcrumbLayers[cadete.id]) {
+        try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
+      }
+      _breadcrumbLayers[cadete.id] = L.polyline(snappedPoints, {
+        color, weight: 4, opacity: 0.65, smoothFactor: 1.5,
+        dashArray: null
+      }).addTo(_map);
+    } catch (e) {
+      console.warn('[breadcrumb]', e?.message);
     }
   }
 
