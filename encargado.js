@@ -146,10 +146,15 @@
     document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
 
-    // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) en tab histórico.
-    // Quedaban flotando con z-index 1000 sobre el panel y bloqueaban los selects.
+    // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
+    // panel overlay encima del mapa (histórico, intel). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel') ? 'none' : '';
+
+    // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
+    // en la tab Fleet. En Intel y Histórico se solapa con sus propios paneles.
+    const sidebarFijo = document.querySelector('.enc-sidebar');
+    if (sidebarFijo) sidebarFijo.style.display = (tab === 'fleet') ? '' : 'none';
 
     if (tab === 'fleet') _initFleetTab();
     else if (tab === 'heatmap' || tab === 'intel') _initIntelTab();
