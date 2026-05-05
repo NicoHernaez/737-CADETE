@@ -142,10 +142,12 @@
     // Hide all editor panels
     document.getElementById('enc-editor-panel').classList.add('hidden');
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
+    document.getElementById('enc-historico-panel')?.classList.add('hidden');
 
     if (tab === 'fleet') _initFleetTab();
     else if (tab === 'heatmap') _initHeatmapTab();
     else if (tab === 'editor') _initEditorTab();
+    else if (tab === 'historico') _initHistoricoTab();
   }
 
   function _clearEditorLayers() {
@@ -617,6 +619,169 @@
       const activeBtn = document.querySelector('[data-enc-period].active');
       _loadHeatmapData(activeBtn?.dataset.encPeriod || 'all');
     }
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // ═════════════════════════════════════════════════════════════
+  // HISTÓRICO TAB — Cierres de cadetes (item 4 backlog 5may)
+  // ═════════════════════════════════════════════════════════════
+  let _histLastData = []; // cache para export CSV
+
+  function _initHistoricoTab() {
+    document.getElementById('enc-historico-panel').classList.remove('hidden');
+
+    const rangeSel = document.getElementById('hist-range');
+    const shiftSel = document.getElementById('hist-shift');
+    const cadeteSel = document.getElementById('hist-cadete');
+    const exportBtn = document.getElementById('hist-export');
+
+    // Listeners (reasignar cada vez que se entra al tab para evitar duplicados)
+    rangeSel.onchange = _loadHistoricoData;
+    shiftSel.onchange = _loadHistoricoData;
+    cadeteSel.onchange = _loadHistoricoData;
+    exportBtn.onclick = _exportHistoricoCSV;
+
+    _loadHistoricoData();
+  }
+
+  async function _loadHistoricoData() {
+    const range = document.getElementById('hist-range').value;
+    const shiftFilter = document.getElementById('hist-shift').value;
+    const cadeteFilter = document.getElementById('hist-cadete').value;
+
+    let query = _db.from('delivery_settlements')
+      .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
+      .order('date', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (range !== 'all') {
+      const days = parseInt(range, 10);
+      const since = new Date();
+      since.setDate(since.getDate() - days);
+      since.setHours(0, 0, 0, 0);
+      query = query.gte('date', since.toISOString().slice(0, 10));
+    }
+    if (shiftFilter !== 'all') {
+      // Si filtro mediodia/noche, incluir tambien NULL (cierres manuales sin shift)?
+      // No: el filtro debe ser estricto. Manuales son aparte.
+      query = query.eq('shift', shiftFilter);
+    }
+    if (cadeteFilter !== 'all') query = query.eq('driver_id', cadeteFilter);
+
+    const { data: rows, error } = await query;
+    if (error) { console.error('[hist] load error:', error); return; }
+
+    // Cargar nombres de cadetes para mostrar
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete', 'Cadete']);
+    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
+
+    // Popular dropdown de cadetes (solo primera vez o si cambió el set)
+    const cadeteSel = document.getElementById('hist-cadete');
+    if (cadeteSel.options.length <= 1) {
+      (cadetes || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.name;
+        cadeteSel.appendChild(opt);
+      });
+    }
+
+    const enriched = (rows || []).map(r => ({
+      ...r,
+      cadete_name: nameMap.get(r.driver_id) || 'Desconocido'
+    }));
+    _histLastData = enriched;
+
+    _renderHistoricoSummary(enriched);
+    _renderHistoricoTable(enriched);
+  }
+
+  function _renderHistoricoSummary(rows) {
+    const el = document.getElementById('hist-summary');
+    const totalCierres = rows.length;
+    const totalEntregas = rows.reduce((s, r) => s + (r.total_deliveries || 0), 0);
+    const totalCash = rows.reduce((s, r) => s + (r.cash_collected || 0), 0);
+    const totalPagado = rows.reduce((s, r) => s + (r.base_pay || 0) + (r.zone_bonuses || 0), 0);
+    const cards = [
+      { label: 'Cierres', value: totalCierres, color: '#a78bfa' },
+      { label: 'Entregas', value: totalEntregas, color: '#3b82f6' },
+      { label: 'Pagado a cadetes', value: '$' + totalPagado.toLocaleString('es-AR'), color: '#22c55e' },
+      { label: 'Cash recolectado', value: '$' + totalCash.toLocaleString('es-AR'), color: '#f59e0b' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
+        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
+        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function _renderHistoricoTable(rows) {
+    const el = document.getElementById('hist-table-wrap');
+    if (!rows.length) {
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango</div>';
+      return;
+    }
+    const headers = ['Fecha', 'Turno', 'Cadete', 'Entregas', 'Base', 'Bonus zona', 'Cash', 'Transfer', 'MP', 'Balance'];
+    const headerHtml = headers.map(h => `<th class="text-xs text-slate-400 font-semibold text-left px-3 py-2">${h}</th>`).join('');
+    const rowHtml = rows.map(r => {
+      const shift = r.shift === 'mediodia' ? 'Mediodía' : r.shift === 'noche' ? 'Noche' : 'Manual';
+      const shiftBg = r.shift === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
+      const shiftFg = r.shift === 'mediodia' ? '#f59e0b' : r.shift === 'noche' ? '#818cf8' : '#94a3b8';
+      const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
+      return `
+        <tr class="border-t border-white/5 hover:bg-white/5">
+          <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
+          <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
+          <td class="text-sm text-white font-medium px-3 py-2">${_esc(r.cadete_name)}</td>
+          <td class="text-sm text-slate-300 px-3 py-2 text-right">${r.total_deliveries}</td>
+          <td class="text-sm text-slate-300 px-3 py-2 text-right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
+          <td class="text-sm text-slate-300 px-3 py-2 text-right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
+          <td class="text-sm text-emerald-300 px-3 py-2 text-right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
+          <td class="text-sm text-purple-300 px-3 py-2 text-right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
+          <td class="text-sm text-cyan-300 px-3 py-2 text-right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
+          <td class="text-sm font-semibold px-3 py-2 text-right" style="color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
+        </tr>
+      `;
+    }).join('');
+    el.innerHTML = `
+      <table class="w-full" style="background:#0f0f15">
+        <thead style="background:#16161e"><tr>${headerHtml}</tr></thead>
+        <tbody>${rowHtml}</tbody>
+      </table>
+    `;
+  }
+
+  function _exportHistoricoCSV() {
+    if (!_histLastData.length) return;
+    const headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
+    const lines = [headers.join(',')];
+    for (const r of _histLastData) {
+      const row = [
+        r.date,
+        r.shift || 'manual',
+        `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
+        r.total_deliveries,
+        r.base_pay,
+        r.zone_bonuses,
+        r.cash_collected,
+        r.transfer_collected,
+        r.mp_collected,
+        r.other_collected,
+        r.balance,
+        `"${(r.notes||'').replace(/"/g,'""')}"`,
+      ];
+      lines.push(row.join(','));
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cierres_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   // ═════════════════════════════════════════════════════════════
@@ -1223,10 +1388,19 @@
   // mobile del cadete (que sí leía staff.trip_fee). Caso real Cami 2 may.
   const BASE_PAY_FALLBACK = 3500;
 
-  async function _openCadeteDetail(cadeteId) {
+  // CAD-BL-5: el filtro de turno se mantiene entre re-aperturas del panel.
+  let _cadeteDetailShift = null; // null = todavía no se eligió, _openCadeteDetail usa _currentShift()
+
+  async function _openCadeteDetail(cadeteId, shiftOverride) {
     const panel = document.getElementById('enc-cadete-detail');
     const body = document.getElementById('enc-det-body');
     if (!panel || !body) return;
+
+    // Determinar shift activo: explícito > anterior > current shift por hora
+    const shiftFilter = shiftOverride !== undefined
+      ? shiftOverride
+      : (_cadeteDetailShift !== null ? _cadeteDetailShift : _currentShift());
+    _cadeteDetailShift = shiftFilter;
 
     const color = _getCadeteColor(cadeteId);
 
@@ -1247,7 +1421,11 @@
       .order('created_at', { ascending: true });
     // Filtro de unicidad: si tiene driver_id, debe ser exactamente este cadete.
     // Si no tiene driver_id, confiamos en assigned_to === cadete.name.
-    const orders = (allOrders || []).filter(o => o.driver_id ? o.driver_id === cadeteId : o.assigned_to === cadete.name);
+    const ordersAll = (allOrders || []).filter(o => o.driver_id ? o.driver_id === cadeteId : o.assigned_to === cadete.name);
+    // Filtro de turno: si shift='all' no filtra; si 'mediodia'/'noche' filtra por _shiftForOrder
+    const orders = (shiftFilter === 'all')
+      ? ordersAll
+      : ordersAll.filter(o => _shiftForOrder(o) === shiftFilter);
     const delivered = orders.filter(o => o.delivered_at);
     const active = orders.filter(o => !o.delivered_at);
 
@@ -1302,8 +1480,19 @@
       </div>`;
     }
 
+    // CAD-BL-5: pills de turno (mediodía / noche / todo)
+    const shiftPills = [
+      { key: 'mediodia', label: 'Mediodía' },
+      { key: 'noche', label: 'Noche' },
+      { key: 'all', label: 'Todo el día' }
+    ];
+    html += `<div class="flex gap-1 mb-2">${shiftPills.map(s => `
+      <button data-shift-pill="${s.key}" class="text-xs px-2 py-1 rounded font-semibold transition ${shiftFilter === s.key ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">${s.label}</button>
+    `).join('')}</div>`;
+
     // Delivered summary
-    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas hoy: ${delivered.length}</div>`;
+    const turnoLabel = shiftFilter === 'mediodia' ? 'mediodía' : shiftFilter === 'noche' ? 'noche' : 'todo el día';
+    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas (${turnoLabel}): ${delivered.length}</div>`;
 
     // Payment breakdown
     const payCats = [
@@ -1382,6 +1571,11 @@
     body.querySelectorAll('[data-order-id]').forEach(el => {
       el.addEventListener('click', () => _focusOrder(el.dataset.orderId));
     });
+
+    // CAD-BL-5: click en pill de turno → re-render con shift seleccionado
+    body.querySelectorAll('[data-shift-pill]').forEach(el => {
+      el.addEventListener('click', () => _openCadeteDetail(cadeteId, el.dataset.shiftPill));
+    });
   }
 
   function _payCategory(method) {
@@ -1389,6 +1583,27 @@
     if (method === 'mercadopago' || method === 'qr') return 'mercadopago';
     if (method === 'transfer' || method === 'transferencia') return 'transferencia';
     return 'efectivo'; // debito/credito/prepaga = cash
+  }
+
+  // ─── Turnos (CAD-BL-5: dividir admin cadete por turno) ──────
+  // Misma lógica que index.html del cadete:
+  // mediodía 10-16, noche 18-02, gap 16-18 y 02-10 quedan en 'noche' por convención.
+  function _shiftForDate(d) {
+    if (!d) return null;
+    const dt = (d instanceof Date) ? d : new Date(d);
+    const h = dt.getHours();
+    if (h >= 10 && h < 16) return 'mediodia';
+    if (h >= 18 || h < 2) return 'noche';
+    return null;
+  }
+  function _shiftForOrder(o) {
+    return o.delivered_at ? _shiftForDate(o.delivered_at) : _shiftForDate(o.created_at);
+  }
+  function _currentShift() {
+    const h = new Date().getHours();
+    if (h >= 16 && h < 18) return 'noche';
+    if (h >= 2 && h < 10) return 'noche';
+    return _shiftForDate(new Date()) || 'mediodia';
   }
 
   // Close button: cerrar panel + limpiar filtro de mapa
