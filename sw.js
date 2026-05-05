@@ -1,4 +1,4 @@
-const CACHE = '737-cadete-v21';
+const CACHE = '737-cadete-v22';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = ['/', '/index.html', '/manifest.json', '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js'];
 

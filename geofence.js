@@ -1,10 +1,16 @@
 // ============================================================
 // geofence.js — GeofenceService para app cadete
 // ============================================================
-// Concepto enter+exit: cuando el cadete entra al radio (50m) de la
-// dirección de entrega → banner + vibración. Cuando SALE del radio
-// después de estar adentro >= MIN_INSIDE_SEC → auto-confirm ENTREGADO.
-// Evita interrumpir al cadete con popups mientras está entregando.
+// Concepto enter+exit con HISTÉRESIS: cuando el cadete entra al radio
+// de 50m de la dirección → banner + vibración. Cuando SALE del radio
+// de 150m (más amplio que el de entrada) después de estar adentro
+// >= MIN_INSIDE_SEC → auto-confirm ENTREGADO.
+//
+// Por qué histéresis (50 enter / 150 exit): en zona urbana densa el
+// cadete puede cruzar la calle de la moto al portal y volver, y el
+// GPS oscila ±10-30m. Sin histéresis, ese ruido genera entrar/salir
+// ping-pong y dispara entregado falso. Con 50/150, una vez adentro
+// queda adentro hasta que se aleje claramente.
 //
 // iOS/Safari: watchPosition se pausa en background. Mientras la
 // pantalla esté encendida con la app visible (caso típico durante una
@@ -15,7 +21,8 @@
 (function (global) {
   'use strict';
 
-  const GEOFENCE_RADIUS_M = 50;
+  const GEOFENCE_ENTER_M = 50;        // radio para detectar llegada
+  const GEOFENCE_EXIT_M = 150;        // radio para confirmar partida (histéresis)
   const MIN_INSIDE_SEC = 30;          // debe estar >=30s adentro antes de que el EXIT confirme
   const LOCATION_SAVE_INTERVAL_MS = 15000;  // no guardar más seguido que cada 15s
 
@@ -105,9 +112,14 @@
       this._throttledSaveLocation(latitude, longitude, accuracy, speed, heading);
 
       const wasInside = this.insideGeofence;
-      // Usar accuracy para ser tolerante con GPS impreciso — si el radio está dentro del margen de accuracy, también contamos como adentro
-      const effectiveRadius = GEOFENCE_RADIUS_M + Math.min(accuracy || 0, 30);
-      const isInside = distance <= effectiveRadius;
+      // Histéresis con tolerancia por accuracy del GPS:
+      //  - si estoy AFUERA, entro cuando distance <= 50m + accuracyBuffer
+      //  - si estoy ADENTRO, salgo solo cuando distance > 150m + accuracyBuffer
+      // Esto evita el ping-pong por ruido de GPS o por cruzar la calle.
+      const accuracyBuffer = Math.min(accuracy || 0, 30);
+      const isInside = wasInside
+        ? distance <= (GEOFENCE_EXIT_M + accuracyBuffer)
+        : distance <= (GEOFENCE_ENTER_M + accuracyBuffer);
 
       document.dispatchEvent(new CustomEvent('geofence:tick', {
         detail: { distance: Math.round(distance), inside: isInside, accuracy }
