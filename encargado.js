@@ -183,7 +183,9 @@
     return c ? c.id : null;
   }
 
-  // Foca un pedido: pan+zoom+popup y resalta el marker
+  // Foca un pedido: SOLO highlight del marker (sin pan/zoom).
+  // CAD-BL-3 (5may): el usuario pidió que no haga zoom — solo cambiar
+  // color del icono. El operador maneja el viewport del mapa a mano.
   function _focusOrder(orderId) {
     const m = _orderMarkers[orderId];
     if (!m) {
@@ -192,8 +194,6 @@
     }
     _focusedOrderId = orderId;
     try {
-      _map.flyTo(m.getLatLng(), Math.max(_map.getZoom(), 15), { duration: 0.5 });
-      setTimeout(() => m.openPopup(), 550);
       const el = m.getElement ? m.getElement() : null;
       if (el) {
         document.querySelectorAll('.enc-order-focused').forEach(x => x.classList.remove('enc-order-focused'));
