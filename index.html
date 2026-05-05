@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-05-v33">
+    <meta name="build-id" content="2026-05-05-v34">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2714,6 +2714,94 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
     });
 }
+
+// ─── PWA install banner (Cadete OK) ───────────────────────────
+// Mismo patrón que 7Tres7-Online. Se muestra después de 3s en
+// Android/Chrome (beforeinstallprompt) y después de 5s en iOS Safari
+// (instrucciones manuales). No se muestra si el cadete ya instaló
+// la PWA (display-mode: standalone) o si descartó el banner hace
+// menos de 7 días.
+(function() {
+  let deferredPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const dismissed = localStorage.getItem('cadete-pwa-dismissed');
+    if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
+    setTimeout(showInstallBanner, 3000);
+  });
+
+  function showInstallBanner() {
+    if (!deferredPrompt) return;
+    if (window.matchMedia('(display-mode: standalone)').matches) return;
+    const old = document.getElementById('pwa-banner');
+    if (old) old.remove();
+
+    const banner = document.createElement('div');
+    banner.id = 'pwa-banner';
+    banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+    banner.innerHTML = `
+      <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
+        <img src="/assets/brand/logo-icon-128.png" alt="Cadete OK" style="width:48px;height:48px;flex-shrink:0">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;color:#1a1a2e;font-size:15px">Instalá Cadete OK</div>
+          <div style="color:#666;font-size:13px">Más rápido, sin abrir el navegador</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button id="pwa-close-btn" style="background:none;border:1px solid #ddd;color:#999;font-size:13px;cursor:pointer;padding:8px 12px;border-radius:8px">No</button>
+          <button id="pwa-install-btn" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">Sí!</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(banner);
+
+    document.getElementById('pwa-install-btn').addEventListener('click', async function() {
+      if (!deferredPrompt) {
+        alert('No se pudo iniciar la instalación. Intentá desde el menú del navegador: tres puntitos → "Agregar a pantalla de inicio"');
+        return;
+      }
+      try {
+        await deferredPrompt.prompt();
+        const result = await deferredPrompt.userChoice;
+        console.log('[pwa] resultado:', result.outcome);
+        deferredPrompt = null;
+        banner.remove();
+      } catch (err) {
+        console.error('[pwa] error', err);
+        alert('Error al instalar: ' + err.message + '. Probá desde el menú del navegador.');
+      }
+    });
+    document.getElementById('pwa-close-btn').addEventListener('click', function() {
+      localStorage.setItem('cadete-pwa-dismissed', Date.now().toString());
+      banner.remove();
+    });
+  }
+
+  // iOS Safari: no soporta beforeinstallprompt — mostrar instrucción manual
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                    || window.navigator.standalone === true;
+  if (isIOS && !isStandalone) {
+    const dismissed = localStorage.getItem('cadete-pwa-dismissed-ios');
+    if (!dismissed || (Date.now() - parseInt(dismissed)) > 7 * 24 * 60 * 60 * 1000) {
+      setTimeout(() => {
+        const banner = document.createElement('div');
+        banner.id = 'pwa-ios-banner';
+        banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+        banner.innerHTML = `
+          <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;text-align:center;">
+            <img src="/assets/brand/logo-icon-128.png" alt="" style="width:56px;height:56px;margin:0 auto 6px;display:block">
+            <div style="font-weight:700;color:#1a1a2e;font-size:16px;margin-bottom:8px">Instalá Cadete OK en tu iPhone</div>
+            <div style="color:#666;font-size:13px;line-height:1.5">Tocá <strong>Compartir</strong> <span style="display:inline-block;background:#f0f0f0;border-radius:4px;padding:1px 6px;font-size:12px">⬆️</span> abajo y después <strong>"Agregar a inicio"</strong><br><span style="color:#dc2626;font-size:12px">Queda como app, GPS y pedidos más rápido</span></div>
+            <button onclick="localStorage.setItem('cadete-pwa-dismissed-ios',Date.now().toString());document.getElementById('pwa-ios-banner').remove()" style="background:none;border:none;color:#999;font-size:13px;margin-top:10px;cursor:pointer">No, gracias</button>
+          </div>
+        `;
+        document.body.appendChild(banner);
+      }, 5000);
+    }
+  }
+})();
 </script>
 
 </body>
