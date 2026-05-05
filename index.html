@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#16a34a">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-05-05-v31">
+    <meta name="build-id" content="2026-05-05-v32">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1423,7 +1423,11 @@ function renderOrders() {
     if (undelivered.length) {
         document.getElementById('section-deliveries').classList.remove('hidden');
         countEl.textContent = undelivered.length;
-        container.innerHTML = undelivered.map(o => renderDeliveryCard(o)).join('');
+        // Sprint 4: botón "Ordenar viajes" cuando hay 2+ pendientes
+        const orderBtn = undelivered.length >= 2
+            ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">📍 Ordenar viajes (${undelivered.length})</button>`
+            : '';
+        container.innerHTML = orderBtn + undelivered.map(o => renderDeliveryCard(o)).join('');
         undelivered.forEach(o => wireDeliveryCard(o));
         startLiveTimers();
     } else {
@@ -1458,6 +1462,136 @@ function renderOrders() {
 function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
+
+// ─── Sprint 4: Ordenar viajes con Routes API ────────────────
+const _LOCAL_LAT_RT = -35.6606454;
+const _LOCAL_LNG_RT = -63.7539181;
+
+async function openRouteOrderModal() {
+    const undelivered = state.orders.filter(o => !o.delivered_at);
+    if (undelivered.length < 2) return;
+
+    showRouteModal({ loading: true });
+
+    // Asegurar coords (geocodear los que falten)
+    const ordersWithCoords = [];
+    for (const o of undelivered) {
+        let lat = o.delivery_lat, lng = o.delivery_lng;
+        if ((!lat || !lng) && o.delivery_address && window.geocodeAddress) {
+            try {
+                const c = await window.geocodeAddress(o.delivery_address);
+                if (c) { lat = c.lat; lng = c.lng; }
+            } catch (_) {}
+        }
+        if (lat && lng) ordersWithCoords.push({ ...o, _lat: Number(lat), _lng: Number(lng) });
+    }
+    if (ordersWithCoords.length < 2) {
+        showRouteModal({ error: 'Faltan direcciones geocodeadas para 2+ pedidos. Usá "Navegar" individualmente.' });
+        return;
+    }
+
+    // Llamar routes-eta con optimize=true
+    let data = null;
+    try {
+        const resp = await db.functions.invoke('routes-eta', {
+            body: {
+                origin: [_LOCAL_LAT_RT, _LOCAL_LNG_RT],
+                destinations: ordersWithCoords.map(o => [o._lat, o._lng]),
+                optimize: true
+            }
+        });
+        if (resp.error) throw resp.error;
+        data = resp.data;
+    } catch (e) {
+        showRouteModal({ error: 'Error calculando ruta: ' + (e?.message || e) });
+        return;
+    }
+
+    // Reordenar según optimizedOrder (si Google optimizó). El último destination
+    // siempre se mantiene al final; los intermediates se reordenan.
+    let ordered = ordersWithCoords;
+    if (Array.isArray(data.optimizedOrder) && data.optimizedOrder.length && data.optimizedOrder[0] !== -1) {
+        const intermediates = ordersWithCoords.slice(0, -1);
+        const last = ordersWithCoords[ordersWithCoords.length - 1];
+        ordered = [...data.optimizedOrder.map(i => intermediates[i]).filter(Boolean), last];
+    }
+
+    // ETA acumulada por parada
+    let cum = 0;
+    const stops = ordered.map((o, i) => {
+        const leg = data.legs?.[i];
+        cum += (leg?.durationSec || 0);
+        return { order: o, leg, etaMinFromNow: Math.max(1, Math.ceil(cum / 60)) };
+    });
+
+    showRouteModal({
+        stops,
+        totalDuration: data.totalDurationSec || 0,
+        totalDistance: data.totalDistanceMeters || 0,
+        source: data.source || 'unknown'
+    });
+}
+
+function showRouteModal({ loading, error, stops, totalDuration, totalDistance, source }) {
+    let modal = document.getElementById('route-order-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'route-order-modal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem';
+        modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `<div id="route-modal-body" style="background:#16161e;border-radius:1rem;padding:1.25rem;max-width:480px;width:100%;max-height:85vh;overflow-y:auto;border:1px solid rgba(255,255,255,0.1)"></div>`;
+    const body = document.getElementById('route-modal-body');
+
+    if (loading) {
+        body.innerHTML = '<div class="text-center text-slate-400 py-8">🧮 Calculando ruta óptima...</div>';
+        return;
+    }
+    if (error) {
+        body.innerHTML = `<div class="text-center text-red-400 py-8">⚠ ${escHtml(error)}</div><button onclick="document.getElementById('route-order-modal').remove()" class="w-full mt-3 py-2 rounded bg-white/10 text-slate-300">Cerrar</button>`;
+        return;
+    }
+
+    const totalMin = Math.ceil(totalDuration / 60);
+    const totalKm = (totalDistance / 1000).toFixed(1);
+    const sourceBadge = source === 'fallback'
+        ? '<span class="text-xs text-amber-400 ml-2">(estimado)</span>'
+        : '';
+    const stopsHtml = stops.map((s, i) => {
+        const o = s.order;
+        const cust = (o.customer_notes?.match(/Nombre:\s*([^|]+)/)?.[1]?.trim()) || o.customers?.name || '—';
+        const minLeg = Math.ceil((s.leg?.durationSec || 0) / 60);
+        return `
+            <div class="flex items-center gap-3 p-3 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:0.5rem">
+                <div style="width:32px;height:32px;border-radius:50%;background:#3b82f6;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0">${i+1}</div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold text-white">#${o.order_number} · ${escHtml(cust)}</div>
+                    <div class="text-xs text-slate-400 truncate">${escHtml(o.delivery_address || '—')}</div>
+                </div>
+                <div class="text-right text-xs flex-shrink-0">
+                    <div class="text-amber-300 font-semibold">+${minLeg} min</div>
+                    <div class="text-slate-500">llega ${s.etaMinFromNow}m</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const waypoints = stops.slice(0, -1).map(s => `${s.order._lat},${s.order._lng}`).join('|');
+    const last = stops[stops.length - 1].order;
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${last._lat},${last._lng}` + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '');
+
+    body.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-bold text-white">📍 Orden óptimo</h3>
+            <button onclick="document.getElementById('route-order-modal').remove()" class="text-slate-400 hover:text-white text-2xl leading-none px-2">&times;</button>
+        </div>
+        <div class="text-xs text-slate-400 mb-3">Ruta total: <span class="text-white font-semibold">${totalMin} min · ${totalKm} km</span>${sourceBadge}</div>
+        ${stopsHtml}
+        <a href="${mapsUrl}" target="_blank" class="block w-full mt-4 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">🗺️ Abrir ruta en Google Maps</a>
+    `;
+}
+window.openRouteOrderModal = openRouteOrderModal;
 
 function renderItemsList(items) {
     if (!items || !Array.isArray(items) || !items.length) return '';
