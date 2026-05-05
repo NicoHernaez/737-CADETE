@@ -36,6 +36,10 @@
             min-height: 100dvh;
             -webkit-tap-highlight-color: transparent;
         }
+        /* Brand: el modal de cierre exitoso necesita display:flex pero NO inline
+           para que .hidden lo apague. */
+        #shift-success-modal:not(.hidden) { display: flex; }
+        #shift-success-modal.hidden { display: none; }
         input, select, button, textarea { font-family: inherit; }
 
         .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.06); }
@@ -346,8 +350,9 @@
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
         <div class="text-center mb-8">
-            <!-- Brand Cadete OK: mascot-moto-7tres7 (transparente) sobre dark, sin card -->
-            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain;margin:0 auto 0.75rem;display:block">
+            <!-- Brand Cadete OK: mascot-moto con gradiente oscuro radial integrado al dark theme.
+                 Aspect ratio 2:3 (portrait), por eso width:160 height:240. -->
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:160px;height:240px;object-fit:contain;margin:0 auto 0.5rem;display:block">
             <!-- Wordmark sobre pill blanco para contrastar el dark theme -->
             <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
                 <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
@@ -455,9 +460,9 @@
             <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state — Cadete OK mascot (variante 7tres7, fondo transparente) -->
+        <!-- Empty state — Cadete OK mascot con gradiente integrado (aspect 2:3) -->
         <div id="empty-state" class="glass-card p-6 text-center">
-            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain;margin:0 auto 0.5rem;display:block">
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:210px;object-fit:contain;margin:0 auto 0.5rem;display:block">
             <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
@@ -590,10 +595,11 @@
     </footer>
 </div>
 
-<!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up) -->
-<div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem">
+<!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up).
+     Importante: el style inline NO incluye display porque overridea a Tailwind .hidden.
+     Regla CSS específica al final del <style> del head pone display:flex cuando no está hidden. -->
+<div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;align-items:center;justify-content:center;padding:1rem">
     <div style="background:#16161e;border-radius:1rem;padding:1.5rem;max-width:380px;width:100%;border:1px solid rgba(255,255,255,0.1);text-align:center">
-        <!-- mascot-helmet tiene fondo blanco, lo envolvemos en card blanco rounded -->
         <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center">
             <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain">
         </div>
