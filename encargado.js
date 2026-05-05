@@ -144,6 +144,11 @@
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
 
+    // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) en tab histórico.
+    // Quedaban flotando con z-index 1000 sobre el panel y bloqueaban los selects.
+    const lcc = document.querySelector('.leaflet-control-container');
+    if (lcc) lcc.style.display = (tab === 'historico') ? 'none' : '';
+
     if (tab === 'fleet') _initFleetTab();
     else if (tab === 'heatmap') _initHeatmapTab();
     else if (tab === 'editor') _initEditorTab();
@@ -627,60 +632,26 @@
   // ═════════════════════════════════════════════════════════════
   let _histLastData = []; // cache para export CSV
 
-  function _initHistoricoTab() {
+  async function _initHistoricoTab() {
     document.getElementById('enc-historico-panel').classList.remove('hidden');
 
-    const rangeSel = document.getElementById('hist-range');
-    const shiftSel = document.getElementById('hist-shift');
-    const cadeteSel = document.getElementById('hist-cadete');
-    const exportBtn = document.getElementById('hist-export');
+    const ids = ['hist-view','hist-range','hist-day','hist-shift','hist-cadete','hist-payment','hist-zone'];
+    ids.forEach(id => { document.getElementById(id).onchange = _loadHistoricoData; });
+    document.getElementById('hist-export').onclick = _exportHistoricoCSV;
 
-    // Listeners (reasignar cada vez que se entra al tab para evitar duplicados)
-    rangeSel.onchange = _loadHistoricoData;
-    shiftSel.onchange = _loadHistoricoData;
-    cadeteSel.onchange = _loadHistoricoData;
-    exportBtn.onclick = _exportHistoricoCSV;
+    // Toggle filtros pago/zona según vista (solo aplican en "Por pedido")
+    document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
+    _updateHistoricoVisibility();
 
-    _loadHistoricoData();
-  }
-
-  async function _loadHistoricoData() {
-    const range = document.getElementById('hist-range').value;
-    const shiftFilter = document.getElementById('hist-shift').value;
-    const cadeteFilter = document.getElementById('hist-cadete').value;
-
-    let query = _db.from('delivery_settlements')
-      .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (range !== 'all') {
-      const days = parseInt(range, 10);
-      const since = new Date();
-      since.setDate(since.getDate() - days);
-      since.setHours(0, 0, 0, 0);
-      query = query.gte('date', since.toISOString().slice(0, 10));
-    }
-    if (shiftFilter !== 'all') {
-      // Si filtro mediodia/noche, incluir tambien NULL (cierres manuales sin shift)?
-      // No: el filtro debe ser estricto. Manuales son aparte.
-      query = query.eq('shift', shiftFilter);
-    }
-    if (cadeteFilter !== 'all') query = query.eq('driver_id', cadeteFilter);
-
-    const { data: rows, error } = await query;
-    if (error) { console.error('[hist] load error:', error); return; }
-
-    // Cargar nombres de cadetes para mostrar
-    const { data: cadetes } = await _db.from('staff')
-      .select('id, name')
-      .in('role', ['cadete', 'Cadete']);
-    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
-
-    // Popular dropdown de cadetes (solo primera vez o si cambió el set)
+    // Popular dropdown cadetes (solo activos, sin duplicados) — fix BL-HF1c
     const cadeteSel = document.getElementById('hist-cadete');
     if (cadeteSel.options.length <= 1) {
-      (cadetes || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')).forEach(c => {
+      const { data: activos } = await _db.from('staff')
+        .select('id, name')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true)
+        .order('name', { ascending: true });
+      (activos || []).forEach(c => {
         const opt = document.createElement('option');
         opt.value = c.id;
         opt.textContent = c.name;
@@ -688,17 +659,106 @@
       });
     }
 
-    const enriched = (rows || []).map(r => ({
-      ...r,
-      cadete_name: nameMap.get(r.driver_id) || 'Desconocido'
-    }));
-    _histLastData = enriched;
+    // Popular dropdown zonas
+    const zoneSel = document.getElementById('hist-zone');
+    if (zoneSel.options.length <= 1) {
+      (_zones || []).forEach(z => {
+        const opt = document.createElement('option');
+        opt.value = z.id;
+        opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
+        zoneSel.appendChild(opt);
+      });
+    }
 
-    _renderHistoricoSummary(enriched);
-    _renderHistoricoTable(enriched);
+    _loadHistoricoData();
   }
 
-  function _renderHistoricoSummary(rows) {
+  function _updateHistoricoVisibility() {
+    const view = document.getElementById('hist-view').value;
+    const isPedidos = view === 'pedidos';
+    document.getElementById('hist-payment').classList.toggle('hidden', !isPedidos);
+    document.getElementById('hist-zone').classList.toggle('hidden', !isPedidos);
+  }
+
+  function _histDateFilter(query, dayValue, range, dateField) {
+    if (dayValue) {
+      // Día puntual: override total del rango
+      query = query.gte(dateField, dayValue).lte(dateField, dayValue + 'T23:59:59');
+    } else if (range !== 'all') {
+      const days = parseInt(range, 10);
+      const since = new Date();
+      since.setDate(since.getDate() - days);
+      since.setHours(0, 0, 0, 0);
+      query = query.gte(dateField, since.toISOString().slice(0, 10));
+    }
+    return query;
+  }
+
+  async function _loadHistoricoData() {
+    const view = document.getElementById('hist-view').value;
+    const range = document.getElementById('hist-range').value;
+    const dayValue = document.getElementById('hist-day').value;
+    const shiftFilter = document.getElementById('hist-shift').value;
+    const cadeteFilter = document.getElementById('hist-cadete').value;
+    const paymentFilter = document.getElementById('hist-payment').value;
+    const zoneFilter = document.getElementById('hist-zone').value;
+
+    // Cadetes activos para name lookup
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete', 'Cadete'])
+      .eq('is_active', true);
+    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+
+    if (view === 'cierres') {
+      let q = _db.from('delivery_settlements')
+        .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
+        .order('date', { ascending: false }).order('created_at', { ascending: false });
+      q = _histDateFilter(q, dayValue, range, 'date');
+      if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
+      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+      const { data: rows, error } = await q;
+      if (error) { console.error('[hist cierres]', error); return; }
+      const enriched = (rows || []).map(r => ({ ...r, cadete_name: nameMap.get(r.driver_id) || 'Desconocido' }));
+      _histLastData = enriched;
+      _histLastView = 'cierres';
+      _renderCierresSummary(enriched);
+      _renderCierresTable(enriched);
+    } else {
+      // Por pedido: ordenes delivered con cadete + zona + método
+      let q = _db.from('orders')
+        .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
+        .eq('delivery_type', 'delivery').eq('status', 'delivered')
+        .not('driver_id', 'is', null)
+        .order('delivered_at', { ascending: false });
+      q = _histDateFilter(q, dayValue, range, 'delivered_at');
+      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+      if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
+      if (paymentFilter !== 'all') {
+        if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+        else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+        else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+      }
+      const { data: rows, error } = await q;
+      if (error) { console.error('[hist pedidos]', error); return; }
+      let enriched = (rows || []).map(r => ({
+        ...r,
+        cadete_name: nameMap.get(r.driver_id) || 'Sin asignar',
+        zone_obj: zoneNameMap.get(r.delivery_zone_id),
+        shift_calc: _shiftForOrder(r),
+      }));
+      // Filtro de turno post-query (porque shift no está en orders)
+      if (shiftFilter !== 'all') enriched = enriched.filter(r => r.shift_calc === shiftFilter);
+      _histLastData = enriched;
+      _histLastView = 'pedidos';
+      _renderPedidosSummary(enriched);
+      _renderPedidosTable(enriched);
+    }
+  }
+  let _histLastView = 'cierres';
+
+  function _renderCierresSummary(rows) {
     const el = document.getElementById('hist-summary');
     const totalCierres = rows.length;
     const totalEntregas = rows.reduce((s, r) => s + (r.total_deliveries || 0), 0);
@@ -718,68 +778,151 @@
     `).join('');
   }
 
-  function _renderHistoricoTable(rows) {
+  // Tabla con columnas alineadas correctamente (table-layout fixed para evitar drift).
+  function _renderCierresTable(rows) {
     const el = document.getElementById('hist-table-wrap');
     if (!rows.length) {
-      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango</div>';
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango seleccionado</div>';
       return;
     }
-    const headers = ['Fecha', 'Turno', 'Cadete', 'Entregas', 'Base', 'Bonus zona', 'Cash', 'Transfer', 'MP', 'Balance'];
-    const headerHtml = headers.map(h => `<th class="text-xs text-slate-400 font-semibold text-left px-3 py-2">${h}</th>`).join('');
+    const cols = [
+      { h: 'Fecha', a: 'left', w: '100px' },
+      { h: 'Turno', a: 'left', w: '90px' },
+      { h: 'Cadete', a: 'left', w: 'auto' },
+      { h: 'Entregas', a: 'right', w: '80px' },
+      { h: 'Base', a: 'right', w: '90px' },
+      { h: 'Bonus', a: 'right', w: '90px' },
+      { h: 'Cash', a: 'right', w: '100px' },
+      { h: 'Transfer', a: 'right', w: '100px' },
+      { h: 'MP', a: 'right', w: '100px' },
+      { h: 'Balance', a: 'right', w: '100px' },
+    ];
+    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
+    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
     const rowHtml = rows.map(r => {
       const shift = r.shift === 'mediodia' ? 'Mediodía' : r.shift === 'noche' ? 'Noche' : 'Manual';
       const shiftBg = r.shift === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
       const shiftFg = r.shift === 'mediodia' ? '#f59e0b' : r.shift === 'noche' ? '#818cf8' : '#94a3b8';
       const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
-      return `
-        <tr class="border-t border-white/5 hover:bg-white/5">
-          <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
-          <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
-          <td class="text-sm text-white font-medium px-3 py-2">${_esc(r.cadete_name)}</td>
-          <td class="text-sm text-slate-300 px-3 py-2 text-right">${r.total_deliveries}</td>
-          <td class="text-sm text-slate-300 px-3 py-2 text-right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
-          <td class="text-sm text-slate-300 px-3 py-2 text-right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
-          <td class="text-sm text-emerald-300 px-3 py-2 text-right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
-          <td class="text-sm text-purple-300 px-3 py-2 text-right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
-          <td class="text-sm text-cyan-300 px-3 py-2 text-right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
-          <td class="text-sm font-semibold px-3 py-2 text-right" style="color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
-        </tr>
-      `;
+      return `<tr class="border-t border-white/5 hover:bg-white/5">
+        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
+        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
+        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">${r.total_deliveries}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-emerald-300 px-3 py-2" style="text-align:right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-purple-300 px-3 py-2" style="text-align:right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-cyan-300 px-3 py-2" style="text-align:right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
+      </tr>`;
     }).join('');
-    el.innerHTML = `
-      <table class="w-full" style="background:#0f0f15">
-        <thead style="background:#16161e"><tr>${headerHtml}</tr></thead>
-        <tbody>${rowHtml}</tbody>
-      </table>
-    `;
+    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+  }
+
+  function _renderPedidosSummary(rows) {
+    const el = document.getElementById('hist-summary');
+    const total = rows.length;
+    const totalCash = rows.filter(r => ['cash','efectivo'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const totalMp = rows.filter(r => ['mercadopago','qr'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const totalTransfer = rows.filter(r => ['transfer','transferencia'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const cards = [
+      { label: 'Pedidos', value: total, color: '#a78bfa' },
+      { label: 'Efectivo', value: '$' + totalCash.toLocaleString('es-AR'), color: '#22c55e' },
+      { label: 'MercadoPago', value: '$' + totalMp.toLocaleString('es-AR'), color: '#38bdf8' },
+      { label: 'Transferencia', value: '$' + totalTransfer.toLocaleString('es-AR'), color: '#a78bfa' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
+        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
+        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function _renderPedidosTable(rows) {
+    const el = document.getElementById('hist-table-wrap');
+    if (!rows.length) {
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin pedidos en el rango/filtros seleccionados</div>';
+      return;
+    }
+    const cols = [
+      { h: 'Fecha', a: 'left', w: '90px' },
+      { h: 'Hora', a: 'left', w: '70px' },
+      { h: 'Turno', a: 'left', w: '90px' },
+      { h: 'Cadete', a: 'left', w: '100px' },
+      { h: '#', a: 'left', w: '60px' },
+      { h: 'Dirección', a: 'left', w: 'auto' },
+      { h: 'Zona', a: 'left', w: '120px' },
+      { h: 'Método', a: 'left', w: '100px' },
+      { h: 'Total', a: 'right', w: '100px' },
+    ];
+    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
+    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
+    const rowHtml = rows.map(r => {
+      const dt = r.delivered_at ? new Date(r.delivered_at) : null;
+      const fecha = dt ? dt.toISOString().slice(0,10) : '';
+      const hora = dt ? dt.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : '';
+      const shift = r.shift_calc === 'mediodia' ? 'Mediodía' : r.shift_calc === 'noche' ? 'Noche' : '—';
+      const shiftBg = r.shift_calc === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift_calc === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
+      const shiftFg = r.shift_calc === 'mediodia' ? '#f59e0b' : r.shift_calc === 'noche' ? '#818cf8' : '#94a3b8';
+      const z = r.zone_obj;
+      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded text-xs" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-xs text-slate-600">—</span>';
+      const pCat = _payCategory(r.payment_method);
+      const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+      const pLabel = pCat === 'efectivo' ? 'Efectivo' : pCat === 'mercadopago' ? 'MP' : 'Transfer';
+      return `<tr class="border-t border-white/5 hover:bg-white/5">
+        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${fecha}</td>
+        <td class="text-sm text-slate-400 px-3 py-2 whitespace-nowrap">${hora}</td>
+        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
+        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
+        <td class="text-sm text-slate-400 px-3 py-2">#${r.order_number}</td>
+        <td class="text-sm text-slate-300 px-3 py-2 truncate">${_esc(r.delivery_address || '—')}</td>
+        <td class="px-3 py-2">${zBadge}</td>
+        <td class="text-sm px-3 py-2" style="color:${pColor}">${pLabel}</td>
+        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${pColor}">$${(Number(r.total)||0).toLocaleString('es-AR')}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
   }
 
   function _exportHistoricoCSV() {
     if (!_histLastData.length) return;
-    const headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
-    const lines = [headers.join(',')];
-    for (const r of _histLastData) {
-      const row = [
+    let headers, rowsCsv;
+    if (_histLastView === 'cierres') {
+      headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
+      rowsCsv = _histLastData.map(r => [
         r.date,
         r.shift || 'manual',
         `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
-        r.total_deliveries,
-        r.base_pay,
-        r.zone_bonuses,
-        r.cash_collected,
-        r.transfer_collected,
-        r.mp_collected,
-        r.other_collected,
+        r.total_deliveries, r.base_pay, r.zone_bonuses,
+        r.cash_collected, r.transfer_collected, r.mp_collected, r.other_collected,
         r.balance,
         `"${(r.notes||'').replace(/"/g,'""')}"`,
-      ];
-      lines.push(row.join(','));
+      ].join(','));
+    } else {
+      headers = ['fecha','hora','turno','cadete','order','direccion','zona','metodo','total'];
+      rowsCsv = _histLastData.map(r => {
+        const dt = r.delivered_at ? new Date(r.delivered_at) : null;
+        const fecha = dt ? dt.toISOString().slice(0,10) : '';
+        const hora = dt ? dt.toTimeString().slice(0,5) : '';
+        const zone = r.zone_obj ? r.zone_obj.name : '';
+        return [
+          fecha, hora, r.shift_calc || '',
+          `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
+          r.order_number,
+          `"${(r.delivery_address||'').replace(/"/g,'""')}"`,
+          `"${zone.replace(/"/g,'""')}"`,
+          r.payment_method || '',
+          r.total,
+        ].join(',');
+      });
     }
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([[headers.join(','), ...rowsCsv].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cierres_${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `historico_${_histLastView}_${new Date().toISOString().slice(0,10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
