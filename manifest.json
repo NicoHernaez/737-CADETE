@@ -1,16 +1,17 @@
 {
-  "name": "7Tres7 Cadete",
-  "short_name": "737 Cadete",
-  "description": "App para cadetes de 7Tres7",
+  "name": "Cadete OK",
+  "short_name": "Cadete OK",
+  "description": "App para cadetes — Cadete OK (deploy 7Tres7)",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#052e16",
-  "theme_color": "#16a34a",
+  "background_color": "#0a0a0f",
+  "theme_color": "#dc2626",
   "orientation": "portrait",
   "icons": [
-    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    { "src": "/assets/brand/logo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/logo-icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/logo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/logo-icon-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/brand/logo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

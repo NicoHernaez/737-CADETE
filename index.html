@@ -3,19 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#16a34a">
-    <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-05-05-v32">
+    <meta name="theme-color" content="#dc2626">
+    <title>Cadete OK</title>
+    <meta name="build-id" content="2026-05-05-v33">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="737 Cadete">
+    <meta name="apple-mobile-web-app-title" content="Cadete OK">
     <link rel="manifest" href="/manifest.json">
-    <link rel="icon" href="https://7tres7.com/Empanada-avatar.png">
-    <!-- CAD-05: ícono verde propio (antes usaba el avatar empanada compartido
-         con la app online — los cadetes confundían las apps en la home). -->
-    <link rel="apple-touch-icon" href="/icons/icon.svg">
-    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <!-- Brand Cadete OK — pin rojo con check (assets/brand/) -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/logo-icon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/brand/logo-icon-192.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/assets/brand/logo-icon-192.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -347,8 +346,12 @@
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
         <div class="text-center mb-8">
-            <div class="text-5xl mb-3">🛵</div>
-            <h1 class="text-2xl font-bold tracking-tight">7Tres7 Cadete</h1>
+            <!-- Brand Cadete OK: mascot-moto-7tres7 (transparente) sobre dark, sin card -->
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain;margin:0 auto 0.75rem;display:block">
+            <!-- Wordmark sobre pill blanco para contrastar el dark theme -->
+            <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
+                <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
+            </div>
             <p class="text-sm text-slate-400 mt-1">Ingresá para ver tus pedidos</p>
         </div>
 
@@ -410,17 +413,21 @@
      ═══════════════════════════════════════════════════════════ -->
 <div id="screen-home" class="screen">
     <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-lg font-bold" id="home-avatar">–</div>
-            <div>
-                <div class="font-semibold leading-tight" id="home-name">Cadete</div>
+        <div class="flex items-center gap-2 min-w-0">
+            <!-- Brand Cadete OK: wordmark dentro de pill blanco para contrastar sobre dark theme -->
+            <div style="background:white;border-radius:8px;padding:4px 8px;display:flex;align-items:center;flex-shrink:0">
+                <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:24px;width:auto;display:block">
+            </div>
+            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-base font-bold flex-shrink-0" id="home-avatar">–</div>
+            <div class="min-w-0">
+                <div class="font-semibold leading-tight truncate" id="home-name">Cadete</div>
                 <div class="text-xs text-slate-400 flex items-center gap-1.5">
                     <span class="status-dot status-offline" id="home-status-dot"></span>
                     <span id="home-status-label">Offline</span>
                 </div>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-shrink-0">
             <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
             <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs" title="Salir">↩</button>
         </div>
@@ -448,9 +455,9 @@
             <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state -->
-        <div id="empty-state" class="glass-card p-8 text-center">
-            <div class="text-4xl mb-2 opacity-60">🛵</div>
+        <!-- Empty state — Cadete OK mascot (variante 7tres7, fondo transparente) -->
+        <div id="empty-state" class="glass-card p-6 text-center">
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain;margin:0 auto 0.5rem;display:block">
             <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
@@ -579,8 +586,23 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
-        7Tres7 Cadete · Fase 1
+        Cadete OK · deploy 7Tres7
     </footer>
+</div>
+
+<!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up) -->
+<div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem">
+    <div style="background:#16161e;border-radius:1rem;padding:1.5rem;max-width:380px;width:100%;border:1px solid rgba(255,255,255,0.1);text-align:center">
+        <!-- mascot-helmet tiene fondo blanco, lo envolvemos en card blanco rounded -->
+        <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center">
+            <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain">
+        </div>
+        <h3 class="text-xl font-bold text-white mb-1">¡Turno cerrado!</h3>
+        <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">Rendición guardada correctamente</p>
+        <button onclick="document.getElementById('shift-success-modal').classList.add('hidden')" class="w-full py-3 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30">
+            Cerrar
+        </button>
+    </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
@@ -591,6 +613,10 @@
         <!-- LEFT 80% — Map -->
         <div class="enc-map-panel">
             <div class="enc-tabs">
+                <!-- Brand: wordmark Cadete OK en pill blanco al inicio de la barra de tabs del admin -->
+                <div style="background:white;border-radius:6px;padding:3px 8px;display:flex;align-items:center;flex-shrink:0;margin-right:8px;align-self:center">
+                    <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:20px;width:auto;display:block">
+                </div>
                 <button data-enc-tab="fleet" class="enc-tab active">🛵 Fleet</button>
                 <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
                 <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
@@ -2231,7 +2257,15 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
         order_ids: delivered.map(o => o.id)
     });
     if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
-    showToast('Turno cerrado y rendición guardada', 'success', 3000);
+    // Brand: modal de éxito con mascot-helmet (reemplaza el toast efímero)
+    const modal = document.getElementById('shift-success-modal');
+    const detail = document.getElementById('shift-success-detail');
+    if (modal && detail) {
+        detail.textContent = `${delivered.length} entrega${delivered.length === 1 ? '' : 's'} · Balance ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`;
+        modal.classList.remove('hidden');
+    } else {
+        showToast('Turno cerrado y rendición guardada', 'success', 3000);
+    }
     document.getElementById('btn-close-settlement').classList.add('hidden');
 });
 
