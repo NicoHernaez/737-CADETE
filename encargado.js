@@ -773,19 +773,42 @@
     _barrioLayers.forEach(bl => { try { bl.layer.setStyle({ fillOpacity: 0.10 }); } catch(_){} });
 
     if (mode === 'heatmap') {
-      const points = pedidos.filter(o => o.delivery_lat).map(o => [o.delivery_lat, o.delivery_lng, 0.6]);
+      // Agrupar pedidos por dirección (lat/lng redondeado) para tener markers
+      // proporcionales al volumen — y NO mostrar puntos grises del cache que
+      // contaminan la vista cuando hay filtros (caso Cami: 54 reales vs 339 del cache).
+      const byPoint = new Map();
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        const k = `${o.delivery_lat.toFixed(5)}|${o.delivery_lng.toFixed(5)}`;
+        if (!byPoint.has(k)) byPoint.set(k, { lat: o.delivery_lat, lng: o.delivery_lng, count: 0, revenue: 0, addr: o.delivery_address });
+        const p = byPoint.get(k);
+        p.count++; p.revenue += Number(o.total) || 0;
+      });
+      const points = [...byPoint.values()];
+
+      // Heat layer
       if (points.length && window.L.heatLayer) {
-        _heatLayer = L.heatLayer(points, {
+        const heatData = points.map(p => [p.lat, p.lng, Math.min(p.count * 0.3, 1)]);
+        _heatLayer = L.heatLayer(heatData, {
           radius: 28, blur: 20, maxZoom: 17, max: 1.0,
           gradient: { 0.2:'#1e40af', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' }
         }).addTo(_map);
       }
-      // markers grises de cache para contexto
-      (cache || []).forEach(c => {
-        const lat = parseFloat(c.lat), lng = parseFloat(c.lng);
-        if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-          L.circleMarker([lat, lng], { radius: 3, color: '#475569', weight: 1, fillOpacity: 0.4 }).addTo(_heatMarkerGroup);
-        }
+
+      // Markers individuales con (count) — solo de los pedidos filtrados
+      points.forEach(p => {
+        const sz = Math.min(8 + p.count * 2.5, 24);
+        const color = p.count >= 5 ? '#ef4444' : p.count >= 3 ? '#f59e0b' : '#3b82f6';
+        const label = p.count > 1 ? `(${p.count})` : '';
+        const icon = L.divIcon({
+          className: '', iconSize: [sz + (label ? 28 : 0), sz], iconAnchor: [sz/2, sz/2],
+          html: `<div style="display:flex;align-items:center;gap:3px">
+            <div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:0.85;border:1px solid rgba(255,255,255,0.3)"></div>
+            ${label ? `<span style="font-size:10px;font-weight:bold;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.8)">${label}</span>` : ''}
+          </div>`
+        });
+        const popup = `<b>${_esc(p.addr || '—')}</b><br><b>${p.count} pedido${p.count>1?'s':''}</b> · $${Math.round(p.revenue).toLocaleString('es-AR')}`;
+        L.marker([p.lat, p.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
       });
     } else if (mode === 'barrio') {
       // Contar pedidos por barrio
