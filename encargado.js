@@ -1472,11 +1472,14 @@
     // Build HTML
     let html = '';
 
-    // Active orders
+    // Active orders (con botón ✏️ para editar dirección — item 2b)
     if (active.length) {
       html += `<div class="mb-3 p-2.5 rounded-lg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2)">
         <div class="text-xs text-amber-400 font-semibold mb-1">En curso (${active.length})</div>
-        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5 cursor-pointer hover:bg-white/5 rounded px-1" data-order-id="${o.id}">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
+        ${active.map(o => `<div class="flex items-center gap-2 py-0.5 px-1 rounded hover:bg-white/5">
+          <div class="flex-1 min-w-0 text-xs text-slate-300 cursor-pointer truncate" data-order-id="${o.id}">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '(sin dirección)')}</div>
+          <button data-edit-addr="${o.id}" title="Editar dirección" class="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 shrink-0">✏️</button>
+        </div>`).join('')}
       </div>`;
     }
 
@@ -1537,21 +1540,31 @@
     html += `<div class="flex justify-between text-lg font-bold mt-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.1);color:${balColor}">
         <span>Balance</span><span>${balance >= 0 ? '' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}</span>
       </div>
-      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>
-    </div>`;
+      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>`;
+
+    // CAD-BL-2a: botón cerrar turno (solo si turno específico + hay entregas)
+    if (delivered.length && shiftFilter !== 'all') {
+      html += `<button data-close-shift="1" class="w-full mt-3 py-2 rounded-lg font-bold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30 transition">
+        🔒 Cerrar turno ${turnoLabel} de ${_esc(cadete.name)}
+      </button>`;
+    }
+    html += `</div>`;
 
     // Order history
     if (delivered.length) {
       html += `<div class="mt-3"><div class="text-xs text-slate-500 uppercase tracking-wider mb-1 font-semibold">Detalle entregas</div>`;
       delivered.forEach((o, idx) => {
         const zone = o.delivery_zone_id ? _zones.find(z => z.id === o.delivery_zone_id) : null;
-        const zBadge = zone ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>` : '<span class="text-xs text-slate-600">Sin zona</span>';
+        // CAD-BL-2c: si no tiene zona, badge clickeable para asignarla manualmente
+        const zBadge = zone
+          ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>`
+          : `<button data-set-zone="${o.id}" title="Asignar zona" class="text-xs px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">📍 Set zona</button>`;
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
         const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
-        html += `<div class="flex items-center justify-between py-1.5 text-sm cursor-pointer hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)" data-order-id="${o.id}">
-          <div class="flex items-center gap-2 flex-1 min-w-0">
+        html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+          <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
             <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
           </div>
@@ -1576,6 +1589,141 @@
     body.querySelectorAll('[data-shift-pill]').forEach(el => {
       el.addEventListener('click', () => _openCadeteDetail(cadeteId, el.dataset.shiftPill));
     });
+
+    // CAD-BL-2a: cerrar turno
+    body.querySelector('[data-close-shift]')?.addEventListener('click', async () => {
+      await _adminCloseShift(cadete, shiftFilter, delivered, totals, basePay, zoneBonuses, balance);
+    });
+
+    // CAD-BL-2b: editar dirección de pedido activo
+    body.querySelectorAll('[data-edit-addr]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _adminEditAddress(el.dataset.editAddr);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
+
+    // CAD-BL-2c: setear zona manualmente
+    body.querySelectorAll('[data-set-zone]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _adminSetZone(el.dataset.setZone);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
+  }
+
+  // ─── Admin actions (item 2 backlog 5may) ────────────────────
+
+  // 2a: cierre forzado de turno desde el admin (solo el encargado).
+  // Idempotente: si ya hay settlement (driver_id, date, shift), avisa y no duplica.
+  async function _adminCloseShift(cadete, shift, delivered, totals, basePay, zoneBonuses, balance) {
+    if (!delivered.length) return;
+    if (shift === 'all') {
+      _showToast('Elegí un turno específico (mediodía/noche) antes de cerrar');
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (!confirm(`¿Cerrar turno ${shift} de ${cadete.name} con ${delivered.length} entregas?\n\nBalance: ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`)) return;
+
+    // Verificar duplicado
+    const { data: existing } = await _db.from('delivery_settlements')
+      .select('id, shift')
+      .eq('driver_id', cadete.id)
+      .eq('date', today);
+    if ((existing || []).some(s => s.shift === shift || s.shift === null)) {
+      _showToast(`Ya hay un cierre para ${cadete.name} hoy. Editá manualmente si querés cambiarlo.`);
+      return;
+    }
+
+    const { error } = await _db.from('delivery_settlements').insert({
+      driver_id: cadete.id,
+      settled_by: _session.id,
+      date: today,
+      shift,
+      total_deliveries: delivered.length,
+      cash_collected: Math.round(totals.efectivo || 0),
+      transfer_collected: Math.round(totals.transferencia || 0),
+      mp_collected: Math.round(totals.mercadopago || 0),
+      other_collected: 0,
+      base_pay: Math.round(basePay),
+      zone_bonuses: Math.round(zoneBonuses),
+      balance: Math.round(balance),
+      order_ids: delivered.map(o => o.id),
+      notes: `Cierre forzado por admin ${_session.name || _session.phone}`,
+    });
+    if (error) {
+      _showToast('Error: ' + error.message);
+      return;
+    }
+    _showToast(`✅ Turno ${shift} cerrado para ${cadete.name}`);
+  }
+
+  // 2b: editar dirección de un pedido. Re-geocodea + reasigna zona automático.
+  async function _adminEditAddress(orderId) {
+    const { data: order } = await _db.from('orders')
+      .select('id, order_number, delivery_address')
+      .eq('id', orderId).single();
+    if (!order) return;
+    const newAddr = prompt(`Editar dirección del pedido #${order.order_number}:\n\nDirección actual:\n${order.delivery_address || '(vacía)'}`, order.delivery_address || '');
+    if (newAddr === null) return; // cancel
+    const trimmed = newAddr.trim();
+    if (trimmed === (order.delivery_address || '').trim()) return; // sin cambio
+
+    // Geocodear via edge function (Google + cache + Nominatim)
+    let lat = null, lng = null, zoneId = null;
+    if (trimmed.length >= 3) {
+      try {
+        const { data: geo } = await _db.functions.invoke('geocode', { body: { address: trimmed } });
+        if (geo && geo.found) {
+          lat = geo.lat; lng = geo.lng;
+          zoneId = _detectZoneFromCoords(lat, lng);
+        }
+      } catch (e) {
+        console.warn('[admin-edit-addr] geocode fail:', e?.message);
+      }
+    }
+
+    const update = { delivery_address: trimmed, delivery_lat: lat, delivery_lng: lng, delivery_zone_id: zoneId };
+    const { error } = await _db.from('orders').update(update).eq('id', orderId);
+    if (error) { _showToast('Error: ' + error.message); return; }
+    _showToast(`Dirección actualizada${zoneId ? ' + zona detectada' : ''}`);
+  }
+
+  // 2c: asignar zona manualmente a un pedido (cuando el geocoder no lo cubrió).
+  async function _adminSetZone(orderId) {
+    const zonesMenu = (_zones || [])
+      .filter(z => z.is_active !== false)
+      .map((z, i) => `${i + 1}. ${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`)
+      .join('\n');
+    const choice = prompt(`Elegí zona para el pedido:\n\n${zonesMenu}\n\nIngresá el número (1-${_zones.length}) o vacío para cancelar:`);
+    if (!choice) return;
+    const idx = parseInt(choice, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= _zones.length) return;
+    const zone = _zones[idx];
+    const { error } = await _db.from('orders').update({ delivery_zone_id: zone.id }).eq('id', orderId);
+    if (error) { _showToast('Error: ' + error.message); return; }
+    _showToast(`Zona ${zone.name} asignada (${zone.surcharge >= 0 ? '+' : ''}$${zone.surcharge})`);
+  }
+
+  // Helper local: zona desde coords (mismo algoritmo que Caja-09)
+  function _detectZoneFromCoords(lat, lng) {
+    if (lat == null || lng == null) return null;
+    const dist = _haversineMeters(lat, lng, LOCAL_7TRES7[0], LOCAL_7TRES7[1]);
+    const eligible = (_zones || [])
+      .filter(z => z.is_active !== false && z.polygon?.type === 'circle' && dist <= Number(z.polygon.radius || 0))
+      .sort((a, b) => Number(a.polygon.radius) - Number(b.polygon.radius));
+    return eligible[0]?.id || null;
+  }
+
+  function _haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
   function _payCategory(method) {
