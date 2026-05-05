@@ -643,31 +643,39 @@
     document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
     _updateHistoricoVisibility();
 
-    // Popular dropdown cadetes (solo activos, sin duplicados) — fix BL-HF1c
+    // Popular dropdown cadetes — vaciar siempre (sin "if length<=1")
+    // Sin esto, si una sesión vieja ya populó con duplicados, quedaban en cache.
     const cadeteSel = document.getElementById('hist-cadete');
-    if (cadeteSel.options.length <= 1) {
-      const { data: activos } = await _db.from('staff')
-        .select('id, name')
-        .in('role', ['cadete', 'Cadete'])
-        .eq('is_active', true)
-        .order('name', { ascending: true });
-      (activos || []).forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.id;
-        opt.textContent = c.name;
-        cadeteSel.appendChild(opt);
-      });
+    const cadeteSelected = cadeteSel.value;
+    while (cadeteSel.options.length > 1) cadeteSel.remove(1);
+    const { data: activos } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete', 'Cadete'])
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+    (activos || []).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.name;
+      cadeteSel.appendChild(opt);
+    });
+    // Restaurar selección si sigue siendo válida
+    if (cadeteSelected && [...cadeteSel.options].some(o => o.value === cadeteSelected)) {
+      cadeteSel.value = cadeteSelected;
     }
 
-    // Popular dropdown zonas
+    // Popular dropdown zonas (mismo patrón)
     const zoneSel = document.getElementById('hist-zone');
-    if (zoneSel.options.length <= 1) {
-      (_zones || []).forEach(z => {
-        const opt = document.createElement('option');
-        opt.value = z.id;
-        opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
-        zoneSel.appendChild(opt);
-      });
+    const zoneSelected = zoneSel.value;
+    while (zoneSel.options.length > 1) zoneSel.remove(1);
+    (_zones || []).forEach(z => {
+      const opt = document.createElement('option');
+      opt.value = z.id;
+      opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
+      zoneSel.appendChild(opt);
+    });
+    if (zoneSelected && [...zoneSel.options].some(o => o.value === zoneSelected)) {
+      zoneSel.value = zoneSelected;
     }
 
     _loadHistoricoData();
@@ -680,10 +688,21 @@
     document.getElementById('hist-zone').classList.toggle('hidden', !isPedidos);
   }
 
+  // Filtro de fecha: maneja DATE (delivery_settlements.date) vs TIMESTAMPTZ (orders.delivered_at)
+  // Para DATE: comparación exacta (.eq).
+  // Para TIMESTAMPTZ: rango del día en zona Argentina (UTC-3) para no perder pedidos
+  // entregados en la madrugada del día siguiente UTC.
   function _histDateFilter(query, dayValue, range, dateField) {
     if (dayValue) {
-      // Día puntual: override total del rango
-      query = query.gte(dateField, dayValue).lte(dateField, dayValue + 'T23:59:59');
+      if (dateField === 'date') {
+        // Columna DATE → comparación exacta del día YYYY-MM-DD
+        query = query.eq(dateField, dayValue);
+      } else {
+        // Columna TIMESTAMPTZ → rango de 24h en ART
+        const startUtc = new Date(`${dayValue}T00:00:00-03:00`).toISOString();
+        const endUtc = new Date(`${dayValue}T23:59:59-03:00`).toISOString();
+        query = query.gte(dateField, startUtc).lte(dateField, endUtc);
+      }
     } else if (range !== 'all') {
       const days = parseInt(range, 10);
       const since = new Date();
