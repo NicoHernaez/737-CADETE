@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#16a34a">
     <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-05-05-v27">
+    <meta name="build-id" content="2026-05-05-v28">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -80,6 +80,15 @@
         select.input-dark option { background-color: #16161e; color: #f1f5f9; }
         /* Date input dark */
         input[type="date"].input-dark { color-scheme: dark; }
+        /* Intel: ranking buttons */
+        .intel-rank-btn {
+            font-size: 11px; padding: 4px 8px; border-radius: 6px;
+            background: rgba(255,255,255,0.04); color: #94a3b8;
+            border: 1px solid rgba(255,255,255,0.06);
+            transition: all 0.15s; cursor: pointer;
+        }
+        .intel-rank-btn:hover { background: rgba(255,255,255,0.08); color: #f1f5f9; }
+        .intel-rank-btn.active { background: rgba(59,130,246,0.2); color: #60a5fa; border-color: rgba(59,130,246,0.3); }
 
         .pin-dot {
             width: 14px; height: 14px; border-radius: 50%;
@@ -580,7 +589,7 @@
         <div class="enc-map-panel">
             <div class="enc-tabs">
                 <button data-enc-tab="fleet" class="enc-tab active">🛵 Fleet</button>
-                <button data-enc-tab="heatmap" class="enc-tab">🔥 Dónde piden</button>
+                <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
                 <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
                 <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
                 <span class="flex-1"></span>
@@ -588,13 +597,48 @@
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
             </div>
 
-            <!-- Heatmap period filters -->
+            <!-- Heatmap period filters (legacy, oculto cuando Inteligencia activo) -->
             <div id="enc-heatmap-filters" class="hidden enc-sub-tabs">
                 <button data-enc-period="all" class="heatmap-period-btn active">Todo</button>
                 <button data-enc-period="year" class="heatmap-period-btn">1 año</button>
                 <button data-enc-period="6months" class="heatmap-period-btn">6 meses</button>
                 <button data-enc-period="month" class="heatmap-period-btn">Mes</button>
                 <button data-enc-period="week" class="heatmap-period-btn">Semana</button>
+            </div>
+
+            <!-- Inteligencia: filtros + variante de mapa (item análisis BI) -->
+            <div id="enc-intel-filters" class="hidden enc-sub-tabs" style="flex-wrap:wrap;gap:0.4rem;padding:0.5rem">
+                <select id="intel-period" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todo</option>
+                    <option value="year">1 año</option>
+                    <option value="6months">6 meses</option>
+                    <option value="month" selected>Mes</option>
+                    <option value="week">Semana</option>
+                </select>
+                <input type="date" id="intel-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual">
+                <select id="intel-zone" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todas las zonas</option>
+                </select>
+                <select id="intel-barrio" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los barrios</option>
+                </select>
+                <select id="intel-cadete" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los cadetes</option>
+                </select>
+                <select id="intel-payment" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los pagos</option>
+                    <option value="cash">Efectivo</option>
+                    <option value="mp">MercadoPago</option>
+                    <option value="transfer">Transferencia</option>
+                </select>
+                <span class="flex-1"></span>
+                <select id="intel-mapmode" class="input-dark px-2 py-1 rounded text-xs" title="Modo del mapa">
+                    <option value="heatmap" selected>🔥 Heatmap</option>
+                    <option value="barrio">🏘️ Por barrio</option>
+                    <option value="zona">🎯 Por zona</option>
+                    <option value="hora">🕐 Por hora</option>
+                </select>
+                <button id="intel-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
             </div>
 
             <!-- Editor panel (3 sub-modes) -->
@@ -660,6 +704,21 @@
             </div>
 
             <div id="enc-map" class="enc-map-container"></div>
+
+            <!-- Inteligencia: sidebar derecho con KPIs + rankings (overlay sobre el mapa) -->
+            <div id="enc-intel-sidebar" class="hidden" style="position:absolute;right:0;top:90px;bottom:0;width:400px;background:rgba(10,10,15,0.97);border-left:1px solid rgba(255,255,255,0.1);overflow-y:auto;z-index:450;padding:0.75rem">
+                <div id="intel-kpis" class="grid grid-cols-2 gap-2 mb-3"></div>
+                <div class="flex gap-1 mb-2 flex-wrap">
+                    <button data-intel-rank="barrios" class="intel-rank-btn active">Barrios</button>
+                    <button data-intel-rank="zonas" class="intel-rank-btn">Zonas</button>
+                    <button data-intel-rank="horas" class="intel-rank-btn">Horas</button>
+                    <button data-intel-rank="dias" class="intel-rank-btn">Días</button>
+                    <button data-intel-rank="cadetes" class="intel-rank-btn">Cadetes</button>
+                    <button data-intel-rank="clientes" class="intel-rank-btn">Clientes</button>
+                    <button data-intel-rank="pagos" class="intel-rank-btn">Pagos</button>
+                </div>
+                <div id="intel-rank-content"></div>
+            </div>
 
             <!-- Histórico de cierres (item 4 backlog 5may): tab reemplaza el mapa cuando activo -->
             <div id="enc-historico-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">

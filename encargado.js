@@ -142,6 +142,8 @@
     // Hide all editor panels
     document.getElementById('enc-editor-panel').classList.add('hidden');
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
+    document.getElementById('enc-intel-filters')?.classList.add('hidden');
+    document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) en tab histórico.
@@ -150,7 +152,7 @@
     if (lcc) lcc.style.display = (tab === 'historico') ? 'none' : '';
 
     if (tab === 'fleet') _initFleetTab();
-    else if (tab === 'heatmap') _initHeatmapTab();
+    else if (tab === 'heatmap' || tab === 'intel') _initIntelTab();
     else if (tab === 'editor') _initEditorTab();
     else if (tab === 'historico') _initHistoricoTab();
   }
@@ -443,22 +445,8 @@
     }
   }
 
-  // ─── Heatmap tab ───────────────────────────────────────────
+  // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
   let _geocodingInProgress = false;
-
-  function _initHeatmapTab() {
-    _renderBarrios(0.12, true);
-    document.getElementById('enc-heatmap-filters').classList.remove('hidden');
-    document.querySelectorAll('[data-enc-period]').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('[data-enc-period]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        _loadHeatmapData(btn.dataset.encPeriod);
-      };
-    });
-    _loadHeatmapData('all');
-    _startBackgroundGeocoding();
-  }
 
   async function _loadHeatmapData(period) {
     document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
@@ -619,11 +607,440 @@
     }
 
     _geocodingInProgress = false;
-    // Reload data when done
-    if (_currentTab === 'heatmap') {
-      const activeBtn = document.querySelector('[data-enc-period].active');
-      _loadHeatmapData(activeBtn?.dataset.encPeriod || 'all');
+    if (_currentTab === 'intel') _loadIntelData();
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // INTEL TAB — Panel BI: dónde piden + cuándo + quién + cuánto
+  // ═════════════════════════════════════════════════════════════
+  let _intelLastData = { pedidos: [], cache: [] };
+
+  async function _initIntelTab() {
+    document.getElementById('enc-intel-filters').classList.remove('hidden');
+    document.getElementById('enc-intel-sidebar').classList.remove('hidden');
+    _renderBarrios(0.10, true);
+
+    // Filtros
+    ['intel-period','intel-day','intel-zone','intel-barrio','intel-cadete','intel-payment','intel-mapmode']
+      .forEach(id => { const el = document.getElementById(id); if (el) el.onchange = _loadIntelData; });
+    document.getElementById('intel-export').onclick = _exportIntelCSV;
+
+    // Tabs ranking
+    document.querySelectorAll('[data-intel-rank]').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('[data-intel-rank]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        _renderIntelRanking(_intelLastData, btn.dataset.intelRank);
+      };
+    });
+
+    await _populateIntelFilters();
+    await _loadIntelData();
+    _startBackgroundGeocoding();
+  }
+
+  async function _populateIntelFilters() {
+    const zSel = document.getElementById('intel-zone');
+    const bSel = document.getElementById('intel-barrio');
+    const cSel = document.getElementById('intel-cadete');
+
+    while (zSel.options.length > 1) zSel.remove(1);
+    (_zones || []).filter(z => !z.description || z.description !== 'barrio').forEach(z => {
+      const opt = document.createElement('option');
+      opt.value = z.id; opt.textContent = z.name;
+      zSel.appendChild(opt);
+    });
+
+    while (bSel.options.length > 1) bSel.remove(1);
+    (_zones || []).filter(z => z.description === 'barrio').forEach(b => {
+      const opt = document.createElement('option');
+      opt.value = b.id; opt.textContent = b.name;
+      bSel.appendChild(opt);
+    });
+
+    while (cSel.options.length > 1) cSel.remove(1);
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete','Cadete'])
+      .eq('is_active', true)
+      .order('name');
+    (cadetes || []).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id; opt.textContent = c.name;
+      cSel.appendChild(opt);
+    });
+  }
+
+  async function _loadIntelData() {
+    const period = document.getElementById('intel-period').value;
+    const day = document.getElementById('intel-day').value;
+    const zone = document.getElementById('intel-zone').value;
+    const barrio = document.getElementById('intel-barrio').value;
+    const cadete = document.getElementById('intel-cadete').value;
+    const payment = document.getElementById('intel-payment').value;
+    const mapMode = document.getElementById('intel-mapmode').value;
+
+    let q = _db.from('orders')
+      .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
+      .eq('delivery_type', 'delivery')
+      .eq('status', 'delivered');
+
+    if (day) {
+      const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
+      const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
+      q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
+    } else if (period !== 'all') {
+      const now = new Date();
+      const s = new Date(now);
+      if (period === 'week') s.setDate(s.getDate()-7);
+      else if (period === 'month') s.setMonth(s.getMonth()-1);
+      else if (period === '6months') s.setMonth(s.getMonth()-6);
+      else if (period === 'year') s.setFullYear(s.getFullYear()-1);
+      q = q.gte('delivered_at', s.toISOString());
     }
+    if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
+    if (cadete !== 'all') q = q.eq('driver_id', cadete);
+    if (payment !== 'all') {
+      if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+      else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+      else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+    }
+    q = q.limit(5000);
+
+    const { data: orders, error } = await q;
+    if (error) { console.error('[intel]', error); return; }
+    let pedidos = orders || [];
+
+    // Suplir lat/lng faltantes desde geocode_cache
+    const { data: cache } = await _db.from('geocode_cache')
+      .select('address_key, original_address, lat, lng, found')
+      .eq('found', true);
+    const cacheMap = {};
+    (cache || []).forEach(c => { cacheMap[c.address_key] = c; });
+    pedidos.forEach(o => {
+      if (!o.delivery_lat && o.delivery_address) {
+        const c = cacheMap[_normalizeKey(o.delivery_address)];
+        if (c) { o.delivery_lat = parseFloat(c.lat); o.delivery_lng = parseFloat(c.lng); }
+      }
+    });
+
+    // Filtro post-query: barrio (point-in-polygon)
+    if (barrio !== 'all') {
+      const b = (_zones || []).find(z => z.id === barrio);
+      if (b && b.polygon) {
+        pedidos = pedidos.filter(o => o.delivery_lat && _pointInBarrio([o.delivery_lat, o.delivery_lng], b));
+      }
+    }
+
+    _intelLastData = { pedidos, cache: cache || [], filters: { period, day, zone, barrio, cadete, payment, mapMode } };
+    _renderIntelKPIs(pedidos);
+    _renderIntelMap(_intelLastData, mapMode);
+    const activeRank = document.querySelector('[data-intel-rank].active')?.dataset.intelRank || 'barrios';
+    _renderIntelRanking(_intelLastData, activeRank);
+  }
+
+  function _renderIntelKPIs(pedidos) {
+    const el = document.getElementById('intel-kpis');
+    const total = pedidos.length;
+    const revenue = pedidos.reduce((s,o) => s + (Number(o.total)||0), 0);
+    const ticket = total ? Math.round(revenue / total) : 0;
+    const customers = new Set(pedidos.map(o => o.customer_id).filter(Boolean)).size;
+    const fmtMoney = (n) => n >= 1000000 ? '$' + (n/1000000).toFixed(1) + 'M' : n >= 1000 ? '$' + Math.round(n/1000) + 'k' : '$' + n;
+    const cards = [
+      { label: 'Pedidos', value: total.toLocaleString('es-AR'), color: '#3b82f6' },
+      { label: 'Revenue', value: fmtMoney(revenue), color: '#22c55e' },
+      { label: 'Ticket prom', value: '$' + ticket.toLocaleString('es-AR'), color: '#f59e0b' },
+      { label: 'Clientes', value: customers, color: '#a78bfa' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08)">
+        <div class="text-xs uppercase tracking-wider" style="color:#64748b">${c.label}</div>
+        <div class="text-base font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function _renderIntelMap(data, mode) {
+    const { pedidos, cache } = data;
+    if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
+    _heatMarkerGroup.clearLayers();
+    // Reset opacity de barrios (los repinta por barrio si modo es 'barrio')
+    _barrioLayers.forEach(bl => { try { bl.layer.setStyle({ fillOpacity: 0.10 }); } catch(_){} });
+
+    if (mode === 'heatmap') {
+      const points = pedidos.filter(o => o.delivery_lat).map(o => [o.delivery_lat, o.delivery_lng, 0.6]);
+      if (points.length && window.L.heatLayer) {
+        _heatLayer = L.heatLayer(points, {
+          radius: 28, blur: 20, maxZoom: 17, max: 1.0,
+          gradient: { 0.2:'#1e40af', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' }
+        }).addTo(_map);
+      }
+      // markers grises de cache para contexto
+      (cache || []).forEach(c => {
+        const lat = parseFloat(c.lat), lng = parseFloat(c.lng);
+        if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+          L.circleMarker([lat, lng], { radius: 3, color: '#475569', weight: 1, fillOpacity: 0.4 }).addTo(_heatMarkerGroup);
+        }
+      });
+    } else if (mode === 'barrio') {
+      // Contar pedidos por barrio
+      const barrios = (_zones || []).filter(z => z.description === 'barrio');
+      const counts = new Map();
+      barrios.forEach(b => counts.set(b.id, 0));
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        for (const b of barrios) {
+          if (_pointInBarrio([o.delivery_lat, o.delivery_lng], b)) {
+            counts.set(b.id, (counts.get(b.id) || 0) + 1); break;
+          }
+        }
+      });
+      const max = Math.max(1, ...counts.values());
+      _barrioLayers.forEach(bl => {
+        const c = counts.get(bl.barrio.id) || 0;
+        const intensity = c / max;
+        try {
+          bl.layer.setStyle({
+            fillColor: _heatColor(intensity),
+            fillOpacity: 0.15 + intensity * 0.55,
+          });
+          bl.layer.bindTooltip(`<b>${bl.barrio.name}</b><br>${c} pedido${c===1?'':'s'}`, { sticky: true });
+        } catch(_){}
+      });
+    } else if (mode === 'zona') {
+      const zonas = (_zones || []).filter(z => !z.description || z.description !== 'barrio');
+      const counts = {};
+      pedidos.forEach(o => { if (o.delivery_zone_id) counts[o.delivery_zone_id] = (counts[o.delivery_zone_id] || 0) + 1; });
+      const max = Math.max(1, ...Object.values(counts));
+      zonas.forEach(z => {
+        if (z.polygon?.type !== 'circle') return;
+        const c = counts[z.id] || 0;
+        const intensity = c / max;
+        const center = z.polygon.center;
+        const radius = Number(z.polygon.radius);
+        L.circle(center, {
+          radius, color: _heatColor(intensity), weight: 2,
+          fillColor: _heatColor(intensity),
+          fillOpacity: 0.05 + intensity * 0.35,
+        }).bindTooltip(`<b>${z.name}</b><br>${c} pedido${c===1?'':'s'}`).addTo(_heatMarkerGroup);
+      });
+    } else if (mode === 'hora') {
+      // Color por hora del día (rampa azul→naranja→rojo)
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        const h = new Date(o.delivered_at).getHours();
+        const color = h >= 19 || h < 2 ? '#ef4444' : h >= 12 && h < 16 ? '#f59e0b' : h >= 16 && h < 19 ? '#a78bfa' : '#3b82f6';
+        L.circleMarker([o.delivery_lat, o.delivery_lng], {
+          radius: 5, color, weight: 1, fillColor: color, fillOpacity: 0.7
+        }).bindPopup(`#${o.order_number}<br>${o.delivered_at?.slice(11,16) || ''}<br>$${(Number(o.total)||0).toLocaleString('es-AR')}`).addTo(_heatMarkerGroup);
+      });
+    }
+  }
+
+  function _heatColor(t) {
+    // 0=azul, 0.5=verde/amarillo, 1=rojo
+    if (t < 0.25) return '#1e40af';
+    if (t < 0.5) return '#3b82f6';
+    if (t < 0.7) return '#22c55e';
+    if (t < 0.9) return '#f59e0b';
+    return '#ef4444';
+  }
+
+  function _pointInBarrio(latlng, barrio) {
+    if (!barrio.polygon) return false;
+    if (barrio.polygon.type === 'rectangle' && barrio.polygon.bounds) {
+      const [[s, w], [n, e]] = barrio.polygon.bounds;
+      return latlng[0] >= Math.min(s,n) && latlng[0] <= Math.max(s,n) && latlng[1] >= Math.min(w,e) && latlng[1] <= Math.max(w,e);
+    }
+    if (Array.isArray(barrio.polygon)) {
+      return _pointInPolygon(latlng, barrio.polygon);
+    }
+    return false;
+  }
+
+  function _pointInPolygon(point, vs) {
+    const x = point[0], y = point[1];
+    let inside = false;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+      const xi = vs[i][0], yi = vs[i][1];
+      const xj = vs[j][0], yj = vs[j][1];
+      const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function _renderIntelRanking(data, mode) {
+    const el = document.getElementById('intel-rank-content');
+    const { pedidos } = data;
+    if (!pedidos.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 p-3 text-center">Sin pedidos en el filtro</div>';
+      return;
+    }
+    if (mode === 'barrios') return el.innerHTML = _rankBarrios(pedidos);
+    if (mode === 'zonas') return el.innerHTML = _rankZonas(pedidos);
+    if (mode === 'horas') return el.innerHTML = _rankHoras(pedidos);
+    if (mode === 'dias') return el.innerHTML = _rankDias(pedidos);
+    if (mode === 'cadetes') return el.innerHTML = _rankCadetes(pedidos);
+    if (mode === 'clientes') return el.innerHTML = _rankClientes(pedidos);
+    if (mode === 'pagos') return el.innerHTML = _rankPagos(pedidos);
+  }
+
+  // Helper: tabla de ranking genérica
+  function _rankTable(rows, headers) {
+    const head = headers.map(h => `<th class="text-xs text-slate-500 font-semibold px-2 py-1.5" style="text-align:${h.a||'left'}">${h.t}</th>`).join('');
+    const body = rows.map(r => `<tr class="border-t border-white/5 hover:bg-white/5">${r.map((cell, i) => `<td class="text-xs text-slate-300 px-2 py-1.5" style="text-align:${headers[i]?.a||'left'}">${cell}</td>`).join('')}</tr>`).join('');
+    return `<table style="width:100%;border-collapse:collapse"><thead style="background:rgba(255,255,255,0.04)"><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  function _rankBarrios(pedidos) {
+    const barrios = (_zones || []).filter(z => z.description === 'barrio');
+    const stats = {};
+    barrios.forEach(b => stats[b.id] = { name: b.name, count: 0, revenue: 0 });
+    let sin = 0;
+    pedidos.forEach(o => {
+      if (!o.delivery_lat) { sin++; return; }
+      let matched = false;
+      for (const b of barrios) {
+        if (_pointInBarrio([o.delivery_lat, o.delivery_lng], b)) {
+          stats[b.id].count++; stats[b.id].revenue += Number(o.total) || 0; matched = true; break;
+        }
+      }
+      if (!matched) sin++;
+    });
+    const arr = Object.values(stats).filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    if (sin > 0) arr.push({ name: '(fuera de barrios)', count: sin, revenue: 0 });
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Barrio'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankZonas(pedidos) {
+    const zonas = (_zones || []).filter(z => !z.description || z.description !== 'barrio');
+    const map = new Map(zonas.map(z => [z.id, { name: z.name, surcharge: z.surcharge, count: 0, revenue: 0 }]));
+    let sin = 0;
+    pedidos.forEach(o => {
+      if (!o.delivery_zone_id || !map.has(o.delivery_zone_id)) { sin++; return; }
+      const s = map.get(o.delivery_zone_id);
+      s.count++; s.revenue += Number(o.total) || 0;
+    });
+    const arr = [...map.values()].filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    if (sin > 0) arr.push({ name: '(sin zona)', count: sin, revenue: 0 });
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Zona'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankHoras(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.delivered_at) return;
+      const h = new Date(o.delivered_at).getHours();
+      if (!stats[h]) stats[h] = { count: 0, revenue: 0 };
+      stats[h].count++; stats[h].revenue += Number(o.total) || 0;
+    });
+    const arr = Object.entries(stats).map(([h, v]) => ({ hour: parseInt(h, 10), ...v })).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [`${String(s.hour).padStart(2,'0')}:00–${String((s.hour+1)%24).padStart(2,'0')}:00`, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Franja horaria'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankDias(pedidos) {
+    const dias = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+    const stats = dias.map(d => ({ name: d, count: 0, revenue: 0 }));
+    pedidos.forEach(o => {
+      if (!o.delivered_at) return;
+      const d = new Date(o.delivered_at).getDay();
+      stats[d].count++; stats[d].revenue += Number(o.total) || 0;
+    });
+    const arr = stats.filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Día'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankCadetes(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.driver_id) return;
+      if (!stats[o.driver_id]) stats[o.driver_id] = { count: 0, revenue: 0 };
+      stats[o.driver_id].count++; stats[o.driver_id].revenue += Number(o.total) || 0;
+    });
+    // Resolver nombres: usamos _zones... no, _zones es zonas. Necesitamos el dropdown de cadetes.
+    const cadeteNames = {};
+    document.querySelectorAll('#intel-cadete option').forEach(opt => { if (opt.value !== 'all') cadeteNames[opt.value] = opt.textContent; });
+    const arr = Object.entries(stats).map(([id, v]) => ({ name: cadeteNames[id] || id.slice(0,8), ...v })).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Cadete'},{t:'Entregas',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankClientes(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.customer_id) return;
+      if (!stats[o.customer_id]) stats[o.customer_id] = { name: o.customers?.name || '—', count: 0, revenue: 0 };
+      stats[o.customer_id].count++; stats[o.customer_id].revenue += Number(o.total) || 0;
+    });
+    const arr = Object.values(stats).sort((a,b) => b.revenue - a.revenue).slice(0, 25);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Cliente'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankPagos(pedidos) {
+    const buckets = { 'Efectivo': 0, 'MercadoPago': 0, 'Transferencia': 0, 'Otro': 0 };
+    const rev = { 'Efectivo': 0, 'MercadoPago': 0, 'Transferencia': 0, 'Otro': 0 };
+    pedidos.forEach(o => {
+      const m = (o.payment_method || '').toLowerCase();
+      let k = 'Otro';
+      if (['cash','efectivo'].includes(m)) k = 'Efectivo';
+      else if (['mercadopago','qr'].includes(m)) k = 'MercadoPago';
+      else if (['transfer','transferencia'].includes(m)) k = 'Transferencia';
+      buckets[k]++; rev[k] += Number(o.total) || 0;
+    });
+    const total = pedidos.length || 1;
+    const arr = Object.keys(buckets).filter(k => buckets[k] > 0)
+      .map(k => ({ name: k, count: buckets[k], revenue: rev[k], pct: Math.round(buckets[k] * 100 / total) }))
+      .sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, `${s.count} (${s.pct}%)`, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Método'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _exportIntelCSV() {
+    const { pedidos } = _intelLastData;
+    if (!pedidos.length) return;
+    const headers = ['fecha','hora','order','cadete_id','cliente','direccion','lat','lng','zone_id','total','metodo'];
+    const cadeteNames = {};
+    document.querySelectorAll('#intel-cadete option').forEach(opt => { if (opt.value !== 'all') cadeteNames[opt.value] = opt.textContent; });
+    const lines = [headers.join(',')];
+    for (const o of pedidos) {
+      const dt = o.delivered_at ? new Date(o.delivered_at) : null;
+      const fecha = dt ? dt.toISOString().slice(0,10) : '';
+      const hora = dt ? dt.toTimeString().slice(0,5) : '';
+      lines.push([
+        fecha, hora, o.order_number,
+        `"${(cadeteNames[o.driver_id] || '').replace(/"/g,'""')}"`,
+        `"${(o.customers?.name || '').replace(/"/g,'""')}"`,
+        `"${(o.delivery_address || '').replace(/"/g,'""')}"`,
+        o.delivery_lat || '', o.delivery_lng || '',
+        o.delivery_zone_id || '',
+        o.total, o.payment_method || ''
+      ].join(','));
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `intel_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
   }
 
   // ═════════════════════════════════════════════════════════════
