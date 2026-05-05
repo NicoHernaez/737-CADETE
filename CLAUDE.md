@@ -145,3 +145,181 @@ solo fallback — esa es la dirección del fix actual.
 
 **Reset.html** ya existía del commit `0150622` para forzar unregister
 del SW en cadetes con caché vieja. Útil ante "no veo el cambio".
+
+## Sesión 2026-05-05 — Sprints 1-5 completos + Backlog cadete + Brand Cadete OK
+
+Sesión grande (~30 commits, build v21 → v33) que cubre 5 sprints
+del plan original + 6 items del backlog usuario + integración completa
+de la marca **Cadete OK**.
+
+### Edge functions deployadas
+
+Las 4 viven en Supabase del proyecto `yfdustfjfmifvgybwinr` con
+`verify_jwt: false`:
+
+| Función | Body | Devuelve | Usada por |
+|---|---|---|---|
+| `geocode` | `{ address, city?, force_refresh? }` | `{ lat, lng, source: 'cache'/'google'/'nominatim', cached, found, formatted_address }` | Cadete (`geocoding.js`), Caja (`_ensureZoneForDelivery`) |
+| `snap-to-road` | `{ points: [[lat,lng]...] }` (max 100) | `{ snapped: [...], source: 'google'/'fallback' }` | Encargado (`_updateBreadcrumb`) |
+| `routes-eta` | `{ origin, destinations, optimize? }` | `{ totalDurationSec, totalDistanceMeters, legs, optimizedOrder, polyline, source }` | Caja (`_calcDeliveryEtaMinutes`), Cadete (`openRouteOrderModal`) |
+| `auto-close-shifts` | `{ shift: 'mediodia'/'noche', dryRun? }` | `{ shift, settlementDate, window, created, skipped }` | pg_cron (auto cierre 12:00 / 02:00 ART) |
+
+`GOOGLE_MAPS_KEY` en Supabase secrets (no expuesta cliente). Ambas
+edge functions tienen fallback a Nominatim/haversine si Google falla.
+
+### Migrations aplicadas
+
+Sprint 1 — `sprint1_lookup_perf_and_geocode_cache_enrich`:
+- Index expression `idx_customers_phone_digits_rev` sobre
+  `reverse(regexp_replace(phone, '[^0-9]', '', 'g'))` con
+  `text_pattern_ops` para que `LIKE '<digits>%'` use B-tree.
+- Reescritura de `lookup_customer_by_digits(p_digits text)` como
+  PLPGSQL que usa el índice (antes era seq scan).
+- Columnas a `geocode_cache`: `source`, `formatted_address`, `updated_at`.
+
+Item 6 backlog — `backfill_delivery_zone_id_apr29_may3`:
+- 24 pedidos con coords pero sin zone_id → asignados por haversine.
+
+Item 6 backlog — `backfill_coords_and_zones_apr29_may3`:
+- 14 pedidos sin coords geocodeados via edge function (Google).
+- Reasignación de zonas a esos 14 después del fix coords.
+
+Item 6 backlog — `backfill_settlements_ale_apr30_may3`:
+- 3 settlements de ale: 30 abr, 2 may, 3 may. Total $74.500 a pagarle.
+- Pago resuelto por bug histórico de zonas no asignadas cuando el
+  cadete no usaba la app.
+
+Item 1 backlog — `delivery_settlements_add_shift_column`:
+- Columna `shift TEXT` (`mediodia`/`noche`/NULL=manual).
+- Index `idx_delivery_settlements_driver_date_shift`.
+
+Item 1 backlog — `enable_pg_cron_pg_net_for_auto_close`:
+- `CREATE EXTENSION pg_cron, pg_net`.
+- 2 jobs cron: `auto-close-mediodia` (15:00 UTC = 12:00 ART) y
+  `auto-close-noche` (05:00 UTC = 02:00 ART).
+
+### Cambios funcionales en frontend
+
+**`geocoding.js`** — pipeline cliente: localStorage L1 → edge function
+`geocode` (cache + Google + Nominatim) L2 → Nominatim directo L3
+fallback. Misma firma `window.geocodeAddress(addr)`.
+
+**`geofence.js`** — histéresis 50m enter / 150m exit. Sin esta histéresis,
+cruzar la calle al portal de enfrente disparaba exit-drift falso.
+`MIN_INSIDE_SEC = 30` para confirmar entrega.
+
+**`encargado.js`**:
+- Cuando se selecciona pedido en cadete-detail: solo highlight CSS,
+  sin pan/zoom (item 3 backlog).
+- `_openCadeteDetail` con pills mediodía/noche/todo (item 5).
+- 3 admin actions: `_adminCloseShift` (cierre forzado), `_adminEditAddress`
+  (re-geocoding automático), `_adminSetZone` (asignar zona manual)
+  — items 2a/2b/2c.
+- Tab nueva **Histórico** con filtros (rango, día puntual, turno, cadete)
+  + 2 vistas (cierres / por pedido) + filtros adicionales método pago
+  y zona en por-pedido + export CSV (item 4).
+- Tab nueva **🧠 Inteligencia** (reemplaza heatmap):
+  - 4 modos de mapa: heatmap / por barrio / por zona / por hora
+  - 7 rankings: barrios, zonas, horas, días, cadetes, clientes, pagos
+  - KPIs: pedidos, revenue, ticket promedio, clientes únicos
+- Sprint 5 — breadcrumb GPS del cadete con `snap-to-road` (Google
+  Roads API) + animación marker `transition: transform 0.6s linear`.
+- Tracking en vivo: `_breadcrumbLayers[cadeteId]` con polyline de
+  últimos 30 puntos en últimos 30 min, refrescados cada 8s.
+
+**`index.html` cadete**:
+- Modal "📍 Ordenar viajes" cuando hay 2+ pedidos pendientes
+  (Sprint 4 parte 2): geocodea, llama `routes-eta` con `optimize=true`,
+  muestra orden óptimo + ETA por parada + botón Google Maps multi-stop.
+- Modal "¡Turno cerrado!" con mascot-helmet (reemplaza toast efímero).
+
+**Caja (en repo `7Tres7-Caja`)**:
+- `_calcDeliveryEtaMinutes` llama Routes API → reemplaza "45 min"
+  hardcoded en WhatsApp por minutos reales.
+- `_ensureZoneForDelivery` antes de `markDelivered` — geocodea +
+  asigna zona si quedó sin (CAJA-09). Resuelve definitivamente el
+  bug histórico de zonas perdidas cuando el cadete no usa la app.
+- Nuevos helpers `_detectZoneFromCoords`, `_haversineMeters`,
+  `LOCAL_LAT`/`LOCAL_LNG` constantes (local 7Tres7).
+- `posLookupCustomer` simplificado: 1 RPC en vez de 3 queries
+  cascada + sequence number anti-race + sin renderNewOrderModal()
+  destructivo (CAJA-08).
+
+**Online (en repo `7Tres7-Online`)**:
+- `lookupCustomerByPhone` simplificado a 1 RPC (mismo patrón Caja),
+  preserva validación anti-colisión por last10.
+
+### Brand Cadete OK (5 may)
+
+Identidad visual completa integrada en `assets/brand/`:
+
+- **5 originales** (4 con fondo blanco, 1 con gradiente oscuro radial
+  reemplazó a la versión de cuadritos checkered).
+- **18 versiones optimizadas** (logo-icon en 9 tamaños 16-1024,
+  logo-wordmark @1x/@2x/@3x, mascots @1x/@2x). Generadas con
+  PowerShell System.Drawing (`Resize-Image` con `HighQualityBicubic`).
+- **manifest.json**: name "Cadete OK", `theme_color: #dc2626` (rojo),
+  iconos PWA apuntan a `/assets/brand/logo-icon-{192,384,512,1024}.png`.
+- **sw.js**: cache `v32 → v33`, pre-cache de assets críticos.
+- **index.html**:
+  - Login: mascot-moto-7tres7 + wordmark en pill blanco.
+  - Header sticky home: wordmark al lado del avatar.
+  - Empty state: mascot-moto-7tres7 sin envoltorio (gradiente integra
+    con dark theme).
+  - Modal cierre: mascot-helmet en círculo blanco rounded.
+  - Footer "Cadete OK · deploy 7Tres7".
+  - Favicon + apple-touch: logo-icon-{32,192}.png.
+- **encargado.js header**: wordmark en pill blanco al inicio de las
+  4 tabs (Fleet / Inteligencia / Histórico / Editor).
+- **`assets/brand/README.md`** con guía de uso de cada asset, reglas
+  de plan B (cards blancas) para los assets con fondo blanco, y
+  pendientes futuros (SVG vectorizado, multi-tenant `merchant_id`).
+
+**Plan B aplicado**: como 4/5 originales tenían fondo blanco sólido
+(no transparente como pretendía el prompt), se contienen en
+pills/cards blancos rounded en lugar de hacerles alpha-keying
+(que dejaría halos artificiales en bordes anti-aliased). El
+mascot-moto y -7tres7 se reemplazaron con la versión de gradiente
+oscuro radial que se integra naturalmente con el `#0a0a0f` del dark.
+
+### Auditoría visual (5 may pm)
+
+Verificado en local + producción tras deploy:
+- 11 assets brand HTTP 200 ✅
+- 4 edge functions live ✅
+- 5 zonas activas, 2 cron jobs activos, 5 cadetes activos ✅
+- Geocode cache: 373 puntos (17 con Google) ✅
+- Sesión Cami (cadete): 6/6 imágenes cargadas, 0 falladas ✅
+- Sesión Nico (encargado): 21/21 imágenes visibles cargadas, panel
+  encargado OK con tabs + mapa + sidebar ✅
+
+Screenshots de validación en `/screenshots/`:
+`login-mobile-v2.png`, `home-cadete-empty.png`,
+`modal-cierre-exitoso.png`, `encargado-tabs.png`,
+`audit-cami-cadete.png`, `audit-nico-admin.png`.
+
+### Backlog cadete (5 may) — 6/6 cerrados
+
+| # | Item | Resuelto en |
+|---|---|---|
+| 1 | Cierre auto 12:00/02:00 | edge `auto-close-shifts` + pg_cron |
+| 2 | Admin superpoderes (cerrar turno, editar dir, set zona) | `_adminCloseShift`, `_adminEditAddress`, `_adminSetZone` en encargado.js |
+| 3 | Sin zoom al elegir pedido | `_focusOrder` solo highlight CSS |
+| 4 | Tabla histórica análisis | Tab Histórico con filtros + export CSV |
+| 5 | Dividir admin por turno | Pills en `_openCadeteDetail` |
+| 6 | Bug zonas Mica/ale (plata real perdida) | Backfill SQL + edge geocode + fix preventivo en Caja `markDelivered` |
+
+### Caja — pendientes (NO atacar hasta que cadete esté en producción real con uso)
+
+Items 7-13 del backlog 5may. Ver
+`memory/cadete_pendientes_lista_5may.md`.
+
+### Reglas operativas
+
+- **Push directo a main** en repo 737-CADETE (regla del usuario para
+  repos 7Tres7). Excepción: `feature/brand-assets` fue branch a
+  pedido explícito del usuario para ver diff antes de mergear.
+- **Bumpear sw.js CACHE + index.html build-id** en cada deploy. Cadetes
+  con cache vieja tienen `/reset.html` para forzar unregister del SW.
+- **Múltiples tabs en panel encargado**: solo accesibles para
+  `phone === '2302515656'` (Nico). Cadetes ven solo su app, no las tabs.
