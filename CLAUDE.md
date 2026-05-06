@@ -323,3 +323,41 @@ Items 7-13 del backlog 5may. Ver
   con cache vieja tienen `/reset.html` para forzar unregister del SW.
 - **Múltiples tabs en panel encargado**: solo accesibles para
   `phone === '2302515656'` (Nico). Cadetes ven solo su app, no las tabs.
+
+## Pipeline de direcciones (5 may 2026 noche, commits `be40403` + `b383693`)
+
+### Hint de delivery debajo de la dirección (sw v36, build-id v36)
+
+`renderDeliveryCard` muestra una linea cyan `💡 ...` debajo de la
+direccion del pedido. Combina:
+- `order.delivery_notes` (especifico del pedido — lo escribe Caja u Online)
+- `customers.address_notes` (historico — backfilleado por Trigger A)
+
+Prioridad: si difieren, concatena con " · ". Si solo hay uno, ese.
+
+**`loadOrders` SELECT** extendido para incluir:
+- `delivery_notes` de orders
+- `customers(name, phone, address_notes)` (joined)
+
+### Modo "📍 Mapa de clientes (Lucy)" en encargado.js (sw v35→v36)
+
+Tab Inteligencia tiene un nuevo modo en el dropdown que carga las
+~924 filas de `lucy_addresses` con coords y las dibuja como heatmap +
+markers proporcionales coloreados por `retention_status` dominante.
+Popup con nombre + ordenes + gasto + zona. KPIs sidebar.
+
+### Edge function `geocode` (este repo es donde vive)
+
+Deployada en Supabase de 7Tres7 (`yfdustfjfmifvgybwinr`). Cliente:
+`geocoding.js` (cache localStorage L1 → edge function L2 → Nominatim
+directo L3). Edge function:
+- Cache server: tabla `geocode_cache` (1.884 entries al 5may)
+- Google Geocoding API + Nominatim fallback
+- `GOOGLE_MAPS_KEY` en secrets
+
+### Tabla central `lucy_addresses`
+
+Vive en mismo Supabase. 924 filas, 764 con `customer_id`, 164 con
+`address_comment` parseado. Triggers SQL bidireccionales sincronizan
+automaticamente con `customers` y `orders`. Detalles completos en
+`~/.claude/projects/.../memory/7tres7_address_pipeline.md`.
