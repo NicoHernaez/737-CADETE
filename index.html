@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-06-v37">
+    <meta name="build-id" content="2026-05-06-v38">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -417,7 +417,7 @@
      HOME SCREEN
      ═══════════════════════════════════════════════════════════ -->
 <div id="screen-home" class="screen">
-    <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+    <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10" style="padding-top: calc(0.75rem + env(safe-area-inset-top)); padding-left: calc(1rem + env(safe-area-inset-left)); padding-right: calc(1rem + env(safe-area-inset-right));">
         <div class="flex items-center gap-2 min-w-0">
             <!-- Brand Cadete OK: wordmark dentro de pill blanco para contrastar sobre dark theme -->
             <div style="background:white;border-radius:8px;padding:4px 8px;display:flex;align-items:center;flex-shrink:0">
@@ -1316,7 +1316,7 @@ function _showOfflineBanner() {
     if (!b) {
         b = document.createElement('div');
         b.id = 'offline-banner';
-        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:4px;font-size:12px;font-weight:600';
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) 4px calc(4px + env(safe-area-inset-left));font-size:12px;font-weight:600';
         b.textContent = 'SIN CONEXIÓN — modo offline';
         document.body.appendChild(b);
     }
