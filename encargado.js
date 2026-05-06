@@ -929,6 +929,118 @@
           radius: 5, color, weight: 1, fillColor: color, fillOpacity: 0.7
         }).bindPopup(`#${o.order_number}<br>${o.delivered_at?.slice(11,16) || ''}<br>$${(Number(o.total)||0).toLocaleString('es-AR')}`).addTo(_heatMarkerGroup);
       });
+    } else if (mode === 'clientes') {
+      // Mapa de los 1.134 clientes con direccion conocida (de Lucy + facturas).
+      // Color por retention_status: active verde, at_risk amarillo, churned rojo,
+      // new violeta, sin link a customer azul.
+      _loadLucyAddressesAndRender();
+    }
+  }
+
+  let _lucyAddrCache = null;
+  async function _loadLucyAddressesAndRender() {
+    if (!_lucyAddrCache) {
+      const { data, error } = await _db
+        .from('lucy_addresses')
+        .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
+        .eq('geocode_found', true)
+        .eq('in_gp_bbox', true)
+        .limit(2000);
+      if (error) { console.warn('[lucy_addresses]', error); return; }
+      _lucyAddrCache = data || [];
+    }
+
+    // Agrupar por (lat,lng) round 5 para markers proporcionales
+    const byPoint = new Map();
+    _lucyAddrCache.forEach(a => {
+      if (a.lat == null || a.lng == null) return;
+      const k = `${(+a.lat).toFixed(5)}|${(+a.lng).toFixed(5)}`;
+      if (!byPoint.has(k)) byPoint.set(k, { lat: +a.lat, lng: +a.lng, items: [] });
+      byPoint.get(k).items.push(a);
+    });
+
+    const RETENTION_COLOR = {
+      active:    '#22c55e',
+      new:       '#a78bfa',
+      at_risk:   '#f59e0b',
+      churned:   '#ef4444',
+      recovered: '#06b6d4',
+    };
+    const NO_LINK_COLOR = '#3b82f6';
+
+    // Heat layer base (densidad cruda)
+    if (window.L.heatLayer) {
+      const heat = [..._lucyAddrCache]
+        .filter(a => a.lat != null && a.lng != null)
+        .map(a => [+a.lat, +a.lng, 0.5]);
+      if (heat.length) {
+        _heatLayer = L.heatLayer(heat, {
+          radius: 22, blur: 18, maxZoom: 16, max: 1.0,
+          gradient: { 0.2:'#1e3a8a', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' },
+        }).addTo(_map);
+      }
+    }
+
+    // Markers por cluster — el dominante define color
+    let total = 0, conLink = 0;
+    byPoint.forEach(p => {
+      total += p.items.length;
+      const linked = p.items.filter(i => i.customer_id);
+      conLink += linked.length;
+
+      // dominante: primero busca status conocidos, fallback no_link
+      let dominantStatus = null;
+      if (linked.length) {
+        const counts = {};
+        linked.forEach(i => {
+          const s = i.customers?.retention_status || 'unknown';
+          counts[s] = (counts[s] || 0) + 1;
+        });
+        dominantStatus = Object.entries(counts).sort((a,b) => b[1]-a[1])[0][0];
+      }
+      const color = dominantStatus
+        ? (RETENTION_COLOR[dominantStatus] || NO_LINK_COLOR)
+        : NO_LINK_COLOR;
+
+      const sz = Math.min(7 + p.items.length * 2, 20);
+      const icon = L.divIcon({
+        className: '', iconSize: [sz, sz], iconAnchor: [sz/2, sz/2],
+        html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:0.85;border:1.5px solid rgba(255,255,255,0.4)"></div>`,
+      });
+
+      const sample = p.items[0];
+      const nombres = [...new Set(p.items.map(i => i.nombre).filter(Boolean))].slice(0, 3).join(', ');
+      const ordenes = linked.reduce((s, i) => s + (i.customers?.total_orders || 0), 0);
+      const gasto = linked.reduce((s, i) => s + Number(i.customers?.total_spent || 0), 0);
+      const popup = `
+        <div style="min-width:220px">
+          <b>${_esc(sample.address_geocoded || sample.address_raw)}</b><br>
+          ${nombres ? `<i>${_esc(nombres)}${p.items.length > 3 ? '...' : ''}</i><br>` : ''}
+          ${p.items.length} cliente${p.items.length === 1 ? '' : 's'} ·
+          ${linked.length}/${p.items.length} con activity<br>
+          ${dominantStatus ? `Estado dominante: <b style="color:${color}">${dominantStatus}</b><br>` : ''}
+          ${ordenes > 0 ? `Pedidos totales: ${ordenes}<br>` : ''}
+          ${gasto > 0 ? `Gasto: $${Math.round(gasto).toLocaleString('es-AR')}<br>` : ''}
+          ${sample.zone_id ? `Zona ${sample.zone_id} · ${sample.distance_m}m` : ''}
+        </div>`;
+      L.marker([p.lat, p.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
+    });
+
+    // Update KPIs en sidebar
+    const kpiEl = document.getElementById('intel-kpis');
+    if (kpiEl) {
+      const fmtMoney = (n) => n >= 1000000 ? '$' + (n/1000000).toFixed(1) + 'M' : n >= 1000 ? '$' + Math.round(n/1000) + 'k' : '$' + n;
+      const totalGasto = _lucyAddrCache.reduce((s,a) => s + Number(a.customers?.total_spent || 0), 0);
+      kpiEl.innerHTML = [
+        { label: 'Direcciones', value: total.toLocaleString('es-AR'), color: '#3b82f6' },
+        { label: 'Con activity', value: conLink.toLocaleString('es-AR'), color: '#22c55e' },
+        { label: 'Sin activity', value: (total - conLink).toLocaleString('es-AR'), color: '#a78bfa' },
+        { label: 'Gasto total', value: fmtMoney(totalGasto), color: '#f59e0b' },
+      ].map(c => `
+        <div class="p-2 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08)">
+          <div class="text-xs uppercase tracking-wider" style="color:#64748b">${c.label}</div>
+          <div class="text-base font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+        </div>`).join('');
     }
   }
 
