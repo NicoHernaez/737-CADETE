@@ -2342,8 +2342,9 @@
       delivered.forEach((o, idx) => {
         const zone = o.delivery_zone_id ? _zones.find(z => z.id === o.delivery_zone_id) : null;
         // CAD-BL-2c: si no tiene zona, badge clickeable para asignarla manualmente
+        // Zona siempre clickeable (tanto para asignar como para cambiar)
         const zBadge = zone
-          ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>`
+          ? `<button data-set-zone="${o.id}" title="Cambiar zona" class="text-xs px-2 py-0.5 rounded font-semibold" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''} ✏️</button>`
           : `<button data-set-zone="${o.id}" title="Asignar zona" class="text-xs px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">📍 Set zona</button>`;
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -2418,8 +2419,8 @@
       .select('id, shift')
       .eq('driver_id', cadete.id)
       .eq('date', today);
-    if ((existing || []).some(s => s.shift === shift || s.shift === null)) {
-      _showToast(`Ya hay un cierre para ${cadete.name} hoy. Editá manualmente si querés cambiarlo.`);
+    if ((existing || []).some(s => s.shift === shift)) {
+      _showToast(`Ya hay un cierre de turno ${shift} para ${cadete.name} hoy. Editá manualmente si querés cambiarlo.`);
       return;
     }
 
