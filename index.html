@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-11-v41">
+    <meta name="build-id" content="2026-05-11-v42">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -457,6 +457,10 @@
             </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
+            <!-- Indicador GPS: verde=activo, rojo=inactivo. Tap para reactivar. -->
+            <button id="gps-status-dot" onclick="startBackgroundTracking()" title="GPS activo"
+                style="width:10px;height:10px;border-radius:50%;background:#22c55e;border:none;padding:0;cursor:pointer;flex-shrink:0;box-shadow:0 0 6px #22c55e88"
+                title="GPS activo — tocá si se pone rojo"></button>
             <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
             <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" title="Cerrar sesión">Salir</button>
         </div>
@@ -2597,9 +2601,46 @@ function initGeofence() {
 // Runs from login regardless of active orders so Encargado always
 // sees the cadete on the Fleet map. Uses watchPosition + keepalive
 // fallback (getCurrentPosition every 20s) for when browser throttles.
+// Wake Lock API: impide que la pantalla duerma (Chrome 84+) para que
+// watchPosition no sea throttleado cuando el celular se "apaga".
 let _bgLastSavedAt = 0;
 let _bgKeepaliveId = null;
+let _wakeLock = null;
 const BG_SAVE_INTERVAL = 12000; // 12s
+
+async function _requestWakeLock() {
+    if (_wakeLock && _wakeLock.released === false) return; // ya activo
+    if (!('wakeLock' in navigator)) return;
+    try {
+        _wakeLock = await navigator.wakeLock.request('screen');
+        _wakeLock.addEventListener('release', () => {
+            // Auto-reactivar si sigue logueado (el sistema puede liberar el lock)
+            if (state.session?.id) setTimeout(_requestWakeLock, 3000);
+        });
+        console.info('[wake-lock] pantalla activa — GPS no se throttlea');
+        _updateGpsIndicator();
+    } catch (e) {
+        console.warn('[wake-lock] no disponible:', e.message);
+    }
+}
+
+function _releaseWakeLock() {
+    if (_wakeLock && !_wakeLock.released) {
+        _wakeLock.release().catch(() => {});
+        _wakeLock = null;
+    }
+}
+
+function _updateGpsIndicator() {
+    const el = document.getElementById('gps-status-dot');
+    if (!el) return;
+    const stale = (Date.now() - _bgLastSavedAt) > 30000;
+    const wakeLockOk = _wakeLock && !_wakeLock.released;
+    el.title = stale
+        ? '⚠️ GPS inactivo — tocá para reactivar'
+        : wakeLockOk ? '✅ GPS activo (pantalla bloqueada: OK)' : '📡 GPS activo';
+    el.style.background = stale ? '#ef4444' : '#22c55e';
+}
 
 function startBackgroundTracking() {
     stopBackgroundTracking();
@@ -2621,12 +2662,15 @@ function startBackgroundTracking() {
                 { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 }
             );
         }
+        _updateGpsIndicator();
     }, 20000);
+    // Wake Lock para que la pantalla no duerma y el GPS no se throttlee
+    _requestWakeLock();
     // Also set driver_status to online if offline
     if (state.driverStatus === 'offline') {
         db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
     }
-    console.info('[bg-gps] tracking started (watch + keepalive)');
+    console.info('[bg-gps] tracking started (watch + keepalive + wake-lock)');
 }
 
 function stopBackgroundTracking() {
@@ -2638,6 +2682,7 @@ function stopBackgroundTracking() {
         clearInterval(_bgKeepaliveId);
         _bgKeepaliveId = null;
     }
+    _releaseWakeLock();
 }
 
 async function _bgSavePosition(pos) {
