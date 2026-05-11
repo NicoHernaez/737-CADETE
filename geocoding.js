@@ -16,6 +16,23 @@
   const MIN_INTERVAL_MS = 200;
   const EDGE_TIMEOUT_MS = 8000;
 
+  // Calificadores direccionales de General Pico (y Argentina en general).
+  // En GP "Calle 9 N° 237 norte" y "Calle 9 N° 237 oeste" son ubicaciones distintas
+  // (indican a qué lado de la avenida de referencia está el número).
+  // Google/Nominatim los ignoran o los mal-interpretan → pin equivocado.
+  const DIRECTIONAL_RE = /\b(norte|sur|este|oeste)\b/i;
+
+  function hasDirectionalSuffix(addr) {
+    return DIRECTIONAL_RE.test(String(addr || ''));
+  }
+
+  function stripDirectional(addr) {
+    return String(addr || '')
+      .replace(DIRECTIONAL_RE, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
   let lastRequestAt = 0;
 
   function readCache() {
@@ -109,6 +126,30 @@
       }
     }
 
+    // Si el geocoding falló Y la dirección tiene calificador direccional (norte/oeste/etc.),
+    // reintentar sin él para obtener al menos coords aproximadas en la calle correcta.
+    // Mejor dar el bloque más cercano de la calle que nada o coords equivocadas.
+    if (!coords && hasDirectionalSuffix(address)) {
+      const stripped = stripDirectional(address);
+      if (stripped && stripped !== address) {
+        console.warn('[geocoding] reintentando sin calificador:', address, '→', stripped);
+        try {
+          const data2 = await callEdgeFunction(stripped);
+          if (data2 && data2.found && typeof data2.lat === 'number') {
+            coords = { lat: data2.lat, lng: data2.lng, approximate: true };
+          }
+        } catch (_) {
+          try {
+            const c2 = await fallbackNominatim(stripped);
+            if (c2) coords = { lat: c2.lat, lng: c2.lng, approximate: true };
+          } catch (_2) {}
+        }
+        if (coords) {
+          console.warn('[geocoding] coords aproximadas (sin directional) para:', address);
+        }
+      }
+    }
+
     // Cachear hit y miss (miss expira antes para reintentar)
     if (coords) {
       cache[key] = { coords, at: Date.now() };
@@ -121,4 +162,5 @@
   }
 
   global.geocodeAddress = geocodeAddress;
+  global.hasDirectionalSuffix = hasDirectionalSuffix;
 })(window);

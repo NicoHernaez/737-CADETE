@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-11-v42">
+    <meta name="build-id" content="2026-05-11-v43">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1685,6 +1685,13 @@ function renderDeliveryCard(o) {
     const hintHtml = deliveryHint
         ? `<div class="text-xs text-cyan-300 mb-1.5 leading-snug">💡 ${escHtml(deliveryHint)}</div>`
         : '';
+    // Aviso direccional: "norte"/"oeste"/etc. en GP indican bloque físico distinto.
+    // El geocodificador puede ignorar ese calificador y pintar el lugar equivocado.
+    const rawAddr = o.delivery_address || '';
+    const dirMatch = rawAddr.match(/\b(norte|sur|este|oeste)\b/i);
+    const dirWarningHtml = dirMatch
+        ? `<div class="text-xs text-amber-400 mb-1.5 leading-snug">⚠️ Dirección con "<strong>${dirMatch[1].toLowerCase()}</strong>" — verificar pin con el cliente</div>`
+        : '';
     const payStyle = getPayStyle(o.payment_method);
     const total = formatMoney(o.total);
     const timerFrom = o.created_at;
@@ -1712,7 +1719,7 @@ function renderDeliveryCard(o) {
             </div>
         </div>
         <div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>
-        ${hintHtml}
+        ${dirWarningHtml}${hintHtml}
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
         ${phoneBtns}
