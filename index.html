@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-11-v40">
+    <meta name="build-id" content="2026-05-11-v41">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2199,7 +2199,11 @@ function renderSettlement(deliveredOrders) {
     document.getElementById('calc-count').textContent = count;
     document.getElementById('calc-base').textContent = myTripFee.toLocaleString('es-AR');
     document.getElementById('calc-base-total').textContent = '-' + formatMoney(basePay);
-    document.getElementById('calc-zones').textContent = zoneBonuses > 0 ? '-' + formatMoney(zoneBonuses) : '$0';
+    // Muestra bonuses (+zona2/3/4) en rojo, descuentos (-zona0) en verde (te descuentan de lo que entregas)
+    const zonaAbsText = formatMoney(Math.abs(zoneBonuses));
+    document.getElementById('calc-zones').textContent = zoneBonuses !== 0
+        ? (zoneBonuses > 0 ? '-' : '+') + zonaAbsText
+        : '$0';
     document.getElementById('calc-zones-row').classList.toggle('hidden', zoneBonuses === 0);
 
     const balanceEl = document.getElementById('calc-balance');

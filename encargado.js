@@ -2238,13 +2238,13 @@
       counts[cat]++;
     });
 
-    // Zone bonuses
+    // Zone bonuses/penalties (incluye surcharges negativos como Zona 0 = -$500)
     let zoneBonuses = 0;
     const zoneDetails = [];
     delivered.forEach(o => {
       if (o.delivery_zone_id) {
         const z = _zones.find(z => z.id === o.delivery_zone_id);
-        if (z && z.surcharge > 0) {
+        if (z && z.surcharge !== 0) {
           zoneBonuses += z.surcharge;
           zoneDetails.push({ order: o.order_number, zone: z.name, surcharge: z.surcharge, color: z.color });
         }
@@ -2308,15 +2308,19 @@
       <div class="flex justify-between text-sm text-red-400 mb-1">
         <span>Base ${delivered.length} entregas x $${cadeteTripFee.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
       </div>`;
-    if (zoneBonuses > 0) {
-      html += `<div class="flex justify-between text-sm text-red-400 mb-1">
-        <span>Extras por zona</span><span>-$${zoneBonuses.toLocaleString('es-AR')}</span>
+    if (zoneBonuses !== 0) {
+      const zonaLabel = zoneBonuses >= 0 ? 'Extras por zona' : 'Descuento por zona';
+      const zonaColor = zoneBonuses >= 0 ? 'text-red-400' : 'text-emerald-400';
+      const zonaSign = zoneBonuses >= 0 ? '-' : '+';
+      html += `<div class="flex justify-between text-sm ${zonaColor} mb-1">
+        <span>${zonaLabel}</span><span>${zonaSign}$${Math.abs(zoneBonuses).toLocaleString('es-AR')}</span>
       </div>`;
       // Zone detail
       html += `<div class="ml-3 mb-1">`;
       zoneDetails.forEach(zd => {
+        const zdSign = zd.surcharge >= 0 ? '+' : '';
         html += `<div class="flex justify-between text-xs" style="color:${zd.color}">
-          <span>#${zd.order_number} &middot; ${_esc(zd.zone)}</span><span>+$${zd.surcharge.toLocaleString('es-AR')}</span>
+          <span>#${zd.order} &middot; ${_esc(zd.zone)}</span><span>${zdSign}$${zd.surcharge.toLocaleString('es-AR')}</span>
         </div>`;
       });
       html += `</div>`;
