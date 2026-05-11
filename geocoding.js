@@ -11,7 +11,7 @@
   'use strict';
 
   const CITY_CONTEXT = 'General Pico, La Pampa, Argentina';
-  const CACHE_KEY = 'cadete_geocode_cache_v2';
+  const CACHE_KEY = 'cadete_geocode_cache_v3';  // v3: tras fix direccional (norte/oeste) en edge function
   const CACHE_TTL_MS = 15 * 24 * 60 * 60 * 1000;
   const MIN_INTERVAL_MS = 200;
   const EDGE_TIMEOUT_MS = 8000;
@@ -19,18 +19,14 @@
   // Calificadores direccionales de General Pico (y Argentina en general).
   // En GP "Calle 9 N° 237 norte" y "Calle 9 N° 237 oeste" son ubicaciones distintas
   // (indican a qué lado de la avenida de referencia está el número).
-  // Google/Nominatim los ignoran o los mal-interpretan → pin equivocado.
+  // Google los entiende SI van antes del número ("Calle 9 Oeste 237"), pero los
+  // ignora cuando van después ("Calle 9 237 oeste") → pin equivocado silencioso.
+  // La edge function ahora reordena pre-Google. Acá conservamos los helpers para
+  // detectar y avisar al cadete en la tarjeta de delivery.
   const DIRECTIONAL_RE = /\b(norte|sur|este|oeste)\b/i;
 
   function hasDirectionalSuffix(addr) {
     return DIRECTIONAL_RE.test(String(addr || ''));
-  }
-
-  function stripDirectional(addr) {
-    return String(addr || '')
-      .replace(DIRECTIONAL_RE, '')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
   }
 
   let lastRequestAt = 0;
@@ -110,43 +106,27 @@
     lastRequestAt = Date.now();
 
     // L2: edge function (cache server + Google + Nominatim)
+    // Devuelve directional_recognized=false cuando la dirección tiene "norte"/"oeste"
+    // pero Google no lo reconoció en el formatted_address → pin sospechoso.
     let coords = null;
     try {
       const data = await callEdgeFunction(address);
       if (data && data.found && typeof data.lat === 'number' && typeof data.lng === 'number') {
         coords = { lat: data.lat, lng: data.lng };
+        if (data.directional_recognized === false) coords.suspect = true;
       }
     } catch (e) {
       console.warn('[geocoding] edge function fail, fallback nominatim directo:', e?.message || e);
       // L3: Nominatim directo como red de seguridad si la edge no responde
       try {
-        coords = await fallbackNominatim(address);
+        const c = await fallbackNominatim(address);
+        if (c) {
+          coords = c;
+          // Nominatim no entiende direccionales argentinos → marcar siempre como sospechoso
+          if (hasDirectionalSuffix(address)) coords.suspect = true;
+        }
       } catch (e2) {
         console.warn('[geocoding] nominatim directo tambien fallo:', e2?.message || e2);
-      }
-    }
-
-    // Si el geocoding falló Y la dirección tiene calificador direccional (norte/oeste/etc.),
-    // reintentar sin él para obtener al menos coords aproximadas en la calle correcta.
-    // Mejor dar el bloque más cercano de la calle que nada o coords equivocadas.
-    if (!coords && hasDirectionalSuffix(address)) {
-      const stripped = stripDirectional(address);
-      if (stripped && stripped !== address) {
-        console.warn('[geocoding] reintentando sin calificador:', address, '→', stripped);
-        try {
-          const data2 = await callEdgeFunction(stripped);
-          if (data2 && data2.found && typeof data2.lat === 'number') {
-            coords = { lat: data2.lat, lng: data2.lng, approximate: true };
-          }
-        } catch (_) {
-          try {
-            const c2 = await fallbackNominatim(stripped);
-            if (c2) coords = { lat: c2.lat, lng: c2.lng, approximate: true };
-          } catch (_2) {}
-        }
-        if (coords) {
-          console.warn('[geocoding] coords aproximadas (sin directional) para:', address);
-        }
       }
     }
 
