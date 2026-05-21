@@ -1,10 +1,10 @@
 # Cadete OK · Context Pack
 
-> Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** en una sola subida.
+> Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-05-05**.
+> Última actualización: **2026-05-21** (sesión de Sprint 1 + Sprint 2 completo).
 >
-> Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
+> Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
 ---
 
@@ -16,19 +16,20 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v34 (sw.js + meta build-id).
+- **Build actual:** v47 (sw.js + meta build-id, post Sprint 2.5).
 
 ### 1.1 Vista cadete (PWA mobile)
 
-Flujo: **Login → Home con pedidos asignados → Navegar / Entregar → Cierre de turno**.
+Flujo: **Login → Home con pedidos asignados (ordenados por `delivery_order` ASC) → Navegar / Entregar → Cierre de turno → Mis cierres 30d**.
 
 | Pantalla | Qué hace |
 |---|---|
 | Login | Teléfono (8+ dígitos), sin PIN por ahora. Valida contra `staff` (role `cadete` + `is_active=true`). |
-| Home | Header sticky con wordmark Cadete OK + avatar + status (Online/Offline). Lista de pedidos asignados (filtro `driver_id` o `assigned_to`). Empty state con mascot. |
-| Pedido asignado | Card por pedido: nombre, dirección, items, total, método de pago. Botones: 📞 Llamar, 💬 WhatsApp, 🗺️ Navegar (deep link Google Maps), ✓ Entregado, ⚠️ Reportar problema. |
-| Modal "Ordenar viajes" | Cuando hay 2+ pedidos: llama Routes API con `optimize=true`, calcula orden óptimo (TSP) + ETA por parada + botón "Abrir en Google Maps" multi-stop. |
-| Cierre de turno | Settlement: entregas, base pay, zone bonuses, balance. Tabs mediodía/noche/todo. Botón "Cerrar turno" inserta en `delivery_settlements`. Modal de éxito con mascot-helmet. |
+| Home | Header sticky con wordmark Cadete OK + avatar + status (Online/Offline). Lista de pedidos asignados ordenada por `delivery_order ASC` (Sprint 2.5 — los despachados en batch desde Caja aparecen ya en el orden TSP óptimo). |
+| Pedido asignado | Card por pedido: nombre, dirección + hint cyan de `address_notes`, items, total, método de pago. Botones: 📞 Llamar, 💬 WhatsApp, 🗺️ Navegar, ✓ Entregado, ⚠️ Reportar problema. |
+| Modal "Ordenar viajes" | Cuando hay 2+ pedidos: llama Routes API con `optimize=true`, calcula orden óptimo (TSP) + ETA por parada + botón "Abrir en Google Maps" multi-stop. **Útil cuando el cadete recibe pedidos individuales** (los batches ya vienen ordenados). |
+| Cierre de turno | Settlement: entregas, base pay, zone bonuses, balance condicional ("Debe al local" / "El local te debe" / "Cuadrado" — Sprint 2.3). Tabs mediodía/noche/todo. INSERT en `delivery_settlements` **siempre con shift explícito** (Sprint 2.1A). |
+| Modal "Mis cierres (30d)" | Sprint 2.2 — solo cadete: lista de cierres últimos 30 días, tabs mediodía/noche/todo, fila compacta con fecha, shift, deliveries, balance, breakdown 💵💳📱. |
 | PWA install banner | Android: prompt nativo después de 3s. iOS: instrucción "Tocá Compartir → Agregar a inicio" después de 5s. No reaparece por 7 días si descartó. |
 
 ### 1.2 Panel encargado (desktop, exclusivo Nico)
@@ -40,8 +41,8 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 | Tab | Qué tiene |
 |---|---|
 | **🛵 Fleet** | Mapa Leaflet con cadetes en vivo (markers animados con CSS `transition: transform 0.6s linear`), breadcrumb del recorrido último 30 puntos / últimos 30 min ajustado a la calle vía Google Roads API, pedidos activos como markers de destino, sidebar derecho fijo con cadetes/pedidos/stats del día. Click en cadete abre detail panel con pills mediodía/noche/todo + 3 admin actions (cerrar turno, editar dirección, set zona). |
-| **🧠 Inteligencia** | Panel BI completo. KPIs (pedidos, revenue, ticket promedio, clientes únicos). 4 modos de mapa: Heatmap / Por barrio / Por zona / Por hora. 7 rankings en sidebar (tabs internos): Barrios / Zonas / Horas / Días / Cadetes / Clientes top 25 / Pagos. Filtros combinables: período, día puntual, zona, barrio, cadete, método pago. Export CSV. Reemplazó al tab "Dónde piden" viejo. |
-| **📊 Histórico** | Tabla de cierres con 2 vistas: "Por cierre (resumen)" y "Por pedido (detalle)". Filtros: rango (7/30/90/todo), día puntual, turno, cadete, en por-pedido también método pago + zona. Export CSV adapta columnas según vista. Cards de resumen agregadas. |
+| **🧠 Inteligencia** | Panel BI completo. KPIs (pedidos, revenue, ticket promedio, clientes únicos). 4 modos de mapa: Heatmap / Por barrio / Por zona / Por hora. 7 rankings en sidebar (tabs internos): Barrios / Zonas / Horas / Días / Cadetes / Clientes top 25 / Pagos. Filtros combinables: período, día puntual, zona, barrio, cadete, método pago. Export CSV. |
+| **📊 Histórico** | Tabla de cierres con 2 vistas: "Por cierre (resumen)" y "Por pedido (detalle)". Filtros: rango (7/30/90/todo), día puntual, turno, cadete, en por-pedido también método pago + zona. Export CSV adapta columnas según vista. |
 | **✏️ Editor** | 3 sub-modos: Mapa (ajustar overlay del plano municipal), Zonas (anillos concéntricos desde el local con surcharge editable), Barrios (polígonos con Leaflet.draw). |
 
 ### 1.3 Roles y matriz de permisos
@@ -55,6 +56,7 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 | Cerrar turno de otro cadete | ❌ | ✅ (botón en cadete detail) |
 | Editar dirección de pedido | ❌ | ✅ (con re-geocoding automático) |
 | Asignar zona manual | ❌ | ✅ |
+| Ver "Mis cierres 30d" | ✅ | ❌ (usa Histórico) |
 | Ver tabs Fleet / Inteligencia / Histórico / Editor | ❌ | ✅ |
 
 ---
@@ -65,52 +67,54 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ```
 737-CADETE/
-├── index.html          ← App cadete (login → home → pedidos → cierre) + screen-encargado
+├── index.html          ← App cadete + screen-encargado
 ├── encargado.js        ← Panel admin (Fleet, Inteligencia, Histórico, Editor)
 ├── geofence.js         ← Histéresis 50m enter / 150m exit, MIN_INSIDE_SEC 30
 ├── geocoding.js        ← Cliente del edge function geocode (cache localStorage L1, edge L2, Nominatim L3)
-├── heatmap.js          ← Legacy (reemplazado por Inteligencia)
-├── barrios.js          ← Polígonos hardcoded antiguos (legacy, hoy se usa delivery_zones)
-├── sw.js               ← Service Worker network-first, cache fallback, pre-cache de brand assets
-├── manifest.json       ← PWA: name "Cadete OK", theme #dc2626, iconos 192/384/512/1024
-├── reset.html          ← Helper para forzar unregister del SW (útil cuando se actualiza)
-├── assets/brand/       ← Logo wordmark + icon + 3 mascots (originales + 18 versiones optimizadas)
-└── screenshots/        ← Capturas de validación visual de la sesión 5 may
+├── heatmap.js          ← Legacy
+├── barrios.js          ← Polígonos hardcoded antiguos (legacy)
+├── sw.js               ← Service Worker network-first
+├── manifest.json       ← PWA: name "Cadete OK", theme #dc2626
+├── reset.html          ← Helper para forzar unregister del SW
+├── assets/brand/       ← Logo wordmark + icon + 3 mascots
+├── database/           ← Migrations SQL versionadas (29 hasta el 33 al 21-may)
+│   ├── scripts/        ← Scripts DML one-shot (backfills, seeds), separados de migrations
+│   └── README_vespa_learnings.md  ← Patrones observados para Vespa Sprint 4
+└── supabase/functions/ ← Source versionado de las edge functions
+    ├── process-geocode-queue/
+    └── auto-close-shifts/
 ```
 
 ### 2.2 Backend (Supabase)
 
 **Proyecto:** `yfdustfjfmifvgybwinr` (compartido con todo el ecosistema 7Tres7).
 
-**4 edge functions deployadas con `verify_jwt: false`:**
+**6 edge functions deployadas con `verify_jwt: false`:**
 
 | Función | Body | Devuelve | Usada por |
 |---|---|---|---|
-| `geocode` | `{ address, city?, force_refresh? }` | `{ lat, lng, source: 'cache'/'google'/'nominatim', cached, found, formatted_address }` | Cliente cadete (geocoding.js), Caja (auto-zona al ENTREGADO) |
+| `geocode` | `{ address, city?, force_refresh? }` | `{ lat, lng, source, cached, found, formatted_address, directional_recognized }` | Cliente cadete, Caja, RPC interno |
 | `snap-to-road` | `{ points: [[lat,lng]...] }` (max 100) | `{ snapped: [...], source }` | Encargado breadcrumb (Roads API) |
-| `routes-eta` | `{ origin, destinations, optimize? }` | `{ totalDurationSec, totalDistanceMeters, legs, optimizedOrder, polyline }` | Caja (ETA WhatsApp), Cadete (modal Ordenar viajes con TSP) |
-| `auto-close-shifts` | `{ shift: 'mediodia'/'noche', dryRun? }` | `{ shift, settlementDate, window, created, skipped }` | pg_cron 12:00 / 02:00 ART |
+| `routes-eta` | `{ origin, destinations, optimize? }` | `{ totalDurationSec, totalDistanceMeters, legs, optimizedOrder, polyline }` | Caja (ETA WhatsApp individual + batch), Cadete (modal Ordenar viajes) |
+| `auto-close-shifts` (v3) | `{ shift: 'mediodia'/'noche', dryRun? }` | `{ shift, settlementDate, window, created, skipped }` | pg_cron `auto-close-noche` 02:00 ART. Sprint 2.1B fix idempotencia: settlements de un shift no bloquean al cron del otro shift. |
+| `process-geocode-queue` (Sprint 1.4) | sin body, opcional `?dry_run=true` | `{ processed, done, needs_review, failed, retried, cache_hits, google_hits, nominatim_hits, duration_ms }` | pg_cron cada 1 min. Drena `geocode_queue` con batch SIZE=10, FOR UPDATE SKIP LOCKED. |
+| `weekly-pasta-report` | — | reporte | cron semanal |
 
-`GOOGLE_MAPS_KEY` en Supabase secrets — nunca expuesta al cliente. Todas las edge functions degradan graciosamente si Google falla (fallback a Nominatim / haversine).
-
-**APIs Google habilitadas en GCP:**
-- Server (key `BrigadaAI-Server` en Supabase secret): Geocoding, Routes, Roads, Address Validation, Maps Static
-- Frontend (key `BrigadaAI-Frontend` con HTTP referrers): Maps JS, Places (New), Geolocation, Maps SDK Android/iOS
+`GOOGLE_MAPS_KEY` en Supabase secrets — nunca expuesta al cliente. Degradan a Nominatim/haversine si Google falla.
 
 ### 2.3 PWA + offline
 
 - Service Worker network-first con cache fallback
-- Pre-cache de assets brand: logo-wordmark-80, logo-icon-192, mascot-moto-7tres7-256, mascot-helmet-256
-- Tiles de mapa (Google + OpenStreetMap + Carto) cacheados al navegar para tener mapa offline básico
-- Banner de instalación (Android prompt nativo + iOS instrucción manual)
+- Pre-cache de assets brand
+- Tiles de mapa cacheados al navegar
+- Banner de instalación
 
 ### 2.4 Tracking GPS
 
 - `navigator.geolocation.watchPosition` arranca al login
 - Posición se inserta en `delivery_locations` ring buffer cada ~15s
-- Encargado consulta `staff.last_location_lat/lng/at` + `delivery_locations` para breadcrumb
-- Histéresis geofence 50m enter / 150m exit evita falsos entregados por cruzar la calle
-- Auto-confirm entrega al salir del radio si estuvo >=30s adentro
+- Histéresis geofence 50m enter / 150m exit
+- **Limitación conocida**: `watchPosition` se throttlea en background del browser. Solución estructural pendiente: Capacitor (Sprint 5).
 
 ---
 
@@ -118,226 +122,243 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ### 3.1 pg_cron jobs (Supabase)
 
-| Job | Cron (UTC) | Cron (ART) | Llama | Qué hace |
+| Job | Cron (UTC) | Cron (ART) | Llama | Estado |
 |---|---|---|---|---|
-| `auto-close-mediodia` | `0 15 * * *` | 12:00 | edge `auto-close-shifts` con `shift=mediodia` | Para cada cadete activo con entregas en el turno mediodía y sin settlement creado, inserta `delivery_settlements` con shift='mediodia'. Idempotente. |
-| `auto-close-noche` | `0 5 * * *` | 02:00 | edge `auto-close-shifts` con `shift=noche` | Idem para turno noche. |
+| `auto-close-noche` | `0 5 * * *` | 02:00 | edge `auto-close-shifts` con `shift=noche` | ✅ activo. Sprint 2.1B fix idempotencia live. |
+| `process-geocode-queue` (Sprint 1.5) | `* * * * *` | cada 1 min | edge `process-geocode-queue` (sin auth, patrón canónico Supabase) | ✅ activo. Drena pendientes de `geocode_queue` con batch 10. |
 
-**Idempotencia:** detecta duplicados por `(driver_id, date, shift)` o `(driver_id, date, shift IS NULL)` (manual). No crea si ya hay cierre del día.
+**Nota Sprint 2.1**: `auto-close-mediodia` NO existe (decisión Sprint 2.1: el cierre del mediodía se hace manual cuando el operador físicamente cobra al cadete; un cron auto crearía settlements antes de que el cobro real termine).
 
 ### 3.2 Triggers SQL en Supabase
 
 | Trigger | Tabla | Evento | Qué hace |
 |---|---|---|---|
-| `create_print_jobs_for_order` (v7) | `orders` | AFTER INSERT/UPDATE | Cuando `status` pasa a `confirmed`/`preparing`, crea `print_jobs` para cada impresora activa filtrado por `print_categories`. En delivery/pickup, MINUTA se skipea y PARRILLA absorbe todas las categorías de cocina. En salón, ruteo estricto. |
-| `update_*_updated_at` | varias | BEFORE UPDATE | Auto-actualiza `updated_at`. |
-| `trigger_update_customer_stats` | `orders` | AFTER INSERT/UPDATE | Recalcula `customers.total_orders`, `last_order_at`, `total_spent`. |
-| `trigger_update_customer_retention` | `customers` | BEFORE UPDATE | Recalcula `retention_status` y `churn_risk_score` según días desde last order. |
+| `create_print_jobs_for_order` (v7) | `orders` | AFTER INSERT/UPDATE | Crea print_jobs según `print_categories` |
+| `trg_orders_assign_zone` (Sprint 1.3) | `orders` | AFTER INSERT | Si `delivery_type='delivery'` + address no vacía + `delivery_zone_id IS NULL` → encola en `geocode_queue`. Fire-and-forget envuelto en EXCEPTION. **Resuelve el problema histórico de pedidos sin zona cuando el cadete no abre la app.** |
+| `update_*_updated_at` | varias | BEFORE UPDATE | Auto-actualiza `updated_at` |
+| `trigger_update_customer_stats` | `orders` | AFTER INSERT/UPDATE | Recalcula stats del customer |
+| `trigger_update_customer_retention` | `customers` | BEFORE UPDATE | Recalcula retention/churn |
 
 ### 3.3 Refrescos en frontend
 
 - `_updateFleet` cada 8s en panel encargado (cadetes online + breadcrumb + pedidos activos)
 - `_updateSidebar` cada 15s (cadetes resumen + pedidos del día)
 - Supabase Realtime sobre `orders`: insert/update auto-refresca lista en cadete + Caja
-- Service Worker: reload automático al detectar nuevo controlador (`controllerchange`) → cadetes con cache vieja toman versión nueva sin pedir refresh manual
+- Caja Sprint 2.5: header sticky de selección batch reactivo a `selectedForDispatch` Set. Realtime deselecciona automático si otro cajero despacha el mismo order (toast "se quitó de tu selección").
+- Service Worker: reload automático al detectar nuevo controlador
 
 ---
 
 ## 4. Schema Supabase relevante
 
-> No compartir credenciales acá. Anon key está hardcodeada en `index.html` (no es secreto). Service role key vive solo en edge functions secrets.
+> Anon key hardcodeada en `index.html` de cada repo (no es secreto). Service role solo en edge functions secrets.
 
 ### 4.1 Tablas core
 
 **`staff`** — cadetes y encargados
-- `id` UUID (PK)
-- `name`, `phone` (UNIQUE), `pin_hash`, `role` (`cadete`/`encargado`/`encargada`/`mozo`/...)
-- `is_active`, `driver_status` (`online`/`offline`/`busy`)
-- `trip_fee` numeric (precio por entrega — antes hardcodeado, ahora per-cadete)
-- `last_location_lat/lng/at` (último ping GPS)
-
-5 cadetes activos hoy: ale, Bauti, Cami, Fernando, Manuel. Encargado: Nico (id `f013fdbd...`).
+- `id`, `name`, `phone` (UNIQUE), `pin_hash`, `role`, `is_active`, `driver_status`, `trip_fee`, `last_location_lat/lng/at`
+- 5 cadetes activos hoy: ale, Bauti, Cami, Fernando, Manuel. Encargado: Nico (`f013fdbd...`).
 
 **`orders`** — pedidos
-- `id`, `order_number` (auto-incrementing visible al cliente)
-- `customer_id` FK customers
-- `driver_id` FK staff (cadete asignado), `assigned_to` (nombre por compatibilidad)
+- `id`, `order_number`, `customer_id`, `driver_id`, `assigned_to`
 - `delivery_type` (`delivery`/`pickup`/`local`)
 - `status` (`pending`/`confirmed`/`preparing`/`delivering`/`delivered`/`cancelled`/`ready`)
-- `delivery_address`, `delivery_lat/lng`, `delivery_zone_id` FK delivery_zones
-- `delivery_problem_type`, `delivery_photo_url`
-- `items` JSONB array (cada item con `category`, `_category`, `_for_this_printer`)
-- `subtotal`, `discount`, `delivery_fee`, `total`, `payment_method`, `payment_status`
-- `scheduled_for` TEXT (horario diferido HH:MM, opcional)
+- `delivery_address`, `delivery_lat/lng`, `delivery_zone_id`, `delivery_problem_type`, `delivery_photo_url`
+- `delivery_order` INT (Sprint 2.5 — posición 1..N dentro del batch TSP de despacho. NULL para individuales)
+- `items` JSONB, `subtotal`, `discount`, `delivery_fee`, `total`, `payment_method`, `payment_status`
+- `scheduled_for` TEXT
 - `confirmed_at`, `delivering_at`, `delivered_at`, `created_at`, `updated_at`
+- **UNIQUE PARTIAL INDEX** sobre `(driver_id, delivery_order)` WHERE active (Sprint 2.5 migration 32)
 
-**`delivery_zones`** — zonas + barrios (en la misma tabla)
-- 5 zonas circulares activas hoy:
-  - Zona 0 (1000m, surcharge **-$500** descuento por cerca)
-  - Zona 1 sin agregado (1500m, $0)
-  - Zona 2 (2200m, +$500)
-  - Zona 3 (2800m, +$1000)
-  - Zona 4 (3500m, +$1500)
-- Barrios = mismas tabla pero `description='barrio'` con `polygon` tipo `rectangle` o array de `[lat,lng]`. **0 barrios cargados al 5 may**, hay que crearlos en Editor.
-- `polygon` JSONB: para zona = `{type:'circle', center:[lat,lng], radius:meters}`, para barrio = `{type:'rectangle', bounds:[[s,w],[n,e]]}` o array.
-- `surcharge` integer
+**`delivery_zones`** — 5 zonas circulares hoy:
+- Zona 0 (1000m, -$500), Zona 1 (1500m, $0), Zona 2 (2200m, +$500), Zona 3 (2800m, +$1000), Zona 4 (3500m, +$1500)
 
 **`delivery_locations`** — ring buffer GPS
-- `id`, `driver_id`, `latitude`, `longitude`, `accuracy`, `speed`, `heading`, `battery_level`, `active_order_ids[]`, `created_at`
 
 **`delivery_settlements`** — cierres de turno
-- `id`, `driver_id`, `settled_by`, `date`
-- `total_deliveries`, `cash_collected`, `transfer_collected`, `mp_collected`, `other_collected`
-- `base_pay`, `zone_bonuses`, `balance`
-- `order_ids[]`, `notes`
-- `shift` TEXT (`mediodia`/`noche`/NULL=manual) — agregada 5 may para auto-cierre idempotente
-- `created_at`
+- `id`, `driver_id`, `settled_by`, `date`, `total_deliveries`, `cash_collected`, `transfer_collected`, `mp_collected`, `other_collected`, `base_pay`, `zone_bonuses`, `balance`, `order_ids[]`, `notes`, `created_at`
+- `shift` TEXT (`mediodia`/`noche`/NULL=manual) — **Sprint 2.1A**: el INSERT desde Cadete OK ahora siempre llena este campo. Settlements con `shift=NULL` solo existen en histórico pre-fix (25 filas pendientes de backfill en Sprint 2.1C).
 
-**`geocode_cache`** — cache compartido del edge function geocode
-- `address_key` (UNIQUE, normalizado: lowercase + city), `original_address`
-- `lat`, `lng`, `found` boolean
-- `source` (`google`/`nominatim`), `formatted_address`
-- `created_at`, `updated_at`
+**`geocode_cache`** — cache compartido del edge geocode
+- 1.884+ entries al 21-may. Sirve a múltiples productos del ecosistema.
 
-373 puntos al 5 may (17 con Google, resto con Nominatim histórico).
+**`geocode_queue`** (Sprint 1.1) — cola async para asignar lat/lng/zone_id
+- `id`, `order_id` FK orders ON DELETE CASCADE, `address`, `attempts`, `status` (`pending`/`processing`/`done`/`failed`/`needs_review`)
+- `result_lat/lng/zone_id/source/confidence/outside_max_radius`
+- `created_at`, `updated_at`, `started_processing_at`, `processed_at`, `next_attempt_at`
+- Partial UNIQUE INDEX evita duplicar orden activo
+- RLS enabled + zero policies (solo service_role accede)
 
-### 4.2 Tablas relacionadas (otras apps del ecosistema)
+**`order_driver_changes`** (Sprint 2.5 migration 30) — audit log
+- `id`, `order_id` FK orders, `old_driver_id`, `new_driver_id`, `old_assigned_to`, `new_assigned_to`
+- `changed_by`, `source` (`individual`/`batch`), `batch_id` (agrupa cambios del mismo despacho batch)
+- `changed_at`
+- RLS enabled, SELECT abierta para Vespa/reports, INSERT solo service_role
 
-- `customers` (2.200 clientes con CRM, acquisition_source, retention_status, churn_risk_score)
-- `printers`, `print_jobs` (sistema de impresión multi-PC con Supabase Realtime)
+### 4.2 Tablas relacionadas (otras apps)
+
+- `customers` (CRM, 2.200+, con `retention_status`, `churn_risk_score`)
+- `lucy_addresses` (Sprint 5 may del proyecto 7Tres7 — 924 direcciones con coords + comments)
+- `printers`, `print_jobs` (impresión multi-PC)
 - `dining_tables`, `dining_sections` (salón)
 - `business_config`, `categories`, `subcategories`, `products`
 
 ### 4.3 RPCs importantes
 
-- `lookup_customer_by_digits(p_digits text)` — búsqueda por teléfono con índice expression sobre `reverse(regexp_replace(phone, '[^0-9]', '', 'g'))` y `text_pattern_ops`. Devuelve top 5 por exact match + total_orders DESC.
-
----
-
-## 5. Lo último que se sumó (sesión 5 may 2026)
-
-Sesión grande, ~15 commits, build v21 → v34. Resumen ejecutivo:
-
-### 5.1 Sprints del plan original (5/5 completos)
-
-1. **Geocoding compartido** (5 productos del ecosistema): edge function `geocode` con Google + cache + Nominatim fallback. Reemplaza al cliente que iba directo a Nominatim.
-2. **Histéresis geofence 50/150m**: cruzar la calle al portal de enfrente ya no dispara entregado falso.
-3. **Lookup teléfono más rápido**: índice expression + RPC mejorado + simplificación frontend a 1 RPC. Cierra el "se cae continuamente" que reportó el usuario en Caja.
-4. **Routes API**: ETA real en WhatsApp del cliente (reemplaza "45 min" hardcoded por minutos calculados) + modal "Ordenar viajes" en cadete con TSP optimization de Google.
-5. **Tracking moto en vivo**: breadcrumb del cadete con polyline + snap-to-road (Google Roads API) + animación CSS del marker.
-
-### 5.2 Backlog cadete (6/6 items completos)
-
-| # | Item | Solución |
+| RPC | Sprint | Qué hace |
 |---|---|---|
-| 1 | Cierre auto 12:00 / 02:00 | edge `auto-close-shifts` + pg_cron + columna `shift` en settlements |
-| 2 | Admin (Nico) hace y deshace todo | 3 admin actions en cadete detail: cerrar turno, editar dirección con re-geocoding, set zona manual |
-| 3 | Sin zoom al elegir pedido | `_focusOrder` solo aplica highlight CSS, mapa queda donde está |
-| 4 | Tabla histórica análisis | Tab Histórico con filtros + 2 vistas + CSV export |
-| 5 | Dividir admin por turno | Pills mediodía/noche/todo en `_openCadeteDetail` |
-| 6 | Bug zonas Mica/ale ($74.500 perdidos) | Backfill SQL retroactivo (24 + 14 pedidos) + edge function geocode + fix preventivo en Caja `markDelivered` (geocodea + asigna zona ANTES del UPDATE de status) |
-
-### 5.3 Items Caja resueltos (5/7)
-
-7-bis. ETA real en WhatsApp · 9. Tab "🥔 GUARNI Y+" · 10. Horario formato HH:MM + impresión `Cliente: Juan (21:30)` · 12. Botón +2 empanadas · 13. CCC/JyQ/Pollo a MINUTA solo en salón
-
-Postpuestos: 8 (ticket cuenta delivery — código OK en repo, requiere actualizar PCs locales con .bat) · 11 (pedido antes pago MP — cambio arquitectura mayor).
-
-### 5.4 Brand Cadete OK
-
-Identidad visual completa: logo wordmark + pin con check + 3 mascots (moto, helmet, moto-7tres7). Integrada en login, header, empty state, modal cierre exitoso, header de admin tabs, favicon y PWA icons. 5 originales + 18 versiones optimizadas con PowerShell System.Drawing. Plan B (cards blancas envolventes) aplicado a assets sin transparencia. Mascot moto reemplazado por versión con gradiente oscuro radial que se integra al dark theme.
-
-`assets/brand/README.md` documenta uso de cada asset y limitaciones.
-
-### 5.5 PWA install banner
-
-Estilo 7Tres7-Online adaptado: Android prompt nativo a los 3s, iOS instrucción manual a los 5s, no reaparece por 7 días si descartado, solo se muestra fuera de standalone.
-
-### 5.6 Auditoría visual
-
-Verificada en producción tras deploy:
-- 11 brand assets HTTP 200 ✅
-- 4 edge functions live ✅
-- 5 zonas activas, 2 cron jobs activos ✅
-- 0 pedidos sin zona últimas 24h (vs 42 antes del fix) ✅
-- Sesión Cami: 6/6 imágenes ✅
-- Sesión Nico admin: 21/21 imágenes ✅ panel completo OK
-
-Screenshots en `/screenshots/`.
+| `lookup_customer_by_digits(p_digits text)` | base | Búsqueda por teléfono con índice expression reverse. |
+| `match_zone_by_coords(p_lat, p_lng)` | 1.2 | Devuelve `(zone_id, outside_max_radius)` para un punto. Loop sobre zonas circulares por radius ASC. STABLE. |
+| `enqueue_geocode_for_order(p_order_id)` | 1.3 | Helper manual para encolar un pedido en `geocode_queue`. Returns boolean. |
+| `lock_and_claim_geocode_batch(p_limit)` | 1.4 | SELECT FOR UPDATE SKIP LOCKED + UPDATE a processing atomic. `lock_timeout=5s`. |
+| `dispatch_orders_batch(p_driver_id, p_driver_name, p_orders jsonb)` | 2.5 | Despacha N pedidos (1..8) en orden TSP atómico. FOR UPDATE evita race multi-cajero. Audit en `order_driver_changes`. Hard cap 8. |
+| `set_order_delivery_position(p_order_id, p_new_position)` | 2.5 | Cambia `delivery_order` con swap automático si la posición está ocupada por otro pedido activo del mismo cadete. Idempotente. |
 
 ---
 
-## 6. Lo que se está puliendo ahora mismo
+## 5. Lo último que se sumó (sesión 21 may 2026)
 
-- **Print server v3.8.0 al pendrive**: archivos copiados a `D:\737 app\PC BARRA/BARRA2/COCINA\`. Backup pre-v3.8 en `_backup_pre-v38-20260505-142634/`. Las PCs del local todavía corren v3.4 hasta que se ejecuten los `ACTUALIZAR-{BARRA,BARRA2,COCINA}.bat` (acción manual física en cada PC).
-- **Pago retroactivo a ale**: $74.500 en 3 settlements creados (30 abr + 2 may + 3 may). Cash que ella debe traer al local: $127.900.
-- **Validación en uso real**: cadetes con cache vieja deben abrir `737-cadete.vercel.app/reset.html` UNA vez para tomar v34.
+Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
+
+### 5.1 Sprint 1 — Pipeline de zonas async (cerrado, 98% cobertura)
+
+Resuelve el problema histórico "78% de pedidos delivery sin `delivery_zone_id` cuando el cadete no abría la app". Diseño nuevo:
+
+1. **Trigger SQL** al INSERT en `orders` encola en `geocode_queue`
+2. **Edge `process-geocode-queue`** invocada por cron c/1 min llama edge `geocode`, calcula zona via `match_zone_by_coords`, escribe `delivery_lat/lng/zone_id` en orders
+3. **Backfill** de 113 órdenes históricas drenado en 12 min: 110 done + 1 needs_review + 2 failed (patrones tipo "calle AVENIDA" sin nombre real — documentados en `README_vespa_learnings.md` como training data Vespa Sprint 4)
+4. Cron pausado→activado controladamente con observación 14 min, smoke test 5 casos
+
+**Migrations 20-28** + 5 edge functions deployadas + 113 órdenes recuperadas.
+
+### 5.2 Sprint 2.1 A+B — Fix cierre nocturno
+
+Bug reportado: "se cierra a las 12pm los turnos nocturnos". Causa raíz: el INSERT del botón "Cerrar turno" del cadete NO incluía `shift`, todos los cierres manuales quedaban con `shift=NULL`. La idempotencia del cron noche trataba cualquier `shift=NULL` del mismo día como bloqueante.
+
+- **2.1A** (`5dc3708`): INSERT cadete ahora siempre con shift explícito ('mediodia'/'noche'/NULL solo si shiftView=='all' con confirm guard).
+- **2.1B** (edge v3): `existingKey` agrega 1 key por fila (no fallback siempre `|manual`). Settlement de mediodía YA NO bloquea cron noche.
+- **2.1C** pendiente: backfill de 25 settlements `shift=NULL` históricos por horario ART. Ejecuta jueves 24-may post-observación 48h.
+
+### 5.3 Sprint 2.2 + 2.3 — UX cadete
+
+- **Modal "Mis cierres 30d"** (`c0b8c96`): tabs mediodía/noche/todo, fila compacta con balance condicional, breakdown 💵💳📱. Solo cadete; encargado tiene su tab Histórico.
+- **Copy balance condicional**: `balance > 0 → "Debe al local"` (ámbar) / `< 0 → "El local te debe"` (esmeralda) / `= 0 → "Cuadrado"`. Antes mostraba "Debe al local -$500" cuando el local debía.
+
+### 5.4 Sprint 2.5 — Despacho batch desde Caja
+
+El feature más grande del Sprint 2. Nico despacha N pedidos juntos (1-8) a un cadete con orden TSP optimizado por Google Routes + ETA real por parada.
+
+Implementación bidireccional Caja+Cadete:
+- **Backend**: migrations 29 (col `delivery_order`), 30 (audit `order_driver_changes`), 31 (RPC `dispatch_orders_batch` atómico con FOR UPDATE), 32 (UNIQUE PARTIAL INDEX), 33 (RPC `set_order_delivery_position` con swap). 5 smoke tests dispatch + 5 swap, todos verdes.
+- **Caja UI** (commit `4a44d46`, +410 líneas): checkboxes en lista delivery confirmed/preparing, header sticky con cap 8 + warning ≥5, modal "ENVIAR JUNTOS" con orden TSP + hora absoluta de llegada por parada + dropdown cadetes 🟢/🟡/🔴 + preselección. Post-confirm: modal botones individuales "💬 Avisar a Cliente N" con ETA real específica (uno por uno para no abrir 5 tabs simultáneas). Realtime deselecciona si otro cajero despacha. Bloque "Cadete y orden" en sidebar: dropdown posición editable junto al cadete con swap automático.
+- **Cadete OK** (commit `fc25e7d`): sort de `undelivered` por `delivery_order ASC`. Bump sw.js v47.
+
+### 5.OLD Sesiones históricas
+
+- Sesión 5 may 2026: brand Cadete OK, sprints 1-5 originales (geocoding, geofence, lookup, routes, tracking), backlog cadete 6/6, items Caja 5/7, PWA banner, auditoría visual. Build v21 → v34. Detalle en `~/.claude/projects/.../memory/cadete_session_5may_completa.md`.
+
+---
+
+## 6. Lo que se está puliendo / observando ahora
+
+- **Hito 1 mañana 22-may post-02:30 ART**: validar que el primer cron `auto-close-noche` con la nueva edge v3 (Sprint 2.1B) crea settlements correctos.
+- **Hito 2 48h**: observar que los cierres manuales con Sprint 2.1A salen siempre con shift correcto, cero shift=NULL nuevos.
+- **Hito 3 jueves 24-may**: ejecutar backfill 2.1C.
+- **Sprint 2.5 en uso real**: validar que Nico usa el nuevo flujo batch al despachar y que el orden TSP funciona en operación real.
+
+### 6.1 Deuda registrada
+
+Items abiertos documentados para no olvidar (no urgentes, no bloqueantes):
+
+| Deuda | Origen | Plan |
+|---|---|---|
+| RLS `delivery_settlements` abierta a anon SELECT (`using=true`) | Sprint 2.2 — `c0b8c96` body | Apretar a `using (driver_id::text = auth.jwt() ->> 'sub')` cuando exista auth real de cadetes. Riesgo operativo bajo hoy. |
+| Telemetría `cache_hits` del edge `process-geocode-queue` muestra 0 | Sprint 1.4 — bug cosmético | Edge `geocode` devuelve `source: c.source ?? "cache"` que preserva 'google' en cache hits. Bullet en `database/README_vespa_learnings.md`. No afecta funcionamiento ni billing. |
+| `delivering_at` marca despacho de operador, no inicio físico | Sprint 2.5 observación | Cuando cadete tarda en levantar, hay "ghost time" antes del delivery real. Vespa Sprint 4 va a tener que aprender de breadcrumb GPS (Capacitor Sprint 5) para tiempo real. |
+| WhatsApp batch usa `wa.me` individual (1 tab por cliente) | Sprint 2.5 limitación | Edge nueva `send-whatsapp-batch` server-side via Twilio/Meta = Sprint 2.6. Sumar templates Meta aprobados + secret. |
+| Color/pin marker raro en mapa Fleet | Reporte original Nico | Auditoría de código no encontró bug reproducible. Movido a Backlog UX Polish — esperando capturar caso real con cadete + pedido + timestamp para diagnosticar. |
 
 ---
 
 ## 7. Lo que falta hacer
 
-### 7.1 Caja (postpuestos consciente)
-- **Item 8** — Bug intermitente del full_ticket auto que a veces no llega a BARRA. Código del repo OK; bug es físico (PCs con printer.js v3.4). Cuando vuelva a ocurrir, log del server.js + order_number para diagnóstico.
-- **Item 11** — Pedido entra antes de pago MercadoPago. Pasar la creación de la orden a una edge function pos-webhook MP. Cambio arquitectura mayor; no urgente.
+### 7.1 Sprint 2 cierre (esta semana)
 
-### 7.2 Multi-tenant
-Hoy single-tenant para 7Tres7. Para generalizar a otros restaurantes se necesita:
-- Tabla `merchants` con id, name, brand_assets_path, business_config_overrides, supabase_project_id
-- `staff.merchant_id`, `orders.merchant_id`, `delivery_zones.merchant_id`, etc
-- Lógica condicional en el frontend para elegir mascot/wordmark/logo según merchant_id
-- Auth aislamiento entre tenants
+- **Sprint 2.1C** — Backfill 25 settlements `shift=NULL` históricos a 'mediodia'/'noche' por horario ART (22 clasificables auto, 3 ambiguos manual). Jueves 24-may post Hito 1+2.
 
-Mascot genérico (`mascot-moto.png` sin marca de caja) ya está reservado en `assets/brand/` para este caso.
+### 7.2 Sprint 2.6 (backlog)
 
-### 7.3 Caso 7Tres7 PDF
-TBD — generar reporte PDF mensual con métricas del local: revenue, top clientes, mejores cadetes, zonas más rentables, comparativo interanual.
+- Edge `send-whatsapp-batch` server-side con Twilio/Meta + templates aprobados. Reemplaza el clickeo manual de N tabs `wa.me` del post-dispatch.
 
-### 7.4 Regenerar wordmark + icon como SVG real
-PNG @1x/@2x/@3x cubre retina. Falta SVG verdadero para escalado infinito y tickets impresos. Requiere reexportar desde editor original (Illustrator/Figma).
+### 7.3 Sprint 3
 
-### 7.5 App nativa (Capacitor)
-Para resolver el problema de Chrome matando GPS en background. Stack sugerido: Capacitor 5+ (wrap del HTML existente) + @capacitor/geolocation (background service real) + leaflet-offline (tiles cacheados de GP). Distribución: APK directo por WhatsApp (Android), TestFlight (iOS).
+- Investigar bugs reportados #1448 y #1531 (sync Caja↔Cadete cuando se reasigna driver).
+- Probable extender `order_driver_changes` para registrar cambios individuales (no solo batch).
+- Posible fix en repo `7Tres7-Caja` además de Cadete OK.
 
-### 7.6 Otras features pendientes
-- **Foto de entrega**: campo `delivery_photo_url` ya existe; falta UI de captura
-- **WhatsApp al cliente** notifs Lucy/n8n: "en camino", "llegando", "entregado"
-- **Asignar pedidos desde panel encargado** (hoy se hace solo desde Caja)
-- **Tracking público para cliente** (link "seguí tu pedido"). Decisión actual: WhatsApp con estados es suficiente.
-- **Crear barrios** en el Editor para activar la tab "🏘️ Por barrio" del Inteligencia (hoy 0 barrios cargados)
+### 7.4 Sprint 4 — Vespa MVP
+
+Agente inteligente para zonas/addresses. Ya tiene seed de training data:
+- `README_vespa_learnings.md` con 4 patrones reales observados ("entre X y Y sin altura", "calle AVENIDA placeholder", `outside_max_radius` Zona 4 fallback).
+- `order_driver_changes` poblándose desde Sprint 2.5 — Vespa va a aprender de patrones de reasignación de Nico.
+- Tablas `vespa_commandments` / `vespa_corrections` / `vespa_lessons` / `vespa_questions` planificadas con `merchant_id` nullable para multi-tenant futuro.
+- Edge `vespa-ask` + `vespa-learn` + tab "🧠 Vespa" en encargado.js con campanita de preguntas pendientes.
+
+### 7.5 Sprint 5 — Capacitor + GPS background
+
+Para resolver:
+- Auto-entregado por geofence (50/150m) que hoy no se dispara solo (watchPosition muere en background)
+- Tracking moto en tiempo real en mapa encargado
+- Stack: Capacitor 5+ wrap + `@capacitor/geolocation` + `leaflet-offline` + tiles cacheados GP. Distribución APK por WhatsApp / TestFlight iOS.
+
+### 7.6 Multi-tenant
+
+Cuando se necesite generalizar a otros restaurantes: `merchants` table + `merchant_id` en orders/staff/zones/etc + lógica condicional brand assets.
+
+### 7.7 Otras features pendientes
+
+- Foto de entrega (campo `delivery_photo_url` ya existe)
+- Crear barrios en Editor (hoy 0 barrios)
+- WhatsApp al cliente vía Lucy/n8n estados intermedios
+- Tracking público para cliente (link "seguí tu pedido") — pendiente decisión
 
 ---
 
-## 8. Reglas operativas (para que el modelo sepa cómo trabajar)
+## 8. Reglas operativas
 
-- **Push directo a `main`** en repos del ecosistema 7Tres7 (Cadete, Caja, Online, Mozo, Admin). NO branches feature/PRs salvo pedido explícito.
-- **Bumpear sw.js CACHE + index.html build-id** en cada deploy. Cadetes con cache vieja tienen `/reset.html` para forzar unregister.
-- **No abreviar** ciudades (General Pico, no GP) ni bancos (Banco de La Pampa, no BLP).
-- **Push directo a main autorizado** en `brigada-sorteos` específicamente. Otros repos requieren confirmación.
-- **Nunca `void X(...)`** antes de `redirect()` o response en Next.js (Vercel mata promises pendientes). Usar `after()` de `next/server`.
-- **Estilo de respuesta**: ferrari sobre garaje (concisa, directa, sin filler). Italiano contable y conciso. No emojis salvo que el usuario los pida.
-- **Trabajar en español**. Inglés solo si el usuario cambia primero.
+- **Push directo a `main`** en repos del ecosistema 7Tres7. NO branches feature/PRs salvo pedido explícito.
+- **Bumpear sw.js CACHE + index.html build-id** en cada deploy.
+- **No abreviar** ciudades ni bancos.
+- **Nunca `void X(...)`** antes de `redirect()` en Next.js.
+- **Estilo de respuesta**: conciso, sin filler. No emojis salvo que el usuario los pida.
+- **Trabajar en español**.
+- **Modo iterativo paso-a-paso para DB producción**: mostrar SQL → confirmar → aplicar. Smoke test obligatorio antes de tocar UI.
+- **Scripts DML en `database/scripts/`** separados de `database/migrations/` (las migrations son schema reproducible; los scripts son one-shot).
 
-## 9. Stack del ecosistema (contexto que rodea al cadete)
+---
 
-| Producto | Repo / Local | Rol |
+## 9. Stack del ecosistema
+
+| Producto | Repo / Deploy | Rol |
 |---|---|---|
-| **Cadete OK** (este) | `NicoHernaez/737-CADETE` | Delivery |
-| **7Tres7 Caja** | `NicoHernaez/7Tres7-Caja` (`7-tres7-caja.vercel.app`) | Panel cajero |
-| **7Tres7 Online** | `NicoHernaez/7Tres7-Online` (`7tres7.com`) | Menú cliente / cajero telefónico |
+| **Cadete OK** (este) | `NicoHernaez/737-CADETE` → `737-cadete.vercel.app` | Delivery |
+| **7Tres7 Caja** | `NicoHernaez/7Tres7-Caja` → `7-tres7-caja.vercel.app` | Panel cajero (Sprint 2.5 vive aquí también) |
+| **7Tres7 Online** | `NicoHernaez/7Tres7-Online` → `7tres7.com` | Menú cliente / cajero telefónico |
 | **7Tres7 Mozo** | `NicoHernaez/7Tres7-Mozo` | App mozos del salón |
-| **7Tres7 Admin** | `NicoHernaez/7Tres7-Admin` | Panel admin (productos, horarios, staff, descuentos) |
-| **Print Server** | `NicoHernaez/7Tres7-Proyecto/7tres7-print-server` (Node.js + Supabase Realtime, distribuido por pendrive a 3 PCs del local) | Impresión ESC/POS |
-| **6to Sentido** | `NicoHernaez/6to.Sentido` | SaaS contenido + Lucy WhatsApp futuro |
-| **Brigada AI** | `NicoHernaez/737-Gestion-Admin.GASTRO-360` | Sistema operativo restaurantes con agentes IA (donde el cadete eventualmente se generalice) |
+| **7Tres7 Admin** | `NicoHernaez/7Tres7-Admin` | Panel admin |
+| **Print Server** | `NicoHernaez/7Tres7-Proyecto/7tres7-print-server` | Impresión ESC/POS multi-PC |
+| **6to Sentido** | `NicoHernaez/6to.Sentido` | SaaS contenido |
+| **Brigada AI** | `NicoHernaez/737-Gestion-Admin.BrigadaAI` | Sistema operativo restaurantes con agentes IA |
 
 Todos los productos 7Tres7 comparten el mismo Supabase `yfdustfjfmifvgybwinr`. Cualquier cambio a `customers`, `orders`, `staff`, `delivery_zones`, etc impacta a múltiples apps.
 
 ---
 
-**Fin del context pack.** Si el modelo necesita info más detallada, los archivos canónicos en disco son:
+**Fin del context pack.** Archivos canónicos para info más detallada:
 
 - `737-CADETE/CLAUDE.md` (instrucciones específicas del proyecto)
+- `737-CADETE/database/` (migrations 19-33 numeradas)
+- `737-CADETE/database/README_vespa_learnings.md` (training data Vespa + TODOs Sprint 2 final)
 - `737-CADETE/assets/brand/README.md` (uso de cada asset)
-- `~/.claude/projects/C--Users-Nico/memory/cadete_session_5may_completa.md` (resumen ejecutivo de la sesión 5 may)
-- `~/.claude/projects/C--Users-Nico/memory/7tres7_impresoras_playbook.md` (sistema de impresión completo del ecosistema)
+- `~/.claude/projects/C--Users-Nico/memory/cadete_session_5may_completa.md` (sesión 5 may histórica)
+- `~/.claude/projects/C--Users-Nico/memory/7tres7_impresoras_playbook.md` (sistema de impresión)
