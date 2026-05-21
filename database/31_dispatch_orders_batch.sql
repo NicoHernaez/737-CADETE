@@ -95,12 +95,18 @@ BEGIN
   -- 5) Lock + verificar que todos sigan en estado despachables.
   --    Si alguno cambio (otro cajero lo despacho, se cancelo, etc.)
   --    abortamos y el frontend re-fetcha.
-  SELECT COUNT(*) INTO v_eligible_count
-  FROM public.orders
-  WHERE id = ANY(v_order_ids)
-    AND status IN ('confirmed', 'preparing')
-    AND delivery_type = 'delivery'
-  FOR UPDATE;
+  --    Patron CTE: FOR UPDATE no se permite con aggregate (COUNT)
+  --    en la misma query, asi que el lock va en la CTE base y el
+  --    conteo sobre el CTE.
+  WITH locked AS (
+    SELECT id
+    FROM public.orders
+    WHERE id = ANY(v_order_ids)
+      AND status IN ('confirmed', 'preparing')
+      AND delivery_type = 'delivery'
+    FOR UPDATE
+  )
+  SELECT COUNT(*) INTO v_eligible_count FROM locked;
 
   IF v_eligible_count <> v_orders_count THEN
     RAISE EXCEPTION 'ORDERS_CHANGED: % de % pedidos ya no estan en estado despachable (otro cajero los movio o cambiaron de estado). Recargar y reintentar.',
