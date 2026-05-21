@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-11-v44">
+    <meta name="build-id" content="2026-05-21-v45">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2289,6 +2289,23 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     const turnoLabel = state.shiftView === 'mediodia' ? 'mediodía' : (state.shiftView === 'noche' ? 'noche' : 'todo el día');
     if (!confirm(`¿Cerrar turno (${turnoLabel}) y registrar esta rendición?`)) return;
 
+    // Sprint 2.1 Pieza A: shift explícito al INSERT.
+    // Mapeo explícito (no clever) — facilita lectura y agregar valores futuros
+    // sin caer en NULL silencioso por ramas implícitas.
+    const shiftValue =
+        state.shiftView === 'mediodia' ? 'mediodia' :
+        state.shiftView === 'noche'    ? 'noche' :
+        null;  // 'all' → NULL después del guard
+
+    if (shiftValue === null) {
+        const ok = confirm(
+            'Estás cerrando como TODO EL DÍA sin clasificar turno.\n\n' +
+            'Vespa no va a poder aprender de este cierre.\n\n' +
+            '¿Confirmás? Cancelá si querés cerrar mediodía/noche por separado.'
+        );
+        if (!ok) return;
+    }
+
     const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
     const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
     const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -2303,9 +2320,13 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     });
     const balance = cashTotal - basePay - zoneBonuses;
 
+    // Log defensivo para auditar 48h post-deploy: muestreo manual via DevTools.
+    console.log('[settlement] insert con shift:', shiftValue, 'shiftView origen:', state.shiftView);
+
     const { error } = await db.from('delivery_settlements').insert({
         driver_id: state.session.id,
         settled_by: state.session.id,
+        shift: shiftValue,
         total_deliveries: delivered.length,
         cash_collected: cashTotal,
         transfer_collected: transferTotal,
