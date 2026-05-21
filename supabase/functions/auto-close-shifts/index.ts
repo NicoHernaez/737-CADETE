@@ -1,0 +1,236 @@
+// ============================================================
+// auto-close-shifts edge function
+// ============================================================
+// Cierra automaticamente turnos de cadetes (mediodia 12:00 ART / noche 02:00 ART).
+//
+// Sprint 2.1B (fix idempotencia):
+// El populate del existingKey ahora agrega UNA key por fila (no
+// dos). Asi un settlement con shift='mediodia' NO bloquea al cron
+// noche del mismo cadete+dia. El bloqueo solo aplica para el
+// mismo shift O un settlement manual previo (shift IS NULL).
+//
+// Trigger: pg_cron lo invoca con { shift: 'mediodia' } o { shift: 'noche' }.
+// Dry run: { dryRun: true } en body o ?dry_run=true en query string.
+// ============================================================
+
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const BASE_PAY_FALLBACK = 3500;
+const CASH_METHODS = new Set(["cash", "efectivo", "contado"]);
+const TRANSFER_METHODS = new Set(["transfer", "transferencia"]);
+const MP_METHODS = new Set(["mercadopago", "qr"]);
+
+type ShiftName = "mediodia" | "noche";
+
+// Devuelve la fecha local ART (YYYY-MM-DD) y los bounds UTC para el turno.
+// Mediodia: ventana [hoy 06:00 ART, ahora]. Llamado a las 12:00 ART.
+// Noche:    ventana [ayer 19:00 ART, ahora]. Llamado a las 02:00 ART.
+function shiftWindow(shift: ShiftName) {
+  const now = new Date();
+  const artFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hour12: false,
+  });
+  const parts = Object.fromEntries(
+    artFmt.formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  const todayArt = `${parts.year}-${parts.month}-${parts.day}`;
+  const todayDt = new Date(`${todayArt}T00:00:00-03:00`);
+  const yesterdayDt = new Date(todayDt.getTime() - 24 * 3600 * 1000);
+  const yesterdayArt = yesterdayDt.toISOString().slice(0, 10);
+
+  let startUtc: string, endUtc: string, settlementDate: string;
+  if (shift === "mediodia") {
+    startUtc = new Date(`${todayArt}T06:00:00-03:00`).toISOString();
+    endUtc = now.toISOString();
+    settlementDate = todayArt;
+  } else {
+    startUtc = new Date(`${yesterdayArt}T19:00:00-03:00`).toISOString();
+    endUtc = now.toISOString();
+    settlementDate = yesterdayArt;
+  }
+  return { startUtc, endUtc, settlementDate };
+}
+
+function methodBucket(m: string | null) {
+  const k = (m || "").toLowerCase();
+  if (CASH_METHODS.has(k)) return "cash";
+  if (TRANSFER_METHODS.has(k)) return "transfer";
+  if (MP_METHODS.has(k)) return "mp";
+  return "other";
+}
+
+Deno.serve(async (req: Request) => {
+  let body: { shift?: ShiftName; dryRun?: boolean } = {};
+  try { body = await req.json(); } catch (_) {}
+  const url = new URL(req.url);
+  const dryRunFromQuery = url.searchParams.get("dry_run") === "true";
+  const shift = body.shift;
+  // dry_run desde body OR query (cualquiera de los dos lo activa)
+  const dryRun = body.dryRun === true || dryRunFromQuery;
+
+  if (!shift || !(["mediodia", "noche"].includes(shift))) {
+    return new Response(
+      JSON.stringify({ error: "body.shift required: 'mediodia' | 'noche'" }),
+      { status: 400, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } },
+  );
+
+  const { startUtc, endUtc, settlementDate } = shiftWindow(shift);
+  console.log(`[auto-close] shift=${shift} window=${startUtc}..${endUtc} settlementDate=${settlementDate} dryRun=${dryRun}`);
+
+  // 1) Cadetes activos
+  const { data: cadetes, error: cadetesErr } = await supabase
+    .from("staff")
+    .select("id, name, trip_fee, is_active")
+    .eq("is_active", true)
+    .in("role", ["cadete", "Cadete"]);
+  if (cadetesErr) {
+    return new Response(JSON.stringify({ error: cadetesErr.message }), { status: 500 });
+  }
+
+  // 2) Pedidos delivered en la ventana, con zonas
+  //    IMPORTANTE: el filtro gte/lte sobre delivered_at garantiza que
+  //    SOLO entran pedidos cuya hora de entrega cae dentro de la
+  //    ventana del shift. No agarra "todo el dia del cadete".
+  const { data: orders, error: ordersErr } = await supabase
+    .from("orders")
+    .select("id, driver_id, total, payment_method, delivery_zone_id, delivered_at")
+    .eq("delivery_type", "delivery")
+    .eq("status", "delivered")
+    .gte("delivered_at", startUtc)
+    .lte("delivered_at", endUtc)
+    .not("driver_id", "is", null);
+  if (ordersErr) {
+    return new Response(JSON.stringify({ error: ordersErr.message }), { status: 500 });
+  }
+
+  const { data: zones } = await supabase
+    .from("delivery_zones")
+    .select("id, surcharge")
+    .eq("is_active", true);
+  const zoneMap = new Map<string, number>(
+    (zones || []).map((z) => [z.id as string, Number(z.surcharge) || 0]),
+  );
+
+  // 3) Settlements existentes para ese dia (idempotencia)
+  // FIX Sprint 2.1B: una key por fila, sin fallback "siempre |manual".
+  // Asi un settlement explicito de mediodia NO bloquea el cron noche.
+  // Solo bloquean: misma shift previa O un manual (shift IS NULL).
+  const { data: existing } = await supabase
+    .from("delivery_settlements")
+    .select("driver_id, shift")
+    .eq("date", settlementDate);
+  const existingKey = new Set<string>();
+  for (const s of (existing || [])) {
+    if (s.shift === "mediodia") {
+      existingKey.add(`${s.driver_id}|mediodia`);
+    } else if (s.shift === "noche") {
+      existingKey.add(`${s.driver_id}|noche`);
+    } else {
+      // shift IS NULL → settlement manual sin clasificar
+      existingKey.add(`${s.driver_id}|manual`);
+    }
+  }
+
+  // 4) Agrupar pedidos por cadete y armar settlement
+  const byDriver = new Map<string, any[]>();
+  for (const o of (orders || [])) {
+    const id = o.driver_id as string;
+    if (!byDriver.has(id)) byDriver.set(id, []);
+    byDriver.get(id)!.push(o);
+  }
+
+  const created: any[] = [];
+  const skipped: any[] = [];
+
+  for (const cadete of (cadetes || [])) {
+    const cadeteOrders = byDriver.get(cadete.id) || [];
+    if (cadeteOrders.length === 0) continue;
+
+    const dupKey = `${cadete.id}|${shift}`;
+    // Skip si: ya hay settlement del mismo shift, O hay manual sin clasificar.
+    // NO mirar el shift opuesto: un mediodia explicito no bloquea el noche.
+    if (existingKey.has(dupKey)) {
+      skipped.push({ driver: cadete.name, reason: `settlement '${shift}' ya existe` });
+      continue;
+    }
+    if (existingKey.has(`${cadete.id}|manual`)) {
+      skipped.push({ driver: cadete.name, reason: "settlement manual (shift NULL) previo" });
+      continue;
+    }
+
+    let cash = 0, transfer = 0, mp = 0, other = 0;
+    let zoneBonuses = 0;
+    const orderIds: string[] = [];
+
+    for (const o of cadeteOrders) {
+      const total = Number(o.total) || 0;
+      const bucket = methodBucket(o.payment_method);
+      if (bucket === "cash") cash += total;
+      else if (bucket === "transfer") transfer += total;
+      else if (bucket === "mp") mp += total;
+      else other += total;
+      if (o.delivery_zone_id && zoneMap.has(o.delivery_zone_id)) {
+        zoneBonuses += zoneMap.get(o.delivery_zone_id)!;
+      }
+      orderIds.push(o.id as string);
+    }
+
+    const tripFee = Number(cadete.trip_fee) || BASE_PAY_FALLBACK;
+    const basePay = cadeteOrders.length * tripFee;
+    const balance = cash - basePay - zoneBonuses;
+
+    const payload = {
+      driver_id: cadete.id,
+      settled_by: cadete.id,
+      date: settlementDate,
+      shift,
+      total_deliveries: cadeteOrders.length,
+      cash_collected: Math.round(cash),
+      transfer_collected: Math.round(transfer),
+      mp_collected: Math.round(mp),
+      other_collected: Math.round(other),
+      base_pay: Math.round(basePay),
+      zone_bonuses: Math.round(zoneBonuses),
+      balance: Math.round(balance),
+      order_ids: orderIds,
+      notes: `Cierre auto ${shift} ${settlementDate}`,
+    };
+
+    if (dryRun) {
+      created.push({ driver: cadete.name, would_insert: payload });
+      continue;
+    }
+
+    const { error: insErr } = await supabase
+      .from("delivery_settlements")
+      .insert(payload);
+    if (insErr) {
+      skipped.push({ driver: cadete.name, reason: `insert error: ${insErr.message}` });
+      continue;
+    }
+    created.push({ driver: cadete.name, deliveries: cadeteOrders.length, base_pay: basePay, zone_bonuses: zoneBonuses, balance });
+  }
+
+  return new Response(
+    JSON.stringify({
+      shift,
+      settlementDate,
+      window: { startUtc, endUtc },
+      dryRun,
+      created,
+      skipped,
+    }, null, 2),
+    { headers: { "Content-Type": "application/json" } },
+  );
+});
