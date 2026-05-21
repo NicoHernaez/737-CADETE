@@ -17,18 +17,30 @@
 -- - El gating del trigger 24 respeta delivery_zone_id manual,
 --   pero quiero confirmarlo con tráfico vivo.
 --
+-- IMPORTANTE: el rol postgres del proyecto NO tiene permisos directos
+-- de UPDATE en cron.job (RLS implicito). Para modificar el job hay
+-- que usar la funcion publica cron.alter_job, que pg_cron 1.6 expone
+-- con SECURITY DEFINER. Mismo principio aplica a active, schedule
+-- o command.
+--
 -- COMO ACTIVAR (cuando estemos listos en Sprint 1.7):
---   UPDATE cron.job SET active = true
---   WHERE jobname = 'process-geocode-queue';
+--   SELECT cron.alter_job(
+--     job_id := (SELECT jobid FROM cron.job WHERE jobname = 'process-geocode-queue'),
+--     active := true
+--   );
 --
 -- COMO BAJAR A 30s (si la cola se acumula post-activacion):
---   UPDATE cron.job SET schedule = '30 seconds'
---   WHERE jobname = 'process-geocode-queue';
+--   SELECT cron.alter_job(
+--     job_id := (SELECT jobid FROM cron.job WHERE jobname = 'process-geocode-queue'),
+--     schedule := '30 seconds'
+--   );
 --   (pg_cron 1.6.4 soporta '30 seconds' nativo, sin workaround)
 --
 -- COMO PAUSAR EN EMERGENCIA:
---   UPDATE cron.job SET active = false
---   WHERE jobname = 'process-geocode-queue';
+--   SELECT cron.alter_job(
+--     job_id := (SELECT jobid FROM cron.job WHERE jobname = 'process-geocode-queue'),
+--     active := false
+--   );
 --
 -- ----------------------------------------------------------------
 -- Patron de invocacion HTTP:
@@ -82,10 +94,15 @@ SELECT cron.schedule(
   $cmd$
 );
 
--- Dejar PAUSADO hasta Sprint 1.7
-UPDATE cron.job
-SET active = false
-WHERE jobname = 'process-geocode-queue';
+-- Dejar PAUSADO hasta Sprint 1.7.
+-- IMPORTANTE: usar cron.alter_job (SECURITY DEFINER) en vez de
+-- UPDATE cron.job directo. El rol postgres del proyecto no tiene
+-- privilegios de modificacion sobre la tabla cron.job (los crons
+-- son globales de la instancia, no del role).
+SELECT cron.alter_job(
+  job_id := (SELECT jobid FROM cron.job WHERE jobname = 'process-geocode-queue'),
+  active := false
+);
 
 -- ----------------------------------------------------------------
 -- Verificacion post-apply (queries de referencia, no se ejecutan):
