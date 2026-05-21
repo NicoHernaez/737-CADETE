@@ -1,5 +1,44 @@
 # Aprendizajes para Vespa (Sprint 4) — training data crudo
 
+---
+
+## TODOs pendientes registrados
+
+### TODO Sprint 2 final — telemetria cache vs google del edge process-geocode-queue
+
+La metrica `cache_hits` del output JSON de la edge muestra 0 cuando
+deberia mostrar valor real. Causa raiz: la edge `geocode` devuelve
+`source: c.source ?? "cache"` — cuando una fila cacheada tiene
+`source='google'` (la mayoria), preserva ese valor y la edge
+`process-geocode-queue` lo cuenta como `google_hits` aunque fue cache.
+
+Fix propuesto: que la edge `geocode` agregue un campo separado
+`cached: true|false` al output (ya existe la variable internamente)
+y que `process-geocode-queue` use ese flag para contabilizar
+`cache_hits` independiente del `source` original.
+
+Reproducir, fixear, no urgente. Cosmetico — no afecta funcionamiento
+ni billing real, solo legibilidad de telemetria.
+
+### Backlog UX Polish — color fijo por cadete + pin titilante al seleccionar
+
+Reporte original Nico: "cuando voy seleccionando un pedido desde
+encargado, los markers se ven raros, desaparecen otros al seleccionar
+uno". Auditoria del codigo (sesion 21-may) no encontro bug aparente:
+`_getCadeteColor(id)` usa paleta fija por `id % 8`, los pins tienen
+glow + pulso si `isLive`. NO se pudo reproducir.
+
+Si vuelve a aparecer el comportamiento raro: anotar cadete, pedido,
+accion exacta + screenshot si es posible. Sin caso reproducible, no
+hay codigo que tocar. Movido a backlog UX Polish (no Sprint 6 —
+backlog plano que se ataca cuando aparece ventana).
+
+---
+
+# Patrones de aprendizaje observados
+
+
+
 Este archivo acumula observaciones reales del pipeline de geocoding y
 zonas que Vespa va a usar como training data cuando implementemos
 Skill 1 (zones/addresses) en Sprint 4. NO son bugs ni fixes — son
