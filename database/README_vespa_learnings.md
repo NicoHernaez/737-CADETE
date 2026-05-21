@@ -45,6 +45,57 @@ con conocimiento del barrio.
 
 ---
 
+## 2026-05-21 · Patron "calle AVENIDA" sin nombre de calle real
+
+**Hallazgo:** direccion `calle AVENIDA 280` (literal — sin completar el
+nombre de la avenida) hace que Google devuelva `found=false`. El
+usuario tipeo "AVENIDA" pensando completar despues y nunca lo hizo.
+
+**Comportamiento de Vespa esperado:**
+
+Cuando vea direccion que matchee `^(calle|avenida|av|diagonal)\s+(AVENIDA|CALLE|AV|DIAGONAL)\s+\d+`:
+1. NO reintentar 3 veces (costo Google sin beneficio).
+2. Marcar inmediatamente como `needs_review` con
+   `last_error='placeholder_address'`.
+3. Preguntar al encargado: "¿Cual es el nombre real de la calle?"
+
+---
+
+## 2026-05-21 · Patron "X Entre Y y Z Num NNN" (variante con numero)
+
+**Hallazgo:** direccion `22 Entre 105 Y 107 Num 342` falla en Google
+aunque tiene numero (Num 342). El "Entre Y y Z" antes del Num
+confunde al parser. La version `103 entre 18 y 20 n976` SI funciona
+porque el numero esta al final, no precedido por "Num".
+
+**Comportamiento de Vespa esperado:**
+
+Cuando vea patron `\d+\s+entre\s+\d+\s+y\s+\d+\s+num\s+\d+`:
+1. Reordenar a `calle X N°NNN entre Y y Z` antes de mandar a Google
+   (mover el numero al lugar canonico).
+2. Si igual falla, marcar como `needs_review` y preguntar al
+   encargado por la altura exacta.
+
+---
+
+## 2026-05-21 · Direcciones fuera del area de cobertura
+
+**Hallazgo:** direccion `322 número 3346` geocodea OK en Google
+(lat=-35.6394565, lng=-63.7930511) pero cae fuera del radius maximo
+de las zonas activas (3500m). El sistema asigna Zona 4 (la mas
+grande) como fallback con `result_outside_max_radius=true`.
+
+**Comportamiento de Vespa esperado:**
+
+Cuando vea fila con `result_outside_max_radius=true`:
+1. Calcular distancia exacta al local en metros.
+2. Si <= 1.5x el radius max (5250m): aceptar Zona 4 + alertar al
+   encargado: "Cliente esta a XXm, ¿confirmas envio?"
+3. Si > 1.5x el radius max: marcar como `failed` y avisar al
+   encargado que el pedido esta fuera del area de cobertura.
+
+---
+
 ## Como agregar entries futuras
 
 Cuando proceses-geocode-queue marque una fila como `needs_review` o
