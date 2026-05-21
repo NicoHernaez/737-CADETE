@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS public.geocode_queue (
   result_confidence float,    -- placeholder para Sprint 4 (Vespa puede llenarlo)
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  -- Seteada por la edge 1.4 cuando pasa la fila a 'processing'. Permite
+  -- medir latencia real (started_processing_at - created_at) sin que los
+  -- reintentos ensucien el KPI: updated_at se pisa en cada cambio, esta no.
+  started_processing_at timestamptz,
   processed_at timestamptz,
   CONSTRAINT geocode_queue_status_check
     CHECK (status IN ('pending', 'processing', 'done', 'failed', 'needs_review'))
@@ -79,3 +83,5 @@ COMMENT ON COLUMN public.geocode_queue.status IS
   'pending=por procesar | processing=lockeado por el cron | done=ok | failed=3 intentos fallidos | needs_review=dir rara para Vespa';
 COMMENT ON COLUMN public.geocode_queue.result_confidence IS
   'Reservado para Sprint 4: Vespa lo llena cuando juzga la calidad del geocoding.';
+COMMENT ON COLUMN public.geocode_queue.started_processing_at IS
+  'Timestamp del primer paso a processing. NULL en pending. Usar para KPI tiempo en cola = started_processing_at - created_at, robusto ante reintentos.';
