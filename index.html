@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-21-v46">
+    <meta name="build-id" content="2026-05-21-v47">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1499,7 +1499,10 @@ function startLiveTimers() {
 function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
 
 function renderOrders() {
-    const undelivered = state.orders.filter(o => !o.delivered_at);
+    // Sprint 2.5: ordenar por delivery_order (TSP del despacho batch).
+    // Pedidos sin orden (individuales o pre-Sprint 2.5) quedan al final.
+    const undelivered = state.orders.filter(o => !o.delivered_at)
+        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
     const delivered = state.orders.filter(o => o.delivered_at);
 
     const container = document.getElementById('deliveries-container');
