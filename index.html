@@ -1228,7 +1228,15 @@ async function enterHome() {
 
     // Encargado desktop → panel dedicado
     if (window.EncargadoModule && EncargadoModule.isEncargado(s)) {
-        const ok = await EncargadoModule.init({ db, session: s });
+        // Sprint 4 Vespa: cliente dedicado con header x-encargado-id. El trigger
+        // fn_vespa_capture_corrections (Migration 46) lo lee como request.header
+        // .x-encargado-id y popula vespa_corrections.corrected_by con el UUID del
+        // encargado. Asi distinguimos cambios manuales del operador vs cambios
+        // automaticos (cron, edge functions) que dejan corrected_by=NULL.
+        const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            global: { headers: { 'x-encargado-id': s.id } }
+        });
+        const ok = await EncargadoModule.init({ db: dbEncargado, session: s });
         if (ok) {
             // Encargado logout
             document.getElementById('enc-logout').addEventListener('click', async () => {
