@@ -110,6 +110,76 @@ leaflet-offline + localforage (tiles offline)
 - Service Worker cache version debe bumpearse en cada deploy (sw.js `CACHE` + index.html `build-id`).
 - Siempre editar tanto el repo como verificar que el push llegue a Vercel.
 
+## Reglas inmutables del ecosistema (lecciones consolidadas)
+
+Reglas técnicas / arquitectónicas que NO cambian con cada sprint. Si vas a escribir código que toca estos temas, leelas primero — cada una costó tiempo de debug real.
+
+### REGLA 1 — `driver_id` UUID es fuente de verdad para asignación de cadete
+
+**Sprint 3 (22 may 2026, repo Cadete + Caja).**
+
+- `orders.driver_id` (uuid, FK a `staff.id`) es **fuente de verdad** para qué cadete tiene un pedido.
+- `orders.assigned_to` (text con nombre) es **campo derivado**, mantenido automáticamente por el trigger DB `trg_sync_assigned_to_from_driver` (Migration 36 estricto).
+- **NO escribir directo a `assigned_to`** desde la app. Si lo hacés, el trigger te tira `RAISE EXCEPTION` con mensaje claro indicando que uses `driver_id`.
+- Caso de uso típico: dropdown de selección de cadete usa `value="${s.id}"` (UUID, no nombre). Handler hace `UPDATE orders SET driver_id = ?` y el trigger deriva `assigned_to`.
+- Razones: multi-tenant (dos cadetes "Manuel" en merchants distintos no colisionan), API pública (UUIDs son contratos estables), `staff.name` puede cambiar (typo, cambio legal).
+- Aplica en: `7Tres7-Caja/index.html assignStaff()`, `enviarConCadete()`, RPC `dispatch_orders_batch`, y cualquier UPDATE futuro a `orders` que asigne cadetes.
+
+### REGLA 2 — Cliente dedicado con header `x-encargado-id` para audit trail Vespa
+
+**Sprint 4 + 4.1 (22 may 2026, repo Cadete + Caja).**
+
+- En cualquier panel que opera el encargado (no el cadete cliente), crear un **segundo cliente Supabase** además del global, con header `x-encargado-id=staff.id` del operador:
+  ```js
+  const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { headers: { 'x-encargado-id': session.id } }
+  });
+  ```
+- Razón: el trigger DB `fn_vespa_capture_corrections` (Migration 50) lee este header para popular `vespa_corrections.corrected_by` con el UUID real del operador. Sin header, queda `NULL` y la UI lo muestra como "🤖 Automático".
+- En Caja, el cliente se llama `dbAdmin` y se inicializa post-login con un mapping `EMAIL_TO_STAFF_ID` (Caja usa Auth email-based, staff no tiene columna email).
+- En Cadete OK encargado.js, el cliente es `dbEncargado` y se pasa via `init({ db: dbEncargado, session })`.
+- Usar el cliente con header SOLO en los paths que escriben campos auditados (`delivery_zone_id`, `delivery_lat`, `delivery_lng`). Para queries comunes (SELECT, otros UPDATEs no audited), el cliente global sin header está bien.
+- Aplica también en Sprint 6 multi-tenant: el mismo patrón sirve para `x-merchant-id`.
+
+### REGLA 3 — Patrón PostgREST headers JSON (NUNCA GUCs con guiones)
+
+**Sprint 4.1 (22 may 2026 noche, Migration 50 root cause fix).**
+
+PostgREST expone los headers HTTP recibidos como **un único GUC JSON** llamado `request.headers` (plural). Para leer un header específico desde policies, triggers, o cualquier SQL server-side:
+
+```sql
+-- ✅ CORRECTO:
+current_setting('request.headers', true)::json ->> 'x-encargado-id'
+
+-- ❌ ROTO (no funciona, error 42602 al setear el GUC):
+current_setting('request.header.x-encargado-id', true)
+```
+
+**Por qué el patrón con guiones NO funciona:** Postgres prohíbe guiones en nombres de GUCs (custom parameters). Error literal del catalog:
+
+```
+ERROR: 42602: invalid configuration parameter name "request.header.x-encargado-id"
+DETAIL: Custom parameter names must be two or more simple identifiers separated by dots.
+```
+
+PostgREST está sujeto a la misma regla → no puede setear ese GUC tampoco aunque reciba el header HTTP correctamente. La intuición de "un GUC por header" es **incorrecta** — PostgREST usa el patrón **un GUC JSON con TODOS los headers** (keys lowercased).
+
+**Patrón defensivo completo** (handles GUC NULL y empty string):
+
+```sql
+USING (
+  NULLIF(
+    COALESCE(current_setting('request.headers', true), '{}')::json ->> 'x-encargado-id',
+    ''
+  ) IS NOT NULL
+)
+```
+
+`COALESCE` con `'{}'` evita errores cuando `request.headers` es NULL (ej. SET LOCAL desde SQL sin request context). `NULLIF` con `''` distingue header presente-pero-vacío vs ausente.
+
+**Aplicado en:** `Migration 50` (policy `vespa_questions_anon_answer` + trigger `fn_vespa_capture_corrections`).
+**Va a aplicar en:** Sprint 6 multi-tenant (lectura de `x-merchant-id`), cualquier futura policy/trigger que lea headers HTTP.
+
 ## Fixes registrados
 
 ### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)
