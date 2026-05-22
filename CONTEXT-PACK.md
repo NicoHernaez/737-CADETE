@@ -270,17 +270,19 @@ Vectores cubiertos:
 
 Smokes: 7/7 verdes Migration 36, 5/5 verdes Migration 35, 4/4 verdes fix Caja.
 
-### 5.6 Sprint 4 — Vespa MVP completo (22-may, cerrado salvo smoke E2E real)
+### 5.6 Sprint 4 — Vespa MVP completo (22-may, cerrado 100% con smoke E2E real)
 
-Agente inteligente para Skill 1 (zones/addresses). Schema 4 tablas + 11 migrations + 2 edge functions + UI tab + pipeline async.
+Agente inteligente para Skill 1 (zones/addresses). Schema 4 tablas + 13 migrations + 2 edge functions + UI tab + pipeline async + Sprint 4.1 audit Caja (ver `7Tres7-Caja/CONTEXT-PACK.md`).
 
-**Schema (Migrations 38-48 + ALTER error_details):**
+**Schema (Migrations 38-50 + ALTER error_details):**
 - `vespa_commandments`: 10 commandments seed (priority 80-100). `directive_type` IN ('commandment'|'tip'|'note').
 - `vespa_corrections`: audit append-only de correcciones manuales del encargado. Trigger Migration 44 captura UPDATE OF delivery_zone_id/lat/lng. `corrected_by` lee GUC `cadete.current_user_id` (Migration 35) o header `x-encargado-id` (Migration 46) — Opción A canónica Supabase.
 - `vespa_lessons`: 4 lessons seed (confidence 0.50) de `README_vespa_learnings.md`. Confidence asimétrica: +0.10 confirm cap 0.95, -0.20 contradict floor 0.10 (desactiva).
 - `vespa_questions`: Q&A entre Vespa y encargado. CHECK answered_fields. Column `learn_processed_at` (Migration 48) audit + idempotency.
 - `vespa_api_usage`: telemetría Claude API por edge function, cap mensual $8 USD. `error_details jsonb` defensivo.
 - RLS Migration 42: SELECT abierto anon, INSERT/UPDATE service_role only (bypassed por edge functions).
+- **Migration 49** (supseded por 50): policy UPDATE for anon con condición header `request.header.x-encargado-id`. Bug raíz: Postgres no permite GUCs con guiones en nombre → policy nunca pasaba.
+- **Migration 50** (fix root cause): policy + trigger `fn_vespa_capture_corrections` reescritos para usar `current_setting('request.headers', true)::json ->> 'x-encargado-id'` — patrón canónico PostgREST. Validado via curl directo: con header → 1 row updated, sin header → 0 rows.
 
 **Edge functions (Claude Haiku 4.5, source en `supabase/functions/vespa-*/index.ts`):**
 - `vespa-ask`: genera pregunta corta argentina rioplatense + sin jerga técnica. ~$0.002/call.
@@ -299,9 +301,12 @@ Agente inteligente para Skill 1 (zones/addresses). Schema 4 tablas + 11 migratio
 **Validación:**
 - Primer call vespa-ask con corrección dummy: 5/5 criterios SÍ (argentino, sin jerga, concreta, útil, 27 palabras).
 - Primer call vespa-learn con respuesta dummy: NEW_PATTERN correctamente clasificado, summary generaliza "obstáculos físicos: vías, río, puentes". Fricción menor: "geocoding" en reasoning → fixed en v2 con tabla de reemplazos explícita.
-- Cleanup dummies post-validación, estado limpio para smoke E2E real con Nico.
+- **Smoke E2E real (22-may noche):** Nico cambió zona del pedido #1736 ("arcor") desde Caja, pero `corrected_by=NULL` (Caja no tenía header). Bug RLS de vespa_questions identificado, fix inicial Migration 49 falló, root cause descubierto (GUCs con guiones inválidos), Migration 50 fix definitivo aplicado. Nico respondió pregunta sobre "Arcor": *"Es la distribuidora de golosinas, ya el cadete sabe dónde queda porque varios empleados nos piden todas las semanas al mediodía."* Vespa generó lección NEW_PATTERN excelente: *"Direcciones de negocios conocidos sin altura específica (ej. 'Arcor', 'PAMI', nombres de comercios) pueden resolverse por reconocimiento local del cadete si el lugar es destino recurrente..."* — generalizó de Arcor a categoría + citó PAMI (de un commandment) como ejemplo paralelo. Segundo cambio de zona desde Cadete OK: `corrected_by=Nico.UUID` ✅ Migration 46+50 confirmado end-to-end.
 
 **Costo proyectado:** ~$0.10/mes (20 roundtrips × $0.007). Cap $8/mes = 80x margin.
+
+**Lección aprendida (documentar para Sprint 6 multi-tenant + futuro):**
+PostgREST expone headers HTTP como un único GUC JSON `request.headers` (plural, válido en Postgres) en lugar de GUCs por header. La intuición de leer `current_setting('request.header.<name>', true)` es **incorrecta** — Postgres prohíbe guiones en GUC names (`x-encargado-id` invalida el GUC). Patrón correcto: `current_setting('request.headers', true)::json ->> 'x-encargado-id'`. Defensive: COALESCE con `'{}'` si la GUC es NULL.
 
 ### 5.OLD Sesiones históricas
 
@@ -314,7 +319,7 @@ Agente inteligente para Skill 1 (zones/addresses). Schema 4 tablas + 11 migratio
 - **Hito 1 ✅ pasado 22-may 02:00 ART**: cron `auto-close-noche` corrió limpio, creó settlement de Manuel (shift='noche', 5 deliveries, $32.700). Sprint 2.1 A+B validados en producción real.
 - **Hito 2 48h en curso**: observar que cierres manuales del cadete (Sprint 2.1A) sigan siempre con shift correcto. Cierra jueves 24-may en la mañana.
 - **Hito 3 jueves 24-may**: ejecutar backfill 2.1C (25 settlements `shift=NULL` históricos → 'mediodia'/'noche' por horario ART).
-- **Sprint 4 smoke E2E real pendiente**: Nico online → cambia zona real desde Editor → trigger pg_net dispara vespa-ask → pregunta aparece en UI → Nico responde → trigger pg_net dispara vespa-learn → lección se consolida. Si falla cualquier nodo del pipeline, parar y diagnosticar.
+- **Sprint 4 smoke E2E real ✅ exitoso 22-may noche**. Primera lección genuina generada por Vespa sobre "Arcor → negocios conocidos sin altura". Pipeline pg_net + RLS + structured output validado end-to-end. Sprint 4.1 (audit Caja) commit `4f89f5f` en `7Tres7-Caja`.
 - **Sprint 2.5 en uso real**: validar que Nico usa el nuevo flujo batch al despachar y que el orden TSP funciona en operación real.
 
 ### 6.1 Deuda registrada
@@ -354,6 +359,12 @@ Cerrado el 22-may. Migrations 34-37 + fix Caja (`assignStaff` usa UUID).
 Cerrado el 22-may. Schema + RLS + seed + triggers async + edge functions + UI tab. Smoke E2E real pendiente con Nico.
 
 ### 7.5 Sprint 5 — Capacitor + GPS background (viernes/sábado 25-26 may)
+
+**Task 0 (antes de Capacitor): bump consolidado sw.js + build-id.**
+Hoy 22-may acumulamos cambios en encargado.js (Sprint 4 UI + Sprint 4.1 showToast feedback) sin bumpear el CACHE/build-id. Decisión: F5 directo de Nico durante el día evita el ciclo de invalidación del SW para 1 usuario. Al arrancar Sprint 5 hacer:
+- sw.js: `CACHE = '737-cadete-v48'` → `'737-cadete-v49'` (o lo que corresponda)
+- index.html: `build-id 2026-05-22-v48` → `2026-05-XX-v49`
+- Reason: cualquier cadete que abra la app después de hoy va a tener cache stale si no bumpeamos. F5 funciona pero no es garantía. Bumpear es la solución limpia.
 
 Para resolver:
 - Auto-entregado por geofence (50/150m) que hoy no se dispara solo (watchPosition muere en background)

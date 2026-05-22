@@ -2753,8 +2753,18 @@
       : { status: 'answered', answer_text: answer, answered_at: new Date().toISOString(), answered_by: _session?.id || null };
     const { error } = await _db.from('vespa_questions').update(update).eq('id', qId);
     if (error) {
-      alert('Error: ' + error.message);
+      _showToast('Error al responder: ' + error.message);
       return;
+    }
+    // Sprint 4.1 — feedback UX: confirmar acción ANTES de refrescar la lista.
+    // Razón: en el primer smoke real, Nico apretó "Responder", UPDATE falló por
+    // RLS (Migration 49 fix), pero la pregunta desapareció visualmente del array
+    // post-_loadVespaData (porque seguía pending, no respondida... bug confuso).
+    // Toast explícito elimina la ambigüedad.
+    if (action === 'answer') {
+      _showToast('Respuesta enviada · Vespa está aprendiendo...');
+    } else {
+      _showToast('Pregunta descartada');
     }
     await _loadVespaData();
     _renderVespaQuestions();
