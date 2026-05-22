@@ -42,6 +42,11 @@
   let _heatLayer = null;
   let _heatMarkerGroup = null;
   let _sidebarInterval = null;
+  // Sprint 4 Vespa state
+  let _vespaSubTab = 'mandamientos';
+  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [] };
+  let _vespaPendingCount = 0;
+  let _vespaPollInterval = null;
   // Sprint 5 — tracking moto vivo
   let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
   let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
@@ -80,6 +85,7 @@
   function destroy() {
     if (_fleetInterval) clearInterval(_fleetInterval);
     if (_sidebarInterval) clearInterval(_sidebarInterval);
+    if (_vespaPollInterval) clearInterval(_vespaPollInterval);
     if (_map) { _map.remove(); _map = null; }
     _fleetMarkers = {};
     _zoneLayers = [];
@@ -150,14 +156,17 @@
     document.getElementById('enc-intel-filters')?.classList.add('hidden');
     document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
+    document.getElementById('enc-vespa-panel')?.classList.add('hidden');
+    // Sprint 4 Vespa: stop polling badge cuando salimos del tab
+    if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
-    // panel overlay encima del mapa (histórico, intel). Tienen z-index 1000.
+    // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa') ? 'none' : '';
 
     // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
-    // en la tab Fleet. En Intel y Histórico se solapa con sus propios paneles.
+    // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
     const sidebarFijo = document.querySelector('.enc-sidebar');
     if (sidebarFijo) sidebarFijo.style.display = (tab === 'fleet') ? '' : 'none';
 
@@ -165,6 +174,7 @@
     else if (tab === 'heatmap' || tab === 'intel') _initIntelTab();
     else if (tab === 'editor') _initEditorTab();
     else if (tab === 'historico') _initHistoricoTab();
+    else if (tab === 'vespa') _initVespaTab();
   }
 
   function _clearEditorLayers() {
@@ -2552,6 +2562,227 @@
     _focusedOrderId = null;
     _updateFleet();
   });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // VESPA TAB (Sprint 4 MVP)
+  // Skill 1 activo: zones/addresses.
+  // 4 sub-secciones: Mandamientos / Lecciones / Correcciones / Preguntas.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  async function _initVespaTab() {
+    document.getElementById('enc-vespa-panel').classList.remove('hidden');
+
+    if (!document.querySelector('[data-vespa-tab].wired')) {
+      document.querySelectorAll('[data-vespa-tab]').forEach(btn => {
+        btn.classList.add('wired');
+        btn.addEventListener('click', () => _switchVespaSubTab(btn.dataset.vespaTab));
+      });
+      document.getElementById('vespa-refresh')?.addEventListener('click', async () => {
+        await _loadVespaData();
+        _switchVespaSubTab(_vespaSubTab);
+      });
+    }
+
+    await _loadVespaData();
+    _switchVespaSubTab(_vespaSubTab);
+    _updateVespaBadge();
+
+    if (_vespaPollInterval) clearInterval(_vespaPollInterval);
+    _vespaPollInterval = setInterval(_updateVespaBadge, 30000);
+  }
+
+  async function _loadVespaData() {
+    const [cmds, lessons, corrections, questions] = await Promise.all([
+      _db.from('vespa_commandments').select('*')
+        .eq('is_active', true).order('priority', { ascending: false }),
+      _db.from('vespa_lessons').select('*')
+        .eq('is_active', true).order('confidence', { ascending: false }),
+      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,staff:corrected_by(name)')
+        .order('corrected_at', { ascending: false }).limit(50),
+      _db.from('vespa_questions').select('*')
+        .eq('status', 'pending').order('created_at')
+    ]);
+    _vespaData.commandments = cmds.data || [];
+    _vespaData.lessons = lessons.data || [];
+    _vespaData.corrections = corrections.data || [];
+    _vespaData.questions = questions.data || [];
+    _updateVespaSubTabLabels();
+  }
+
+  function _updateVespaSubTabLabels() {
+    const set = (sub, label, n) => {
+      const btn = document.querySelector(`[data-vespa-tab="${sub}"]`);
+      if (btn) btn.textContent = `${label} (${n})`;
+    };
+    set('mandamientos', '⚡ Mandamientos', _vespaData.commandments.length);
+    set('lecciones',    '📚 Lecciones',    _vespaData.lessons.length);
+    set('correcciones', '🔧 Correcciones', _vespaData.corrections.length);
+    set('preguntas',    '❓ Preguntas',    _vespaData.questions.length);
+  }
+
+  function _switchVespaSubTab(sub) {
+    _vespaSubTab = sub;
+    document.querySelectorAll('[data-vespa-tab]').forEach(b =>
+      b.classList.toggle('active', b.dataset.vespaTab === sub));
+    ['mandamientos','lecciones','correcciones','preguntas'].forEach(s => {
+      const el = document.getElementById(`vespa-${s}-content`);
+      if (el) el.classList.toggle('hidden', s !== sub);
+    });
+    if (sub === 'mandamientos') _renderVespaCommandments();
+    else if (sub === 'lecciones') _renderVespaLessons();
+    else if (sub === 'correcciones') _renderVespaCorrections();
+    else if (sub === 'preguntas') _renderVespaQuestions();
+  }
+
+  function _renderVespaCommandments() {
+    const container = document.getElementById('vespa-mandamientos-content');
+    if (!container) return;
+    if (!_vespaData.commandments.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin mandamientos activos.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.commandments.map(c => {
+      const typeColor = c.directive_type === 'commandment' ? 'background:rgba(239,68,68,0.15);color:#fca5a5;border-color:rgba(239,68,68,0.3)'
+                      : c.directive_type === 'tip'         ? 'background:rgba(245,158,11,0.15);color:#fcd34d;border-color:rgba(245,158,11,0.3)'
+                      :                                      'background:rgba(148,163,184,0.15);color:#cbd5e1;border-color:rgba(148,163,184,0.3)';
+      const typeLabel = c.directive_type === 'commandment' ? '⚡ Mandamiento'
+                      : c.directive_type === 'tip'         ? '💡 Tip'
+                      :                                      '📝 Nota';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 flex gap-3">
+          <div class="shrink-0 flex flex-col items-center gap-1 w-14">
+            <span class="text-2xl font-bold text-blue-300">${c.priority}</span>
+            <span class="text-[9px] text-slate-500 uppercase tracking-wide">priority</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="inline-block text-[10px] px-2 py-0.5 rounded border mb-1" style="${typeColor}">${typeLabel}</div>
+            <div class="text-sm text-slate-200 leading-relaxed">${_vespaEsc(c.statement)}</div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaLessons() {
+    const container = document.getElementById('vespa-lecciones-content');
+    if (!container) return;
+    if (!_vespaData.lessons.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin lecciones aprendidas todavía.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.lessons.map(l => {
+      const conf = parseFloat(l.confidence);
+      const confPct = Math.round(conf * 100);
+      const confColor = conf >= 0.7 ? 'text-emerald-300' : conf >= 0.4 ? 'text-amber-300' : 'text-red-300';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 flex gap-3">
+          <div class="shrink-0 flex flex-col items-center gap-1 w-14">
+            <span class="text-2xl font-bold ${confColor}">${confPct}%</span>
+            <span class="text-[9px] text-slate-500 uppercase tracking-wide">conf</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="inline-block text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 mb-1">${_vespaEsc(l.skill_type)}</div>
+            <div class="text-sm text-slate-200 leading-relaxed">${_vespaEsc(l.summary)}</div>
+            <div class="text-[11px] text-slate-500 mt-1">
+              ✓ ${l.times_confirmed} confirmaciones · ✗ ${l.times_contradicted} contradicciones
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaCorrections() {
+    const container = document.getElementById('vespa-correcciones-content');
+    if (!container) return;
+    if (!_vespaData.corrections.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin correcciones registradas todavía. Cuando se hagan cambios manuales de zona o coordenadas, aparecen acá.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.corrections.map(c => {
+      const date = new Date(c.corrected_at);
+      const dateStr = date.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+      const byName = c.corrected_by ? (c.staff?.name || 'Encargado') : '🤖 Automático';
+      const ctx = c.context || {};
+      const ordNum = ctx.order_number ? `#${ctx.order_number}` : (c.entity_id || '').slice(0, 8);
+      const addr = ctx.delivery_address || '(sin dirección)';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 text-xs">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-semibold text-slate-200">Pedido ${_vespaEsc(ordNum)}</span>
+            <span class="text-slate-500">${dateStr}</span>
+          </div>
+          <div class="text-slate-400">
+            Campo <span class="text-amber-300">${_vespaEsc(c.field_name)}</span> ·
+            por <span class="text-blue-300">${_vespaEsc(byName)}</span> ·
+            ${c.processed ? '<span class="text-emerald-400">✓ procesado</span>' : '<span class="text-slate-500">⏳ pendiente</span>'}
+          </div>
+          <div class="text-slate-500 mt-1 truncate" title="${_vespaEsc(addr)}">${_vespaEsc(addr)}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaQuestions() {
+    const container = document.getElementById('vespa-preguntas-content');
+    if (!container) return;
+    if (!_vespaData.questions.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Vespa todavía no tiene preguntas pendientes. Cuando vea correcciones que no entienda, te va a preguntar acá.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.questions.map(q => `
+      <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
+        <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
+        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta..." class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
+        <div class="flex gap-2 justify-end">
+          <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
+          <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
+        </div>
+      </div>`).join('');
+    container.querySelectorAll('[data-q-action]').forEach(btn => {
+      btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
+    });
+  }
+
+  async function _handleVespaQuestionAction(qId, action) {
+    const textarea = document.querySelector(`[data-q-answer="${qId}"]`);
+    const answer = (textarea?.value || '').trim();
+    if (action === 'answer' && !answer) {
+      alert('Escribí una respuesta antes de enviar.');
+      return;
+    }
+    const update = action === 'dismiss'
+      ? { status: 'dismissed', answered_at: new Date().toISOString(), answered_by: _session?.id || null }
+      : { status: 'answered', answer_text: answer, answered_at: new Date().toISOString(), answered_by: _session?.id || null };
+    const { error } = await _db.from('vespa_questions').update(update).eq('id', qId);
+    if (error) {
+      alert('Error: ' + error.message);
+      return;
+    }
+    await _loadVespaData();
+    _renderVespaQuestions();
+    _updateVespaBadge();
+  }
+
+  async function _updateVespaBadge() {
+    try {
+      const { count } = await _db.from('vespa_questions')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      _vespaPendingCount = count || 0;
+      const badge = document.getElementById('vespa-badge');
+      if (badge) {
+        if (_vespaPendingCount > 0) {
+          badge.textContent = _vespaPendingCount;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+    } catch (_) { /* silent — badge no es crítico */ }
+  }
+
+  function _vespaEsc(s) {
+    if (s == null) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone };
 })(window);

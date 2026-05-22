@@ -676,6 +676,7 @@
                 <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
                 <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
                 <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
+                <button data-enc-tab="vespa" class="enc-tab" style="position:relative">🐝 Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
@@ -843,6 +844,26 @@
                 <div id="hist-summary" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3"></div>
                 <div id="hist-table-wrap" class="rounded-lg overflow-hidden border border-white/10"></div>
             </div>
+        </div>
+
+        <!-- Vespa panel (Sprint 4 MVP - skill 1: zones/addresses) -->
+        <div id="enc-vespa-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
+            <div class="flex items-center gap-2 mb-3 flex-wrap">
+                <h3 class="text-base font-bold text-white">🐝 Vespa</h3>
+                <span class="text-xs text-slate-500">— agente inteligente para zonas y direcciones</span>
+                <span class="flex-1"></span>
+                <button id="vespa-refresh" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">🔄 Refrescar</button>
+            </div>
+            <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06);margin-bottom:1rem">
+                <button data-vespa-tab="mandamientos" class="heatmap-period-btn active">⚡ Mandamientos</button>
+                <button data-vespa-tab="lecciones" class="heatmap-period-btn">📚 Lecciones</button>
+                <button data-vespa-tab="correcciones" class="heatmap-period-btn">🔧 Correcciones</button>
+                <button data-vespa-tab="preguntas" class="heatmap-period-btn">❓ Preguntas</button>
+            </div>
+            <div id="vespa-mandamientos-content"></div>
+            <div id="vespa-lecciones-content" class="hidden"></div>
+            <div id="vespa-correcciones-content" class="hidden"></div>
+            <div id="vespa-preguntas-content" class="hidden"></div>
         </div>
 
         <!-- Cadete settlement detail panel (overlay on map) -->
