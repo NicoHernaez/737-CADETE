@@ -364,7 +364,25 @@ Para resolver:
 
 Cuando se necesite generalizar a otros restaurantes: `merchants` table + `merchant_id` en orders/staff/zones/etc + lógica condicional brand assets.
 
-### 7.7 Otras features pendientes
+### 7.7 Política de PIN diferenciada por rol (backlog, prioridad media)
+
+Hoy el login flow chequea `pin_hash IS NULL` → login directo. La política definitiva acordada con Nico:
+
+- **Cadetes** (`role='cadete'`): NO requieren PIN. Login solo con teléfono. Info no sensible (sus propios pedidos).
+- **Encargados** (`role='encargado'` o `'encargada'`): SÍ requieren PIN obligatorio. Acceden a audit, settlements, Vespa, datos financieros.
+
+Implementar:
+1. **Login flow**: detecta `role` del staff lookup por teléfono. Si `role='cadete'`, skip PIN entry, login directo (incluso si `pin_hash IS NOT NULL` — el PIN del cadete queda ignorado). Si `role IN ('encargado','encargada')`, requiere PIN obligatorio (incluso si `pin_hash IS NULL` → bloquear con mensaje "PIN no configurado, contactá soporte").
+2. **UI**: ocultar input de PIN cuando se reconoce teléfono de cadete. Mostrar solo cuando es encargado.
+3. **Migración de datos**: chequear que todos los cadetes activos tengan `pin_hash NULL` (consistente con la política). Si alguno tiene PIN viejo, decidir si limpiarlo.
+4. **Seguridad**: validar que el código del backend (RLS, edge functions) NO depende del PIN para identificar al usuario, solo para autenticar.
+5. **Recovery flow**: si encargado olvida PIN, ¿cómo se resetea? (probable: query SQL manual ad-hoc por ahora, UI de reset en sprint futuro).
+
+**Estimado:** 2-3h con tests.
+**Prioridad:** media. No bloquea producción. Vale tener antes de Sprint 6 (multi-tenant) para mostrar el producto a otros merchants.
+**Estado actual:** Nico tiene PIN '1980' cargado manualmente (22-may) — encargado único, sin política activa todavía.
+
+### 7.8 Otras features pendientes
 
 - Foto de entrega (campo `delivery_photo_url` ya existe)
 - Crear barrios en Editor (hoy 0 barrios)
