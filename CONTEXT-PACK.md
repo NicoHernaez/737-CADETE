@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-05-21** (sesión de Sprint 1 + Sprint 2 completo).
+> Última actualización: **2026-05-22** (sesiones 21-22 may consecutivas — Sprint 1 + Sprint 2 + Sprint 3 + Sprint 4 cerrados).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -257,6 +257,52 @@ Implementación bidireccional Caja+Cadete:
 - **Caja UI** (commit `4a44d46`, +410 líneas): checkboxes en lista delivery confirmed/preparing, header sticky con cap 8 + warning ≥5, modal "ENVIAR JUNTOS" con orden TSP + hora absoluta de llegada por parada + dropdown cadetes 🟢/🟡/🔴 + preselección. Post-confirm: modal botones individuales "💬 Avisar a Cliente N" con ETA real específica (uno por uno para no abrir 5 tabs simultáneas). Realtime deselecciona si otro cajero despacha. Bloque "Cadete y orden" en sidebar: dropdown posición editable junto al cadete con swap automático.
 - **Cadete OK** (commit `fc25e7d`): sort de `undelivered` por `delivery_order ASC`. Bump sw.js v47.
 
+### 5.5 Sprint 3 — Sync Caja↔Cadete + audit individual (22-may, cerrado)
+
+Bug raíz #1448/#1531: cuando Caja reasignaba un pedido de cadete A → B, A no se enteraba vía Realtime y seguía viendo la card. Causa real (después de investigación): el fix CAD-01 ya estaba en `subscribeRealtime` pero `payload.old` venía con solo PK (REPLICA IDENTITY DEFAULT).
+
+Visión arquitectónica de Nico: **`driver_id` es fuente de verdad**, `assigned_to` es campo derivado. Multi-tenant + API pública futura exigen UUIDs estables, no nombres de cadetes mutables.
+
+Vectores cubiertos:
+- **A (Migration 34):** `ALTER TABLE orders REPLICA IDENTITY FULL` — activa CAD-01 fix existente, ahora `payload.old` trae todos los campos.
+- **B (Migrations 36+37):** Trigger `trg_sync_assigned_to_from_driver` BEFORE INSERT/UPDATE estricto — RAISE EXCEPTION en escrituras inconsistentes. Backfill 16 órdenes históricas con `assigned_to` inconsistente. Sub-fix Caja: `assignStaff(orderId, staffId)` ahora usa UUID, dropdown migrado a IDs (commit `9173cee` en `7Tres7-Caja`).
+- **C (Migration 35):** Trigger `trg_audit_order_driver_changes` AFTER UPDATE OF driver_id, assigned_to con `source='individual'`. Coordinación con `dispatch_orders_batch` vía GUC `cadete.skip_audit_trigger='true'` dentro del RPC.
+
+Smokes: 7/7 verdes Migration 36, 5/5 verdes Migration 35, 4/4 verdes fix Caja.
+
+### 5.6 Sprint 4 — Vespa MVP completo (22-may, cerrado salvo smoke E2E real)
+
+Agente inteligente para Skill 1 (zones/addresses). Schema 4 tablas + 11 migrations + 2 edge functions + UI tab + pipeline async.
+
+**Schema (Migrations 38-48 + ALTER error_details):**
+- `vespa_commandments`: 10 commandments seed (priority 80-100). `directive_type` IN ('commandment'|'tip'|'note').
+- `vespa_corrections`: audit append-only de correcciones manuales del encargado. Trigger Migration 44 captura UPDATE OF delivery_zone_id/lat/lng. `corrected_by` lee GUC `cadete.current_user_id` (Migration 35) o header `x-encargado-id` (Migration 46) — Opción A canónica Supabase.
+- `vespa_lessons`: 4 lessons seed (confidence 0.50) de `README_vespa_learnings.md`. Confidence asimétrica: +0.10 confirm cap 0.95, -0.20 contradict floor 0.10 (desactiva).
+- `vespa_questions`: Q&A entre Vespa y encargado. CHECK answered_fields. Column `learn_processed_at` (Migration 48) audit + idempotency.
+- `vespa_api_usage`: telemetría Claude API por edge function, cap mensual $8 USD. `error_details jsonb` defensivo.
+- RLS Migration 42: SELECT abierto anon, INSERT/UPDATE service_role only (bypassed por edge functions).
+
+**Edge functions (Claude Haiku 4.5, source en `supabase/functions/vespa-*/index.ts`):**
+- `vespa-ask`: genera pregunta corta argentina rioplatense + sin jerga técnica. ~$0.002/call.
+- `vespa-learn` v2: clasifica respuesta (CONFIRMS / CONTRADICTS / NEW_PATTERN) vía structured output json_schema. Mutación atómica de lesson o INSERT nueva. ~$0.005/call.
+
+**Pipeline async (Migration 48):**
+- Trigger `trg_vespa_ask_on_correction_insert` AFTER INSERT vespa_corrections → pg_net call vespa-ask fire-and-forget.
+- Trigger `trg_vespa_learn_on_question_answered` AFTER UPDATE OF status (pending→answered) → pg_net call vespa-learn.
+
+**Frontend (`encargado.js` +237 líneas):**
+- Tab `🐝 Vespa` con 4 sub-secciones (Mandamientos / Lecciones / Correcciones / Preguntas).
+- Badge dinámico de preguntas pendientes (rojo si >0).
+- Polling 30s + refresh manual.
+- `dbEncargado` cliente dedicado con header `x-encargado-id=session.id` (index.html línea 1230).
+
+**Validación:**
+- Primer call vespa-ask con corrección dummy: 5/5 criterios SÍ (argentino, sin jerga, concreta, útil, 27 palabras).
+- Primer call vespa-learn con respuesta dummy: NEW_PATTERN correctamente clasificado, summary generaliza "obstáculos físicos: vías, río, puentes". Fricción menor: "geocoding" en reasoning → fixed en v2 con tabla de reemplazos explícita.
+- Cleanup dummies post-validación, estado limpio para smoke E2E real con Nico.
+
+**Costo proyectado:** ~$0.10/mes (20 roundtrips × $0.007). Cap $8/mes = 80x margin.
+
 ### 5.OLD Sesiones históricas
 
 - Sesión 5 may 2026: brand Cadete OK, sprints 1-5 originales (geocoding, geofence, lookup, routes, tracking), backlog cadete 6/6, items Caja 5/7, PWA banner, auditoría visual. Build v21 → v34. Detalle en `~/.claude/projects/.../memory/cadete_session_5may_completa.md`.
@@ -265,9 +311,10 @@ Implementación bidireccional Caja+Cadete:
 
 ## 6. Lo que se está puliendo / observando ahora
 
-- **Hito 1 mañana 22-may post-02:30 ART**: validar que el primer cron `auto-close-noche` con la nueva edge v3 (Sprint 2.1B) crea settlements correctos.
-- **Hito 2 48h**: observar que los cierres manuales con Sprint 2.1A salen siempre con shift correcto, cero shift=NULL nuevos.
-- **Hito 3 jueves 24-may**: ejecutar backfill 2.1C.
+- **Hito 1 ✅ pasado 22-may 02:00 ART**: cron `auto-close-noche` corrió limpio, creó settlement de Manuel (shift='noche', 5 deliveries, $32.700). Sprint 2.1 A+B validados en producción real.
+- **Hito 2 48h en curso**: observar que cierres manuales del cadete (Sprint 2.1A) sigan siempre con shift correcto. Cierra jueves 24-may en la mañana.
+- **Hito 3 jueves 24-may**: ejecutar backfill 2.1C (25 settlements `shift=NULL` históricos → 'mediodia'/'noche' por horario ART).
+- **Sprint 4 smoke E2E real pendiente**: Nico online → cambia zona real desde Editor → trigger pg_net dispara vespa-ask → pregunta aparece en UI → Nico responde → trigger pg_net dispara vespa-learn → lección se consolida. Si falla cualquier nodo del pipeline, parar y diagnosticar.
 - **Sprint 2.5 en uso real**: validar que Nico usa el nuevo flujo batch al despachar y que el orden TSP funciona en operación real.
 
 ### 6.1 Deuda registrada
@@ -281,6 +328,10 @@ Items abiertos documentados para no olvidar (no urgentes, no bloqueantes):
 | `delivering_at` marca despacho de operador, no inicio físico | Sprint 2.5 observación | Cuando cadete tarda en levantar, hay "ghost time" antes del delivery real. Vespa Sprint 4 va a tener que aprender de breadcrumb GPS (Capacitor Sprint 5) para tiempo real. |
 | WhatsApp batch usa `wa.me` individual (1 tab por cliente) | Sprint 2.5 limitación | Edge nueva `send-whatsapp-batch` server-side via Twilio/Meta = Sprint 2.6. Sumar templates Meta aprobados + secret. |
 | Color/pin marker raro en mapa Fleet | Reporte original Nico | Auditoría de código no encontró bug reproducible. Movido a Backlog UX Polish — esperando capturar caso real con cadete + pedido + timestamp para diagnosticar. |
+| System prompt vespa-learn usa términos técnicos en summaries (geocoding, haversine) por las lecciones seed | Sprint 4 vespa-learn v2 | Mitigado en v2 con tabla de reemplazos explícita para `reasoning`. Si en producción se filtra a UX del usuario, escalar. |
+| Pipeline async pg_net fire-and-forget | Sprint 4 Migration 48 | Si vespa-ask o vespa-learn fallan, no se reintenta automáticamente. `learn_processed_at` permite identificar questions sin learn. UI de reintento manual pendiente Sprint futuro. |
+| Edge function `probe-env` deployada para diagnóstico Sprint 4 | Sprint 4 verificación API key | Limpiar antes de Sprint 5. Función trivial que solo retorna boolean `has_anthropic_key`. |
+| Prompt cache Anthropic no activa con system prompt actual (<4096 tokens Haiku 4.5) | Sprint 4 vespa-ask/learn | `cache_control` marker presente forward-compat. Cuando crezcan mandamientos+lecciones, auto-activa. Costo actual ya trivial ($0.10/mo). |
 
 ---
 
@@ -294,21 +345,15 @@ Items abiertos documentados para no olvidar (no urgentes, no bloqueantes):
 
 - Edge `send-whatsapp-batch` server-side con Twilio/Meta + templates aprobados. Reemplaza el clickeo manual de N tabs `wa.me` del post-dispatch.
 
-### 7.3 Sprint 3
+### 7.3 Sprint 3 — ✅ DONE (ver 5.5)
 
-- Investigar bugs reportados #1448 y #1531 (sync Caja↔Cadete cuando se reasigna driver).
-- Probable extender `order_driver_changes` para registrar cambios individuales (no solo batch).
-- Posible fix en repo `7Tres7-Caja` además de Cadete OK.
+Cerrado el 22-may. Migrations 34-37 + fix Caja (`assignStaff` usa UUID).
 
-### 7.4 Sprint 4 — Vespa MVP
+### 7.4 Sprint 4 — Vespa MVP ✅ DONE (ver 5.6)
 
-Agente inteligente para zonas/addresses. Ya tiene seed de training data:
-- `README_vespa_learnings.md` con 4 patrones reales observados ("entre X y Y sin altura", "calle AVENIDA placeholder", `outside_max_radius` Zona 4 fallback).
-- `order_driver_changes` poblándose desde Sprint 2.5 — Vespa va a aprender de patrones de reasignación de Nico.
-- Tablas `vespa_commandments` / `vespa_corrections` / `vespa_lessons` / `vespa_questions` planificadas con `merchant_id` nullable para multi-tenant futuro.
-- Edge `vespa-ask` + `vespa-learn` + tab "🧠 Vespa" en encargado.js con campanita de preguntas pendientes.
+Cerrado el 22-may. Schema + RLS + seed + triggers async + edge functions + UI tab. Smoke E2E real pendiente con Nico.
 
-### 7.5 Sprint 5 — Capacitor + GPS background
+### 7.5 Sprint 5 — Capacitor + GPS background (viernes/sábado 25-26 may)
 
 Para resolver:
 - Auto-entregado por geofence (50/150m) que hoy no se dispara solo (watchPosition muere en background)
