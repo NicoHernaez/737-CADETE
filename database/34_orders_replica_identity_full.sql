@@ -1,0 +1,21 @@
+-- Migration 34 — orders REPLICA IDENTITY FULL
+-- Sprint 3, Vector A.
+--
+-- Razón: Supabase Realtime se apoya en logical replication. Con REPLICA
+-- IDENTITY DEFAULT, los eventos UPDATE solo traen la PK en `payload.old`,
+-- por lo que el handler `subscribeRealtime` de Cadete OK (index.html
+-- ~L1418) no puede detectar cuando el cadete viejo dejó de ser dueño de
+-- un pedido (`oldRow.driver_id` viene undefined → `matchedOld=false` →
+-- early return → la card sigue renderizada). El fix CAD-01 ya estaba en
+-- el código pero inerte a nivel infra. Esta migration lo activa.
+--
+-- Heads-up: REPLICA IDENTITY FULL aumenta WAL volume (cada UPDATE/DELETE
+-- loguea la fila vieja completa). Para `orders` con ~50-100 updates/día
+-- el impacto es despreciable.
+--
+-- Smoke test post-apply:
+--   1) SELECT relreplident → 'f'
+--   2) UPDATE de prueba en orders → en cliente realtime conectado,
+--      payload.old debe contener driver_id, assigned_to, status, etc.
+
+ALTER TABLE public.orders REPLICA IDENTITY FULL;
