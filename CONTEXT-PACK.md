@@ -1,3 +1,7 @@
+> **Si sos Claude leyendo esto al arrancar una sesión: este archivo es la fuente de verdad del estado de Cadete OK. Las decisiones importantes, los sprints terminados, los pendientes, y la deuda registrada viven acá. Leé hasta el final antes de tocar nada.**
+
+---
+
 # Cadete OK · Context Pack
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
