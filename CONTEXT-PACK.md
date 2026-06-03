@@ -220,7 +220,28 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ---
 
-## 5. Lo último que se sumó (sesión 21 may 2026)
+## 5. Lo último que se sumó
+
+### Sesión 3 jun 2026 — C1: fecha del cierre manual en ART (build v49, commit `b189eb8`)
+
+Parte de la planilla de mejoras prod (Tier 2; el grueso fue en repo 7Tres7-Caja).
+
+- **C1 — turno noche del cadete "cerraba a las 00hs".** Causa raíz (auditada): el INSERT
+  manual a `delivery_settlements` (botón "Cerrar turno", ~línea 2390) NO enviaba `date` →
+  Postgres usaba `CURRENT_DATE` en **UTC**. Un cierre a las 00:xx ART (03:xx UTC) quedaba
+  con la fecha del día siguiente → la noche se partía en dos fechas. `_shiftForDate` ya
+  clasificaba bien 00:00–01:59 como noche, y el cron `auto-close-shifts` ya calculaba la
+  fecha en ART correctamente (noche → ayer); **solo el cierre manual estaba mal**.
+- **Fix:** nuevo helper `_operationalDateART()` (día operativo 6 AM; antes de las 6 = día
+  anterior) + `date: _operationalDateART()` en el INSERT. Sin cambios de DB ni de cron.
+  Mejora de yapa: ahora el cron encuentra el settlement manual y no duplica.
+- **Bump:** sw.js CACHE + build-id v48 → v49 (consolida cambios acumulados sin bumpear de
+  Sprint 4 — el "Task 0" que estaba pendiente).
+- **C5 + C2 (geo en vivo / auto-entrega):** auditado en esta misma sesión → confirmado que
+  es el throttling de `watchPosition` en background (gaps GPS reales de 8–35 min). Única
+  solución = Capacitor/Background Geolocation (este Sprint 5). Sale de la tanda de mejoras.
+
+### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
 
