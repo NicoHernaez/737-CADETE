@@ -253,6 +253,12 @@ Parte de la planilla de mejoras prod (Tier 2; el grueso fue en repo 7Tres7-Caja)
 - **C4 parte 2 — atenuar en vez de ocultar:** seleccionar un cadete en Fleet ya no oculta los
   markers/pedidos de los demás; se atenúan (opacity baja) para mantener contexto. Aplica a
   markers de cadetes, activos, entregas y líneas. Breadcrumb sí se limpia para no-seleccionados.
+- **C4 fix ícono (build v52, commit `58c2cf1`):** al seleccionar un pedido el ícono DESAPARECÍA
+  en vez de resaltarse. Causa: `.enc-order-focused` hacía `transform:scale()` en el elemento
+  RAÍZ del marker, pisando el `translate3d` de posicionamiento de Leaflet → el marker se iba de
+  pantalla. Fix: la escala va en el hijo (`.enc-order-focused > div`, origin center bottom); el
+  glow/z-index/animación-de-filter quedan en el raíz. **Regla:** nunca poner `transform` en el
+  elemento raíz de un marker Leaflet.
 
 ### 5.OLD-21may. Lo del 21 may 2026
 
