@@ -241,6 +241,19 @@ Parte de la planilla de mejoras prod (Tier 2; el grueso fue en repo 7Tres7-Caja)
   es el throttling de `watchPosition` en background (gaps GPS reales de 8–35 min). Única
   solución = Capacitor/Background Geolocation (este Sprint 5). Sale de la tanda de mejoras.
 
+### Sesión 3 jun 2026 (cont.) — Tier 4 (C3 + C4), build v51, commit `9f7cd6b`
+
+- **C3 — ruta del cadete respeta el orden manual.** "Ordenar viajes" (app cadete,
+  `openRouteOrderModal`) re-optimizaba SIEMPRE con Google (`optimize=true`), pisando la
+  posición que el encargado setea desde Caja (`delivery_order`). Ahora si 2+ pedidos tienen
+  `delivery_order`, se ordena por ese campo y se llama `routes-eta` con `optimize=false`. Sin
+  orden manual, optimiza TSP como antes.
+- **C4 parte 1 — sidebar del Fleet ensanchable** (commit `190894d`/v50): handle de drag en el
+  borde izq, `var(--enc-sidebar-w)` (min 180 / max 65vw), persiste en localStorage, oculto en mobile.
+- **C4 parte 2 — atenuar en vez de ocultar:** seleccionar un cadete en Fleet ya no oculta los
+  markers/pedidos de los demás; se atenúan (opacity baja) para mantener contexto. Aplica a
+  markers de cadetes, activos, entregas y líneas. Breadcrumb sí se limpia para no-seleccionados.
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
