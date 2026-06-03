@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v51">
+    <meta name="build-id" content="2026-06-03-v52">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -146,8 +146,12 @@
         @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
         /* Highlight de order marker cuando se selecciona desde panel encargado */
-        .enc-order-focused { z-index: 9999 !important; transform: scale(1.35) !important; filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px #facc15); animation: encOrderFocus 1.2s ease-in-out infinite; }
-        @keyframes encOrderFocus { 0%,100% { filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px #facc15); } 50% { filter: drop-shadow(0 0 18px #fde047) drop-shadow(0 0 32px #facc15); } }
+        /* C4 fix (2026-06-03): NO usar transform en el raíz del marker — Leaflet lo usa
+           para posicionar (translate3d). Pisarlo con scale hacía DESAPARECER el ícono.
+           La escala va en el hijo (el contenido del divIcon); el glow/z-index en el raíz. */
+        .enc-order-focused { z-index: 9999 !important; filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); animation: encOrderFocus 1.2s ease-in-out infinite; }
+        .enc-order-focused > div { transform: scale(1.45); transform-origin: center bottom; transition: transform 0.15s ease; }
+        @keyframes encOrderFocus { 0%,100% { filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); } 50% { filter: drop-shadow(0 0 18px #fde047) drop-shadow(0 0 34px #facc15); } }
 
         .screen { display: none; }
         .screen.active { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
