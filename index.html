@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v52">
+    <meta name="build-id" content="2026-06-03-v53">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2850,8 +2850,65 @@ function _updateGpsIndicator() {
     el.style.background = stale ? '#ef4444' : '#22c55e';
 }
 
+// ─── Sprint 5 (Capacitor): GPS nativo en background ─────────
+// Detecta si corre dentro del APK Capacitor.
+function _isNativeApp() {
+    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+}
+
+// En el APK nativo usamos @capacitor-community/background-geolocation: un servicio
+// en PRIMER PLANO (notificación persistente) que mantiene el GPS vivo aunque el
+// celular tenga la pantalla bloqueada o la app en background — que es justo lo que
+// el watchPosition del navegador NO logra (causa raíz de C2 auto-entrega y C5 moto
+// en vivo). Un solo watcher alimenta tanto el guardado de posición (staff.last_location)
+// como el geofence activo.
+function _startNativeTracking() {
+    try {
+        const BgGeo = window.Capacitor.registerPlugin('BackgroundGeolocation');
+        state._nativeBgGeo = BgGeo;
+        BgGeo.addWatcher({
+            backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
+            backgroundTitle: '7Tres7 Cadete — GPS activo',
+            requestPermissions: true,
+            stale: false,
+            distanceFilter: 10
+        }, (location, error) => {
+            if (error) {
+                console.warn('[native-gps]', error.code, error.message);
+                return; // si deniega permiso, el botón manual de Entregado sigue disponible
+            }
+            if (!location) return;
+            const pos = { coords: {
+                latitude: location.latitude,
+                longitude: location.longitude,
+                accuracy: location.accuracy,
+                speed: location.speed,
+                heading: location.bearing
+            }};
+            _bgSavePosition(pos);                                 // C5: staff.last_location (moto en vivo)
+            if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
+                try { state.geofence._onPosition(pos); } catch (_) {}
+            }
+        }).then(id => { state._nativeWatcherId = id; });
+        if (state.driverStatus === 'offline') {
+            db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
+        }
+        console.info('[native-gps] BackgroundGeolocation watcher iniciado');
+    } catch (e) {
+        console.error('[native-gps] fallo, fallback a watchPosition web', e);
+        _startWebTracking();
+    }
+}
+
 function startBackgroundTracking() {
     stopBackgroundTracking();
+    if (!state.session?.id) return;
+    // Sprint 5: APK nativo → GPS en background nativo. Web → watchPosition (como antes).
+    if (_isNativeApp()) { _startNativeTracking(); return; }
+    _startWebTracking();
+}
+
+function _startWebTracking() {
     if (!('geolocation' in navigator) || !state.session?.id) return;
     // Primary: watchPosition (fires on movement)
     state.bgWatchId = navigator.geolocation.watchPosition(
@@ -2882,6 +2939,11 @@ function startBackgroundTracking() {
 }
 
 function stopBackgroundTracking() {
+    // Sprint 5: parar el watcher nativo si está activo (APK).
+    if (state._nativeBgGeo && state._nativeWatcherId != null) {
+        try { state._nativeBgGeo.removeWatcher({ id: state._nativeWatcherId }); } catch(_){}
+        state._nativeWatcherId = null;
+    }
     if (state.bgWatchId !== null) {
         try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
         state.bgWatchId = null;

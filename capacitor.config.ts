@@ -5,9 +5,13 @@ const config: CapacitorConfig = {
   appName: '7Tres7 Cadete',
   webDir: 'www',
   server: {
-    // In production: serve from local files (offline capable)
-    // For dev: can point to Vercel URL
-    androidScheme: 'https'
+    // Sprint 5: el APK carga la web EN VIVO de Vercel. Así los cambios del frontend
+    // se auto-deployan sin re-distribuir el APK; solo se rebuildea el APK cuando
+    // cambia algo NATIVO (plugins/permisos). El bridge de Capacitor (window.Capacitor
+    // + plugins) igual se inyecta en la página remota.
+    url: 'https://737-cadete.vercel.app',
+    androidScheme: 'https',
+    cleartext: false
   },
   plugins: {
     Geolocation: {
