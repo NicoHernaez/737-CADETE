@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-05-22-v48">
+    <meta name="build-id" content="2026-06-03-v49">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1032,6 +1032,29 @@ function _currentShift() {
     if (h >= 16 && h < 18) return 'noche';   // pre-noche: mostrar lo que viene
     if (h >= 2 && h < 10) return 'noche';    // madrugada: mostrar la noche que termina
     return _shiftForDate(new Date()) || 'mediodia';
+}
+
+// C1 (2026-06-03): fecha operativa del cierre, calculada en ART (no UTC).
+// Bug: el INSERT manual a delivery_settlements NO mandaba `date` → Postgres usaba
+// CURRENT_DATE en UTC. Un cierre a las 00:xx ART (03:xx UTC) caía en el día
+// SIGUIENTE → la noche se partía en dos fechas ("el turno cierra a las 00hs").
+// El día operativo arranca a las 6 AM: si cerramos antes de las 6 (madrugada de
+// la noche), la fecha operativa es la del día anterior. Coincide con el cron
+// auto-close-shifts (que ya lo hacía bien: noche → ayer).
+function _operationalDateART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    let y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24; // Intl puede devolver '24' a medianoche
+    if (h < 6) {
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        dt.setUTCDate(dt.getUTCDate() - 1);
+        y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
+    }
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 // ─── Utils ───────────────────────────────────────────────────
@@ -2390,6 +2413,7 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     const { error } = await db.from('delivery_settlements').insert({
         driver_id: state.session.id,
         settled_by: state.session.id,
+        date: _operationalDateART(),   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
         shift: shiftValue,
         total_deliveries: delivered.length,
         cash_collected: cashTotal,
