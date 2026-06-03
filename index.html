@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v49">
+    <meta name="build-id" content="2026-06-03-v50">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -263,12 +263,19 @@
             flex: 1; display: flex; flex-direction: column; min-width: 0;
         }
         .enc-sidebar {
-            width: 280px; min-width: 280px;
+            /* C4 (2026-06-03): ancho ajustable por el operador (drag del handle izq). */
+            width: var(--enc-sidebar-w, 280px); min-width: 180px; max-width: 65vw;
             background: rgba(255,255,255,0.02);
             border-left: 1px solid rgba(255,255,255,0.06);
             overflow-y: auto;
             display: flex; flex-direction: column;
+            position: relative;
         }
+        .enc-sidebar-resizer {
+            position: absolute; left: -3px; top: 0; bottom: 0; width: 8px;
+            cursor: ew-resize; z-index: 6; touch-action: none;
+        }
+        .enc-sidebar-resizer:hover, .enc-sidebar-resizer.dragging { background: rgba(59,130,246,0.4); }
         /* Mobile: sidebar becomes bottom sheet */
         @media (max-width: 768px) {
             .enc-layout {
@@ -280,11 +287,12 @@
             }
             .enc-map-panel { flex: 1; min-height: 0; }
             .enc-sidebar {
-                width: 100%; min-width: 100%;
+                width: 100%; min-width: 100%; max-width: none;
                 max-height: 35vh;
                 border-left: none;
                 border-top: 1px solid rgba(255,255,255,0.1);
             }
+            .enc-sidebar-resizer { display: none; }
             .enc-tabs {
                 overflow-x: auto; white-space: nowrap;
                 /* Reservar espacio derecho para el FAB Salir */
@@ -883,8 +891,9 @@
             </div>
         </div>
 
-        <!-- RIGHT 20% — Sidebar -->
+        <!-- RIGHT 20% — Sidebar (C4: ancho ajustable con el handle de la izquierda) -->
         <div class="enc-sidebar">
+            <div class="enc-sidebar-resizer" id="enc-sidebar-resizer" title="Arrastrá para ensanchar/afinar"></div>
             <div class="enc-sidebar-section">
                 <h3 class="enc-sidebar-title">Cadetes</h3>
                 <div id="enc-sidebar-cadetes" class="space-y-0.5"></div>
@@ -3075,6 +3084,46 @@ if ('serviceWorker' in navigator) {
       }, 5000);
     }
   }
+})();
+</script>
+
+<!-- C4 (2026-06-03): sidebar del panel Fleet ensanchable. Drag del handle izquierdo
+     ajusta --enc-sidebar-w y persiste en localStorage. Delegación en document para
+     funcionar aunque el sidebar monte después. -->
+<script>
+(function () {
+  try {
+    const saved = localStorage.getItem('encSidebarW');
+    if (saved) document.documentElement.style.setProperty('--enc-sidebar-w', saved);
+  } catch (_) {}
+  document.addEventListener('pointerdown', function (e) {
+    const handle = e.target.closest && e.target.closest('.enc-sidebar-resizer');
+    if (!handle) return;
+    const sb = handle.closest('.enc-sidebar');
+    if (!sb) return;
+    e.preventDefault();
+    handle.classList.add('dragging');
+    const startX = e.clientX;
+    const startW = sb.getBoundingClientRect().width;
+    const maxW = window.innerWidth * 0.65;
+    function onMove(ev) {
+      // El sidebar está a la derecha (border-left): arrastrar a la izquierda lo ensancha.
+      let w = startW + (startX - ev.clientX);
+      w = Math.max(180, Math.min(maxW, w));
+      document.documentElement.style.setProperty('--enc-sidebar-w', w + 'px');
+    }
+    function onUp() {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      handle.classList.remove('dragging');
+      try {
+        const cur = getComputedStyle(document.documentElement).getPropertyValue('--enc-sidebar-w').trim();
+        if (cur) localStorage.setItem('encSidebarW', cur);
+      } catch (_) {}
+    }
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  });
 })();
 </script>
 
