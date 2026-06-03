@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v50">
+    <meta name="build-id" content="2026-06-03-v51">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1639,14 +1639,23 @@ async function openRouteOrderModal() {
         return;
     }
 
-    // Llamar routes-eta con optimize=true
+    // C3 (2026-06-03): si el encargado/Caja fijó un orden manual (delivery_order),
+    // RESPETARLO — antes "Ordenar viajes" siempre re-optimizaba con Google (optimize=true)
+    // y pisaba la posición que se seteaba desde Caja ("no toma la modificación"). Ahora,
+    // si 2+ pedidos tienen delivery_order, ordenamos por ese campo y NO re-optimizamos.
+    const hasManualOrder = ordersWithCoords.filter(o => typeof o.delivery_order === 'number' && o.delivery_order > 0).length >= 2;
+    if (hasManualOrder) {
+        ordersWithCoords.sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
+    }
+
+    // Llamar routes-eta (optimize solo si NO hay orden manual)
     let data = null;
     try {
         const resp = await db.functions.invoke('routes-eta', {
             body: {
                 origin: [_LOCAL_LAT_RT, _LOCAL_LNG_RT],
                 destinations: ordersWithCoords.map(o => [o._lat, o._lng]),
-                optimize: true
+                optimize: !hasManualOrder
             }
         });
         if (resp.error) throw resp.error;
@@ -1659,7 +1668,7 @@ async function openRouteOrderModal() {
     // Reordenar según optimizedOrder (si Google optimizó). El último destination
     // siempre se mantiene al final; los intermediates se reordenan.
     let ordered = ordersWithCoords;
-    if (Array.isArray(data.optimizedOrder) && data.optimizedOrder.length && data.optimizedOrder[0] !== -1) {
+    if (!hasManualOrder && Array.isArray(data.optimizedOrder) && data.optimizedOrder.length && data.optimizedOrder[0] !== -1) {
         const intermediates = ordersWithCoords.slice(0, -1);
         const last = ordersWithCoords[ordersWithCoords.length - 1];
         ordered = [...data.optimizedOrder.map(i => intermediates[i]).filter(Boolean), last];

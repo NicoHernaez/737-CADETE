@@ -308,12 +308,11 @@
     cadetes.forEach(c => {
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
-      // Si hay filtro de cadete seleccionado, saltar los demás
-      if (_selectedCadeteId && c.id !== _selectedCadeteId) {
-        if (_fleetMarkers[c.id]) { _map.removeLayer(_fleetMarkers[c.id]); delete _fleetMarkers[c.id]; }
-        if (_breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
-        return;
-      }
+      // C4 (2026-06-03): con un cadete seleccionado, los demás NO se ocultan — se
+      // atenúan (opacity baja) para no perder el contexto del mapa. El breadcrumb del
+      // no-seleccionado sí se limpia (ruido visual); el marker queda tenue.
+      const _dim = !!(_selectedCadeteId && c.id !== _selectedCadeteId);
+      if (_dim && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -340,11 +339,12 @@
         _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
         _fleetMarkers[c.id].setPopupContent(popupHtml);
       } else {
-        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: 1000 })
+        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: _dim ? 200 : 1000 })
           .bindPopup(popupHtml).addTo(_map);
       }
-      // Sprint 5: actualizar breadcrumb del cadete (best-effort, no bloquea)
-      if (isRecent) _updateBreadcrumb(c, color);
+      _fleetMarkers[c.id].setOpacity(_dim ? 0.4 : 1); // C4: atenuar cadetes no seleccionados
+      // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
+      if (isRecent && !_dim) _updateBreadcrumb(c, color);
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
@@ -358,13 +358,13 @@
     activeOrders.forEach(o => {
       const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
-      if (_selectedCadeteId && cId !== _selectedCadeteId) return;
       if (!activeByCadete[cId]) activeByCadete[cId] = [];
       activeByCadete[cId].push(o);
     });
 
     for (const [cId, orders] of Object.entries(activeByCadete)) {
       const color = _getCadeteColor(cId);
+      const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const initial = (cadete?.name || '?').charAt(0);
       let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
@@ -390,13 +390,14 @@
         const m = L.marker([coords.lat, coords.lng], { icon })
           .bindPopup(popup)
           .addTo(_map);
+        if (_dimC) m.setOpacity(0.3); // C4: pedidos de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
         if (prevLat && prevLng) {
           const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
-            { color, weight: 2.5, opacity: 0.45, dashArray: '8,6' }).addTo(_map);
+            { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
           _fleetDestMarkers.push(line);
         }
         prevLat = coords.lat; prevLng = coords.lng;
@@ -408,13 +409,13 @@
     deliveredOrders.forEach(o => {
       const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
-      if (_selectedCadeteId && cId !== _selectedCadeteId) return;
       if (!deliveredByCadete[cId]) deliveredByCadete[cId] = [];
       deliveredByCadete[cId].push(o);
     });
 
     for (const [cId, orders] of Object.entries(deliveredByCadete)) {
       const color = _getCadeteColor(cId);
+      const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const cName = cadete?.name || '?';
       let runningTotal = 0;
@@ -451,6 +452,7 @@
           <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
         const m = L.marker([coords.lat, coords.lng], { icon })
           .bindPopup(popup).addTo(_map);
+        if (_dimC) m.setOpacity(0.25); // C4: entregas de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
