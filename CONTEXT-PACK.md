@@ -260,6 +260,24 @@ Parte de la planilla de mejoras prod (Tier 2; el grueso fue en repo 7Tres7-Caja)
   glow/z-index/animación-de-filter quedan en el raíz. **Regla:** nunca poner `transform` en el
   elemento raíz de un marker Leaflet.
 
+### Sprint 5 — Capacitor / GPS background EN CURSO (3 jun, commit `8a7c313`, build v53)
+
+Arrancado. Resuelve C2 (auto-entrega geofence) + C5 (moto en vivo) — ambos son el mismo problema: `watchPosition` web se muere en background.
+
+- **Plugin:** `@capacitor-community/background-geolocation` v1.2.26 (gratis, MIT). Servicio en primer plano que mantiene el GPS vivo con pantalla bloqueada.
+- **Puente GPS** (`index.html`): `_isNativeApp()` (detecta `window.Capacitor.isNativePlatform()`) → `_startNativeTracking()` registra `BackgroundGeolocation.addWatcher`. Cada ubicación alimenta `_bgSavePosition` (C5: `staff.last_location`) y `state.geofence._onPosition` si hay geofence activo (C2). En web sigue `_startWebTracking()` (watchPosition de siempre). `stopBackgroundTracking` remueve el watcher nativo.
+- **`capacitor.config.ts`:** `server.url = https://737-cadete.vercel.app` → el APK carga la WEB EN VIVO. **Cambios web NO requieren re-distribuir APK** (se auto-deployan); solo se rebuildea el APK si cambia algo nativo (plugins/permisos). El bridge Capacitor se inyecta igual en la página remota.
+- **Build:** **GitHub Actions** `.github/workflows/build-apk.yml` (no hace falta Android SDK local). Buildea `assembleDebug` y sube el APK como artifact `cadete-debug-apk`. Dispara en push a main que toque package.json/capacitor.config/android/workflow, o manual (workflow_dispatch).
+- **AndroidManifest** ya tenía permisos (FINE/COARSE/BACKGROUND location, FOREGROUND_SERVICE(_LOCATION), WAKE_LOCK, POST_NOTIFICATIONS). El scaffold (appId `com.sietetres7.cadete`) era pre-existente.
+
+**PENDIENTE Sprint 5:**
+1. **Verificar que el build de CI pase** (Actions tab del repo). Primer build de Capacitor en CI suele necesitar 1-2 ajustes (gradle/AGP/SDK). Si falla, leer el log y corregir.
+2. **Descargar el APK** (artifact `cadete-debug-apk`) → instalar en un celular de prueba → otorgar permiso de ubicación **"Permitir siempre"** (clave para background) → probar que la moto se ve en vivo con pantalla bloqueada y que la auto-entrega dispara.
+3. **Distribuir** el APK a los cadetes por WhatsApp.
+4. (Futuro) firma release + mapa offline (no crítico para v1).
+
+**Dónde se instala:** el APK va en los **celulares de los cadetes** (Android). El encargado ve la moto en la **web** (sin instalar nada). Las PCs del local NO tienen nada que ver.
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
