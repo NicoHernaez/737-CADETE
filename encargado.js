@@ -2372,6 +2372,7 @@
             <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
+            <button data-vespa-zone="${o.id}" title="Vespa sugiere zona" class="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">🐝</button>
             ${zBadge}
             <span class="font-semibold" style="color:${pColor}">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
           </div>
@@ -2412,6 +2413,15 @@
       el.addEventListener('click', async (ev) => {
         ev.stopPropagation();
         await _adminSetZone(el.dataset.setZone);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
+
+    // Sprint 5 (Vespa actúa): sugerir zona con IA
+    body.querySelectorAll('[data-vespa-zone]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _vespaSuggestZone(el.dataset.vespaZone);
         _openCadeteDetail(cadeteId, shiftFilter); // reload
       });
     });
@@ -2508,6 +2518,45 @@
     const { error } = await _db.from('orders').update({ delivery_zone_id: zone.id }).eq('id', orderId);
     if (error) { _showToast('Error: ' + error.message); return; }
     _showToast(`Zona ${zone.name} asignada (${zone.surcharge >= 0 ? '+' : ''}$${zone.surcharge})`);
+  }
+
+  // Sprint 5 — Vespa "actúa": sugiere zona usando sus lecciones + historial del
+  // cliente (edge function vespa-resolve). El encargado aprueba con 1 toque.
+  // - apply_zone: Vespa propone una zona concreta → confirmar → set zona.
+  // - retry_geocode: Vespa reformatea la dirección → confirmar → update address
+  //   (el trigger C6 re-geocodifica solo).
+  // - ask_customer / baja confianza: solo informa, el encargado decide.
+  async function _vespaSuggestZone(orderId) {
+    _showToast('🐝 Vespa analizando…');
+    let data;
+    try {
+      const resp = await _db.functions.invoke('vespa-resolve', { body: { order_id: orderId } });
+      if (resp.error) throw resp.error;
+      data = resp.data;
+    } catch (e) {
+      _showToast('🐝 Vespa: error — ' + (e?.message || e));
+      return;
+    }
+    const s = data && data.suggestion;
+    if (!s) { _showToast('🐝 Vespa no pudo sugerir'); return; }
+    const conf = Math.round((Number(s.confidence) || 0) * 100);
+
+    if (s.recommended_action === 'apply_zone' && s.suggested_zone_id) {
+      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"\n\n¿Aplicar esta zona al pedido?`);
+      if (!ok) return;
+      const { error } = await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
+      if (error) { _showToast('Error: ' + error.message); return; }
+      _showToast(`Zona ${s.zone_name} aplicada (sugerida por Vespa)`);
+    } else if (s.recommended_action === 'retry_geocode' && s.reformatted_address) {
+      const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
+      if (!ok) return;
+      const { error } = await _db.from('orders').update({ delivery_address: s.reformatted_address }).eq('id', orderId);
+      if (error) { _showToast('Error: ' + error.message); return; }
+      _showToast('Dirección reformateada — recalculando zona…');
+    } else {
+      // ask_customer o baja confianza: informar, no tocar
+      alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
+    }
   }
 
   // Helper local: zona desde coords (mismo algoritmo que Caja-09)
