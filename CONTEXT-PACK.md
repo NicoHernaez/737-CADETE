@@ -296,6 +296,17 @@ Vespa pasó de APRENDER (Sprint 4) a ASISTIR. Estado al 4-jun: 25 lecciones (muc
 - Como el APK carga la web en vivo, se auto-deployó por Vercel (sin rebuild APK). Commit `a63a2cc`.
 - **Posible v2:** pipeline automático (sugerir solo cuando geocode falla) + tabla de sugerencias + feedback loop (si el encargado acepta/rechaza, ajustar confianza de la lección usada).
 
+### Sesión 4 jun 2026 — Vespa v2: auto-pipeline + feedback loop + sub-tab Sugerencias (sw v56)
+
+Cerró lo "posible v2" de arriba: Vespa ahora propone **sola** cuando una dirección falla la ubicación, guarda la propuesta, y **aprende del veredicto del encargado**.
+
+- **Tabla `vespa_suggestions`** (migration `vespa_v2_suggestions_feedback_autopipeline`): `order_id`, `suggested_zone_id`, `zone_name`, `confidence`, `reasoning`, `reformatted_address`, `recommended_action` (apply_zone|retry_geocode|ask_customer), `applied_lesson_ids` (uuid[]), `source` (auto|manual), `status` (pending|accepted|rejected).
+- **Edge `vespa-resolve` v2** (redeployada, version 2): además de sugerir, ahora **INSERTA** la sugerencia en `vespa_suggestions`. Devuelve `applied_lesson_numbers` que mapea a IDs de lecciones (para el feedback). Acepta `{order_id, source?}`.
+- **Auto-pipeline:** trigger `fn_vespa_resolve_on_geocode_fail()` en `geocode_queue` AFTER UPDATE OF status → cuando una dirección queda en `needs_review`/`failed`, hace `net.http_post` a `vespa-resolve` con `{order_id, source:'auto'}`. Guarda contra duplicados (no re-sugiere si ya hay una pending para ese pedido).
+- **Feedback loop — RPC `vespa_resolve_suggestion(p_suggestion_id, p_accept, p_zone_id, p_resolved_by)`:** si ACEPTA → aplica zona + `times_confirmed++` + `confidence = LEAST(0.95, +0.10)` en las lecciones de `applied_lesson_ids`; si RECHAZA → `times_contradicted++` + `confidence = GREATEST(0.10, -0.20)` + `is_active=(nueva_conf>0.10)`. Marca la sugerencia accepted/rejected. **Las lecciones se afinan solas con el uso.**
+- **UI (`encargado.js` + `index.html`):** nueva sub-tab **🐝 Sugerencias** en el panel Vespa (`_renderVespaSuggestions` + `_resolvePendingSugg`): lista las pending con #pedido, dirección, acción propuesta, reasoning, confianza, badge auto/manual + botones Aceptar/Rechazar. Aceptar `retry_geocode` actualiza `delivery_address` al reformateado (dispara C6) y confirma lecciones; resto va por el RPC. El badge del tab Vespa ahora suma preguntas + sugerencias pendientes.
+- **El botón 🐝 on-demand de v1 sigue** (ahora `_vespaSuggestZone` resuelve vía el mismo RPC para cerrar el feedback). Commit `20232e0`, build/sw v56. Auto-deploy Vercel (APK lo toma en vivo).
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
