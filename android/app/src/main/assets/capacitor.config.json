@@ -3,7 +3,9 @@
 	"appName": "7Tres7 Cadete",
 	"webDir": "www",
 	"server": {
-		"androidScheme": "https"
+		"url": "https://737-cadete.vercel.app",
+		"androidScheme": "https",
+		"cleartext": false
 	},
 	"plugins": {
 		"Geolocation": {},

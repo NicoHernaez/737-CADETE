@@ -1,6 +1,13 @@
-const CACHE = '737-cadete-v9';
+const CACHE = '737-cadete-v53';
 const TILE_CACHE = '737-cadete-tiles';
-const CORE = ['/', '/index.html', '/manifest.json', '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js'];
+const CORE = [
+  '/', '/index.html', '/manifest.json',
+  '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js',
+  '/assets/brand/logo-wordmark-80.png',
+  '/assets/brand/logo-icon-192.png',
+  '/assets/brand/mascot-moto-7tres7-256.png',
+  '/assets/brand/mascot-helmet-256.png'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));

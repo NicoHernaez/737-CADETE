@@ -34,10 +34,22 @@
   let _planoBounds = null;
   let _fleetMarkers = {};
   let _fleetDestMarkers = []; // destination markers (orders)
+  let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
+  let _selectedCadeteId = null; // si hay uno, filtra mapa a ese cadete
+  let _focusedOrderId = null;  // order resaltado actualmente
+  let _geocodeAttempted = new Set(); // orderIds que ya intentamos geocodear on-demand
   let _fleetInterval = null;
   let _heatLayer = null;
   let _heatMarkerGroup = null;
   let _sidebarInterval = null;
+  // Sprint 4 Vespa state
+  let _vespaSubTab = 'mandamientos';
+  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [] };
+  let _vespaPendingCount = 0;
+  let _vespaPollInterval = null;
+  // Sprint 5 — tracking moto vivo
+  let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
+  let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
 
   // Editor state
   let _zones = [];
@@ -73,6 +85,7 @@
   function destroy() {
     if (_fleetInterval) clearInterval(_fleetInterval);
     if (_sidebarInterval) clearInterval(_sidebarInterval);
+    if (_vespaPollInterval) clearInterval(_vespaPollInterval);
     if (_map) { _map.remove(); _map = null; }
     _fleetMarkers = {};
     _zoneLayers = [];
@@ -125,6 +138,8 @@
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
     _fleetMarkers = {};
+    Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
+    _breadcrumbLayers = {};
     _clearDestMarkers();
     if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
     _heatMarkerGroup.clearLayers();
@@ -138,10 +153,28 @@
     // Hide all editor panels
     document.getElementById('enc-editor-panel').classList.add('hidden');
     document.getElementById('enc-heatmap-filters').classList.add('hidden');
+    document.getElementById('enc-intel-filters')?.classList.add('hidden');
+    document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
+    document.getElementById('enc-historico-panel')?.classList.add('hidden');
+    document.getElementById('enc-vespa-panel')?.classList.add('hidden');
+    // Sprint 4 Vespa: stop polling badge cuando salimos del tab
+    if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
+
+    // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
+    // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
+    const lcc = document.querySelector('.leaflet-control-container');
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa') ? 'none' : '';
+
+    // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
+    // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
+    const sidebarFijo = document.querySelector('.enc-sidebar');
+    if (sidebarFijo) sidebarFijo.style.display = (tab === 'fleet') ? '' : 'none';
 
     if (tab === 'fleet') _initFleetTab();
-    else if (tab === 'heatmap') _initHeatmapTab();
+    else if (tab === 'heatmap' || tab === 'intel') _initIntelTab();
     else if (tab === 'editor') _initEditorTab();
+    else if (tab === 'historico') _initHistoricoTab();
+    else if (tab === 'vespa') _initVespaTab();
   }
 
   function _clearEditorLayers() {
@@ -169,6 +202,33 @@
   function _clearDestMarkers() {
     _fleetDestMarkers.forEach(m => { try { _map.removeLayer(m); } catch(_){} });
     _fleetDestMarkers = [];
+    _orderMarkers = {};
+  }
+
+  // Unicidad: dueño de un pedido. driver_id gana; si no hay, se usa assigned_to por nombre.
+  function _ownerIdOf(o, cadetes) {
+    if (o.driver_id) return o.driver_id;
+    const c = (cadetes || []).find(c => c.name === o.assigned_to);
+    return c ? c.id : null;
+  }
+
+  // Foca un pedido: SOLO highlight del marker (sin pan/zoom).
+  // CAD-BL-3 (5may): el usuario pidió que no haga zoom — solo cambiar
+  // color del icono. El operador maneja el viewport del mapa a mano.
+  function _focusOrder(orderId) {
+    const m = _orderMarkers[orderId];
+    if (!m) {
+      _showToast('Sin ubicación todavía — geocodeando en el próximo refresh');
+      return;
+    }
+    _focusedOrderId = orderId;
+    try {
+      const el = m.getElement ? m.getElement() : null;
+      if (el) {
+        document.querySelectorAll('.enc-order-focused').forEach(x => x.classList.remove('enc-order-focused'));
+        el.classList.add('enc-order-focused');
+      }
+    } catch(_) {}
   }
 
   function _timeAgo(isoStr) {
@@ -187,13 +247,13 @@
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, driver_id, assigned_to, created_at')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .is('delivered_at', null)
         .gte('created_at', today.toISOString())
         .order('created_at', { ascending: true }),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .not('delivered_at', 'is', null)
         .gte('created_at', today.toISOString())
@@ -224,11 +284,35 @@
       return (lat && lng) ? { lat, lng } : null;
     }
 
+    // Geocoding on-demand: orders sin coords -> buscar con Nominatim + persistir.
+    // Limitado a 3 por tick para no saturar. Se reintenta en siguientes ticks.
+    const needGc = [...activeOrders, ...deliveredOrders].filter(o =>
+      !_resolveCoords(o) && o.delivery_address && !_geocodeAttempted.has(o.id)
+    ).slice(0, 3);
+    needGc.forEach(o => _geocodeAttempted.add(o.id));
+    if (needGc.length && window.geocodeAddress) {
+      (async () => {
+        for (const o of needGc) {
+          try {
+            const c = await window.geocodeAddress(o.delivery_address);
+            if (c && c.lat && c.lng) {
+              await _db.from('orders').update({ delivery_lat: c.lat, delivery_lng: c.lng }).eq('id', o.id);
+            }
+          } catch(_){}
+        }
+      })();
+    }
+
     // ── Cadete position markers ──
     const seen = new Set();
     cadetes.forEach(c => {
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
+      // C4 (2026-06-03): con un cadete seleccionado, los demás NO se ocultan — se
+      // atenúan (opacity baja) para no perder el contexto del mapa. El breadcrumb del
+      // no-seleccionado sí se limpia (ruido visual); el marker queda tenue.
+      const _dim = !!(_selectedCadeteId && c.id !== _selectedCadeteId);
+      if (_dim && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -241,7 +325,7 @@
         : '';
       const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
       const icon = L.divIcon({
-        className: '',
+        className: 'enc-cadete-marker',
         html: `<div style="position:relative;width:44px;height:44px">
           ${pulseRing}
           <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
@@ -255,9 +339,12 @@
         _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
         _fleetMarkers[c.id].setPopupContent(popupHtml);
       } else {
-        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: 1000 })
+        _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: _dim ? 200 : 1000 })
           .bindPopup(popupHtml).addTo(_map);
       }
+      _fleetMarkers[c.id].setOpacity(_dim ? 0.4 : 1); // C4: atenuar cadetes no seleccionados
+      // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
+      if (isRecent && !_dim) _updateBreadcrumb(c, color);
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
@@ -269,7 +356,7 @@
     // Active orders: numbered pins with cadete color + route lines
     const activeByCadete = {};
     activeOrders.forEach(o => {
-      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
       if (!activeByCadete[cId]) activeByCadete[cId] = [];
       activeByCadete[cId].push(o);
@@ -277,6 +364,7 @@
 
     for (const [cId, orders] of Object.entries(activeByCadete)) {
       const color = _getCadeteColor(cId);
+      const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const initial = (cadete?.name || '?').charAt(0);
       let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
@@ -294,14 +382,22 @@
           </div>`,
           iconSize: [30, 40], iconAnchor: [15, 40]
         });
+        const itemsHtml = _formatItems(o.items);
+        const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
+          ${_esc(o.delivery_address || '')}<br>
+          ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
+          <span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`;
         const m = L.marker([coords.lat, coords.lng], { icon })
-          .bindPopup(`<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>${_esc(o.delivery_address || '')}<br><span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`)
+          .bindPopup(popup)
           .addTo(_map);
+        if (_dimC) m.setOpacity(0.3); // C4: pedidos de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
+        _orderMarkers[o.id] = m;
+        if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
         if (prevLat && prevLng) {
           const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
-            { color, weight: 2.5, opacity: 0.45, dashArray: '8,6' }).addTo(_map);
+            { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
           _fleetDestMarkers.push(line);
         }
         prevLat = coords.lat; prevLng = coords.lng;
@@ -311,7 +407,7 @@
     // Delivered orders: checkmark pins, faded color, zone + $ info
     const deliveredByCadete = {};
     deliveredOrders.forEach(o => {
-      const cId = o.driver_id || cadetes.find(c => c.name === o.assigned_to)?.id;
+      const cId = _ownerIdOf(o, cadetes);
       if (!cId) return;
       if (!deliveredByCadete[cId]) deliveredByCadete[cId] = [];
       deliveredByCadete[cId].push(o);
@@ -319,6 +415,7 @@
 
     for (const [cId, orders] of Object.entries(deliveredByCadete)) {
       const color = _getCadeteColor(cId);
+      const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const cName = cadete?.name || '?';
       let runningTotal = 0;
@@ -333,7 +430,7 @@
         const surcharge = zone ? zone.surcharge : 0;
         const total = Number(o.total) || 0;
         runningTotal += total;
-        runningPay += 3000 + surcharge; // BASE_PAY + zone bonus
+        runningPay += 3500 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
 
         const icon = L.divIcon({
           className: '',
@@ -346,14 +443,19 @@
 
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const custName = _parseCustomerName(o);
+        const itemsHtml = _formatItems(o.items);
         const popup = `<b style="color:${color}">#${o.order_number}</b> &middot; ${_esc(custName)}<br>
           ${_esc(o.delivery_address || '')}<br>
           <span style="color:${zoneColor};font-weight:bold">${_esc(zoneName)}</span>${surcharge ? ` (+$${surcharge.toLocaleString('es-AR')})` : ''}<br>
           Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
+          ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
         const m = L.marker([coords.lat, coords.lng], { icon })
           .bindPopup(popup).addTo(_map);
+        if (_dimC) m.setOpacity(0.25); // C4: entregas de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
+        _orderMarkers[o.id] = m;
+        if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
       });
 
       // Summary tooltip on cadete marker
@@ -368,22 +470,67 @@
     }
   }
 
-  // ─── Heatmap tab ───────────────────────────────────────────
-  let _geocodingInProgress = false;
+  // ─── Sprint 5: breadcrumb del recorrido del cadete con snap-to-road ──
+  async function _updateBreadcrumb(cadete, color) {
+    if (_currentTab !== 'fleet') return;
+    try {
+      const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data: locs } = await _db.from('delivery_locations')
+        .select('latitude, longitude, created_at')
+        .eq('driver_id', cadete.id)
+        .gte('created_at', since)
+        .order('created_at', { ascending: true })
+        .limit(30);
 
-  function _initHeatmapTab() {
-    _renderBarrios(0.12, true);
-    document.getElementById('enc-heatmap-filters').classList.remove('hidden');
-    document.querySelectorAll('[data-enc-period]').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('[data-enc-period]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        _loadHeatmapData(btn.dataset.encPeriod);
-      };
-    });
-    _loadHeatmapData('all');
-    _startBackgroundGeocoding();
+      if (!locs || locs.length < 2) {
+        if (_breadcrumbLayers[cadete.id]) {
+          try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
+          delete _breadcrumbLayers[cadete.id];
+        }
+        return;
+      }
+
+      // Cache: si el último timestamp no cambió, reusar snap previo (no llamar Roads API)
+      const lastTs = locs[locs.length - 1].created_at;
+      const cacheKey = `${cadete.id}|${lastTs}|${locs.length}`;
+      let snappedPoints = _snapCache.get(cacheKey);
+
+      if (!snappedPoints) {
+        const points = locs
+          .map(l => [Number(l.latitude), Number(l.longitude)])
+          .filter(p => !Number.isNaN(p[0]) && !Number.isNaN(p[1]));
+        if (points.length < 2) return;
+        try {
+          const { data: snapResp } = await _db.functions.invoke('snap-to-road', { body: { points } });
+          snappedPoints = (snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length)
+            ? snapResp.snapped
+            : points;
+        } catch (e) {
+          snappedPoints = points;
+        }
+        _snapCache.set(cacheKey, snappedPoints);
+        // Limpiar cache vieja (mantener máx 20 entries)
+        if (_snapCache.size > 20) {
+          const firstKey = _snapCache.keys().next().value;
+          _snapCache.delete(firstKey);
+        }
+      }
+
+      // Reemplazar polyline previa
+      if (_breadcrumbLayers[cadete.id]) {
+        try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
+      }
+      _breadcrumbLayers[cadete.id] = L.polyline(snappedPoints, {
+        color, weight: 4, opacity: 0.65, smoothFactor: 1.5,
+        dashArray: null
+      }).addTo(_map);
+    } catch (e) {
+      console.warn('[breadcrumb]', e?.message);
+    }
   }
+
+  // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
+  let _geocodingInProgress = false;
 
   async function _loadHeatmapData(period) {
     document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
@@ -544,11 +691,895 @@
     }
 
     _geocodingInProgress = false;
-    // Reload data when done
-    if (_currentTab === 'heatmap') {
-      const activeBtn = document.querySelector('[data-enc-period].active');
-      _loadHeatmapData(activeBtn?.dataset.encPeriod || 'all');
+    if (_currentTab === 'intel') _loadIntelData();
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // INTEL TAB — Panel BI: dónde piden + cuándo + quién + cuánto
+  // ═════════════════════════════════════════════════════════════
+  let _intelLastData = { pedidos: [], cache: [] };
+
+  async function _initIntelTab() {
+    document.getElementById('enc-intel-filters').classList.remove('hidden');
+    document.getElementById('enc-intel-sidebar').classList.remove('hidden');
+    _renderBarrios(0.10, true);
+
+    // Filtros
+    ['intel-period','intel-day','intel-zone','intel-barrio','intel-cadete','intel-payment','intel-mapmode']
+      .forEach(id => { const el = document.getElementById(id); if (el) el.onchange = _loadIntelData; });
+    document.getElementById('intel-export').onclick = _exportIntelCSV;
+
+    // Tabs ranking
+    document.querySelectorAll('[data-intel-rank]').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('[data-intel-rank]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        _renderIntelRanking(_intelLastData, btn.dataset.intelRank);
+      };
+    });
+
+    await _populateIntelFilters();
+    await _loadIntelData();
+    _startBackgroundGeocoding();
+  }
+
+  async function _populateIntelFilters() {
+    const zSel = document.getElementById('intel-zone');
+    const bSel = document.getElementById('intel-barrio');
+    const cSel = document.getElementById('intel-cadete');
+
+    while (zSel.options.length > 1) zSel.remove(1);
+    (_zones || []).filter(z => !z.description || z.description !== 'barrio').forEach(z => {
+      const opt = document.createElement('option');
+      opt.value = z.id; opt.textContent = z.name;
+      zSel.appendChild(opt);
+    });
+
+    while (bSel.options.length > 1) bSel.remove(1);
+    (_zones || []).filter(z => z.description === 'barrio').forEach(b => {
+      const opt = document.createElement('option');
+      opt.value = b.id; opt.textContent = b.name;
+      bSel.appendChild(opt);
+    });
+
+    while (cSel.options.length > 1) cSel.remove(1);
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete','Cadete'])
+      .eq('is_active', true)
+      .order('name');
+    (cadetes || []).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id; opt.textContent = c.name;
+      cSel.appendChild(opt);
+    });
+  }
+
+  async function _loadIntelData() {
+    const period = document.getElementById('intel-period').value;
+    const day = document.getElementById('intel-day').value;
+    const zone = document.getElementById('intel-zone').value;
+    const barrio = document.getElementById('intel-barrio').value;
+    const cadete = document.getElementById('intel-cadete').value;
+    const payment = document.getElementById('intel-payment').value;
+    const mapMode = document.getElementById('intel-mapmode').value;
+
+    let q = _db.from('orders')
+      .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
+      .eq('delivery_type', 'delivery')
+      .eq('status', 'delivered');
+
+    if (day) {
+      const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
+      const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
+      q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
+    } else if (period !== 'all') {
+      const now = new Date();
+      const s = new Date(now);
+      if (period === 'week') s.setDate(s.getDate()-7);
+      else if (period === 'month') s.setMonth(s.getMonth()-1);
+      else if (period === '6months') s.setMonth(s.getMonth()-6);
+      else if (period === 'year') s.setFullYear(s.getFullYear()-1);
+      q = q.gte('delivered_at', s.toISOString());
     }
+    if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
+    if (cadete !== 'all') q = q.eq('driver_id', cadete);
+    if (payment !== 'all') {
+      if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+      else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+      else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+    }
+    q = q.limit(5000);
+
+    const { data: orders, error } = await q;
+    if (error) { console.error('[intel]', error); return; }
+    let pedidos = orders || [];
+
+    // Suplir lat/lng faltantes desde geocode_cache
+    const { data: cache } = await _db.from('geocode_cache')
+      .select('address_key, original_address, lat, lng, found')
+      .eq('found', true);
+    const cacheMap = {};
+    (cache || []).forEach(c => { cacheMap[c.address_key] = c; });
+    pedidos.forEach(o => {
+      if (!o.delivery_lat && o.delivery_address) {
+        const c = cacheMap[_normalizeKey(o.delivery_address)];
+        if (c) { o.delivery_lat = parseFloat(c.lat); o.delivery_lng = parseFloat(c.lng); }
+      }
+    });
+
+    // Filtro post-query: barrio (point-in-polygon)
+    if (barrio !== 'all') {
+      const b = (_zones || []).find(z => z.id === barrio);
+      if (b && b.polygon) {
+        pedidos = pedidos.filter(o => o.delivery_lat && _pointInBarrio([o.delivery_lat, o.delivery_lng], b));
+      }
+    }
+
+    _intelLastData = { pedidos, cache: cache || [], filters: { period, day, zone, barrio, cadete, payment, mapMode } };
+    _renderIntelKPIs(pedidos);
+    _renderIntelMap(_intelLastData, mapMode);
+    const activeRank = document.querySelector('[data-intel-rank].active')?.dataset.intelRank || 'barrios';
+    _renderIntelRanking(_intelLastData, activeRank);
+  }
+
+  function _renderIntelKPIs(pedidos) {
+    const el = document.getElementById('intel-kpis');
+    const total = pedidos.length;
+    const revenue = pedidos.reduce((s,o) => s + (Number(o.total)||0), 0);
+    const ticket = total ? Math.round(revenue / total) : 0;
+    const customers = new Set(pedidos.map(o => o.customer_id).filter(Boolean)).size;
+    const fmtMoney = (n) => n >= 1000000 ? '$' + (n/1000000).toFixed(1) + 'M' : n >= 1000 ? '$' + Math.round(n/1000) + 'k' : '$' + n;
+    const cards = [
+      { label: 'Pedidos', value: total.toLocaleString('es-AR'), color: '#3b82f6' },
+      { label: 'Revenue', value: fmtMoney(revenue), color: '#22c55e' },
+      { label: 'Ticket prom', value: '$' + ticket.toLocaleString('es-AR'), color: '#f59e0b' },
+      { label: 'Clientes', value: customers, color: '#a78bfa' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08)">
+        <div class="text-xs uppercase tracking-wider" style="color:#64748b">${c.label}</div>
+        <div class="text-base font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function _renderIntelMap(data, mode) {
+    const { pedidos, cache } = data;
+    if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
+    _heatMarkerGroup.clearLayers();
+    // Reset opacity de barrios (los repinta por barrio si modo es 'barrio')
+    _barrioLayers.forEach(bl => { try { bl.layer.setStyle({ fillOpacity: 0.10 }); } catch(_){} });
+
+    if (mode === 'heatmap') {
+      // Agrupar pedidos por dirección (lat/lng redondeado) para tener markers
+      // proporcionales al volumen — y NO mostrar puntos grises del cache que
+      // contaminan la vista cuando hay filtros (caso Cami: 54 reales vs 339 del cache).
+      const byPoint = new Map();
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        const k = `${o.delivery_lat.toFixed(5)}|${o.delivery_lng.toFixed(5)}`;
+        if (!byPoint.has(k)) byPoint.set(k, { lat: o.delivery_lat, lng: o.delivery_lng, count: 0, revenue: 0, addr: o.delivery_address });
+        const p = byPoint.get(k);
+        p.count++; p.revenue += Number(o.total) || 0;
+      });
+      const points = [...byPoint.values()];
+
+      // Heat layer
+      if (points.length && window.L.heatLayer) {
+        const heatData = points.map(p => [p.lat, p.lng, Math.min(p.count * 0.3, 1)]);
+        _heatLayer = L.heatLayer(heatData, {
+          radius: 28, blur: 20, maxZoom: 17, max: 1.0,
+          gradient: { 0.2:'#1e40af', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' }
+        }).addTo(_map);
+      }
+
+      // Markers individuales con (count) — solo de los pedidos filtrados
+      points.forEach(p => {
+        const sz = Math.min(8 + p.count * 2.5, 24);
+        const color = p.count >= 5 ? '#ef4444' : p.count >= 3 ? '#f59e0b' : '#3b82f6';
+        const label = p.count > 1 ? `(${p.count})` : '';
+        const icon = L.divIcon({
+          className: '', iconSize: [sz + (label ? 28 : 0), sz], iconAnchor: [sz/2, sz/2],
+          html: `<div style="display:flex;align-items:center;gap:3px">
+            <div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:0.85;border:1px solid rgba(255,255,255,0.3)"></div>
+            ${label ? `<span style="font-size:10px;font-weight:bold;color:${color};text-shadow:0 1px 3px rgba(0,0,0,0.8)">${label}</span>` : ''}
+          </div>`
+        });
+        const popup = `<b>${_esc(p.addr || '—')}</b><br><b>${p.count} pedido${p.count>1?'s':''}</b> · $${Math.round(p.revenue).toLocaleString('es-AR')}`;
+        L.marker([p.lat, p.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
+      });
+    } else if (mode === 'barrio') {
+      // Contar pedidos por barrio
+      const barrios = (_zones || []).filter(z => z.description === 'barrio');
+      const counts = new Map();
+      barrios.forEach(b => counts.set(b.id, 0));
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        for (const b of barrios) {
+          if (_pointInBarrio([o.delivery_lat, o.delivery_lng], b)) {
+            counts.set(b.id, (counts.get(b.id) || 0) + 1); break;
+          }
+        }
+      });
+      const max = Math.max(1, ...counts.values());
+      _barrioLayers.forEach(bl => {
+        const c = counts.get(bl.barrio.id) || 0;
+        const intensity = c / max;
+        try {
+          bl.layer.setStyle({
+            fillColor: _heatColor(intensity),
+            fillOpacity: 0.15 + intensity * 0.55,
+          });
+          bl.layer.bindTooltip(`<b>${bl.barrio.name}</b><br>${c} pedido${c===1?'':'s'}`, { sticky: true });
+        } catch(_){}
+      });
+    } else if (mode === 'zona') {
+      const zonas = (_zones || []).filter(z => !z.description || z.description !== 'barrio');
+      const counts = {};
+      pedidos.forEach(o => { if (o.delivery_zone_id) counts[o.delivery_zone_id] = (counts[o.delivery_zone_id] || 0) + 1; });
+      const max = Math.max(1, ...Object.values(counts));
+      zonas.forEach(z => {
+        if (z.polygon?.type !== 'circle') return;
+        const c = counts[z.id] || 0;
+        const intensity = c / max;
+        const center = z.polygon.center;
+        const radius = Number(z.polygon.radius);
+        L.circle(center, {
+          radius, color: _heatColor(intensity), weight: 2,
+          fillColor: _heatColor(intensity),
+          fillOpacity: 0.05 + intensity * 0.35,
+        }).bindTooltip(`<b>${z.name}</b><br>${c} pedido${c===1?'':'s'}`).addTo(_heatMarkerGroup);
+      });
+    } else if (mode === 'hora') {
+      // Color por hora del día (rampa azul→naranja→rojo)
+      pedidos.forEach(o => {
+        if (!o.delivery_lat) return;
+        const h = new Date(o.delivered_at).getHours();
+        const color = h >= 19 || h < 2 ? '#ef4444' : h >= 12 && h < 16 ? '#f59e0b' : h >= 16 && h < 19 ? '#a78bfa' : '#3b82f6';
+        L.circleMarker([o.delivery_lat, o.delivery_lng], {
+          radius: 5, color, weight: 1, fillColor: color, fillOpacity: 0.7
+        }).bindPopup(`#${o.order_number}<br>${o.delivered_at?.slice(11,16) || ''}<br>$${(Number(o.total)||0).toLocaleString('es-AR')}`).addTo(_heatMarkerGroup);
+      });
+    } else if (mode === 'clientes') {
+      // Mapa de los 1.134 clientes con direccion conocida (de Lucy + facturas).
+      // Color por retention_status: active verde, at_risk amarillo, churned rojo,
+      // new violeta, sin link a customer azul.
+      _loadLucyAddressesAndRender();
+    }
+  }
+
+  let _lucyAddrCache = null;
+  async function _loadLucyAddressesAndRender() {
+    if (!_lucyAddrCache) {
+      const { data, error } = await _db
+        .from('lucy_addresses')
+        .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
+        .eq('geocode_found', true)
+        .eq('in_gp_bbox', true)
+        .limit(2000);
+      if (error) { console.warn('[lucy_addresses]', error); return; }
+      _lucyAddrCache = data || [];
+    }
+
+    // Agrupar por (lat,lng) round 5 para markers proporcionales
+    const byPoint = new Map();
+    _lucyAddrCache.forEach(a => {
+      if (a.lat == null || a.lng == null) return;
+      const k = `${(+a.lat).toFixed(5)}|${(+a.lng).toFixed(5)}`;
+      if (!byPoint.has(k)) byPoint.set(k, { lat: +a.lat, lng: +a.lng, items: [] });
+      byPoint.get(k).items.push(a);
+    });
+
+    const RETENTION_COLOR = {
+      active:    '#22c55e',
+      new:       '#a78bfa',
+      at_risk:   '#f59e0b',
+      churned:   '#ef4444',
+      recovered: '#06b6d4',
+    };
+    const NO_LINK_COLOR = '#3b82f6';
+
+    // Heat layer base (densidad cruda)
+    if (window.L.heatLayer) {
+      const heat = [..._lucyAddrCache]
+        .filter(a => a.lat != null && a.lng != null)
+        .map(a => [+a.lat, +a.lng, 0.5]);
+      if (heat.length) {
+        _heatLayer = L.heatLayer(heat, {
+          radius: 22, blur: 18, maxZoom: 16, max: 1.0,
+          gradient: { 0.2:'#1e3a8a', 0.4:'#3b82f6', 0.6:'#22c55e', 0.8:'#f59e0b', 1.0:'#ef4444' },
+        }).addTo(_map);
+      }
+    }
+
+    // Markers por cluster — el dominante define color
+    let total = 0, conLink = 0;
+    byPoint.forEach(p => {
+      total += p.items.length;
+      const linked = p.items.filter(i => i.customer_id);
+      conLink += linked.length;
+
+      // dominante: primero busca status conocidos, fallback no_link
+      let dominantStatus = null;
+      if (linked.length) {
+        const counts = {};
+        linked.forEach(i => {
+          const s = i.customers?.retention_status || 'unknown';
+          counts[s] = (counts[s] || 0) + 1;
+        });
+        dominantStatus = Object.entries(counts).sort((a,b) => b[1]-a[1])[0][0];
+      }
+      const color = dominantStatus
+        ? (RETENTION_COLOR[dominantStatus] || NO_LINK_COLOR)
+        : NO_LINK_COLOR;
+
+      const sz = Math.min(7 + p.items.length * 2, 20);
+      const icon = L.divIcon({
+        className: '', iconSize: [sz, sz], iconAnchor: [sz/2, sz/2],
+        html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};opacity:0.85;border:1.5px solid rgba(255,255,255,0.4)"></div>`,
+      });
+
+      const sample = p.items[0];
+      const nombres = [...new Set(p.items.map(i => i.nombre).filter(Boolean))].slice(0, 3).join(', ');
+      const ordenes = linked.reduce((s, i) => s + (i.customers?.total_orders || 0), 0);
+      const gasto = linked.reduce((s, i) => s + Number(i.customers?.total_spent || 0), 0);
+      const popup = `
+        <div style="min-width:220px">
+          <b>${_esc(sample.address_geocoded || sample.address_raw)}</b><br>
+          ${nombres ? `<i>${_esc(nombres)}${p.items.length > 3 ? '...' : ''}</i><br>` : ''}
+          ${p.items.length} cliente${p.items.length === 1 ? '' : 's'} ·
+          ${linked.length}/${p.items.length} con activity<br>
+          ${dominantStatus ? `Estado dominante: <b style="color:${color}">${dominantStatus}</b><br>` : ''}
+          ${ordenes > 0 ? `Pedidos totales: ${ordenes}<br>` : ''}
+          ${gasto > 0 ? `Gasto: $${Math.round(gasto).toLocaleString('es-AR')}<br>` : ''}
+          ${sample.zone_id ? `Zona ${sample.zone_id} · ${sample.distance_m}m` : ''}
+        </div>`;
+      L.marker([p.lat, p.lng], { icon }).bindPopup(popup).addTo(_heatMarkerGroup);
+    });
+
+    // Update KPIs en sidebar
+    const kpiEl = document.getElementById('intel-kpis');
+    if (kpiEl) {
+      const fmtMoney = (n) => n >= 1000000 ? '$' + (n/1000000).toFixed(1) + 'M' : n >= 1000 ? '$' + Math.round(n/1000) + 'k' : '$' + n;
+      const totalGasto = _lucyAddrCache.reduce((s,a) => s + Number(a.customers?.total_spent || 0), 0);
+      kpiEl.innerHTML = [
+        { label: 'Direcciones', value: total.toLocaleString('es-AR'), color: '#3b82f6' },
+        { label: 'Con activity', value: conLink.toLocaleString('es-AR'), color: '#22c55e' },
+        { label: 'Sin activity', value: (total - conLink).toLocaleString('es-AR'), color: '#a78bfa' },
+        { label: 'Gasto total', value: fmtMoney(totalGasto), color: '#f59e0b' },
+      ].map(c => `
+        <div class="p-2 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08)">
+          <div class="text-xs uppercase tracking-wider" style="color:#64748b">${c.label}</div>
+          <div class="text-base font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+        </div>`).join('');
+    }
+  }
+
+  function _heatColor(t) {
+    // 0=azul, 0.5=verde/amarillo, 1=rojo
+    if (t < 0.25) return '#1e40af';
+    if (t < 0.5) return '#3b82f6';
+    if (t < 0.7) return '#22c55e';
+    if (t < 0.9) return '#f59e0b';
+    return '#ef4444';
+  }
+
+  function _pointInBarrio(latlng, barrio) {
+    if (!barrio.polygon) return false;
+    if (barrio.polygon.type === 'rectangle' && barrio.polygon.bounds) {
+      const [[s, w], [n, e]] = barrio.polygon.bounds;
+      return latlng[0] >= Math.min(s,n) && latlng[0] <= Math.max(s,n) && latlng[1] >= Math.min(w,e) && latlng[1] <= Math.max(w,e);
+    }
+    if (Array.isArray(barrio.polygon)) {
+      return _pointInPolygon(latlng, barrio.polygon);
+    }
+    return false;
+  }
+
+  function _pointInPolygon(point, vs) {
+    const x = point[0], y = point[1];
+    let inside = false;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+      const xi = vs[i][0], yi = vs[i][1];
+      const xj = vs[j][0], yj = vs[j][1];
+      const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function _renderIntelRanking(data, mode) {
+    const el = document.getElementById('intel-rank-content');
+    const { pedidos } = data;
+    if (!pedidos.length) {
+      el.innerHTML = '<div class="text-xs text-slate-500 p-3 text-center">Sin pedidos en el filtro</div>';
+      return;
+    }
+    if (mode === 'barrios') return el.innerHTML = _rankBarrios(pedidos);
+    if (mode === 'zonas') return el.innerHTML = _rankZonas(pedidos);
+    if (mode === 'horas') return el.innerHTML = _rankHoras(pedidos);
+    if (mode === 'dias') return el.innerHTML = _rankDias(pedidos);
+    if (mode === 'cadetes') return el.innerHTML = _rankCadetes(pedidos);
+    if (mode === 'clientes') return el.innerHTML = _rankClientes(pedidos);
+    if (mode === 'pagos') return el.innerHTML = _rankPagos(pedidos);
+  }
+
+  // Helper: tabla de ranking genérica
+  function _rankTable(rows, headers) {
+    const head = headers.map(h => `<th class="text-xs text-slate-500 font-semibold px-2 py-1.5" style="text-align:${h.a||'left'}">${h.t}</th>`).join('');
+    const body = rows.map(r => `<tr class="border-t border-white/5 hover:bg-white/5">${r.map((cell, i) => `<td class="text-xs text-slate-300 px-2 py-1.5" style="text-align:${headers[i]?.a||'left'}">${cell}</td>`).join('')}</tr>`).join('');
+    return `<table style="width:100%;border-collapse:collapse"><thead style="background:rgba(255,255,255,0.04)"><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  function _rankBarrios(pedidos) {
+    const barrios = (_zones || []).filter(z => z.description === 'barrio');
+    const stats = {};
+    barrios.forEach(b => stats[b.id] = { name: b.name, count: 0, revenue: 0 });
+    let sin = 0;
+    pedidos.forEach(o => {
+      if (!o.delivery_lat) { sin++; return; }
+      let matched = false;
+      for (const b of barrios) {
+        if (_pointInBarrio([o.delivery_lat, o.delivery_lng], b)) {
+          stats[b.id].count++; stats[b.id].revenue += Number(o.total) || 0; matched = true; break;
+        }
+      }
+      if (!matched) sin++;
+    });
+    const arr = Object.values(stats).filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    if (sin > 0) arr.push({ name: '(fuera de barrios)', count: sin, revenue: 0 });
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Barrio'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankZonas(pedidos) {
+    const zonas = (_zones || []).filter(z => !z.description || z.description !== 'barrio');
+    const map = new Map(zonas.map(z => [z.id, { name: z.name, surcharge: z.surcharge, count: 0, revenue: 0 }]));
+    let sin = 0;
+    pedidos.forEach(o => {
+      if (!o.delivery_zone_id || !map.has(o.delivery_zone_id)) { sin++; return; }
+      const s = map.get(o.delivery_zone_id);
+      s.count++; s.revenue += Number(o.total) || 0;
+    });
+    const arr = [...map.values()].filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    if (sin > 0) arr.push({ name: '(sin zona)', count: sin, revenue: 0 });
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Zona'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankHoras(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.delivered_at) return;
+      const h = new Date(o.delivered_at).getHours();
+      if (!stats[h]) stats[h] = { count: 0, revenue: 0 };
+      stats[h].count++; stats[h].revenue += Number(o.total) || 0;
+    });
+    const arr = Object.entries(stats).map(([h, v]) => ({ hour: parseInt(h, 10), ...v })).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [`${String(s.hour).padStart(2,'0')}:00–${String((s.hour+1)%24).padStart(2,'0')}:00`, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Franja horaria'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankDias(pedidos) {
+    const dias = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+    const stats = dias.map(d => ({ name: d, count: 0, revenue: 0 }));
+    pedidos.forEach(o => {
+      if (!o.delivered_at) return;
+      const d = new Date(o.delivered_at).getDay();
+      stats[d].count++; stats[d].revenue += Number(o.total) || 0;
+    });
+    const arr = stats.filter(s => s.count > 0).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Día'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankCadetes(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.driver_id) return;
+      if (!stats[o.driver_id]) stats[o.driver_id] = { count: 0, revenue: 0 };
+      stats[o.driver_id].count++; stats[o.driver_id].revenue += Number(o.total) || 0;
+    });
+    // Resolver nombres: usamos _zones... no, _zones es zonas. Necesitamos el dropdown de cadetes.
+    const cadeteNames = {};
+    document.querySelectorAll('#intel-cadete option').forEach(opt => { if (opt.value !== 'all') cadeteNames[opt.value] = opt.textContent; });
+    const arr = Object.entries(stats).map(([id, v]) => ({ name: cadeteNames[id] || id.slice(0,8), ...v })).sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Cadete'},{t:'Entregas',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankClientes(pedidos) {
+    const stats = {};
+    pedidos.forEach(o => {
+      if (!o.customer_id) return;
+      if (!stats[o.customer_id]) stats[o.customer_id] = { name: o.customers?.name || '—', count: 0, revenue: 0 };
+      stats[o.customer_id].count++; stats[o.customer_id].revenue += Number(o.total) || 0;
+    });
+    const arr = Object.values(stats).sort((a,b) => b.revenue - a.revenue).slice(0, 25);
+    return _rankTable(
+      arr.map(s => [s.name, s.count, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Cliente'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _rankPagos(pedidos) {
+    const buckets = { 'Efectivo': 0, 'MercadoPago': 0, 'Transferencia': 0, 'Otro': 0 };
+    const rev = { 'Efectivo': 0, 'MercadoPago': 0, 'Transferencia': 0, 'Otro': 0 };
+    pedidos.forEach(o => {
+      const m = (o.payment_method || '').toLowerCase();
+      let k = 'Otro';
+      if (['cash','efectivo'].includes(m)) k = 'Efectivo';
+      else if (['mercadopago','qr'].includes(m)) k = 'MercadoPago';
+      else if (['transfer','transferencia'].includes(m)) k = 'Transferencia';
+      buckets[k]++; rev[k] += Number(o.total) || 0;
+    });
+    const total = pedidos.length || 1;
+    const arr = Object.keys(buckets).filter(k => buckets[k] > 0)
+      .map(k => ({ name: k, count: buckets[k], revenue: rev[k], pct: Math.round(buckets[k] * 100 / total) }))
+      .sort((a,b) => b.count - a.count);
+    return _rankTable(
+      arr.map(s => [s.name, `${s.count} (${s.pct}%)`, '$' + Math.round(s.revenue).toLocaleString('es-AR')]),
+      [{t:'Método'},{t:'Pedidos',a:'right'},{t:'Revenue',a:'right'}]
+    );
+  }
+
+  function _exportIntelCSV() {
+    const { pedidos } = _intelLastData;
+    if (!pedidos.length) return;
+    const headers = ['fecha','hora','order','cadete_id','cliente','direccion','lat','lng','zone_id','total','metodo'];
+    const cadeteNames = {};
+    document.querySelectorAll('#intel-cadete option').forEach(opt => { if (opt.value !== 'all') cadeteNames[opt.value] = opt.textContent; });
+    const lines = [headers.join(',')];
+    for (const o of pedidos) {
+      const dt = o.delivered_at ? new Date(o.delivered_at) : null;
+      const fecha = dt ? dt.toISOString().slice(0,10) : '';
+      const hora = dt ? dt.toTimeString().slice(0,5) : '';
+      lines.push([
+        fecha, hora, o.order_number,
+        `"${(cadeteNames[o.driver_id] || '').replace(/"/g,'""')}"`,
+        `"${(o.customers?.name || '').replace(/"/g,'""')}"`,
+        `"${(o.delivery_address || '').replace(/"/g,'""')}"`,
+        o.delivery_lat || '', o.delivery_lng || '',
+        o.delivery_zone_id || '',
+        o.total, o.payment_method || ''
+      ].join(','));
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `intel_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // ═════════════════════════════════════════════════════════════
+  // HISTÓRICO TAB — Cierres de cadetes (item 4 backlog 5may)
+  // ═════════════════════════════════════════════════════════════
+  let _histLastData = []; // cache para export CSV
+
+  async function _initHistoricoTab() {
+    document.getElementById('enc-historico-panel').classList.remove('hidden');
+
+    const ids = ['hist-view','hist-range','hist-day','hist-shift','hist-cadete','hist-payment','hist-zone'];
+    ids.forEach(id => { document.getElementById(id).onchange = _loadHistoricoData; });
+    document.getElementById('hist-export').onclick = _exportHistoricoCSV;
+
+    // Toggle filtros pago/zona según vista (solo aplican en "Por pedido")
+    document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
+    _updateHistoricoVisibility();
+
+    // Popular dropdown cadetes — vaciar siempre (sin "if length<=1")
+    // Sin esto, si una sesión vieja ya populó con duplicados, quedaban en cache.
+    const cadeteSel = document.getElementById('hist-cadete');
+    const cadeteSelected = cadeteSel.value;
+    while (cadeteSel.options.length > 1) cadeteSel.remove(1);
+    const { data: activos } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete', 'Cadete'])
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+    (activos || []).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.name;
+      cadeteSel.appendChild(opt);
+    });
+    // Restaurar selección si sigue siendo válida
+    if (cadeteSelected && [...cadeteSel.options].some(o => o.value === cadeteSelected)) {
+      cadeteSel.value = cadeteSelected;
+    }
+
+    // Popular dropdown zonas (mismo patrón)
+    const zoneSel = document.getElementById('hist-zone');
+    const zoneSelected = zoneSel.value;
+    while (zoneSel.options.length > 1) zoneSel.remove(1);
+    (_zones || []).forEach(z => {
+      const opt = document.createElement('option');
+      opt.value = z.id;
+      opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
+      zoneSel.appendChild(opt);
+    });
+    if (zoneSelected && [...zoneSel.options].some(o => o.value === zoneSelected)) {
+      zoneSel.value = zoneSelected;
+    }
+
+    _loadHistoricoData();
+  }
+
+  function _updateHistoricoVisibility() {
+    const view = document.getElementById('hist-view').value;
+    const isPedidos = view === 'pedidos';
+    document.getElementById('hist-payment').classList.toggle('hidden', !isPedidos);
+    document.getElementById('hist-zone').classList.toggle('hidden', !isPedidos);
+  }
+
+  // Filtro de fecha: maneja DATE (delivery_settlements.date) vs TIMESTAMPTZ (orders.delivered_at)
+  // Para DATE: comparación exacta (.eq).
+  // Para TIMESTAMPTZ: rango del día en zona Argentina (UTC-3) para no perder pedidos
+  // entregados en la madrugada del día siguiente UTC.
+  function _histDateFilter(query, dayValue, range, dateField) {
+    if (dayValue) {
+      if (dateField === 'date') {
+        // Columna DATE → comparación exacta del día YYYY-MM-DD
+        query = query.eq(dateField, dayValue);
+      } else {
+        // Columna TIMESTAMPTZ → rango de 24h en ART
+        const startUtc = new Date(`${dayValue}T00:00:00-03:00`).toISOString();
+        const endUtc = new Date(`${dayValue}T23:59:59-03:00`).toISOString();
+        query = query.gte(dateField, startUtc).lte(dateField, endUtc);
+      }
+    } else if (range !== 'all') {
+      const days = parseInt(range, 10);
+      const since = new Date();
+      since.setDate(since.getDate() - days);
+      since.setHours(0, 0, 0, 0);
+      query = query.gte(dateField, since.toISOString().slice(0, 10));
+    }
+    return query;
+  }
+
+  async function _loadHistoricoData() {
+    const view = document.getElementById('hist-view').value;
+    const range = document.getElementById('hist-range').value;
+    const dayValue = document.getElementById('hist-day').value;
+    const shiftFilter = document.getElementById('hist-shift').value;
+    const cadeteFilter = document.getElementById('hist-cadete').value;
+    const paymentFilter = document.getElementById('hist-payment').value;
+    const zoneFilter = document.getElementById('hist-zone').value;
+
+    // Cadetes activos para name lookup
+    const { data: cadetes } = await _db.from('staff')
+      .select('id, name')
+      .in('role', ['cadete', 'Cadete'])
+      .eq('is_active', true);
+    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+
+    if (view === 'cierres') {
+      let q = _db.from('delivery_settlements')
+        .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
+        .order('date', { ascending: false }).order('created_at', { ascending: false });
+      q = _histDateFilter(q, dayValue, range, 'date');
+      if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
+      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+      const { data: rows, error } = await q;
+      if (error) { console.error('[hist cierres]', error); return; }
+      const enriched = (rows || []).map(r => ({ ...r, cadete_name: nameMap.get(r.driver_id) || 'Desconocido' }));
+      _histLastData = enriched;
+      _histLastView = 'cierres';
+      _renderCierresSummary(enriched);
+      _renderCierresTable(enriched);
+    } else {
+      // Por pedido: ordenes delivered con cadete + zona + método
+      let q = _db.from('orders')
+        .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
+        .eq('delivery_type', 'delivery').eq('status', 'delivered')
+        .not('driver_id', 'is', null)
+        .order('delivered_at', { ascending: false });
+      q = _histDateFilter(q, dayValue, range, 'delivered_at');
+      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+      if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
+      if (paymentFilter !== 'all') {
+        if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+        else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+        else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+      }
+      const { data: rows, error } = await q;
+      if (error) { console.error('[hist pedidos]', error); return; }
+      let enriched = (rows || []).map(r => ({
+        ...r,
+        cadete_name: nameMap.get(r.driver_id) || 'Sin asignar',
+        zone_obj: zoneNameMap.get(r.delivery_zone_id),
+        shift_calc: _shiftForOrder(r),
+      }));
+      // Filtro de turno post-query (porque shift no está en orders)
+      if (shiftFilter !== 'all') enriched = enriched.filter(r => r.shift_calc === shiftFilter);
+      _histLastData = enriched;
+      _histLastView = 'pedidos';
+      _renderPedidosSummary(enriched);
+      _renderPedidosTable(enriched);
+    }
+  }
+  let _histLastView = 'cierres';
+
+  function _renderCierresSummary(rows) {
+    const el = document.getElementById('hist-summary');
+    const totalCierres = rows.length;
+    const totalEntregas = rows.reduce((s, r) => s + (r.total_deliveries || 0), 0);
+    const totalCash = rows.reduce((s, r) => s + (r.cash_collected || 0), 0);
+    const totalPagado = rows.reduce((s, r) => s + (r.base_pay || 0) + (r.zone_bonuses || 0), 0);
+    const cards = [
+      { label: 'Cierres', value: totalCierres, color: '#a78bfa' },
+      { label: 'Entregas', value: totalEntregas, color: '#3b82f6' },
+      { label: 'Pagado a cadetes', value: '$' + totalPagado.toLocaleString('es-AR'), color: '#22c55e' },
+      { label: 'Cash recolectado', value: '$' + totalCash.toLocaleString('es-AR'), color: '#f59e0b' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
+        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
+        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  // Tabla con columnas alineadas correctamente (table-layout fixed para evitar drift).
+  function _renderCierresTable(rows) {
+    const el = document.getElementById('hist-table-wrap');
+    if (!rows.length) {
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango seleccionado</div>';
+      return;
+    }
+    const cols = [
+      { h: 'Fecha', a: 'left', w: '100px' },
+      { h: 'Turno', a: 'left', w: '90px' },
+      { h: 'Cadete', a: 'left', w: 'auto' },
+      { h: 'Entregas', a: 'right', w: '80px' },
+      { h: 'Base', a: 'right', w: '90px' },
+      { h: 'Bonus', a: 'right', w: '90px' },
+      { h: 'Cash', a: 'right', w: '100px' },
+      { h: 'Transfer', a: 'right', w: '100px' },
+      { h: 'MP', a: 'right', w: '100px' },
+      { h: 'Balance', a: 'right', w: '100px' },
+    ];
+    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
+    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
+    const rowHtml = rows.map(r => {
+      const shift = r.shift === 'mediodia' ? 'Mediodía' : r.shift === 'noche' ? 'Noche' : 'Manual';
+      const shiftBg = r.shift === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
+      const shiftFg = r.shift === 'mediodia' ? '#f59e0b' : r.shift === 'noche' ? '#818cf8' : '#94a3b8';
+      const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
+      return `<tr class="border-t border-white/5 hover:bg-white/5">
+        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
+        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
+        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">${r.total_deliveries}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-emerald-300 px-3 py-2" style="text-align:right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-purple-300 px-3 py-2" style="text-align:right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm text-cyan-300 px-3 py-2" style="text-align:right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
+        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+  }
+
+  function _renderPedidosSummary(rows) {
+    const el = document.getElementById('hist-summary');
+    const total = rows.length;
+    const totalCash = rows.filter(r => ['cash','efectivo'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const totalMp = rows.filter(r => ['mercadopago','qr'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const totalTransfer = rows.filter(r => ['transfer','transferencia'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
+    const cards = [
+      { label: 'Pedidos', value: total, color: '#a78bfa' },
+      { label: 'Efectivo', value: '$' + totalCash.toLocaleString('es-AR'), color: '#22c55e' },
+      { label: 'MercadoPago', value: '$' + totalMp.toLocaleString('es-AR'), color: '#38bdf8' },
+      { label: 'Transferencia', value: '$' + totalTransfer.toLocaleString('es-AR'), color: '#a78bfa' },
+    ];
+    el.innerHTML = cards.map(c => `
+      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
+        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
+        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
+      </div>
+    `).join('');
+  }
+
+  function _renderPedidosTable(rows) {
+    const el = document.getElementById('hist-table-wrap');
+    if (!rows.length) {
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin pedidos en el rango/filtros seleccionados</div>';
+      return;
+    }
+    const cols = [
+      { h: 'Fecha', a: 'left', w: '90px' },
+      { h: 'Hora', a: 'left', w: '70px' },
+      { h: 'Turno', a: 'left', w: '90px' },
+      { h: 'Cadete', a: 'left', w: '100px' },
+      { h: '#', a: 'left', w: '60px' },
+      { h: 'Dirección', a: 'left', w: 'auto' },
+      { h: 'Zona', a: 'left', w: '120px' },
+      { h: 'Método', a: 'left', w: '100px' },
+      { h: 'Total', a: 'right', w: '100px' },
+    ];
+    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
+    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
+    const rowHtml = rows.map(r => {
+      const dt = r.delivered_at ? new Date(r.delivered_at) : null;
+      const fecha = dt ? dt.toISOString().slice(0,10) : '';
+      const hora = dt ? dt.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : '';
+      const shift = r.shift_calc === 'mediodia' ? 'Mediodía' : r.shift_calc === 'noche' ? 'Noche' : '—';
+      const shiftBg = r.shift_calc === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift_calc === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
+      const shiftFg = r.shift_calc === 'mediodia' ? '#f59e0b' : r.shift_calc === 'noche' ? '#818cf8' : '#94a3b8';
+      const z = r.zone_obj;
+      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded text-xs" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-xs text-slate-600">—</span>';
+      const pCat = _payCategory(r.payment_method);
+      const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+      const pLabel = pCat === 'efectivo' ? 'Efectivo' : pCat === 'mercadopago' ? 'MP' : 'Transfer';
+      return `<tr class="border-t border-white/5 hover:bg-white/5">
+        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${fecha}</td>
+        <td class="text-sm text-slate-400 px-3 py-2 whitespace-nowrap">${hora}</td>
+        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
+        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
+        <td class="text-sm text-slate-400 px-3 py-2">#${r.order_number}</td>
+        <td class="text-sm text-slate-300 px-3 py-2 truncate">${_esc(r.delivery_address || '—')}</td>
+        <td class="px-3 py-2">${zBadge}</td>
+        <td class="text-sm px-3 py-2" style="color:${pColor}">${pLabel}</td>
+        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${pColor}">$${(Number(r.total)||0).toLocaleString('es-AR')}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+  }
+
+  function _exportHistoricoCSV() {
+    if (!_histLastData.length) return;
+    let headers, rowsCsv;
+    if (_histLastView === 'cierres') {
+      headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
+      rowsCsv = _histLastData.map(r => [
+        r.date,
+        r.shift || 'manual',
+        `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
+        r.total_deliveries, r.base_pay, r.zone_bonuses,
+        r.cash_collected, r.transfer_collected, r.mp_collected, r.other_collected,
+        r.balance,
+        `"${(r.notes||'').replace(/"/g,'""')}"`,
+      ].join(','));
+    } else {
+      headers = ['fecha','hora','turno','cadete','order','direccion','zona','metodo','total'];
+      rowsCsv = _histLastData.map(r => {
+        const dt = r.delivered_at ? new Date(r.delivered_at) : null;
+        const fecha = dt ? dt.toISOString().slice(0,10) : '';
+        const hora = dt ? dt.toTimeString().slice(0,5) : '';
+        const zone = r.zone_obj ? r.zone_obj.name : '';
+        return [
+          fecha, hora, r.shift_calc || '',
+          `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
+          r.order_number,
+          `"${(r.delivery_address||'').replace(/"/g,'""')}"`,
+          `"${zone.replace(/"/g,'""')}"`,
+          r.payment_method || '',
+          r.total,
+        ].join(',');
+      });
+    }
+    const blob = new Blob([[headers.join(','), ...rowsCsv].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `historico_${_histLastView}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   // ═════════════════════════════════════════════════════════════
@@ -848,17 +1879,33 @@
     }
     el.innerHTML = circleZones.map(z => {
       return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-full" style="background:${z.color}"></div>
-          <span class="text-sm text-slate-200">${_esc(z.name)}</span>
-          <span class="text-xs text-slate-500">${z.polygon.radius}m</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-3 h-3 rounded-full shrink-0" style="background:${z.color}"></div>
+          <span class="text-sm text-slate-200 truncate">${_esc(z.name)}</span>
+          <button onclick="EncargadoModule._editZoneRadius('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros">${z.polygon.radius}m</button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0">
           <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
-          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$ Precio</button>
+          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$</button>
+          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Eliminar">×</button>
         </div>
       </div>`;
     }).join('');
+  }
+
+  async function _editZoneRadius(id) {
+    const z = _zones.find(z => z.id === id);
+    if (!z || !z.polygon || z.polygon.type !== 'circle') return;
+    const input = prompt(`Metros de "${z.name}" (radio desde el local):`, z.polygon.radius);
+    if (input === null) return;
+    const r = parseInt(input, 10);
+    if (!r || r < 100 || r > 20000) { alert('Ingresá un número entre 100 y 20000'); return; }
+    const newPolygon = { ...z.polygon, radius: r };
+    const { error } = await _db.from('delivery_zones').update({ polygon: newPolygon }).eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    await _loadZones();
+    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
+    _showToast(`${z.name}: ${r}m`);
   }
 
   async function _saveZone(data) {
@@ -1054,8 +2101,9 @@
 
       cadeteEl.innerHTML = cadetes.map(c => {
         const color = _getCadeteColor(c.id);
-        const myActive = active.filter(o => o.driver_id === c.id || o.assigned_to === c.name).length;
-        const myDone = delivered.filter(o => o.driver_id === c.id || o.assigned_to === c.name);
+        const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
+        const myActive = active.filter(mine).length;
+        const myDone = delivered.filter(mine);
         const myTotal = myDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
 
         // GPS signal indicator
@@ -1109,6 +2157,18 @@
     if (o.customer_notes) { const m = o.customer_notes.match(/Nombre:\s*([^|\n]+)/i); if (m) return m[1].trim(); }
     return o.customers?.name || 'Cliente';
   }
+  function _formatItems(items) {
+    let arr = items;
+    if (typeof items === 'string') { try { arr = JSON.parse(items); } catch(_) { return _esc(items); } }
+    if (!Array.isArray(arr) || !arr.length) return '';
+    const lines = arr.slice(0, 8).map(it => {
+      const q = it.quantity || it.qty || 1;
+      const name = it.name || it.product_name || it.title || 'Item';
+      return `${q}× ${_esc(String(name))}`;
+    });
+    const more = arr.length > 8 ? `<br>&hellip; +${arr.length - 8} más` : '';
+    return lines.join('<br>') + more;
+  }
   function _showToast(msg) {
     const old = document.querySelector('.toast');
     if (old) old.remove();
@@ -1120,32 +2180,56 @@
   }
 
   // ─── Cadete Detail Panel (cierre de caja) ──────────────────
-  const BASE_PAY = 3000;
+  // Fallback si el cadete no tiene staff.trip_fee cargado en DB.
+  // Hasta el 2026-05-02 esta constante era $3000 hardcoded y la rendición
+  // del encargado no reflejaba el aumento a $3500 que sí mostraba la vista
+  // mobile del cadete (que sí leía staff.trip_fee). Caso real Cami 2 may.
+  const BASE_PAY_FALLBACK = 3500;
 
-  async function _openCadeteDetail(cadeteId) {
+  // CAD-BL-5: el filtro de turno se mantiene entre re-aperturas del panel.
+  let _cadeteDetailShift = null; // null = todavía no se eligió, _openCadeteDetail usa _currentShift()
+
+  async function _openCadeteDetail(cadeteId, shiftOverride) {
     const panel = document.getElementById('enc-cadete-detail');
     const body = document.getElementById('enc-det-body');
     if (!panel || !body) return;
+
+    // Determinar shift activo: explícito > anterior > current shift por hora
+    const shiftFilter = shiftOverride !== undefined
+      ? shiftOverride
+      : (_cadeteDetailShift !== null ? _cadeteDetailShift : _currentShift());
+    _cadeteDetailShift = shiftFilter;
 
     const color = _getCadeteColor(cadeteId);
 
     // Fetch cadete info first (need name for order query)
     const { data: cadete } = await _db.from('staff')
-      .select('id, name, phone, driver_status, last_location_at')
+      .select('id, name, phone, driver_status, last_location_at, trip_fee')
       .eq('id', cadeteId).single();
     if (!cadete) return;
+    const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
 
     // Then fetch orders using cadete name
     const today = new Date(); today.setHours(0,0,0,0);
     const { data: allOrders } = await _db.from('orders')
-      .select('id, order_number, delivery_address, customer_notes, total, payment_method, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
       .gte('created_at', today.toISOString())
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
       .order('created_at', { ascending: true });
-    const orders = allOrders || [];
+    // Filtro de unicidad: si tiene driver_id, debe ser exactamente este cadete.
+    // Si no tiene driver_id, confiamos en assigned_to === cadete.name.
+    const ordersAll = (allOrders || []).filter(o => o.driver_id ? o.driver_id === cadeteId : o.assigned_to === cadete.name);
+    // Filtro de turno: si shift='all' no filtra; si 'mediodia'/'noche' filtra por _shiftForOrder
+    const orders = (shiftFilter === 'all')
+      ? ordersAll
+      : ordersAll.filter(o => _shiftForOrder(o) === shiftFilter);
     const delivered = orders.filter(o => o.delivered_at);
     const active = orders.filter(o => !o.delivered_at);
+
+    // Filtrar el mapa a este cadete
+    _selectedCadeteId = cadeteId;
+    _updateFleet();
 
     // Header
     document.getElementById('enc-det-avatar').style.background = color;
@@ -1166,36 +2250,50 @@
       counts[cat]++;
     });
 
-    // Zone bonuses
+    // Zone bonuses/penalties (incluye surcharges negativos como Zona 0 = -$500)
     let zoneBonuses = 0;
     const zoneDetails = [];
     delivered.forEach(o => {
       if (o.delivery_zone_id) {
         const z = _zones.find(z => z.id === o.delivery_zone_id);
-        if (z && z.surcharge > 0) {
+        if (z && z.surcharge !== 0) {
           zoneBonuses += z.surcharge;
           zoneDetails.push({ order: o.order_number, zone: z.name, surcharge: z.surcharge, color: z.color });
         }
       }
     });
 
-    const basePay = delivered.length * BASE_PAY;
+    const basePay = delivered.length * cadeteTripFee;
     const cashTotal = totals.efectivo;
     const balance = cashTotal - basePay - zoneBonuses;
 
     // Build HTML
     let html = '';
 
-    // Active orders
+    // Active orders (con botón ✏️ para editar dirección — item 2b)
     if (active.length) {
       html += `<div class="mb-3 p-2.5 rounded-lg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2)">
         <div class="text-xs text-amber-400 font-semibold mb-1">En curso (${active.length})</div>
-        ${active.map(o => `<div class="text-xs text-slate-300 py-0.5">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '')}</div>`).join('')}
+        ${active.map(o => `<div class="flex items-center gap-2 py-0.5 px-1 rounded hover:bg-white/5">
+          <div class="flex-1 min-w-0 text-xs text-slate-300 cursor-pointer truncate" data-order-id="${o.id}">#${o.order_number} &middot; ${_esc(_parseCustomerName(o))} &middot; ${_esc(o.delivery_address || '(sin dirección)')}</div>
+          <button data-edit-addr="${o.id}" title="Editar dirección" class="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 shrink-0">✏️</button>
+        </div>`).join('')}
       </div>`;
     }
 
+    // CAD-BL-5: pills de turno (mediodía / noche / todo)
+    const shiftPills = [
+      { key: 'mediodia', label: 'Mediodía' },
+      { key: 'noche', label: 'Noche' },
+      { key: 'all', label: 'Todo el día' }
+    ];
+    html += `<div class="flex gap-1 mb-2">${shiftPills.map(s => `
+      <button data-shift-pill="${s.key}" class="text-xs px-2 py-1 rounded font-semibold transition ${shiftFilter === s.key ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">${s.label}</button>
+    `).join('')}</div>`;
+
     // Delivered summary
-    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas hoy: ${delivered.length}</div>`;
+    const turnoLabel = shiftFilter === 'mediodia' ? 'mediodía' : shiftFilter === 'noche' ? 'noche' : 'todo el día';
+    html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas (${turnoLabel}): ${delivered.length}</div>`;
 
     // Payment breakdown
     const payCats = [
@@ -1220,17 +2318,21 @@
         <span>Efectivo cobrado</span><span class="font-semibold">$${cashTotal.toLocaleString('es-AR')}</span>
       </div>
       <div class="flex justify-between text-sm text-red-400 mb-1">
-        <span>Base ${delivered.length} entregas x $${BASE_PAY.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
+        <span>Base ${delivered.length} entregas x $${cadeteTripFee.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
       </div>`;
-    if (zoneBonuses > 0) {
-      html += `<div class="flex justify-between text-sm text-red-400 mb-1">
-        <span>Extras por zona</span><span>-$${zoneBonuses.toLocaleString('es-AR')}</span>
+    if (zoneBonuses !== 0) {
+      const zonaLabel = zoneBonuses >= 0 ? 'Extras por zona' : 'Descuento por zona';
+      const zonaColor = zoneBonuses >= 0 ? 'text-red-400' : 'text-emerald-400';
+      const zonaSign = zoneBonuses >= 0 ? '-' : '+';
+      html += `<div class="flex justify-between text-sm ${zonaColor} mb-1">
+        <span>${zonaLabel}</span><span>${zonaSign}$${Math.abs(zoneBonuses).toLocaleString('es-AR')}</span>
       </div>`;
       // Zone detail
       html += `<div class="ml-3 mb-1">`;
       zoneDetails.forEach(zd => {
+        const zdSign = zd.surcharge >= 0 ? '+' : '';
         html += `<div class="flex justify-between text-xs" style="color:${zd.color}">
-          <span>#${zd.order_number} &middot; ${_esc(zd.zone)}</span><span>+$${zd.surcharge.toLocaleString('es-AR')}</span>
+          <span>#${zd.order} &middot; ${_esc(zd.zone)}</span><span>${zdSign}$${zd.surcharge.toLocaleString('es-AR')}</span>
         </div>`;
       });
       html += `</div>`;
@@ -1240,21 +2342,32 @@
     html += `<div class="flex justify-between text-lg font-bold mt-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.1);color:${balColor}">
         <span>Balance</span><span>${balance >= 0 ? '' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}</span>
       </div>
-      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>
-    </div>`;
+      <div class="text-xs mt-1" style="color:${balColor}">${balLabel}</div>`;
+
+    // CAD-BL-2a: botón cerrar turno (solo si turno específico + hay entregas)
+    if (delivered.length && shiftFilter !== 'all') {
+      html += `<button data-close-shift="1" class="w-full mt-3 py-2 rounded-lg font-bold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30 transition">
+        🔒 Cerrar turno ${turnoLabel} de ${_esc(cadete.name)}
+      </button>`;
+    }
+    html += `</div>`;
 
     // Order history
     if (delivered.length) {
       html += `<div class="mt-3"><div class="text-xs text-slate-500 uppercase tracking-wider mb-1 font-semibold">Detalle entregas</div>`;
       delivered.forEach((o, idx) => {
         const zone = o.delivery_zone_id ? _zones.find(z => z.id === o.delivery_zone_id) : null;
-        const zBadge = zone ? `<span class="px-1 py-0.5 rounded text-xs" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''}</span>` : '<span class="text-xs text-slate-600">Sin zona</span>';
+        // CAD-BL-2c: si no tiene zona, badge clickeable para asignarla manualmente
+        // Zona siempre clickeable (tanto para asignar como para cambiar)
+        const zBadge = zone
+          ? `<button data-set-zone="${o.id}" title="Cambiar zona" class="text-xs px-2 py-0.5 rounded font-semibold" style="background:${zone.color}22;color:${zone.color}">${_esc(zone.name)}${zone.surcharge ? ' +$' + zone.surcharge.toLocaleString('es-AR') : ''} ✏️</button>`
+          : `<button data-set-zone="${o.id}" title="Asignar zona" class="text-xs px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">📍 Set zona</button>`;
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
         const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
-        html += `<div class="flex items-center justify-between py-1.5 text-sm" style="border-bottom:1px solid rgba(255,255,255,0.04)">
-          <div class="flex items-center gap-2 flex-1 min-w-0">
+        html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+          <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
             <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
           </div>
@@ -1269,6 +2382,151 @@
 
     body.innerHTML = html;
     panel.classList.remove('hidden');
+
+    // Click en cualquier pedido (activo o delivered) del panel → focus en mapa
+    body.querySelectorAll('[data-order-id]').forEach(el => {
+      el.addEventListener('click', () => _focusOrder(el.dataset.orderId));
+    });
+
+    // CAD-BL-5: click en pill de turno → re-render con shift seleccionado
+    body.querySelectorAll('[data-shift-pill]').forEach(el => {
+      el.addEventListener('click', () => _openCadeteDetail(cadeteId, el.dataset.shiftPill));
+    });
+
+    // CAD-BL-2a: cerrar turno
+    body.querySelector('[data-close-shift]')?.addEventListener('click', async () => {
+      await _adminCloseShift(cadete, shiftFilter, delivered, totals, basePay, zoneBonuses, balance);
+    });
+
+    // CAD-BL-2b: editar dirección de pedido activo
+    body.querySelectorAll('[data-edit-addr]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _adminEditAddress(el.dataset.editAddr);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
+
+    // CAD-BL-2c: setear zona manualmente
+    body.querySelectorAll('[data-set-zone]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _adminSetZone(el.dataset.setZone);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
+  }
+
+  // ─── Admin actions (item 2 backlog 5may) ────────────────────
+
+  // 2a: cierre forzado de turno desde el admin (solo el encargado).
+  // Idempotente: si ya hay settlement (driver_id, date, shift), avisa y no duplica.
+  async function _adminCloseShift(cadete, shift, delivered, totals, basePay, zoneBonuses, balance) {
+    if (!delivered.length) return;
+    if (shift === 'all') {
+      _showToast('Elegí un turno específico (mediodía/noche) antes de cerrar');
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (!confirm(`¿Cerrar turno ${shift} de ${cadete.name} con ${delivered.length} entregas?\n\nBalance: ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`)) return;
+
+    // Verificar duplicado
+    const { data: existing } = await _db.from('delivery_settlements')
+      .select('id, shift')
+      .eq('driver_id', cadete.id)
+      .eq('date', today);
+    if ((existing || []).some(s => s.shift === shift)) {
+      _showToast(`Ya hay un cierre de turno ${shift} para ${cadete.name} hoy. Editá manualmente si querés cambiarlo.`);
+      return;
+    }
+
+    const { error } = await _db.from('delivery_settlements').insert({
+      driver_id: cadete.id,
+      settled_by: _session.id,
+      date: today,
+      shift,
+      total_deliveries: delivered.length,
+      cash_collected: Math.round(totals.efectivo || 0),
+      transfer_collected: Math.round(totals.transferencia || 0),
+      mp_collected: Math.round(totals.mercadopago || 0),
+      other_collected: 0,
+      base_pay: Math.round(basePay),
+      zone_bonuses: Math.round(zoneBonuses),
+      balance: Math.round(balance),
+      order_ids: delivered.map(o => o.id),
+      notes: `Cierre forzado por admin ${_session.name || _session.phone}`,
+    });
+    if (error) {
+      _showToast('Error: ' + error.message);
+      return;
+    }
+    _showToast(`✅ Turno ${shift} cerrado para ${cadete.name}`);
+  }
+
+  // 2b: editar dirección de un pedido. Re-geocodea + reasigna zona automático.
+  async function _adminEditAddress(orderId) {
+    const { data: order } = await _db.from('orders')
+      .select('id, order_number, delivery_address')
+      .eq('id', orderId).single();
+    if (!order) return;
+    const newAddr = prompt(`Editar dirección del pedido #${order.order_number}:\n\nDirección actual:\n${order.delivery_address || '(vacía)'}`, order.delivery_address || '');
+    if (newAddr === null) return; // cancel
+    const trimmed = newAddr.trim();
+    if (trimmed === (order.delivery_address || '').trim()) return; // sin cambio
+
+    // Geocodear via edge function (Google + cache + Nominatim)
+    let lat = null, lng = null, zoneId = null;
+    if (trimmed.length >= 3) {
+      try {
+        const { data: geo } = await _db.functions.invoke('geocode', { body: { address: trimmed } });
+        if (geo && geo.found) {
+          lat = geo.lat; lng = geo.lng;
+          zoneId = _detectZoneFromCoords(lat, lng);
+        }
+      } catch (e) {
+        console.warn('[admin-edit-addr] geocode fail:', e?.message);
+      }
+    }
+
+    const update = { delivery_address: trimmed, delivery_lat: lat, delivery_lng: lng, delivery_zone_id: zoneId };
+    const { error } = await _db.from('orders').update(update).eq('id', orderId);
+    if (error) { _showToast('Error: ' + error.message); return; }
+    _showToast(`Dirección actualizada${zoneId ? ' + zona detectada' : ''}`);
+  }
+
+  // 2c: asignar zona manualmente a un pedido (cuando el geocoder no lo cubrió).
+  async function _adminSetZone(orderId) {
+    const zonesMenu = (_zones || [])
+      .filter(z => z.is_active !== false)
+      .map((z, i) => `${i + 1}. ${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`)
+      .join('\n');
+    const choice = prompt(`Elegí zona para el pedido:\n\n${zonesMenu}\n\nIngresá el número (1-${_zones.length}) o vacío para cancelar:`);
+    if (!choice) return;
+    const idx = parseInt(choice, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= _zones.length) return;
+    const zone = _zones[idx];
+    const { error } = await _db.from('orders').update({ delivery_zone_id: zone.id }).eq('id', orderId);
+    if (error) { _showToast('Error: ' + error.message); return; }
+    _showToast(`Zona ${zone.name} asignada (${zone.surcharge >= 0 ? '+' : ''}$${zone.surcharge})`);
+  }
+
+  // Helper local: zona desde coords (mismo algoritmo que Caja-09)
+  function _detectZoneFromCoords(lat, lng) {
+    if (lat == null || lng == null) return null;
+    const dist = _haversineMeters(lat, lng, LOCAL_7TRES7[0], LOCAL_7TRES7[1]);
+    const eligible = (_zones || [])
+      .filter(z => z.is_active !== false && z.polygon?.type === 'circle' && dist <= Number(z.polygon.radius || 0))
+      .sort((a, b) => Number(a.polygon.radius) - Number(b.polygon.radius));
+    return eligible[0]?.id || null;
+  }
+
+  function _haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
   function _payCategory(method) {
@@ -1278,10 +2536,265 @@
     return 'efectivo'; // debito/credito/prepaga = cash
   }
 
-  // Close button
+  // ─── Turnos (CAD-BL-5: dividir admin cadete por turno) ──────
+  // Misma lógica que index.html del cadete:
+  // mediodía 10-16, noche 18-02, gap 16-18 y 02-10 quedan en 'noche' por convención.
+  function _shiftForDate(d) {
+    if (!d) return null;
+    const dt = (d instanceof Date) ? d : new Date(d);
+    const h = dt.getHours();
+    if (h >= 10 && h < 16) return 'mediodia';
+    if (h >= 18 || h < 2) return 'noche';
+    return null;
+  }
+  function _shiftForOrder(o) {
+    return o.delivered_at ? _shiftForDate(o.delivered_at) : _shiftForDate(o.created_at);
+  }
+  function _currentShift() {
+    const h = new Date().getHours();
+    if (h >= 16 && h < 18) return 'noche';
+    if (h >= 2 && h < 10) return 'noche';
+    return _shiftForDate(new Date()) || 'mediodia';
+  }
+
+  // Close button: cerrar panel + limpiar filtro de mapa
   document.getElementById('enc-det-close')?.addEventListener('click', () => {
     document.getElementById('enc-cadete-detail')?.classList.add('hidden');
+    _selectedCadeteId = null;
+    _focusedOrderId = null;
+    _updateFleet();
   });
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _deleteZone };
+  // ═══════════════════════════════════════════════════════════════════════
+  // VESPA TAB (Sprint 4 MVP)
+  // Skill 1 activo: zones/addresses.
+  // 4 sub-secciones: Mandamientos / Lecciones / Correcciones / Preguntas.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  async function _initVespaTab() {
+    document.getElementById('enc-vespa-panel').classList.remove('hidden');
+
+    if (!document.querySelector('[data-vespa-tab].wired')) {
+      document.querySelectorAll('[data-vespa-tab]').forEach(btn => {
+        btn.classList.add('wired');
+        btn.addEventListener('click', () => _switchVespaSubTab(btn.dataset.vespaTab));
+      });
+      document.getElementById('vespa-refresh')?.addEventListener('click', async () => {
+        await _loadVespaData();
+        _switchVespaSubTab(_vespaSubTab);
+      });
+    }
+
+    await _loadVespaData();
+    _switchVespaSubTab(_vespaSubTab);
+    _updateVespaBadge();
+
+    if (_vespaPollInterval) clearInterval(_vespaPollInterval);
+    _vespaPollInterval = setInterval(_updateVespaBadge, 30000);
+  }
+
+  async function _loadVespaData() {
+    const [cmds, lessons, corrections, questions] = await Promise.all([
+      _db.from('vespa_commandments').select('*')
+        .eq('is_active', true).order('priority', { ascending: false }),
+      _db.from('vespa_lessons').select('*')
+        .eq('is_active', true).order('confidence', { ascending: false }),
+      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,staff:corrected_by(name)')
+        .order('corrected_at', { ascending: false }).limit(50),
+      _db.from('vespa_questions').select('*')
+        .eq('status', 'pending').order('created_at')
+    ]);
+    _vespaData.commandments = cmds.data || [];
+    _vespaData.lessons = lessons.data || [];
+    _vespaData.corrections = corrections.data || [];
+    _vespaData.questions = questions.data || [];
+    _updateVespaSubTabLabels();
+  }
+
+  function _updateVespaSubTabLabels() {
+    const set = (sub, label, n) => {
+      const btn = document.querySelector(`[data-vespa-tab="${sub}"]`);
+      if (btn) btn.textContent = `${label} (${n})`;
+    };
+    set('mandamientos', '⚡ Mandamientos', _vespaData.commandments.length);
+    set('lecciones',    '📚 Lecciones',    _vespaData.lessons.length);
+    set('correcciones', '🔧 Correcciones', _vespaData.corrections.length);
+    set('preguntas',    '❓ Preguntas',    _vespaData.questions.length);
+  }
+
+  function _switchVespaSubTab(sub) {
+    _vespaSubTab = sub;
+    document.querySelectorAll('[data-vespa-tab]').forEach(b =>
+      b.classList.toggle('active', b.dataset.vespaTab === sub));
+    ['mandamientos','lecciones','correcciones','preguntas'].forEach(s => {
+      const el = document.getElementById(`vespa-${s}-content`);
+      if (el) el.classList.toggle('hidden', s !== sub);
+    });
+    if (sub === 'mandamientos') _renderVespaCommandments();
+    else if (sub === 'lecciones') _renderVespaLessons();
+    else if (sub === 'correcciones') _renderVespaCorrections();
+    else if (sub === 'preguntas') _renderVespaQuestions();
+  }
+
+  function _renderVespaCommandments() {
+    const container = document.getElementById('vespa-mandamientos-content');
+    if (!container) return;
+    if (!_vespaData.commandments.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin mandamientos activos.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.commandments.map(c => {
+      const typeColor = c.directive_type === 'commandment' ? 'background:rgba(239,68,68,0.15);color:#fca5a5;border-color:rgba(239,68,68,0.3)'
+                      : c.directive_type === 'tip'         ? 'background:rgba(245,158,11,0.15);color:#fcd34d;border-color:rgba(245,158,11,0.3)'
+                      :                                      'background:rgba(148,163,184,0.15);color:#cbd5e1;border-color:rgba(148,163,184,0.3)';
+      const typeLabel = c.directive_type === 'commandment' ? '⚡ Mandamiento'
+                      : c.directive_type === 'tip'         ? '💡 Tip'
+                      :                                      '📝 Nota';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 flex gap-3">
+          <div class="shrink-0 flex flex-col items-center gap-1 w-14">
+            <span class="text-2xl font-bold text-blue-300">${c.priority}</span>
+            <span class="text-[9px] text-slate-500 uppercase tracking-wide">priority</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="inline-block text-[10px] px-2 py-0.5 rounded border mb-1" style="${typeColor}">${typeLabel}</div>
+            <div class="text-sm text-slate-200 leading-relaxed">${_vespaEsc(c.statement)}</div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaLessons() {
+    const container = document.getElementById('vespa-lecciones-content');
+    if (!container) return;
+    if (!_vespaData.lessons.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin lecciones aprendidas todavía.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.lessons.map(l => {
+      const conf = parseFloat(l.confidence);
+      const confPct = Math.round(conf * 100);
+      const confColor = conf >= 0.7 ? 'text-emerald-300' : conf >= 0.4 ? 'text-amber-300' : 'text-red-300';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 flex gap-3">
+          <div class="shrink-0 flex flex-col items-center gap-1 w-14">
+            <span class="text-2xl font-bold ${confColor}">${confPct}%</span>
+            <span class="text-[9px] text-slate-500 uppercase tracking-wide">conf</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="inline-block text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 mb-1">${_vespaEsc(l.skill_type)}</div>
+            <div class="text-sm text-slate-200 leading-relaxed">${_vespaEsc(l.summary)}</div>
+            <div class="text-[11px] text-slate-500 mt-1">
+              ✓ ${l.times_confirmed} confirmaciones · ✗ ${l.times_contradicted} contradicciones
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaCorrections() {
+    const container = document.getElementById('vespa-correcciones-content');
+    if (!container) return;
+    if (!_vespaData.corrections.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin correcciones registradas todavía. Cuando se hagan cambios manuales de zona o coordenadas, aparecen acá.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.corrections.map(c => {
+      const date = new Date(c.corrected_at);
+      const dateStr = date.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+      const byName = c.corrected_by ? (c.staff?.name || 'Encargado') : '🤖 Automático';
+      const ctx = c.context || {};
+      const ordNum = ctx.order_number ? `#${ctx.order_number}` : (c.entity_id || '').slice(0, 8);
+      const addr = ctx.delivery_address || '(sin dirección)';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2 text-xs">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-semibold text-slate-200">Pedido ${_vespaEsc(ordNum)}</span>
+            <span class="text-slate-500">${dateStr}</span>
+          </div>
+          <div class="text-slate-400">
+            Campo <span class="text-amber-300">${_vespaEsc(c.field_name)}</span> ·
+            por <span class="text-blue-300">${_vespaEsc(byName)}</span> ·
+            ${c.processed ? '<span class="text-emerald-400">✓ procesado</span>' : '<span class="text-slate-500">⏳ pendiente</span>'}
+          </div>
+          <div class="text-slate-500 mt-1 truncate" title="${_vespaEsc(addr)}">${_vespaEsc(addr)}</div>
+        </div>`;
+    }).join('');
+  }
+
+  function _renderVespaQuestions() {
+    const container = document.getElementById('vespa-preguntas-content');
+    if (!container) return;
+    if (!_vespaData.questions.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Vespa todavía no tiene preguntas pendientes. Cuando vea correcciones que no entienda, te va a preguntar acá.</div>';
+      return;
+    }
+    container.innerHTML = _vespaData.questions.map(q => `
+      <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
+        <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
+        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta..." class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
+        <div class="flex gap-2 justify-end">
+          <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
+          <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
+        </div>
+      </div>`).join('');
+    container.querySelectorAll('[data-q-action]').forEach(btn => {
+      btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
+    });
+  }
+
+  async function _handleVespaQuestionAction(qId, action) {
+    const textarea = document.querySelector(`[data-q-answer="${qId}"]`);
+    const answer = (textarea?.value || '').trim();
+    if (action === 'answer' && !answer) {
+      alert('Escribí una respuesta antes de enviar.');
+      return;
+    }
+    const update = action === 'dismiss'
+      ? { status: 'dismissed', answered_at: new Date().toISOString(), answered_by: _session?.id || null }
+      : { status: 'answered', answer_text: answer, answered_at: new Date().toISOString(), answered_by: _session?.id || null };
+    const { error } = await _db.from('vespa_questions').update(update).eq('id', qId);
+    if (error) {
+      _showToast('Error al responder: ' + error.message);
+      return;
+    }
+    // Sprint 4.1 — feedback UX: confirmar acción ANTES de refrescar la lista.
+    // Razón: en el primer smoke real, Nico apretó "Responder", UPDATE falló por
+    // RLS (Migration 49 fix), pero la pregunta desapareció visualmente del array
+    // post-_loadVespaData (porque seguía pending, no respondida... bug confuso).
+    // Toast explícito elimina la ambigüedad.
+    if (action === 'answer') {
+      _showToast('Respuesta enviada · Vespa está aprendiendo...');
+    } else {
+      _showToast('Pregunta descartada');
+    }
+    await _loadVespaData();
+    _renderVespaQuestions();
+    _updateVespaBadge();
+  }
+
+  async function _updateVespaBadge() {
+    try {
+      const { count } = await _db.from('vespa_questions')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      _vespaPendingCount = count || 0;
+      const badge = document.getElementById('vespa-badge');
+      if (badge) {
+        if (_vespaPendingCount > 0) {
+          badge.textContent = _vespaPendingCount;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+    } catch (_) { /* silent — badge no es crítico */ }
+  }
+
+  function _vespaEsc(s) {
+    if (s == null) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone };
 })(window);

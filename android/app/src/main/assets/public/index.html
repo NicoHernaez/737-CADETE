@@ -3,16 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0a0a0f">
-    <title>7Tres7 Cadete</title>
-    <meta name="build-id" content="2026-04-16-v9">
+    <meta name="theme-color" content="#dc2626">
+    <title>Cadete OK</title>
+    <meta name="build-id" content="2026-06-03-v53">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="737 Cadete">
+    <meta name="apple-mobile-web-app-title" content="Cadete OK">
     <link rel="manifest" href="/manifest.json">
-    <link rel="icon" href="https://7tres7.com/Empanada-avatar.png">
-    <link rel="apple-touch-icon" href="https://7tres7.com/Empanada-avatar.png">
+    <!-- Brand Cadete OK — pin rojo con check (assets/brand/) -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/logo-icon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/brand/logo-icon-192.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/assets/brand/logo-icon-192.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -34,6 +36,10 @@
             min-height: 100dvh;
             -webkit-tap-highlight-color: transparent;
         }
+        /* Brand: el modal de cierre exitoso necesita display:flex pero NO inline
+           para que .hidden lo apague. */
+        #shift-success-modal:not(.hidden) { display: flex; }
+        #shift-success-modal.hidden { display: none; }
         input, select, button, textarea { font-family: inherit; }
 
         .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.06); }
@@ -60,6 +66,10 @@
         .btn-ghost:hover { background: rgba(255,255,255,0.08); }
         .btn-ghost:active { transform: scale(0.98); }
 
+        .shift-tab { background: transparent; color: #94a3b8; border: 1px solid transparent; transition: all 0.15s; }
+        .shift-tab:hover { background: rgba(255,255,255,0.04); color: #e2e8f0; }
+        .shift-tab.active { background: rgba(59,130,246,0.18); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
+
         .input-dark {
             background: rgba(255,255,255,0.04);
             border: 1px solid rgba(255,255,255,0.12);
@@ -68,6 +78,23 @@
         }
         .input-dark:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); background: rgba(255,255,255,0.06); }
         .input-dark::placeholder { color: #475569; }
+        /* Selects dark: forzar contraste en options (Chrome respeta el background del select pero los options los hereda del SO sin esto) */
+        select.input-dark { background-color: #16161e; }
+        select.input-dark option { background-color: #16161e; color: #f1f5f9; }
+        /* Date input dark */
+        input[type="date"].input-dark { color-scheme: dark; }
+        /* Sprint 5: animación suave al actualizar posición del cadete (cada 8s).
+           transition en transform — Leaflet usa transform: translate3d() para mover markers. */
+        .enc-cadete-marker { transition: transform 0.6s linear; }
+        /* Intel: ranking buttons */
+        .intel-rank-btn {
+            font-size: 11px; padding: 4px 8px; border-radius: 6px;
+            background: rgba(255,255,255,0.04); color: #94a3b8;
+            border: 1px solid rgba(255,255,255,0.06);
+            transition: all 0.15s; cursor: pointer;
+        }
+        .intel-rank-btn:hover { background: rgba(255,255,255,0.08); color: #f1f5f9; }
+        .intel-rank-btn.active { background: rgba(59,130,246,0.2); color: #60a5fa; border-color: rgba(59,130,246,0.3); }
 
         .pin-dot {
             width: 14px; height: 14px; border-radius: 50%;
@@ -115,7 +142,16 @@
         .toast-error { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.4); color: #fecaca; }
         .toast-success { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.4); color: #bbf7d0; }
         .toast-info { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.4); color: #bfdbfe; }
+        .toast-warning { background: rgba(234,179,8,0.15); border: 1px solid rgba(234,179,8,0.4); color: #fde68a; }
         @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+        /* Highlight de order marker cuando se selecciona desde panel encargado */
+        /* C4 fix (2026-06-03): NO usar transform en el raíz del marker — Leaflet lo usa
+           para posicionar (translate3d). Pisarlo con scale hacía DESAPARECER el ícono.
+           La escala va en el hijo (el contenido del divIcon); el glow/z-index en el raíz. */
+        .enc-order-focused { z-index: 9999 !important; filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); animation: encOrderFocus 1.2s ease-in-out infinite; }
+        .enc-order-focused > div { transform: scale(1.45); transform-origin: center bottom; transition: transform 0.15s ease; }
+        @keyframes encOrderFocus { 0%,100% { filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); } 50% { filter: drop-shadow(0 0 18px #fde047) drop-shadow(0 0 34px #facc15); } }
 
         .screen { display: none; }
         .screen.active { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
@@ -231,23 +267,55 @@
             flex: 1; display: flex; flex-direction: column; min-width: 0;
         }
         .enc-sidebar {
-            width: 280px; min-width: 280px;
+            /* C4 (2026-06-03): ancho ajustable por el operador (drag del handle izq). */
+            width: var(--enc-sidebar-w, 280px); min-width: 180px; max-width: 65vw;
             background: rgba(255,255,255,0.02);
             border-left: 1px solid rgba(255,255,255,0.06);
             overflow-y: auto;
             display: flex; flex-direction: column;
+            position: relative;
         }
+        .enc-sidebar-resizer {
+            position: absolute; left: -3px; top: 0; bottom: 0; width: 8px;
+            cursor: ew-resize; z-index: 6; touch-action: none;
+        }
+        .enc-sidebar-resizer:hover, .enc-sidebar-resizer.dragging { background: rgba(59,130,246,0.4); }
         /* Mobile: sidebar becomes bottom sheet */
         @media (max-width: 768px) {
-            .enc-layout { flex-direction: column; }
+            .enc-layout {
+                flex-direction: column;
+                /* iOS PWA standalone: respetar safe-area del notch/status bar y home indicator */
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                box-sizing: border-box;
+            }
             .enc-map-panel { flex: 1; min-height: 0; }
             .enc-sidebar {
-                width: 100%; min-width: 100%;
+                width: 100%; min-width: 100%; max-width: none;
                 max-height: 35vh;
                 border-left: none;
                 border-top: 1px solid rgba(255,255,255,0.1);
             }
-            .enc-tabs { overflow-x: auto; white-space: nowrap; }
+            .enc-sidebar-resizer { display: none; }
+            .enc-tabs {
+                overflow-x: auto; white-space: nowrap;
+                /* Reservar espacio derecho para el FAB Salir */
+                padding-right: 78px !important;
+            }
+            /* FAB Salir: pegado arriba a la derecha, imposible de no ver */
+            #enc-logout {
+                position: fixed !important;
+                top: calc(env(safe-area-inset-top) + 8px) !important;
+                right: calc(env(safe-area-inset-right) + 8px) !important;
+                z-index: 1000 !important;
+                background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+                color: white !important;
+                font-weight: 700 !important;
+                font-size: 0.8rem !important;
+                padding: 0.45rem 0.95rem !important;
+                border-radius: 0.5rem !important;
+                box-shadow: 0 0 15px rgba(239,68,68,0.5) !important;
+            }
         }
         .enc-sidebar-section {
             padding: 0.75rem 1rem;
@@ -318,8 +386,13 @@
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
         <div class="text-center mb-8">
-            <div class="text-5xl mb-3">🛵</div>
-            <h1 class="text-2xl font-bold tracking-tight">7Tres7 Cadete</h1>
+            <!-- Brand Cadete OK: mascot-moto con gradiente oscuro radial integrado al dark theme.
+                 Aspect ratio 2:3 (portrait), por eso width:160 height:240. -->
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:160px;height:240px;object-fit:contain;margin:0 auto 0.5rem;display:block">
+            <!-- Wordmark sobre pill blanco para contrastar el dark theme -->
+            <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
+                <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
+            </div>
             <p class="text-sm text-slate-400 mt-1">Ingresá para ver tus pedidos</p>
         </div>
 
@@ -380,20 +453,28 @@
      HOME SCREEN
      ═══════════════════════════════════════════════════════════ -->
 <div id="screen-home" class="screen">
-    <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-lg font-bold" id="home-avatar">–</div>
-            <div>
-                <div class="font-semibold leading-tight" id="home-name">Cadete</div>
+    <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10" style="padding-top: calc(0.75rem + env(safe-area-inset-top)); padding-left: calc(1rem + env(safe-area-inset-left)); padding-right: calc(1rem + env(safe-area-inset-right));">
+        <div class="flex items-center gap-2 min-w-0">
+            <!-- Brand Cadete OK: wordmark dentro de pill blanco para contrastar sobre dark theme -->
+            <div style="background:white;border-radius:8px;padding:4px 8px;display:flex;align-items:center;flex-shrink:0">
+                <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:24px;width:auto;display:block">
+            </div>
+            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-base font-bold flex-shrink-0" id="home-avatar">–</div>
+            <div class="min-w-0">
+                <div class="font-semibold leading-tight truncate" id="home-name">Cadete</div>
                 <div class="text-xs text-slate-400 flex items-center gap-1.5">
                     <span class="status-dot status-offline" id="home-status-dot"></span>
                     <span id="home-status-label">Offline</span>
                 </div>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-shrink-0">
+            <!-- Indicador GPS: verde=activo, rojo=inactivo. Tap para reactivar. -->
+            <button id="gps-status-dot" onclick="startBackgroundTracking()" title="GPS activo"
+                style="width:10px;height:10px;border-radius:50%;background:#22c55e;border:none;padding:0;cursor:pointer;flex-shrink:0;box-shadow:0 0 6px #22c55e88"
+                title="GPS activo — tocá si se pone rojo"></button>
             <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
-            <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs" title="Salir">↩</button>
+            <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" title="Cerrar sesión">Salir</button>
         </div>
     </header>
 
@@ -419,9 +500,9 @@
             <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state -->
-        <div id="empty-state" class="glass-card p-8 text-center">
-            <div class="text-4xl mb-2 opacity-60">🛵</div>
+        <!-- Empty state — Cadete OK mascot con gradiente integrado (aspect 2:3) -->
+        <div id="empty-state" class="glass-card p-6 text-center">
+            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:210px;object-fit:contain;margin:0 auto 0.5rem;display:block">
             <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
@@ -496,6 +577,13 @@
                 <span class="text-slate-500 text-xs font-normal" id="settlement-date"></span>
             </h2>
 
+            <!-- Tabs de turno -->
+            <div class="flex gap-1 bg-black/30 p-1 rounded-lg" id="shift-tabs">
+                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">☀️ Mediodía <span class="opacity-60 text-[10px]">10-16</span></button>
+                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">🌙 Noche <span class="opacity-60 text-[10px]">18-02</span></button>
+                <button data-shift="all" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">📅 Todo</button>
+            </div>
+
             <!-- Stats resumen -->
             <div class="grid grid-cols-4 gap-1 text-center">
                 <div><div class="text-xs text-slate-500">Entregas</div><div class="text-xl font-bold mt-0.5" id="stat-deliveries">0</div></div>
@@ -510,10 +598,10 @@
             <!-- Rendición -->
             <div id="settlement-calc" class="border-t border-white/10 pt-3 space-y-1.5 text-sm">
                 <div class="flex justify-between"><span class="text-slate-400">Efectivo cobrado</span><span class="font-semibold text-emerald-400" id="calc-cash">$0</span></div>
-                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">3.000</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">3.500</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
                 <div class="flex justify-between" id="calc-zones-row"><span class="text-slate-400">Bonus zonas</span><span class="font-semibold text-red-400" id="calc-zones">-$0</span></div>
                 <div class="flex justify-between border-t border-white/10 pt-2">
-                    <span class="font-bold">Debe al local</span>
+                    <span class="font-bold" id="calc-balance-label">Cuadrado</span>
                     <span class="font-bold text-lg" id="calc-balance">$0</span>
                 </div>
                 <p class="text-xs text-slate-500" id="calc-balance-note"></p>
@@ -522,6 +610,10 @@
             <!-- Botón cierre -->
             <button id="btn-close-settlement" class="btn-glow-amber w-full py-3 rounded-lg font-semibold mt-2 hidden">
                 Cerrar turno
+            </button>
+            <!-- Sprint 2.2: Mis cierres (últimos 30 días) -->
+            <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
+                📋 Mis cierres (30 días)
             </button>
         </section>
 
@@ -543,8 +635,41 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
-        7Tres7 Cadete · Fase 1
+        Cadete OK · deploy 7Tres7
     </footer>
+</div>
+
+<!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up).
+     Importante: el style inline NO incluye display porque overridea a Tailwind .hidden.
+     Regla CSS específica al final del <style> del head pone display:flex cuando no está hidden. -->
+<!-- Sprint 2.2: Modal Mis cierres (últimos 30 días) -->
+<div id="modal-mis-cierres" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(4px);z-index:1000;align-items:center;justify-content:center;padding:1rem">
+    <div class="glass-card max-w-md w-full" style="max-height:85vh;display:flex;flex-direction:column">
+        <header class="flex items-center justify-between p-4 border-b border-white/10">
+            <h3 class="font-bold text-sm">📋 Mis cierres · últimos 30 días</h3>
+            <button id="btn-mis-cierres-close" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </header>
+        <div id="mis-cierres-tabs" class="flex gap-1 p-3 border-b border-white/10">
+            <button data-mc-shift="all"      class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-600 text-white">📅 Todo</button>
+            <button data-mc-shift="mediodia" class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">☀️ Mediodía</button>
+            <button data-mc-shift="noche"    class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">🌙 Noche</button>
+        </div>
+        <div id="mis-cierres-body" class="overflow-y-auto p-3 space-y-2" style="flex:1"></div>
+    </div>
+</div>
+<style>#modal-mis-cierres:not(.hidden){display:flex}#modal-mis-cierres.hidden{display:none}</style>
+
+<div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;align-items:center;justify-content:center;padding:1rem">
+    <div style="background:#16161e;border-radius:1rem;padding:1.5rem;max-width:380px;width:100%;border:1px solid rgba(255,255,255,0.1);text-align:center">
+        <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center">
+            <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain">
+        </div>
+        <h3 class="text-xl font-bold text-white mb-1">¡Turno cerrado!</h3>
+        <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">Rendición guardada correctamente</p>
+        <button onclick="document.getElementById('shift-success-modal').classList.add('hidden')" class="w-full py-3 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30">
+            Cerrar
+        </button>
+    </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
@@ -555,21 +680,63 @@
         <!-- LEFT 80% — Map -->
         <div class="enc-map-panel">
             <div class="enc-tabs">
-                <button data-enc-tab="fleet" class="enc-tab active">🛵 Fleet</button>
-                <button data-enc-tab="heatmap" class="enc-tab">🔥 Dónde piden</button>
+                <!-- Brand: wordmark Cadete OK en pill blanco al inicio de la barra de tabs del admin -->
+                <div style="background:white;border-radius:6px;padding:3px 8px;display:flex;align-items:center;flex-shrink:0;margin-right:8px;align-self:center">
+                    <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:20px;width:auto;display:block">
+                </div>
+                <button data-enc-tab="fleet" class="enc-tab active">🛵 Envíos</button>
+                <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
+                <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
                 <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
+                <button data-enc-tab="vespa" class="enc-tab" style="position:relative">🐝 Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
             </div>
 
-            <!-- Heatmap period filters -->
+            <!-- Heatmap period filters (legacy, oculto cuando Inteligencia activo) -->
             <div id="enc-heatmap-filters" class="hidden enc-sub-tabs">
                 <button data-enc-period="all" class="heatmap-period-btn active">Todo</button>
                 <button data-enc-period="year" class="heatmap-period-btn">1 año</button>
                 <button data-enc-period="6months" class="heatmap-period-btn">6 meses</button>
                 <button data-enc-period="month" class="heatmap-period-btn">Mes</button>
                 <button data-enc-period="week" class="heatmap-period-btn">Semana</button>
+            </div>
+
+            <!-- Inteligencia: filtros + variante de mapa (item análisis BI) -->
+            <div id="enc-intel-filters" class="hidden enc-sub-tabs" style="flex-wrap:wrap;gap:0.4rem;padding:0.5rem">
+                <select id="intel-period" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todo</option>
+                    <option value="year">1 año</option>
+                    <option value="6months">6 meses</option>
+                    <option value="month" selected>Mes</option>
+                    <option value="week">Semana</option>
+                </select>
+                <input type="date" id="intel-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual">
+                <select id="intel-zone" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todas las zonas</option>
+                </select>
+                <select id="intel-barrio" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los barrios</option>
+                </select>
+                <select id="intel-cadete" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los cadetes</option>
+                </select>
+                <select id="intel-payment" class="input-dark px-2 py-1 rounded text-xs">
+                    <option value="all">Todos los pagos</option>
+                    <option value="cash">Efectivo</option>
+                    <option value="mp">MercadoPago</option>
+                    <option value="transfer">Transferencia</option>
+                </select>
+                <span class="flex-1"></span>
+                <select id="intel-mapmode" class="input-dark px-2 py-1 rounded text-xs" title="Modo del mapa">
+                    <option value="heatmap" selected>🔥 Heatmap pedidos</option>
+                    <option value="barrio">🏘️ Por barrio</option>
+                    <option value="zona">🎯 Por zona</option>
+                    <option value="hora">🕐 Por hora</option>
+                    <option value="clientes">📍 Mapa de clientes (Lucy)</option>
+                </select>
+                <button id="intel-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
             </div>
 
             <!-- Editor panel (3 sub-modes) -->
@@ -635,6 +802,80 @@
             </div>
 
             <div id="enc-map" class="enc-map-container"></div>
+
+            <!-- Inteligencia: sidebar derecho con KPIs + rankings (overlay sobre el mapa) -->
+            <div id="enc-intel-sidebar" class="hidden" style="position:absolute;right:0;top:90px;bottom:0;width:400px;background:rgba(10,10,15,0.97);border-left:1px solid rgba(255,255,255,0.1);overflow-y:auto;z-index:450;padding:0.75rem">
+                <div id="intel-kpis" class="grid grid-cols-2 gap-2 mb-3"></div>
+                <div class="flex gap-1 mb-2 flex-wrap">
+                    <button data-intel-rank="barrios" class="intel-rank-btn active">Barrios</button>
+                    <button data-intel-rank="zonas" class="intel-rank-btn">Zonas</button>
+                    <button data-intel-rank="horas" class="intel-rank-btn">Horas</button>
+                    <button data-intel-rank="dias" class="intel-rank-btn">Días</button>
+                    <button data-intel-rank="cadetes" class="intel-rank-btn">Cadetes</button>
+                    <button data-intel-rank="clientes" class="intel-rank-btn">Clientes</button>
+                    <button data-intel-rank="pagos" class="intel-rank-btn">Pagos</button>
+                </div>
+                <div id="intel-rank-content"></div>
+            </div>
+
+            <!-- Histórico de cierres (item 4 backlog 5may): tab reemplaza el mapa cuando activo -->
+            <div id="enc-historico-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
+                <div class="flex items-center gap-2 mb-3 flex-wrap">
+                    <h3 class="text-base font-bold text-white">📊 Histórico</h3>
+                    <span class="flex-1"></span>
+                    <select id="hist-view" class="input-dark px-2 py-1 rounded text-xs" title="Modo de vista">
+                        <option value="cierres" selected>Por cierre (resumen)</option>
+                        <option value="pedidos">Por pedido (detalle)</option>
+                    </select>
+                    <select id="hist-range" class="input-dark px-2 py-1 rounded text-xs">
+                        <option value="7">Últimos 7 días</option>
+                        <option value="30" selected>Últimos 30 días</option>
+                        <option value="90">Últimos 90 días</option>
+                        <option value="all">Todo</option>
+                    </select>
+                    <input type="date" id="hist-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual (override del rango)">
+                    <select id="hist-shift" class="input-dark px-2 py-1 rounded text-xs">
+                        <option value="all">Todos los turnos</option>
+                        <option value="mediodia">Solo mediodía</option>
+                        <option value="noche">Solo noche</option>
+                    </select>
+                    <select id="hist-cadete" class="input-dark px-2 py-1 rounded text-xs">
+                        <option value="all">Todos los cadetes</option>
+                    </select>
+                    <select id="hist-payment" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por método de pago (solo Por pedido)">
+                        <option value="all">Todos los pagos</option>
+                        <option value="cash">Efectivo</option>
+                        <option value="mp">MercadoPago</option>
+                        <option value="transfer">Transferencia</option>
+                    </select>
+                    <select id="hist-zone" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por zona (solo Por pedido)">
+                        <option value="all">Todas las zonas</option>
+                    </select>
+                    <button id="hist-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
+                </div>
+                <div id="hist-summary" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3"></div>
+                <div id="hist-table-wrap" class="rounded-lg overflow-hidden border border-white/10"></div>
+            </div>
+        </div>
+
+        <!-- Vespa panel (Sprint 4 MVP - skill 1: zones/addresses) -->
+        <div id="enc-vespa-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
+            <div class="flex items-center gap-2 mb-3 flex-wrap">
+                <h3 class="text-base font-bold text-white">🐝 Vespa</h3>
+                <span class="text-xs text-slate-500">— agente inteligente para zonas y direcciones</span>
+                <span class="flex-1"></span>
+                <button id="vespa-refresh" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">🔄 Refrescar</button>
+            </div>
+            <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06);margin-bottom:1rem">
+                <button data-vespa-tab="mandamientos" class="heatmap-period-btn active">⚡ Mandamientos</button>
+                <button data-vespa-tab="lecciones" class="heatmap-period-btn">📚 Lecciones</button>
+                <button data-vespa-tab="correcciones" class="heatmap-period-btn">🔧 Correcciones</button>
+                <button data-vespa-tab="preguntas" class="heatmap-period-btn">❓ Preguntas</button>
+            </div>
+            <div id="vespa-mandamientos-content"></div>
+            <div id="vespa-lecciones-content" class="hidden"></div>
+            <div id="vespa-correcciones-content" class="hidden"></div>
+            <div id="vespa-preguntas-content" class="hidden"></div>
         </div>
 
         <!-- Cadete settlement detail panel (overlay on map) -->
@@ -654,8 +895,9 @@
             </div>
         </div>
 
-        <!-- RIGHT 20% — Sidebar -->
+        <!-- RIGHT 20% — Sidebar (C4: ancho ajustable con el handle de la izquierda) -->
         <div class="enc-sidebar">
+            <div class="enc-sidebar-resizer" id="enc-sidebar-resizer" title="Arrastrá para ensanchar/afinar"></div>
             <div class="enc-sidebar-section">
                 <h3 class="enc-sidebar-title">Cadetes</h3>
                 <div id="enc-sidebar-cadetes" class="space-y-0.5"></div>
@@ -711,6 +953,27 @@
     </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL EDITAR PEDIDO (reasignar / cancelar / pickup)
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-edit-order" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <h3 class="text-lg font-bold">¿Qué hacés con este pedido?</h3>
+        <p class="text-sm text-slate-400" id="edit-order-label">—</p>
+
+        <div>
+            <div class="text-xs uppercase tracking-wider text-slate-500 mb-2">Pasar a otro cadete</div>
+            <div id="edit-order-cadetes" class="space-y-1.5"></div>
+        </div>
+
+        <div class="border-t border-white/10 pt-3 space-y-2">
+            <button id="btn-edit-pickup" class="btn-ghost w-full py-2.5 rounded-lg text-sm">🏃 Lo vinieron a buscar al local</button>
+            <button id="btn-edit-cancel" class="btn-ghost w-full py-2.5 rounded-lg text-sm" style="color:#fca5a5">🚫 Cancelar pedido</button>
+            <button id="btn-edit-close" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-400">Cerrar</button>
+        </div>
+    </div>
+</div>
+
 <!-- Overlay check al entregar -->
 <div id="check-overlay" class="check-overlay hidden">
     <div class="check-circle">
@@ -730,7 +993,9 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const SESSION_KEY = '737cadete_session_v1';
 
-const BASE_PAY_PER_DELIVERY = 3000;
+// Fallback si el cadete no tiene staff.trip_fee cargado en DB.
+// El valor real por cadete viene de state.session.trip_fee (cargado en login).
+const BASE_PAY_PER_DELIVERY = 3500;
 
 const PROBLEM_TYPES = [
     { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
@@ -756,8 +1021,54 @@ let state = {
     problem: { orderId: null, type: null },
     zones: [],                   // delivery_zones from DB
     allCadetes: [],              // para vista encargado
-    pendingDeliveryOrderId: null // order esperando selección de zona
+    pendingDeliveryOrderId: null, // order esperando selección de zona
+    lastKnownPosition: null,      // { lat, lng, at } — fallback para detectar zona si geocoder falla
+    shiftView: null              // 'mediodia' | 'noche' — turno seleccionado en cierre
 };
+
+// Turno mediodia: 10:00 a 16:00 hora local. Turno noche: 18:00 a 02:00 (cruza medianoche).
+// Pre-noche (16-18): asignamos a 'noche' (es la transicion previa al turno).
+// Madrugada (02-10): asignamos a 'noche' (la noche que termina).
+function _shiftForDate(d) {
+    if (!d) return null;
+    const dt = (d instanceof Date) ? d : new Date(d);
+    const h = dt.getHours();
+    if (h >= 10 && h < 16) return 'mediodia';
+    if (h >= 18 || h < 2) return 'noche';
+    return null; // gap 16-18 o 02-10
+}
+function _shiftForOrder(o) {
+    return o.delivered_at ? _shiftForDate(o.delivered_at) : _shiftForDate(o.created_at);
+}
+function _currentShift() {
+    const h = new Date().getHours();
+    if (h >= 16 && h < 18) return 'noche';   // pre-noche: mostrar lo que viene
+    if (h >= 2 && h < 10) return 'noche';    // madrugada: mostrar la noche que termina
+    return _shiftForDate(new Date()) || 'mediodia';
+}
+
+// C1 (2026-06-03): fecha operativa del cierre, calculada en ART (no UTC).
+// Bug: el INSERT manual a delivery_settlements NO mandaba `date` → Postgres usaba
+// CURRENT_DATE en UTC. Un cierre a las 00:xx ART (03:xx UTC) caía en el día
+// SIGUIENTE → la noche se partía en dos fechas ("el turno cierra a las 00hs").
+// El día operativo arranca a las 6 AM: si cerramos antes de las 6 (madrugada de
+// la noche), la fecha operativa es la del día anterior. Coincide con el cron
+// auto-close-shifts (que ya lo hacía bien: noche → ayer).
+function _operationalDateART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    let y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24; // Intl puede devolver '24' a medianoche
+    if (h < 6) {
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        dt.setUTCDate(dt.getUTCDate() - 1);
+        y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
+    }
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 
 // ─── Utils ───────────────────────────────────────────────────
 async function hashPin(pin) {
@@ -863,7 +1174,7 @@ btnNextPhone.addEventListener('click', async () => {
         const variants = phoneVariants(state.phoneDraft);
         const { data, error } = await db
             .from('staff')
-            .select('id, name, phone, pin_hash, role, driver_status, is_active')
+            .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee')
             .in('phone', variants)
             .limit(1);
         if (error) throw error;
@@ -873,16 +1184,19 @@ btnNextPhone.addEventListener('click', async () => {
         }
         const staff = data[0];
         if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-        const allowedRoles = ['cadete', 'Cadete', 'Encargado', 'Encargada'];
-        if (staff.role && !allowedRoles.includes(staff.role)) {
-            showToast('Este teléfono no tiene acceso a la app cadete.', 'error'); return;
+        // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
+        // 'cadete') y los chequeos previos asumian capitalizacion exacta.
+        const allowedRoles = ['cadete', 'encargado', 'encargada'];
+        const staffRoleLower = (staff.role || '').toLowerCase();
+        if (staff.role && !allowedRoles.includes(staffRoleLower)) {
+            showToast('Tu rol "' + staff.role + '" no tiene acceso a la app cadete.', 'error', 4000); return;
         }
 
         state.staffCandidate = staff;
 
         if (!staff.pin_hash) {
             // Sin PIN → login directo
-            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
+            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
@@ -940,7 +1254,7 @@ async function verifyPin() {
             showToast('PIN incorrecto', 'error');
             return;
         }
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role };
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
         localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
         await enterHome();
     } catch (err) {
@@ -957,17 +1271,29 @@ async function enterHome() {
 
     document.getElementById('home-name').textContent = s.name || 'Cadete';
     document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
-    const isEncargado = ['Encargado', 'Encargada'].includes(s.role);
+    const isEncargado = ['encargado', 'encargada'].includes((s.role || '').toLowerCase());
     document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del día' : 'Mi turno hoy';
     document.getElementById('settlement-date').textContent = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+    // Sprint 2.2: botón "Mis cierres" solo para rol cadete (encargado usa panel)
+    const isCadete = ['cadete', 'Cadete'].includes(s.role || '');
+    document.getElementById('btn-mis-cierres').classList.toggle('hidden', !isCadete);
     initGeofence();
     startBackgroundTracking();
     await loadZones();
+    await loadCadetes();
     await loadDriverStatus();
 
     // Encargado desktop → panel dedicado
     if (window.EncargadoModule && EncargadoModule.isEncargado(s)) {
-        const ok = await EncargadoModule.init({ db, session: s });
+        // Sprint 4 Vespa: cliente dedicado con header x-encargado-id. El trigger
+        // fn_vespa_capture_corrections (Migration 46) lo lee como request.header
+        // .x-encargado-id y popula vespa_corrections.corrected_by con el UUID del
+        // encargado. Asi distinguimos cambios manuales del operador vs cambios
+        // automaticos (cron, edge functions) que dejan corrected_by=NULL.
+        const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            global: { headers: { 'x-encargado-id': s.id } }
+        });
+        const ok = await EncargadoModule.init({ db: dbEncargado, session: s });
         if (ok) {
             // Encargado logout
             document.getElementById('enc-logout').addEventListener('click', async () => {
@@ -982,6 +1308,7 @@ async function enterHome() {
 
     await loadOrders();
     subscribeRealtime();
+    startOrdersPolling(); // CAD-01: backup si Realtime se cae
     showScreen('screen-home');
 }
 
@@ -1027,6 +1354,7 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     if (state.geofence) state.geofence.stop();
     stopBackgroundTracking();
+    stopOrdersPolling(); // CAD-01
     if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; _fleetMarkers = {}; }
@@ -1105,7 +1433,7 @@ function _showOfflineBanner() {
     if (!b) {
         b = document.createElement('div');
         b.id = 'offline-banner';
-        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:4px;font-size:12px;font-weight:600';
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) 4px calc(4px + env(safe-area-inset-left));font-size:12px;font-weight:600';
         b.textContent = 'SIN CONEXIÓN — modo offline';
         document.body.appendChild(b);
     }
@@ -1126,7 +1454,7 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, customer_notes, customer_id, customers(name, phone), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfTodayISO())
@@ -1136,6 +1464,8 @@ async function loadOrders() {
         state.orders = data || [];
         _cacheOrders(state.orders);
         renderOrders();
+        // Backfill zonas faltantes en background (no bloqueante)
+        _backfillMissingZones().then(() => renderOrders()).catch(() => {});
     } catch (e) {
         console.error('[orders] load', e);
         // Offline fallback: use cached orders
@@ -1154,25 +1484,65 @@ function subscribeRealtime() {
     if (state.realtimeChannel) { try { state.realtimeChannel.unsubscribe(); } catch(_){} }
     state.realtimeChannel = db.channel('cadete-orders-' + state.session.id)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
-            const row = payload.new || payload.old;
-            if (!row) return;
-            const matchesMe = row.driver_id === state.session.id || row.assigned_to === state.session.name;
-            if (!matchesMe) return;
+            const newRow = payload.new || null;
+            const oldRow = payload.old || null;
+            // CAD-01: matchesMe contempla AMBOS lados del cambio. Antes solo
+            // miraba payload.new — si Caja reasignaba un pedido de cadete A → B,
+            // A nunca se enteraba (newRow.driver_id ya era B → matchesMe false)
+            // y el pedido seguía en su lista. Ahora si OLD me incluía o NEW me
+            // incluye, refetch.
+            const myId = state.session.id;
+            const myName = state.session.name;
+            const matchedNew = newRow && (newRow.driver_id === myId || newRow.assigned_to === myName);
+            const matchedOld = oldRow && (oldRow.driver_id === myId || oldRow.assigned_to === myName);
+            // El encargado no es dueño de pedidos (driver_id != Nico) pero igual necesita
+            // ver en vivo la reasignación entre cadetes en la PC del local. Antes el handler
+            // retornaba acá y la lista de cards quedaba vieja hasta el próximo F5.
+            const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
+            if (isEncargado && typeof loadAllCadetes === 'function') {
+                loadAllCadetes();
+            }
+            if (!matchedNew && !matchedOld) return;
             // Refetch para simplicidad + consistencia
             loadOrders().then(() => {
-                if (payload.eventType === 'INSERT' || (payload.eventType === 'UPDATE' && payload.old?.assigned_to !== row.assigned_to)) {
-                    // Pedido nuevo asignado — notificar
+                // Detectar nueva asignación: antes no era mío, ahora sí
+                const justAssigned = !matchedOld && matchedNew;
+                // Detectar des-asignación: era mío, ya no
+                const justUnassigned = matchedOld && !matchedNew;
+                // Detectar cambio de payment_method en pedido mío (CAD-01)
+                const paymentChanged = matchedNew && newRow && oldRow &&
+                    newRow.payment_method !== oldRow.payment_method;
+                if (payload.eventType === 'INSERT' || justAssigned) {
                     showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
                     if (navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
-                    // Resalto la card brevemente
                     setTimeout(() => {
-                        const el = document.querySelector(`[data-order-id="${row.id}"]`);
+                        const el = document.querySelector(`[data-order-id="${(newRow||{}).id}"]`);
                         if (el) el.classList.add('new-order-flash');
                     }, 100);
+                } else if (justUnassigned) {
+                    showToast('Un pedido fue reasignado a otro cadete', 'info', 3000);
+                } else if (paymentChanged) {
+                    showToast('Caja cambió la forma de pago de un pedido', 'info', 3000);
                 }
             });
         })
         .subscribe();
+}
+
+// CAD-01: polling backup cada 30s. Si Realtime se cae (TIMED_OUT, websocket
+// muerto, red intermitente del cadete), igual nos enteramos de los cambios.
+// Mismo patrón que el print-server v3.4.
+let _ordersPollingTimer = null;
+function startOrdersPolling() {
+    if (_ordersPollingTimer) return;
+    _ordersPollingTimer = setInterval(() => {
+        if (!state.session || !state.session.id) return;
+        if (!_isOnline) return;
+        loadOrders().catch(() => {});
+    }, 30000);
+}
+function stopOrdersPolling() {
+    if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
 
 // ─── Render ─────────────────────────────────────────────────
@@ -1194,7 +1564,10 @@ function startLiveTimers() {
 function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
 
 function renderOrders() {
-    const undelivered = state.orders.filter(o => !o.delivered_at);
+    // Sprint 2.5: ordenar por delivery_order (TSP del despacho batch).
+    // Pedidos sin orden (individuales o pre-Sprint 2.5) quedan al final.
+    const undelivered = state.orders.filter(o => !o.delivered_at)
+        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
     const delivered = state.orders.filter(o => o.delivered_at);
 
     const container = document.getElementById('deliveries-container');
@@ -1203,7 +1576,11 @@ function renderOrders() {
     if (undelivered.length) {
         document.getElementById('section-deliveries').classList.remove('hidden');
         countEl.textContent = undelivered.length;
-        container.innerHTML = undelivered.map(o => renderDeliveryCard(o)).join('');
+        // Sprint 4: botón "Ordenar viajes" cuando hay 2+ pendientes
+        const orderBtn = undelivered.length >= 2
+            ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">📍 Ordenar viajes (${undelivered.length})</button>`
+            : '';
+        container.innerHTML = orderBtn + undelivered.map(o => renderDeliveryCard(o)).join('');
         undelivered.forEach(o => wireDeliveryCard(o));
         startLiveTimers();
     } else {
@@ -1239,6 +1616,145 @@ function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
 
+// ─── Sprint 4: Ordenar viajes con Routes API ────────────────
+const _LOCAL_LAT_RT = -35.6606454;
+const _LOCAL_LNG_RT = -63.7539181;
+
+async function openRouteOrderModal() {
+    const undelivered = state.orders.filter(o => !o.delivered_at);
+    if (undelivered.length < 2) return;
+
+    showRouteModal({ loading: true });
+
+    // Asegurar coords (geocodear los que falten)
+    const ordersWithCoords = [];
+    for (const o of undelivered) {
+        let lat = o.delivery_lat, lng = o.delivery_lng;
+        if ((!lat || !lng) && o.delivery_address && window.geocodeAddress) {
+            try {
+                const c = await window.geocodeAddress(o.delivery_address);
+                if (c) { lat = c.lat; lng = c.lng; }
+            } catch (_) {}
+        }
+        if (lat && lng) ordersWithCoords.push({ ...o, _lat: Number(lat), _lng: Number(lng) });
+    }
+    if (ordersWithCoords.length < 2) {
+        showRouteModal({ error: 'Faltan direcciones geocodeadas para 2+ pedidos. Usá "Navegar" individualmente.' });
+        return;
+    }
+
+    // C3 (2026-06-03): si el encargado/Caja fijó un orden manual (delivery_order),
+    // RESPETARLO — antes "Ordenar viajes" siempre re-optimizaba con Google (optimize=true)
+    // y pisaba la posición que se seteaba desde Caja ("no toma la modificación"). Ahora,
+    // si 2+ pedidos tienen delivery_order, ordenamos por ese campo y NO re-optimizamos.
+    const hasManualOrder = ordersWithCoords.filter(o => typeof o.delivery_order === 'number' && o.delivery_order > 0).length >= 2;
+    if (hasManualOrder) {
+        ordersWithCoords.sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
+    }
+
+    // Llamar routes-eta (optimize solo si NO hay orden manual)
+    let data = null;
+    try {
+        const resp = await db.functions.invoke('routes-eta', {
+            body: {
+                origin: [_LOCAL_LAT_RT, _LOCAL_LNG_RT],
+                destinations: ordersWithCoords.map(o => [o._lat, o._lng]),
+                optimize: !hasManualOrder
+            }
+        });
+        if (resp.error) throw resp.error;
+        data = resp.data;
+    } catch (e) {
+        showRouteModal({ error: 'Error calculando ruta: ' + (e?.message || e) });
+        return;
+    }
+
+    // Reordenar según optimizedOrder (si Google optimizó). El último destination
+    // siempre se mantiene al final; los intermediates se reordenan.
+    let ordered = ordersWithCoords;
+    if (!hasManualOrder && Array.isArray(data.optimizedOrder) && data.optimizedOrder.length && data.optimizedOrder[0] !== -1) {
+        const intermediates = ordersWithCoords.slice(0, -1);
+        const last = ordersWithCoords[ordersWithCoords.length - 1];
+        ordered = [...data.optimizedOrder.map(i => intermediates[i]).filter(Boolean), last];
+    }
+
+    // ETA acumulada por parada
+    let cum = 0;
+    const stops = ordered.map((o, i) => {
+        const leg = data.legs?.[i];
+        cum += (leg?.durationSec || 0);
+        return { order: o, leg, etaMinFromNow: Math.max(1, Math.ceil(cum / 60)) };
+    });
+
+    showRouteModal({
+        stops,
+        totalDuration: data.totalDurationSec || 0,
+        totalDistance: data.totalDistanceMeters || 0,
+        source: data.source || 'unknown'
+    });
+}
+
+function showRouteModal({ loading, error, stops, totalDuration, totalDistance, source }) {
+    let modal = document.getElementById('route-order-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'route-order-modal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem';
+        modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = `<div id="route-modal-body" style="background:#16161e;border-radius:1rem;padding:1.25rem;max-width:480px;width:100%;max-height:85vh;overflow-y:auto;border:1px solid rgba(255,255,255,0.1)"></div>`;
+    const body = document.getElementById('route-modal-body');
+
+    if (loading) {
+        body.innerHTML = '<div class="text-center text-slate-400 py-8">🧮 Calculando ruta óptima...</div>';
+        return;
+    }
+    if (error) {
+        body.innerHTML = `<div class="text-center text-red-400 py-8">⚠ ${escHtml(error)}</div><button onclick="document.getElementById('route-order-modal').remove()" class="w-full mt-3 py-2 rounded bg-white/10 text-slate-300">Cerrar</button>`;
+        return;
+    }
+
+    const totalMin = Math.ceil(totalDuration / 60);
+    const totalKm = (totalDistance / 1000).toFixed(1);
+    const sourceBadge = source === 'fallback'
+        ? '<span class="text-xs text-amber-400 ml-2">(estimado)</span>'
+        : '';
+    const stopsHtml = stops.map((s, i) => {
+        const o = s.order;
+        const cust = (o.customer_notes?.match(/Nombre:\s*([^|]+)/)?.[1]?.trim()) || o.customers?.name || '—';
+        const minLeg = Math.ceil((s.leg?.durationSec || 0) / 60);
+        return `
+            <div class="flex items-center gap-3 p-3 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:0.5rem">
+                <div style="width:32px;height:32px;border-radius:50%;background:#3b82f6;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0">${i+1}</div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold text-white">#${o.order_number} · ${escHtml(cust)}</div>
+                    <div class="text-xs text-slate-400 truncate">${escHtml(o.delivery_address || '—')}</div>
+                </div>
+                <div class="text-right text-xs flex-shrink-0">
+                    <div class="text-amber-300 font-semibold">+${minLeg} min</div>
+                    <div class="text-slate-500">llega ${s.etaMinFromNow}m</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const waypoints = stops.slice(0, -1).map(s => `${s.order._lat},${s.order._lng}`).join('|');
+    const last = stops[stops.length - 1].order;
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${last._lat},${last._lng}` + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '');
+
+    body.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-bold text-white">📍 Orden óptimo</h3>
+            <button onclick="document.getElementById('route-order-modal').remove()" class="text-slate-400 hover:text-white text-2xl leading-none px-2">&times;</button>
+        </div>
+        <div class="text-xs text-slate-400 mb-3">Ruta total: <span class="text-white font-semibold">${totalMin} min · ${totalKm} km</span>${sourceBadge}</div>
+        ${stopsHtml}
+        <a href="${mapsUrl}" target="_blank" class="block w-full mt-4 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">🗺️ Abrir ruta en Google Maps</a>
+    `;
+}
+window.openRouteOrderModal = openRouteOrderModal;
+
 function renderItemsList(items) {
     if (!items || !Array.isArray(items) || !items.length) return '';
     const lines = items.slice(0, 12).map(it => {
@@ -1257,6 +1773,26 @@ function renderDeliveryCard(o) {
     const name = escHtml(getCustomerName(o));
     const phone = getCustomerPhone(o);
     const addr = escHtml(o.delivery_address || 'Sin dirección');
+    // Hints para el cadete: prioridad delivery_notes (especifico de este pedido)
+    // sobre customers.address_notes (historico). Si ambos coinciden mostrar uno.
+    const orderNotes = (o.delivery_notes || '').trim();
+    const histNotes = (o.customers?.address_notes || '').trim();
+    let deliveryHint = '';
+    if (orderNotes && histNotes && orderNotes !== histNotes) {
+        deliveryHint = orderNotes + ' · ' + histNotes;
+    } else {
+        deliveryHint = orderNotes || histNotes;
+    }
+    const hintHtml = deliveryHint
+        ? `<div class="text-xs text-cyan-300 mb-1.5 leading-snug">💡 ${escHtml(deliveryHint)}</div>`
+        : '';
+    // Aviso direccional: "norte"/"oeste"/etc. en GP indican bloque físico distinto.
+    // El geocodificador puede ignorar ese calificador y pintar el lugar equivocado.
+    const rawAddr = o.delivery_address || '';
+    const dirMatch = rawAddr.match(/\b(norte|sur|este|oeste)\b/i);
+    const dirWarningHtml = dirMatch
+        ? `<div class="text-xs text-amber-400 mb-1.5 leading-snug">⚠️ Dirección con "<strong>${dirMatch[1].toLowerCase()}</strong>" — verificar pin con el cliente</div>`
+        : '';
     const payStyle = getPayStyle(o.payment_method);
     const total = formatMoney(o.total);
     const timerFrom = o.created_at;
@@ -1284,6 +1820,7 @@ function renderDeliveryCard(o) {
             </div>
         </div>
         <div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>
+        ${dirWarningHtml}${hintHtml}
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
         ${phoneBtns}
@@ -1291,7 +1828,10 @@ function renderDeliveryCard(o) {
             <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
-        <button data-act="problem" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-300 mt-2">⚠️ Reportar problema</button>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+            <button data-act="problem" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">⚠️ Problema</button>
+            <button data-act="edit" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">✏️ Editar pedido</button>
+        </div>
       </div>
     `;
 }
@@ -1305,6 +1845,7 @@ function wireDeliveryCard(o) {
     card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
     card.querySelector('[data-act="delivered"]').addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
+    card.querySelector('[data-act="edit"]').addEventListener('click', () => openEditOrderModal(o.id));
     // Init mini map
     _initMinimap(o);
 }
@@ -1380,25 +1921,60 @@ function openNavigation(order) {
     }
 }
 
-// Cuando cadete toca "Entregado": auto-detectar zona por geocoding y confirmar
+// Cuando cadete toca "Entregado": auto-detectar zona por coords/geocoding/GPS actual
 async function triggerDelivery(orderId) {
     const order = state.orders.find(o => o.id === orderId);
     if (!order) { confirmDeliveryFinal(orderId); return; }
 
-    // Auto-detect zone from delivery address
     let detectedZoneId = null;
     let deliveryLat = null, deliveryLng = null;
-    const addr = (order.delivery_address || '').trim();
+    let source = 'none';
 
-    if (addr && state.zones.length && window.geocodeAddress) {
-        try {
-            const coords = await window.geocodeAddress(addr);
-            if (coords) {
-                deliveryLat = coords.lat;
-                deliveryLng = coords.lng;
-                detectedZoneId = _detectZone(coords.lat, coords.lng);
-            }
-        } catch(_) {}
+    // 1) Si la orden ya tiene coords (cargadas desde Caja o geofence), usarlas
+    if (order.delivery_lat && order.delivery_lng) {
+        deliveryLat = order.delivery_lat;
+        deliveryLng = order.delivery_lng;
+        detectedZoneId = _detectZone(deliveryLat, deliveryLng);
+        source = 'order-coords';
+    }
+
+    // 2) Sino, intentar geocodear la dirección
+    if (!detectedZoneId) {
+        const addr = (order.delivery_address || '').trim();
+        if (addr && state.zones.length && window.geocodeAddress) {
+            try {
+                const coords = await window.geocodeAddress(addr);
+                if (coords) {
+                    deliveryLat = coords.lat;
+                    deliveryLng = coords.lng;
+                    detectedZoneId = _detectZone(coords.lat, coords.lng);
+                    source = 'geocoder';
+                }
+            } catch(_) {}
+        }
+    }
+
+    // 3) Fallback final: posición GPS actual del cadete (está físicamente en el destino)
+    if (!detectedZoneId && state.lastKnownPosition) {
+        const ageMs = Date.now() - (state.lastKnownPosition.at || 0);
+        if (ageMs < 10 * 60 * 1000) {
+            deliveryLat = state.lastKnownPosition.lat;
+            deliveryLng = state.lastKnownPosition.lng;
+            detectedZoneId = _detectZone(deliveryLat, deliveryLng);
+            source = 'gps-cadete';
+        }
+    }
+
+    console.info('[zone-detect]', { orderId, source, zoneId: detectedZoneId, lat: deliveryLat, lng: deliveryLng });
+
+    // Toast visible al cadete con la zona detectada (o aviso si no se detectó)
+    const zone = detectedZoneId ? state.zones.find(z => z.id === detectedZoneId) : null;
+    if (zone) {
+        const recargo = Number(zone.surcharge || 0);
+        const label = recargo > 0 ? `${zone.name} (+$${recargo})` : zone.name;
+        showToast(`Entregado · ${label}`, 'success', 2500);
+    } else {
+        showToast('Entregado · sin zona (avisar al encargado)', 'warning', 3500);
     }
 
     confirmDeliveryFinal(orderId, detectedZoneId, null, null, deliveryLat, deliveryLng);
@@ -1423,6 +1999,58 @@ function _detectZone(lat, lng) {
     // Outside all zones → use the largest zone (furthest delivery)
     if (circleZones.length) return circleZones[circleZones.length - 1].id;
     return null;
+}
+
+// Resuelve la zona efectiva de una orden:
+// 1) Si tiene delivery_zone_id en BD → usar esa
+// 2) Sino, si tiene lat/lng → detectar al vuelo (y guardar en BD en background)
+function _zoneForOrder(o) {
+    if (o.delivery_zone_id) {
+        return state.zones.find(z => z.id === o.delivery_zone_id) || null;
+    }
+    if (o.delivery_lat && o.delivery_lng) {
+        const zid = _detectZone(parseFloat(o.delivery_lat), parseFloat(o.delivery_lng));
+        if (zid) return state.zones.find(z => z.id === zid) || null;
+    }
+    return null;
+}
+
+// Backfill: para pedidos entregados sin delivery_zone_id pero con coords,
+// detectar la zona y guardarla. Corre en background sin bloquear UI.
+async function _backfillMissingZones() {
+    if (!state.zones.length) return;
+    const pending = state.orders.filter(o =>
+        o.delivered_at && !o.delivery_zone_id && o.delivery_lat && o.delivery_lng
+    );
+    for (const o of pending) {
+        const zid = _detectZone(parseFloat(o.delivery_lat), parseFloat(o.delivery_lng));
+        if (!zid) continue;
+        try {
+            await db.from('orders').update({ delivery_zone_id: zid }).eq('id', o.id);
+            o.delivery_zone_id = zid;
+        } catch(e) { console.warn('[backfill-zone]', o.order_number, e?.message); }
+    }
+    // Para los que NO tienen lat/lng, intentar geocodear
+    const noCoords = state.orders.filter(o =>
+        o.delivered_at && !o.delivery_zone_id && (!o.delivery_lat || !o.delivery_lng) && o.delivery_address
+    );
+    for (const o of noCoords) {
+        if (!window.geocodeAddress) break;
+        try {
+            const coords = await window.geocodeAddress(o.delivery_address);
+            if (!coords) continue;
+            const zid = _detectZone(coords.lat, coords.lng);
+            if (!zid) continue;
+            await db.from('orders').update({
+                delivery_zone_id: zid,
+                delivery_lat: coords.lat,
+                delivery_lng: coords.lng
+            }).eq('id', o.id);
+            o.delivery_zone_id = zid;
+            o.delivery_lat = coords.lat;
+            o.delivery_lng = coords.lng;
+        } catch(e) { console.warn('[backfill-geocode]', o.order_number, e?.message); }
+    }
 }
 
 async function confirmDelivery(orderId, problemType = null, problemNotes = null) {
@@ -1490,8 +2118,114 @@ function showCheckOverlay() {
 
 // ─── Zones ───────────────────────────────────────────────────
 async function loadZones() {
-    const { data } = await db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    // CAD-02: orden primario por surcharge ascendente (la zona más chica/cercana
+    // siempre va primera, sin importar el sort_order manual). Antes varias zonas
+    // tenían el mismo sort_order y el orden era arbitrario → el cadete veía la
+    // lista con "Zona 3" antes que "Zona 0". sort_order como secondary tie-break.
+    const { data, error } = await db.from('delivery_zones')
+        .select('*')
+        .eq('is_active', true)
+        .order('surcharge', { ascending: true })
+        .order('sort_order', { ascending: true });
+    if (error) { console.warn('[zones] load error:', error.message); state.zones = []; return; }
     state.zones = data || [];
+    if (state.zones.length === 0) {
+        console.warn('[zones] DB devolvió 0 zonas activas');
+    }
+}
+
+// ─── Cadetes (para reasignar) ────────────────────────────────
+async function loadCadetes() {
+    const { data } = await db.from('staff')
+        .select('id, name, driver_status')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true)
+        .order('name');
+    state.cadetes = data || [];
+}
+
+// ─── Editar pedido (reasignar / cancelar / pickup) ───────────
+function openEditOrderModal(orderId) {
+    const o = state.orders.find(x => x.id === orderId);
+    if (!o) return;
+    state._editingOrderId = orderId;
+    document.getElementById('edit-order-label').textContent =
+        `#${o.order_number || '—'} · ${getCustomerName(o)}`;
+
+    // Lista de otros cadetes (excluir al que está logueado)
+    const others = state.cadetes.filter(c => c.id !== state.session.id);
+    const list = document.getElementById('edit-order-cadetes');
+    if (others.length === 0) {
+        list.innerHTML = '<div class="text-xs text-slate-500 text-center py-2">No hay otros cadetes activos</div>';
+    } else {
+        list.innerHTML = others.map(c => {
+            const dotColor = c.driver_status === 'online' ? '#22c55e'
+                : c.driver_status === 'busy' ? '#f59e0b' : '#64748b';
+            return `<button data-reassign="${c.id}" data-name="${escHtml(c.name)}" class="btn-ghost w-full py-2.5 px-3 rounded-lg text-sm flex items-center gap-2">
+                <span style="width:8px;height:8px;border-radius:50%;background:${dotColor};display:inline-block"></span>
+                Pasar a <strong>${escHtml(c.name)}</strong>
+            </button>`;
+        }).join('');
+        list.querySelectorAll('[data-reassign]').forEach(btn => {
+            btn.addEventListener('click', () => reassignOrder(orderId, btn.dataset.reassign, btn.dataset.name));
+        });
+    }
+    document.getElementById('modal-edit-order').classList.remove('hidden');
+}
+function closeEditOrderModal() {
+    document.getElementById('modal-edit-order').classList.add('hidden');
+    state._editingOrderId = null;
+}
+
+async function reassignOrder(orderId, newDriverId, newDriverName) {
+    if (!confirm(`¿Pasar este pedido a ${newDriverName}?`)) return;
+    try {
+        const { error } = await db.from('orders').update({
+            driver_id: newDriverId,
+            assigned_to: newDriverName
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast(`Pedido pasado a ${newDriverName}`, 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo reasignar: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+async function cancelOrderFromCadete(orderId) {
+    if (!confirm('¿Cancelar este pedido? El cliente no lo va a recibir.')) return;
+    try {
+        const { error } = await db.from('orders').update({
+            status: 'cancelled',
+            updated_at: new Date().toISOString()
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast('Pedido cancelado', 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo cancelar: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+async function markAsPickup(orderId) {
+    if (!confirm('¿Marcar como retirado en el local? Se quita de tu lista.')) return;
+    try {
+        const { error } = await db.from('orders').update({
+            delivery_type: 'pickup',
+            driver_id: null,
+            assigned_to: null,
+            status: 'delivered',
+            delivered_at: new Date().toISOString()
+        }).eq('id', orderId);
+        if (error) throw error;
+        showToast('Marcado como retirado en el local', 'success');
+        closeEditOrderModal();
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo actualizar: ' + (e?.message || 'error'), 'error');
+    }
 }
 
 // ─── Settlement / Cierre ─────────────────────────────────────
@@ -1511,7 +2245,30 @@ function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
 function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.efectivo; }
 
 function renderSettlement(deliveredOrders) {
-    const delivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
+    const allDelivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
+    if (!state.shiftView) state.shiftView = _currentShift();
+
+    // Conteos por turno (para badges en tabs)
+    const counts = { mediodia: 0, noche: 0, all: allDelivered.length };
+    allDelivered.forEach(o => {
+        const s = _shiftForOrder(o);
+        if (s === 'mediodia') counts.mediodia++;
+        else if (s === 'noche') counts.noche++;
+    });
+    document.querySelectorAll('#shift-tabs .shift-tab').forEach(btn => {
+        const sk = btn.dataset.shift;
+        btn.classList.toggle('active', sk === state.shiftView);
+        const labelMap = {
+            mediodia: `☀️ Mediodía <span class="opacity-60 text-[10px]">(${counts.mediodia})</span>`,
+            noche:    `🌙 Noche <span class="opacity-60 text-[10px]">(${counts.noche})</span>`,
+            all:      `📅 Todo <span class="opacity-60 text-[10px]">(${counts.all})</span>`
+        };
+        btn.innerHTML = labelMap[sk];
+    });
+
+    const delivered = state.shiftView === 'all'
+        ? allDelivered
+        : allDelivered.filter(o => _shiftForOrder(o) === state.shiftView);
     const count = delivered.length;
 
     // Agrupar en 3 categorías
@@ -1541,33 +2298,44 @@ function renderSettlement(deliveredOrders) {
 
     // Cálculo rendición (solo efectivo entra en la rendición)
     const cashTotal = totals.efectivo.total;
-    const basePay = count * BASE_PAY_PER_DELIVERY;
+    const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
+    const basePay = count * myTripFee;
     let zoneBonuses = 0;
     delivered.forEach(o => {
-        if (o.delivery_zone_id) {
-            const zone = state.zones.find(z => z.id === o.delivery_zone_id);
-            if (zone) zoneBonuses += zone.surcharge;
-        }
+        const zone = _zoneForOrder(o);
+        if (zone) zoneBonuses += Number(zone.surcharge || 0);
     });
     const balance = cashTotal - basePay - zoneBonuses;
 
     document.getElementById('calc-cash').textContent = formatMoney(cashTotal);
     document.getElementById('calc-count').textContent = count;
-    document.getElementById('calc-base').textContent = BASE_PAY_PER_DELIVERY.toLocaleString('es-AR');
+    document.getElementById('calc-base').textContent = myTripFee.toLocaleString('es-AR');
     document.getElementById('calc-base-total').textContent = '-' + formatMoney(basePay);
-    document.getElementById('calc-zones').textContent = zoneBonuses > 0 ? '-' + formatMoney(zoneBonuses) : '$0';
+    // Muestra bonuses (+zona2/3/4) en rojo, descuentos (-zona0) en verde (te descuentan de lo que entregas)
+    const zonaAbsText = formatMoney(Math.abs(zoneBonuses));
+    document.getElementById('calc-zones').textContent = zoneBonuses !== 0
+        ? (zoneBonuses > 0 ? '-' : '+') + zonaAbsText
+        : '$0';
     document.getElementById('calc-zones-row').classList.toggle('hidden', zoneBonuses === 0);
 
+    // Sprint 2.3: copy condicional + monto absoluto, signo en el label
     const balanceEl = document.getElementById('calc-balance');
+    const labelEl = document.getElementById('calc-balance-label');
     const noteEl = document.getElementById('calc-balance-note');
-    balanceEl.textContent = (balance >= 0 ? '' : '-') + formatMoney(Math.abs(balance));
+    balanceEl.textContent = formatMoney(Math.abs(balance));
     if (balance > 0) {
-        balanceEl.className = 'font-bold text-lg text-emerald-400';
+        labelEl.textContent = 'Debe al local';
+        labelEl.className = 'font-bold text-amber-400';
+        balanceEl.className = 'font-bold text-lg text-amber-400';
         noteEl.textContent = 'El cadete rinde este monto al local.';
     } else if (balance < 0) {
-        balanceEl.className = 'font-bold text-lg text-red-400';
+        labelEl.textContent = 'El local te debe';
+        labelEl.className = 'font-bold text-emerald-400';
+        balanceEl.className = 'font-bold text-lg text-emerald-400';
         noteEl.textContent = 'El local le debe este monto al cadete.';
     } else {
+        labelEl.textContent = 'Cuadrado';
+        labelEl.className = 'font-bold text-slate-300';
         balanceEl.className = 'font-bold text-lg text-slate-300';
         noteEl.textContent = 'Estamos a mano.';
     }
@@ -1584,7 +2352,7 @@ function renderSettlement(deliveredOrders) {
         historyContainer.innerHTML = delivered.map(o => {
             const pay = getPayStyle(o.payment_method);
             const problem = o.delivery_problem_type ? ' ⚠️' : '';
-            const zone = o.delivery_zone_id ? state.zones.find(z => z.id === o.delivery_zone_id) : null;
+            const zone = _zoneForOrder(o);
             const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';
             const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
             return `<div class="flex items-center justify-between text-sm py-1.5 px-2.5 rounded-lg" style="background:${pay.bg};border-left:3px solid ${pay.border}">
@@ -1602,30 +2370,73 @@ function renderSettlement(deliveredOrders) {
     }
 }
 
+// Wire shift tabs (una sola vez)
+document.querySelectorAll('#shift-tabs .shift-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+        state.shiftView = btn.dataset.shift;
+        renderSettlement();
+    });
+});
+
+// Wire modal-edit-order
+document.getElementById('btn-edit-close').addEventListener('click', closeEditOrderModal);
+document.getElementById('btn-edit-pickup').addEventListener('click', () => {
+    if (state._editingOrderId) markAsPickup(state._editingOrderId);
+});
+document.getElementById('btn-edit-cancel').addEventListener('click', () => {
+    if (state._editingOrderId) cancelOrderFromCadete(state._editingOrderId);
+});
+document.getElementById('modal-edit-order').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-edit-order') closeEditOrderModal();
+});
+
 // ─── Cierre de turno ─────────────────────────────────────────
 document.getElementById('btn-close-settlement').addEventListener('click', async () => {
-    const delivered = state.orders.filter(o => o.delivered_at);
+    const all = state.orders.filter(o => o.delivered_at);
+    const delivered = state.shiftView === 'all' ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
     if (!delivered.length) return;
-    if (!confirm('¿Cerrar turno y registrar esta rendición?')) return;
+    const turnoLabel = state.shiftView === 'mediodia' ? 'mediodía' : (state.shiftView === 'noche' ? 'noche' : 'todo el día');
+    if (!confirm(`¿Cerrar turno (${turnoLabel}) y registrar esta rendición?`)) return;
+
+    // Sprint 2.1 Pieza A: shift explícito al INSERT.
+    // Mapeo explícito (no clever) — facilita lectura y agregar valores futuros
+    // sin caer en NULL silencioso por ramas implícitas.
+    const shiftValue =
+        state.shiftView === 'mediodia' ? 'mediodia' :
+        state.shiftView === 'noche'    ? 'noche' :
+        null;  // 'all' → NULL después del guard
+
+    if (shiftValue === null) {
+        const ok = confirm(
+            'Estás cerrando como TODO EL DÍA sin clasificar turno.\n\n' +
+            'Vespa no va a poder aprender de este cierre.\n\n' +
+            '¿Confirmás? Cancelá si querés cerrar mediodía/noche por separado.'
+        );
+        if (!ok) return;
+    }
 
     const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
     const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
     const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
     const otherTotal = delivered.filter(o => !isCashMethod(o.payment_method) && !['transfer','transferencia','mercadopago','qr'].includes(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
-    const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+    const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
+    const basePay = delivered.length * myTripFee;
     let zoneBonuses = 0;
     delivered.forEach(o => {
-        if (o.delivery_zone_id) {
-            const z = state.zones.find(z => z.id === o.delivery_zone_id);
-            if (z) zoneBonuses += z.surcharge;
-        }
+        const z = _zoneForOrder(o);
+        if (z) zoneBonuses += Number(z.surcharge || 0);
     });
     const balance = cashTotal - basePay - zoneBonuses;
+
+    // Log defensivo para auditar 48h post-deploy: muestreo manual via DevTools.
+    console.log('[settlement] insert con shift:', shiftValue, 'shiftView origen:', state.shiftView);
 
     const { error } = await db.from('delivery_settlements').insert({
         driver_id: state.session.id,
         settled_by: state.session.id,
+        date: _operationalDateART(),   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
+        shift: shiftValue,
         total_deliveries: delivered.length,
         cash_collected: cashTotal,
         transfer_collected: transferTotal,
@@ -1637,20 +2448,98 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
         order_ids: delivered.map(o => o.id)
     });
     if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
-    showToast('Turno cerrado y rendición guardada', 'success', 3000);
+    // Brand: modal de éxito con mascot-helmet (reemplaza el toast efímero)
+    const modal = document.getElementById('shift-success-modal');
+    const detail = document.getElementById('shift-success-detail');
+    if (modal && detail) {
+        detail.textContent = `${delivered.length} entrega${delivered.length === 1 ? '' : 's'} · Balance ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`;
+        modal.classList.remove('hidden');
+    } else {
+        showToast('Turno cerrado y rendición guardada', 'success', 3000);
+    }
     document.getElementById('btn-close-settlement').classList.add('hidden');
+});
+
+// ─── Mis cierres (Sprint 2.2) ────────────────────────────────
+let _misCierresShift = 'all';
+
+async function loadMisCierres() {
+    const body = document.getElementById('mis-cierres-body');
+    body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Cargando…</div>';
+    const desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    let q = db.from('delivery_settlements')
+        .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses')
+        .eq('driver_id', state.session.id)
+        .gte('date', desde)
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false });
+    if (_misCierresShift === 'mediodia') q = q.eq('shift', 'mediodia');
+    else if (_misCierresShift === 'noche') q = q.eq('shift', 'noche');
+    const { data, error } = await q;
+    if (error) { body.innerHTML = `<div class="text-red-400 text-sm">${error.message}</div>`; return; }
+    if (!data?.length) { body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Sin cierres en este filtro.</div>'; return; }
+    body.innerHTML = data.map(s => {
+        const fecha = new Date(s.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: 'short' });
+        const shiftBadge = s.shift === 'mediodia' ? '<span class="text-amber-400 text-xs">☀️ mediodía</span>'
+                         : s.shift === 'noche'    ? '<span class="text-indigo-400 text-xs">🌙 noche</span>'
+                         : '<span class="text-slate-500 text-xs">sin clasificar</span>';
+        const bal = Number(s.balance) || 0;
+        const balLabel = bal > 0 ? 'Debe al local' : bal < 0 ? 'El local te debe' : 'Cuadrado';
+        const balColor = bal > 0 ? 'text-amber-400' : bal < 0 ? 'text-emerald-400' : 'text-slate-400';
+        const balAmount = '$' + Math.abs(bal).toLocaleString('es-AR');
+        const cash = Number(s.cash_collected || 0).toLocaleString('es-AR');
+        const transf = Number(s.transfer_collected || 0).toLocaleString('es-AR');
+        const mp = Number(s.mp_collected || 0).toLocaleString('es-AR');
+        return `<div class="glass-card p-3" style="display:flex;flex-direction:column;gap:6px">
+          <div class="flex justify-between items-center text-sm">
+            <span class="font-semibold capitalize">${fecha}</span>
+            ${shiftBadge}
+          </div>
+          <div class="flex justify-between items-center text-xs text-slate-400">
+            <span>${s.total_deliveries} entrega${s.total_deliveries === 1 ? '' : 's'}</span>
+            <span style="font-size:10px">💵$${cash} · 💳$${transf} · 📱$${mp}</span>
+          </div>
+          <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
+            <span class="text-xs ${balColor}">${balLabel}</span>
+            <span class="font-bold ${balColor}">${balAmount}</span>
+          </div>
+        </div>`;
+    }).join('');
+}
+
+document.getElementById('btn-mis-cierres').addEventListener('click', () => {
+    document.getElementById('modal-mis-cierres').classList.remove('hidden');
+    loadMisCierres();
+});
+document.getElementById('btn-mis-cierres-close').addEventListener('click', () => {
+    document.getElementById('modal-mis-cierres').classList.add('hidden');
+});
+document.getElementById('modal-mis-cierres').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-mis-cierres') {
+        document.getElementById('modal-mis-cierres').classList.add('hidden');
+    }
+});
+document.querySelectorAll('#mis-cierres-tabs .mc-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+        _misCierresShift = btn.dataset.mcShift;
+        document.querySelectorAll('#mis-cierres-tabs .mc-tab').forEach(b => {
+            const active = b === btn;
+            b.className = `mc-tab flex-1 py-1.5 rounded text-xs ${active ? 'bg-slate-600 text-white' : 'bg-slate-800/50 text-slate-300'}`;
+        });
+        loadMisCierres();
+    });
 });
 
 // ─── Vista Encargado (todos los cadetes) ─────────────────────
 async function loadAllCadetes() {
     const section = document.getElementById('section-all-cadetes');
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado) { section.classList.add('hidden'); return; }
     section.classList.remove('hidden');
 
     // Todos los cadetes activos
     const { data: cadetes } = await db.from('staff')
-        .select('id, name, driver_status, phone, total_deliveries, rating')
+        .select('id, name, driver_status, phone, total_deliveries, rating, trip_fee')
         .in('role', ['cadete', 'Cadete'])
         .eq('is_active', true)
         .order('name');
@@ -1673,13 +2562,12 @@ async function loadAllCadetes() {
         const totC = { efectivo: 0, mercadopago: 0, transferencia: 0 };
         delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
         const cashTotal = totC.efectivo;
-        const basePay = delivered.length * BASE_PAY_PER_DELIVERY;
+        const cTripFee = parseFloat(c.trip_fee ?? BASE_PAY_PER_DELIVERY);
+        const basePay = delivered.length * cTripFee;
         let zoneBonuses = 0;
         delivered.forEach(o => {
-            if (o.delivery_zone_id) {
-                const z = state.zones.find(z => z.id === o.delivery_zone_id);
-                if (z) zoneBonuses += z.surcharge;
-            }
+            const z = _zoneForOrder(o);
+            if (z) zoneBonuses += Number(z.surcharge || 0);
         });
         const balance = cashTotal - basePay - zoneBonuses;
 
@@ -1727,7 +2615,7 @@ let _fleetInterval = null;
 const GP_CENTER = [-35.6566, -63.7568]; // General Pico
 
 function initFleetMap() {
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado || !window.L) return;
     document.getElementById('section-fleet-map').classList.remove('hidden');
 
@@ -1799,7 +2687,7 @@ async function updateFleetMarkers() {
 
 // ─── Heatmap (Encargado) ──────────────────────────────────────
 function initHeatmap() {
-    const isEncargado = ['Encargado', 'Encargada'].includes(state.session?.role);
+    const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado || !window.HeatmapModule) return;
     document.getElementById('section-heatmap').classList.remove('hidden');
 
@@ -1921,12 +2809,106 @@ function initGeofence() {
 // Runs from login regardless of active orders so Encargado always
 // sees the cadete on the Fleet map. Uses watchPosition + keepalive
 // fallback (getCurrentPosition every 20s) for when browser throttles.
+// Wake Lock API: impide que la pantalla duerma (Chrome 84+) para que
+// watchPosition no sea throttleado cuando el celular se "apaga".
 let _bgLastSavedAt = 0;
 let _bgKeepaliveId = null;
+let _wakeLock = null;
 const BG_SAVE_INTERVAL = 12000; // 12s
+
+async function _requestWakeLock() {
+    if (_wakeLock && _wakeLock.released === false) return; // ya activo
+    if (!('wakeLock' in navigator)) return;
+    try {
+        _wakeLock = await navigator.wakeLock.request('screen');
+        _wakeLock.addEventListener('release', () => {
+            // Auto-reactivar si sigue logueado (el sistema puede liberar el lock)
+            if (state.session?.id) setTimeout(_requestWakeLock, 3000);
+        });
+        console.info('[wake-lock] pantalla activa — GPS no se throttlea');
+        _updateGpsIndicator();
+    } catch (e) {
+        console.warn('[wake-lock] no disponible:', e.message);
+    }
+}
+
+function _releaseWakeLock() {
+    if (_wakeLock && !_wakeLock.released) {
+        _wakeLock.release().catch(() => {});
+        _wakeLock = null;
+    }
+}
+
+function _updateGpsIndicator() {
+    const el = document.getElementById('gps-status-dot');
+    if (!el) return;
+    const stale = (Date.now() - _bgLastSavedAt) > 30000;
+    const wakeLockOk = _wakeLock && !_wakeLock.released;
+    el.title = stale
+        ? '⚠️ GPS inactivo — tocá para reactivar'
+        : wakeLockOk ? '✅ GPS activo (pantalla bloqueada: OK)' : '📡 GPS activo';
+    el.style.background = stale ? '#ef4444' : '#22c55e';
+}
+
+// ─── Sprint 5 (Capacitor): GPS nativo en background ─────────
+// Detecta si corre dentro del APK Capacitor.
+function _isNativeApp() {
+    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+}
+
+// En el APK nativo usamos @capacitor-community/background-geolocation: un servicio
+// en PRIMER PLANO (notificación persistente) que mantiene el GPS vivo aunque el
+// celular tenga la pantalla bloqueada o la app en background — que es justo lo que
+// el watchPosition del navegador NO logra (causa raíz de C2 auto-entrega y C5 moto
+// en vivo). Un solo watcher alimenta tanto el guardado de posición (staff.last_location)
+// como el geofence activo.
+function _startNativeTracking() {
+    try {
+        const BgGeo = window.Capacitor.registerPlugin('BackgroundGeolocation');
+        state._nativeBgGeo = BgGeo;
+        BgGeo.addWatcher({
+            backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
+            backgroundTitle: '7Tres7 Cadete — GPS activo',
+            requestPermissions: true,
+            stale: false,
+            distanceFilter: 10
+        }, (location, error) => {
+            if (error) {
+                console.warn('[native-gps]', error.code, error.message);
+                return; // si deniega permiso, el botón manual de Entregado sigue disponible
+            }
+            if (!location) return;
+            const pos = { coords: {
+                latitude: location.latitude,
+                longitude: location.longitude,
+                accuracy: location.accuracy,
+                speed: location.speed,
+                heading: location.bearing
+            }};
+            _bgSavePosition(pos);                                 // C5: staff.last_location (moto en vivo)
+            if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
+                try { state.geofence._onPosition(pos); } catch (_) {}
+            }
+        }).then(id => { state._nativeWatcherId = id; });
+        if (state.driverStatus === 'offline') {
+            db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
+        }
+        console.info('[native-gps] BackgroundGeolocation watcher iniciado');
+    } catch (e) {
+        console.error('[native-gps] fallo, fallback a watchPosition web', e);
+        _startWebTracking();
+    }
+}
 
 function startBackgroundTracking() {
     stopBackgroundTracking();
+    if (!state.session?.id) return;
+    // Sprint 5: APK nativo → GPS en background nativo. Web → watchPosition (como antes).
+    if (_isNativeApp()) { _startNativeTracking(); return; }
+    _startWebTracking();
+}
+
+function _startWebTracking() {
     if (!('geolocation' in navigator) || !state.session?.id) return;
     // Primary: watchPosition (fires on movement)
     state.bgWatchId = navigator.geolocation.watchPosition(
@@ -1945,15 +2927,23 @@ function startBackgroundTracking() {
                 { enableHighAccuracy: false, maximumAge: 15000, timeout: 10000 }
             );
         }
+        _updateGpsIndicator();
     }, 20000);
+    // Wake Lock para que la pantalla no duerma y el GPS no se throttlee
+    _requestWakeLock();
     // Also set driver_status to online if offline
     if (state.driverStatus === 'offline') {
         db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
     }
-    console.info('[bg-gps] tracking started (watch + keepalive)');
+    console.info('[bg-gps] tracking started (watch + keepalive + wake-lock)');
 }
 
 function stopBackgroundTracking() {
+    // Sprint 5: parar el watcher nativo si está activo (APK).
+    if (state._nativeBgGeo && state._nativeWatcherId != null) {
+        try { state._nativeBgGeo.removeWatcher({ id: state._nativeWatcherId }); } catch(_){}
+        state._nativeWatcherId = null;
+    }
     if (state.bgWatchId !== null) {
         try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
         state.bgWatchId = null;
@@ -1962,15 +2952,18 @@ function stopBackgroundTracking() {
         clearInterval(_bgKeepaliveId);
         _bgKeepaliveId = null;
     }
+    _releaseWakeLock();
 }
 
 async function _bgSavePosition(pos) {
+    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    // Siempre actualizar lastKnownPosition en memoria (usado como fallback para zona)
+    state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
     const now = Date.now();
     if (now - _bgLastSavedAt < BG_SAVE_INTERVAL) return;
     _bgLastSavedAt = now;
     const driverId = state.session?.id;
     if (!driverId) return;
-    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
     const locUpdate = {
         last_location_lat: latitude,
         last_location_lng: longitude,
@@ -2050,12 +3043,12 @@ function _waitForDeferredScripts() {
         if (!saved?.id) return;
         await _waitForDeferredScripts();
         const { data, error } = await db
-            .from('staff').select('id, name, phone, is_active, role')
+            .from('staff').select('id, name, phone, is_active, role, trip_fee')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             localStorage.removeItem(SESSION_KEY); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY) };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
@@ -2064,11 +3057,149 @@ function _waitForDeferredScripts() {
 })();
 
 // ─── Service worker ──────────────────────────────────────────
+// Auto-reload cuando entra un SW nuevo (skipWaiting + claim ya estan en sw.js)
+// Sin esto, el cadete con la PWA abierta sigue corriendo el JS viejo aunque
+// el SW se haya actualizado. Resultado: BASE_PAY hardcoded, sin zonas, etc.
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(err => console.warn('[sw]', err));
     });
+    let _swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (_swReloaded) return;
+        _swReloaded = true;
+        console.log('[sw] nuevo controlador activo — recargando para tomar la version nueva');
+        window.location.reload();
+    });
 }
+
+// ─── PWA install banner (Cadete OK) ───────────────────────────
+// Mismo patrón que 7Tres7-Online. Se muestra después de 3s en
+// Android/Chrome (beforeinstallprompt) y después de 5s en iOS Safari
+// (instrucciones manuales). No se muestra si el cadete ya instaló
+// la PWA (display-mode: standalone) o si descartó el banner hace
+// menos de 7 días.
+(function() {
+  let deferredPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const dismissed = localStorage.getItem('cadete-pwa-dismissed');
+    if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
+    setTimeout(showInstallBanner, 3000);
+  });
+
+  function showInstallBanner() {
+    if (!deferredPrompt) return;
+    if (window.matchMedia('(display-mode: standalone)').matches) return;
+    const old = document.getElementById('pwa-banner');
+    if (old) old.remove();
+
+    const banner = document.createElement('div');
+    banner.id = 'pwa-banner';
+    banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+    banner.innerHTML = `
+      <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
+        <img src="/assets/brand/logo-icon-128.png" alt="Cadete OK" style="width:48px;height:48px;flex-shrink:0">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;color:#1a1a2e;font-size:15px">Instalá Cadete OK</div>
+          <div style="color:#666;font-size:13px">Más rápido, sin abrir el navegador</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button id="pwa-close-btn" style="background:none;border:1px solid #ddd;color:#999;font-size:13px;cursor:pointer;padding:8px 12px;border-radius:8px">No</button>
+          <button id="pwa-install-btn" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">Sí!</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(banner);
+
+    document.getElementById('pwa-install-btn').addEventListener('click', async function() {
+      if (!deferredPrompt) {
+        alert('No se pudo iniciar la instalación. Intentá desde el menú del navegador: tres puntitos → "Agregar a pantalla de inicio"');
+        return;
+      }
+      try {
+        await deferredPrompt.prompt();
+        const result = await deferredPrompt.userChoice;
+        console.log('[pwa] resultado:', result.outcome);
+        deferredPrompt = null;
+        banner.remove();
+      } catch (err) {
+        console.error('[pwa] error', err);
+        alert('Error al instalar: ' + err.message + '. Probá desde el menú del navegador.');
+      }
+    });
+    document.getElementById('pwa-close-btn').addEventListener('click', function() {
+      localStorage.setItem('cadete-pwa-dismissed', Date.now().toString());
+      banner.remove();
+    });
+  }
+
+  // iOS Safari: no soporta beforeinstallprompt — mostrar instrucción manual
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                    || window.navigator.standalone === true;
+  if (isIOS && !isStandalone) {
+    const dismissed = localStorage.getItem('cadete-pwa-dismissed-ios');
+    if (!dismissed || (Date.now() - parseInt(dismissed)) > 7 * 24 * 60 * 60 * 1000) {
+      setTimeout(() => {
+        const banner = document.createElement('div');
+        banner.id = 'pwa-ios-banner';
+        banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+        banner.innerHTML = `
+          <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;text-align:center;">
+            <img src="/assets/brand/logo-icon-128.png" alt="" style="width:56px;height:56px;margin:0 auto 6px;display:block">
+            <div style="font-weight:700;color:#1a1a2e;font-size:16px;margin-bottom:8px">Instalá Cadete OK en tu iPhone</div>
+            <div style="color:#666;font-size:13px;line-height:1.5">Tocá <strong>Compartir</strong> <span style="display:inline-block;background:#f0f0f0;border-radius:4px;padding:1px 6px;font-size:12px">⬆️</span> abajo y después <strong>"Agregar a inicio"</strong><br><span style="color:#dc2626;font-size:12px">Queda como app, GPS y pedidos más rápido</span></div>
+            <button onclick="localStorage.setItem('cadete-pwa-dismissed-ios',Date.now().toString());document.getElementById('pwa-ios-banner').remove()" style="background:none;border:none;color:#999;font-size:13px;margin-top:10px;cursor:pointer">No, gracias</button>
+          </div>
+        `;
+        document.body.appendChild(banner);
+      }, 5000);
+    }
+  }
+})();
+</script>
+
+<!-- C4 (2026-06-03): sidebar del panel Fleet ensanchable. Drag del handle izquierdo
+     ajusta --enc-sidebar-w y persiste en localStorage. Delegación en document para
+     funcionar aunque el sidebar monte después. -->
+<script>
+(function () {
+  try {
+    const saved = localStorage.getItem('encSidebarW');
+    if (saved) document.documentElement.style.setProperty('--enc-sidebar-w', saved);
+  } catch (_) {}
+  document.addEventListener('pointerdown', function (e) {
+    const handle = e.target.closest && e.target.closest('.enc-sidebar-resizer');
+    if (!handle) return;
+    const sb = handle.closest('.enc-sidebar');
+    if (!sb) return;
+    e.preventDefault();
+    handle.classList.add('dragging');
+    const startX = e.clientX;
+    const startW = sb.getBoundingClientRect().width;
+    const maxW = window.innerWidth * 0.65;
+    function onMove(ev) {
+      // El sidebar está a la derecha (border-left): arrastrar a la izquierda lo ensancha.
+      let w = startW + (startX - ev.clientX);
+      w = Math.max(180, Math.min(maxW, w));
+      document.documentElement.style.setProperty('--enc-sidebar-w', w + 'px');
+    }
+    function onUp() {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      handle.classList.remove('dragging');
+      try {
+        const cur = getComputedStyle(document.documentElement).getPropertyValue('--enc-sidebar-w').trim();
+        if (cur) localStorage.setItem('encSidebarW', cur);
+      } catch (_) {}
+    }
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  });
+})();
 </script>
 
 </body>

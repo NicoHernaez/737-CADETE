@@ -44,7 +44,7 @@
   let _sidebarInterval = null;
   // Sprint 4 Vespa state
   let _vespaSubTab = 'mandamientos';
-  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [] };
+  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [], suggestions: [] };
   let _vespaPendingCount = 0;
   let _vespaPollInterval = null;
   // Sprint 5 — tracking moto vivo
@@ -2538,23 +2538,25 @@
       return;
     }
     const s = data && data.suggestion;
+    const suggId = data && data.suggestion_id;
     if (!s) { _showToast('🐝 Vespa no pudo sugerir'); return; }
     const conf = Math.round((Number(s.confidence) || 0) * 100);
 
     if (s.recommended_action === 'apply_zone' && s.suggested_zone_id) {
-      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"\n\n¿Aplicar esta zona al pedido?`);
-      if (!ok) return;
-      const { error } = await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
-      if (error) { _showToast('Error: ' + error.message); return; }
-      _showToast(`Zona ${s.zone_name} aplicada (sugerida por Vespa)`);
+      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"\n\n¿Aplicar esta zona? (Vespa aprende de tu respuesta)`);
+      // v2 feedback: el RPC aplica la zona Y confirma las lecciones que Vespa usó.
+      if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: ok, p_zone_id: ok ? s.suggested_zone_id : null });
+      else if (ok) await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
+      _showToast(ok ? `Zona ${s.zone_name} aplicada — Vespa aprendió 👍` : 'Descartada — Vespa lo tendrá en cuenta');
     } else if (s.recommended_action === 'retry_geocode' && s.reformatted_address) {
       const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
-      if (!ok) return;
+      if (!ok) { if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: false }); _showToast('Descartada'); return; }
       const { error } = await _db.from('orders').update({ delivery_address: s.reformatted_address }).eq('id', orderId);
       if (error) { _showToast('Error: ' + error.message); return; }
+      if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: true, p_zone_id: null }); // confirma lecciones, sin zona
       _showToast('Dirección reformateada — recalculando zona…');
     } else {
-      // ask_customer o baja confianza: informar, no tocar
+      // ask_customer o baja confianza: informar, no tocar (queda pendiente para revisar)
       alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
     }
   }
@@ -2643,7 +2645,7 @@
   }
 
   async function _loadVespaData() {
-    const [cmds, lessons, corrections, questions] = await Promise.all([
+    const [cmds, lessons, corrections, questions, suggestions] = await Promise.all([
       _db.from('vespa_commandments').select('*')
         .eq('is_active', true).order('priority', { ascending: false }),
       _db.from('vespa_lessons').select('*')
@@ -2651,12 +2653,15 @@
       _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,staff:corrected_by(name)')
         .order('corrected_at', { ascending: false }).limit(50),
       _db.from('vespa_questions').select('*')
-        .eq('status', 'pending').order('created_at')
+        .eq('status', 'pending').order('created_at'),
+      _db.from('vespa_suggestions').select('*, orders(order_number, delivery_address)')
+        .eq('status', 'pending').order('created_at', { ascending: false }).limit(50)
     ]);
     _vespaData.commandments = cmds.data || [];
     _vespaData.lessons = lessons.data || [];
     _vespaData.corrections = corrections.data || [];
     _vespaData.questions = questions.data || [];
+    _vespaData.suggestions = suggestions.data || [];
     _updateVespaSubTabLabels();
   }
 
@@ -2669,13 +2674,14 @@
     set('lecciones',    '📚 Lecciones',    _vespaData.lessons.length);
     set('correcciones', '🔧 Correcciones', _vespaData.corrections.length);
     set('preguntas',    '❓ Preguntas',    _vespaData.questions.length);
+    set('sugerencias',  '🐝 Sugerencias',  _vespaData.suggestions.length);
   }
 
   function _switchVespaSubTab(sub) {
     _vespaSubTab = sub;
     document.querySelectorAll('[data-vespa-tab]').forEach(b =>
       b.classList.toggle('active', b.dataset.vespaTab === sub));
-    ['mandamientos','lecciones','correcciones','preguntas'].forEach(s => {
+    ['mandamientos','lecciones','correcciones','preguntas','sugerencias'].forEach(s => {
       const el = document.getElementById(`vespa-${s}-content`);
       if (el) el.classList.toggle('hidden', s !== sub);
     });
@@ -2683,6 +2689,68 @@
     else if (sub === 'lecciones') _renderVespaLessons();
     else if (sub === 'correcciones') _renderVespaCorrections();
     else if (sub === 'preguntas') _renderVespaQuestions();
+    else if (sub === 'sugerencias') _renderVespaSuggestions();
+  }
+
+  // Sprint 5 v2: sugerencias de Vespa (del pipeline automático o del botón) pendientes
+  // de revisar. Aceptar/Rechazar pasa por el RPC vespa_resolve_suggestion (aplica zona/
+  // reformateo + ajusta la confianza de las lecciones que Vespa usó → se afina sola).
+  function _renderVespaSuggestions() {
+    const container = document.getElementById('vespa-sugerencias-content');
+    if (!container) return;
+    const list = _vespaData.suggestions || [];
+    if (!list.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin sugerencias pendientes. Vespa propone solo cuando una dirección falla la ubicación automática (o desde el botón 🐝 en un pedido).</div>';
+      return;
+    }
+    container.innerHTML = list.map(s => {
+      const conf = Math.round((Number(s.confidence) || 0) * 100);
+      const ord = s.orders || {};
+      const actLabel = s.recommended_action === 'apply_zone' ? `Aplicar zona: <b>${_vespaEsc(s.zone_name || '?')}</b>`
+                     : s.recommended_action === 'retry_geocode' ? `Reformatear a: <b>${_vespaEsc(s.reformatted_address || '?')}</b>`
+                     : 'Revisar / preguntar al cliente';
+      const srcBadge = s.source === 'auto' ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">auto</span>' : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-600/40 text-slate-300">manual</span>';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-sm font-semibold text-slate-200">#${ord.order_number || '?'}</span>
+            ${srcBadge}
+            <span class="text-[10px] text-slate-500">confianza ${conf}%</span>
+          </div>
+          <div class="text-xs text-slate-400 mb-1">📍 ${_vespaEsc(ord.delivery_address || '(sin dirección)')}</div>
+          <div class="text-sm text-amber-200 mb-1">🐝 ${actLabel}</div>
+          <div class="text-xs text-slate-300 italic mb-2">"${_vespaEsc(s.reasoning || '')}"</div>
+          <div class="flex gap-2">
+            <button data-sugg-ok="${s.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Aceptar</button>
+            <button data-sugg-no="${s.id}" class="text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold">✗ Rechazar</button>
+          </div>
+        </div>`;
+    }).join('');
+    container.querySelectorAll('[data-sugg-ok]').forEach(el =>
+      el.addEventListener('click', () => _resolvePendingSugg(el.dataset.suggOk, true)));
+    container.querySelectorAll('[data-sugg-no]').forEach(el =>
+      el.addEventListener('click', () => _resolvePendingSugg(el.dataset.suggNo, false)));
+  }
+
+  async function _resolvePendingSugg(suggId, accept) {
+    const sg = (_vespaData.suggestions || []).find(x => x.id === suggId);
+    if (!sg) return;
+    try {
+      if (accept && sg.recommended_action === 'retry_geocode' && sg.reformatted_address) {
+        // reformatear la dirección (dispara el trigger C6 que re-geocodifica) + confirmar lecciones
+        const { error } = await _db.from('orders').update({ delivery_address: sg.reformatted_address }).eq('id', sg.order_id);
+        if (error) throw error;
+        await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: true, p_zone_id: null });
+      } else {
+        await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: accept, p_zone_id: (accept ? sg.suggested_zone_id : null) });
+      }
+      _showToast(accept ? 'Aplicado — Vespa aprendió 👍' : 'Rechazado — Vespa lo tendrá en cuenta');
+      await _loadVespaData();
+      _switchVespaSubTab('sugerencias');
+      _updateVespaBadge();
+    } catch (e) {
+      _showToast('Error: ' + (e?.message || e));
+    }
   }
 
   function _renderVespaCommandments() {
@@ -2824,10 +2892,11 @@
 
   async function _updateVespaBadge() {
     try {
-      const { count } = await _db.from('vespa_questions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending');
-      _vespaPendingCount = count || 0;
+      const [{ count: q }, { count: sg }] = await Promise.all([
+        _db.from('vespa_questions').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        _db.from('vespa_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending')
+      ]);
+      _vespaPendingCount = (q || 0) + (sg || 0);
       const badge = document.getElementById('vespa-badge');
       if (badge) {
         if (_vespaPendingCount > 0) {
