@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v53">
+    <meta name="build-id" content="2026-06-04-v54">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -615,6 +615,11 @@
             <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
                 📋 Mis cierres (30 días)
             </button>
+            <!-- Sprint 5 v2: descargar mapa de GP para navegar offline (tocar en WiFi antes de salir) -->
+            <button id="btn-download-map" onclick="downloadGpMapTiles()" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm">
+                📥 Descargar mapa de GP (offline)
+            </button>
+            <p id="map-download-progress" class="text-[11px] text-slate-400 text-center mt-1 hidden"></p>
         </section>
 
         <!-- Sección TODOS LOS CADETES (solo Encargado) -->
@@ -2954,6 +2959,57 @@ function stopBackgroundTracking() {
     }
     _releaseWakeLock();
 }
+
+// ─── Sprint 5 v2: mapa offline de General Pico ──────────────
+// Pre-cachea los tiles de Google de la zona de GP en el TILE_CACHE del SW para que
+// el cadete navegue con poca señal / sin datos. El SW (cache-first, fix v54 cachea
+// respuestas opacas) los sirve. El cadete toca el botón UNA vez en WiFi antes de salir.
+// z13-16 (~900 tiles, ~12MB) cubre la zona de reparto a nivel calle. La nav turn-by-turn
+// real la hace Google Maps externo; este mapa es el contexto in-app (mini-mapas + Fleet).
+function _lngToTileX(lng, z) { return Math.floor((lng + 180) / 360 * Math.pow(2, z)); }
+function _latToTileY(lat, z) {
+    const r = lat * Math.PI / 180;
+    return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z));
+}
+async function downloadGpMapTiles() {
+    const btn = document.getElementById('btn-download-map');
+    const prog = document.getElementById('map-download-progress');
+    if (btn && btn._downloading) return;
+    if (btn) btn._downloading = true;
+    const LAT = -35.6606, LNG = -63.7539;   // local 7Tres7
+    const dLat = 0.06, dLng = 0.075;         // ~6-7 km de radio (zona de reparto)
+    const minZ = 13, maxZ = 16;
+    const urls = [];
+    for (let z = minZ; z <= maxZ; z++) {
+        const xMin = _lngToTileX(LNG - dLng, z), xMax = _lngToTileX(LNG + dLng, z);
+        const yMin = _latToTileY(LAT + dLat, z), yMax = _latToTileY(LAT - dLat, z);
+        for (let x = Math.min(xMin, xMax); x <= Math.max(xMin, xMax); x++)
+            for (let y = Math.min(yMin, yMax); y <= Math.max(yMin, yMax); y++)
+                urls.push(`https://mt1.google.com/vt/lyrs=m&x=${x}&y=${y}&z=${z}`);
+    }
+    const total = urls.length;
+    if (prog) { prog.classList.remove('hidden'); prog.textContent = `Descargando mapa… 0/${total}`; }
+    if (btn) { btn.disabled = true; }
+    let cache = null;
+    try { cache = await caches.open('737-cadete-tiles'); } catch (_) {}
+    let done = 0, failed = 0;
+    const BATCH = 6;
+    for (let i = 0; i < urls.length; i += BATCH) {
+        await Promise.all(urls.slice(i, i + BATCH).map(async u => {
+            try {
+                const r = await fetch(u, { mode: 'no-cors' });
+                if (cache) await cache.put(u, r);
+            } catch (_) { failed++; }
+            done++;
+        }));
+        if (prog) prog.textContent = `Descargando mapa… ${done}/${total}`;
+    }
+    if (btn) { btn.disabled = false; btn._downloading = false; }
+    if (prog) prog.textContent = (failed > total * 0.3)
+        ? `⚠️ Mapa parcial (${total - failed}/${total}). Reintentá con mejor señal.`
+        : `✅ Mapa de GP listo (${total - failed} tiles). Ya funciona con poca señal.`;
+}
+window.downloadGpMapTiles = downloadGpMapTiles;
 
 async function _bgSavePosition(pos) {
     const { latitude, longitude, accuracy, speed, heading } = pos.coords;
