@@ -286,6 +286,16 @@ Arrancado. Resuelve C2 (auto-entrega geofence) + C5 (moto en vivo) — ambos son
 
 **Dónde se instala:** el APK va en los **celulares de los cadetes** (Android). El encargado ve la moto en la **web** (sin instalar nada). Las PCs del local NO tienen nada que ver.
 
+### Sesión 4 jun 2026 — Vespa "ACTÚA" v1 (edge `vespa-resolve`, sw v55)
+
+Vespa pasó de APRENDER (Sprint 4) a ASISTIR. Estado al 4-jun: 25 lecciones (muchas 0.95 conf), 183 correcciones, 158/183 Q&A respondidas, $2.11 de $8/mes.
+
+- **Edge function `vespa-resolve`** (deployada, `verify_jwt:false`, Claude Haiku, structured output vía tool-use, cap $8/mes, log en `vespa_api_usage` con `edge_function='vespa-resolve'`): toma `{order_id}` → carga lecciones activas (skill 'zones') + mandamientos + historial de zonas del cliente + zonas → sugiere `{suggested_zone_id, zone_name, confidence, reasoning (argentino), reformatted_address, recommended_action: apply_zone|retry_geocode|ask_customer}`. Valida el zone_id contra zonas reales. NO aplica solo. Smoke OK (#2326 "Calle 411 bis 1835" → aplicó lección del bis, reformateó, ask_customer, $0.0074).
+- **UI (`encargado.js`):** botón **🐝** al lado de "Set zona" en cada pedido del panel de cadete-detail → `_vespaSuggestZone(orderId)`: apply_zone→confirmar→set `delivery_zone_id` (vía `_db`=dbEncargado, audita); retry_geocode→confirmar→update `delivery_address` al reformateado (dispara trigger C6 que re-geocodifica); ask_customer/baja confianza→alert informativo.
+- **Decisión:** suggest+approve (NO auto-aplica zonas, porque definen recargo = plata). On-demand (botón), no pipeline automático.
+- Como el APK carga la web en vivo, se auto-deployó por Vercel (sin rebuild APK). Commit `a63a2cc`.
+- **Posible v2:** pipeline automático (sugerir solo cuando geocode falla) + tabla de sugerencias + feedback loop (si el encargado acepta/rechaza, ajustar confianza de la lección usada).
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
