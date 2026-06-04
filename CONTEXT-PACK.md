@@ -281,7 +281,8 @@ Arrancado. Resuelve C2 (auto-entrega geofence) + C5 (moto en vivo) — ambos son
 **PENDIENTE Sprint 5:**
 1. **Instalar el APK en un celular de cadete** → login con teléfono → permiso de ubicación **"Permitir siempre"** (clave para background) + permiso de notificaciones → probar moto en vivo con pantalla bloqueada + auto-entrega.
 2. **Distribuir** a los cadetes por WhatsApp (es debug-APK, sin firma release; sirve para instalación directa, no Play Store).
-3. **v2 (lo que falta del "punto 5"):** **mapa offline** (cachear tiles para navegar sin datos) — la v1 carga la web en vivo. Más adelante: firma release.
+3. **v2 mapa offline — HECHO (4 jun, commit `2e4b603`, sw v54):** botón "📥 Descargar mapa de GP" en el home del cadete pre-cachea los tiles de Google de la zona (z13-16, ~900 tiles/~12MB) en `TILE_CACHE`. Fix clave en sw.js: cacheaba solo `response.ok`, pero los tiles de Google son OPACOS (no-cors) → ahora cachea `type==='opaque'`. Como el APK carga la web en vivo, se auto-deployó por Vercel (NO hace falta rebuildear el APK). El cadete lo toca 1 vez en WiFi antes de salir. La nav turn-by-turn real sigue siendo Google Maps externo. **El "punto 5" (Sprint 5 Capacitor + GPS background + mapa offline) queda COMPLETO en v1+v2.**
+4. (Futuro, no crítico) firma release del APK para distribución más prolija.
 
 **Dónde se instala:** el APK va en los **celulares de los cadetes** (Android). El encargado ve la moto en la **web** (sin instalar nada). Las PCs del local NO tienen nada que ver.
 
