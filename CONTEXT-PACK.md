@@ -270,11 +270,18 @@ Arrancado. Resuelve C2 (auto-entrega geofence) + C5 (moto en vivo) — ambos son
 - **Build:** **GitHub Actions** `.github/workflows/build-apk.yml` (no hace falta Android SDK local). Buildea `assembleDebug` y sube el APK como artifact `cadete-debug-apk`. Dispara en push a main que toque package.json/capacitor.config/android/workflow, o manual (workflow_dispatch).
 - **AndroidManifest** ya tenía permisos (FINE/COARSE/BACKGROUND location, FOREGROUND_SERVICE(_LOCATION), WAKE_LOCK, POST_NOTIFICATIONS). El scaffold (appId `com.sietetres7.cadete`) era pre-existente.
 
+**APK v1 BUILDEADO OK (4 jun):** `app-debug.apk` 6.22 MB → copiado a `C:\Users\Nico\Downloads\7tres7-cadete.apk`. **GitHub Actions está DESHABILITADO en la cuenta de Nico** → se buildea LOCAL.
+
+**RECETA DE BUILD LOCAL (Windows, reproducible):**
+- Android SDK en `C:\Android\Sdk` (cmdline-tools + `platform-tools` + `platforms;android-36` + `build-tools;36.0.0`; licencias pre-aceptadas en `C:\Android\Sdk\licenses\`).
+- **JDK 21** en `C:\Android\jdk21\jdk-21.0.11+10` (Capacitor 8 exige toolchain languageVersion=21; con JDK 17 el build FALLA en `ToolchainProvisioningException`).
+- `android/local.properties` con `sdk.dir=C:/Android/Sdk` (gitignored, por máquina).
+- Comandos: `npm install` → poblar `www/` (manual en Windows: `mkdir www` + copiar los .js/.html; el script `build:web` usa `cp` de Unix) → `npx cap sync android` → en `android/` con `$env:JAVA_HOME='C:\Android\jdk21\jdk-21.0.11+10'` + `$env:ANDROID_HOME='C:\Android\Sdk'`: `.\gradlew.bat assembleDebug --no-daemon`. Salida en `android\app\build\outputs\apk\debug\app-debug.apk`. (NO pasar `-Dorg.gradle.java.home` por CLI en PowerShell: lo rompe; alcanza con JAVA_HOME.)
+
 **PENDIENTE Sprint 5:**
-1. **Verificar que el build de CI pase** (Actions tab del repo). Primer build de Capacitor en CI suele necesitar 1-2 ajustes (gradle/AGP/SDK). Si falla, leer el log y corregir.
-2. **Descargar el APK** (artifact `cadete-debug-apk`) → instalar en un celular de prueba → otorgar permiso de ubicación **"Permitir siempre"** (clave para background) → probar que la moto se ve en vivo con pantalla bloqueada y que la auto-entrega dispara.
-3. **Distribuir** el APK a los cadetes por WhatsApp.
-4. (Futuro) firma release + mapa offline (no crítico para v1).
+1. **Instalar el APK en un celular de cadete** → login con teléfono → permiso de ubicación **"Permitir siempre"** (clave para background) + permiso de notificaciones → probar moto en vivo con pantalla bloqueada + auto-entrega.
+2. **Distribuir** a los cadetes por WhatsApp (es debug-APK, sin firma release; sirve para instalación directa, no Play Store).
+3. **v2 (lo que falta del "punto 5"):** **mapa offline** (cachear tiles para navegar sin datos) — la v1 carga la web en vivo. Más adelante: firma release.
 
 **Dónde se instala:** el APK va en los **celulares de los cadetes** (Android). El encargado ve la moto en la **web** (sin instalar nada). Las PCs del local NO tienen nada que ver.
 
