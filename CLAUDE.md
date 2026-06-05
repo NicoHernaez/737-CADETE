@@ -431,3 +431,86 @@ Vive en mismo Supabase. 924 filas, 764 con `customer_id`, 164 con
 `address_comment` parseado. Triggers SQL bidireccionales sincronizan
 automaticamente con `customers` y `orders`. Detalles completos en
 `~/.claude/projects/.../memory/7tres7_address_pipeline.md`.
+
+## Sesion 2026-06-04 — GPS Manuel + warning panel + fix agregados zona
+
+Sesion nocturna debugeando dos cosas en vivo con Manuel al lado.
+
+### Diagnostico GPS Manuel (causa raiz identificada, fix definitivo pendiente)
+
+Manuel figuraba `driver_status=online` pero "Sin señal GPS" hace 3 dias en
+el panel encargado. Verificado en DB: `staff.last_location_at` ultimo
+update 2026-06-01 02:14. `driver_status=online` es flag fantasma de
+`localStorage` — se queda activo aunque la app este cerrada, no implica
+que `startBackgroundTracking()` este corriendo.
+
+Manuel reabrio la app: el GPS arranco (`01:28:50 UTC`), duro ~40s y
+congelo otra vez. `accuracy: 2000m` en `delivery_locations` →
+triangulacion WiFi/celdas, no fix satelital (estaba adentro del
+edificio). Cuando salio en moto, el GPS estabilizo a coords exactas del
+local.
+
+**Causa raiz:** Manuel tiene **APK v3 de abril** (anterior a Sprint 5).
+El codigo usa `navigator.geolocation.watchPosition()` que en el WebView
+de Capacitor se duerme con pantalla bloqueada / app en background. El
+plugin nativo `@capacitor/geolocation` del Sprint 5 (commit `8a7c313`)
+SI resuelve el throttling de fondo, pero su APK no lo tiene.
+
+**Fix definitivo (PENDIENTE):** recompilar APK desde `main` y darselo a
+Manuel. Build setup ya documentado para BARRA: JDK 21 + Android SDK 34.
+`npm run build:android` → APK en `android/app/build/outputs/apk/debug/`.
+
+### Warning panel WhatsApp para cadetes con GPS frio (commit `e4141c6`, v57)
+
+UI permanente en el sidebar de Cadetes del panel encargado. Detecta
+cualquier cadete con `driver_status` online/busy pero `last_location_at`
+stale >5min, y muestra banner amarillo con boton WhatsApp prellenado
+(`wa.me/549<phone>?text=...`). Util para cualquier APK vieja u otra
+causa futura de stale GPS — no es parche para el caso especifico de
+Manuel.
+
+### Bug agregados de zona en rendicion (commit `201f5e5`, v58)
+
+**Sintoma:** los surcharges de zona (Z2 +500/Z3 +1000/Z4 +1500/Z0 -500)
+aparecian en "Detalle entregas" (badges por pedido) pero NO en el bloque
+"Rendicion" del panel detalle del cadete cuando los positivos y negativos
+se compensaban exactamente.
+
+**Causa raiz:** `encargado.js _openCadeteDetail` renderizaba el bloque
+de zona solo si `zoneBonuses !== 0`. Cuando el neto daba 0 (ej. turno
+noche Manuel 2026-06-04: Z0 -500 + Z0 -500 + Z3 +1000 = 0), el `if`
+ocultaba el bloque entero — desglose por pedido incluido. El cierre de
+turno (`_adminCloseShift`) recibia `zoneBonuses=0` y perdia info.
+
+**Fix:** cambiar la condicion a `zoneDetails.length > 0` — el desglose
+se muestra cuando hay al menos un pedido con surcharge ≠ 0,
+independiente del neto. Label adaptativo:
+
+- Neto > 0 → "Extras por zona" en rojo (cadete debe pagar al local)
+- Neto < 0 → "Descuento por zona" en verde
+- Neto = 0 → "Extras/descuentos por zona" en gris (info por pedido sigue visible)
+
+**Pendiente schema:** `delivery_settlements.zone_bonuses` guarda solo el
+neto como un numero. Cierres ya guardados con neto=0 perdieron el
+breakdown (reconstruible via `order_ids` pero no trivial). Mejora futura:
+agregar columna `zone_bonuses_breakdown jsonb` o tabla relacionada para
+preservar el desglose por pedido en el cierre.
+
+### Reglas / preferencias consolidadas
+
+**Soluciones robustas sobre parches:** el usuario aclaro explicitamente
+durante esta sesion: cualquier cambio que quede guardado en GitHub debe
+ser solucion robusta y duradera, no parche temporal. Antes de pushear,
+distinguir si es **fix de raiz** o **mitigacion** y avisar. Si es
+mitigacion, dejar marcado el TODO del fix de fondo. Ejemplo de esta
+sesion: el warning panel WhatsApp es UI permanente (suma para siempre),
+no parche. El watchdog que escribi inicialmente en `index.html` para
+detectar stale GPS desde la app del cadete NO se pusheo porque iba a
+duplicar logica de `_requestWakeLock()` + `_updateGpsIndicator()` ya
+existentes en main.
+
+**No preguntar definiciones obvias del dominio:** cuando el usuario
+reporta un bug ("X dejo de aparecer"), no pedir clarificaciones de
+conceptos basicos del negocio (ej. "que son agregados" cuando son
+surcharges de zona, base de toda la app). Leer memoria + DB + codigo,
+deducir el contexto, accionar.
