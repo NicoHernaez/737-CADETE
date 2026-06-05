@@ -2092,14 +2092,43 @@
 
     const cadeteEl = document.getElementById('enc-sidebar-cadetes');
     if (cadeteEl && cadetes) {
-      // Fetch GPS freshness from staff
+      // Fetch GPS freshness + phone + driver_status from staff
       const { data: staffGps } = await _db.from('staff')
-        .select('id, last_location_at')
+        .select('id, last_location_at, phone, driver_status')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true);
       const gpsMap = {};
-      (staffGps || []).forEach(s => { gpsMap[s.id] = s.last_location_at; });
+      const phoneMap = {};
+      const statusMap = {};
+      (staffGps || []).forEach(s => {
+        gpsMap[s.id] = s.last_location_at;
+        phoneMap[s.id] = s.phone;
+        statusMap[s.id] = s.driver_status;
+      });
 
-      cadeteEl.innerHTML = cadetes.map(c => {
+      // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
+      const stale = cadetes.filter(c => {
+        const st = statusMap[c.id];
+        if (st !== 'online' && st !== 'busy') return false;
+        const at = gpsMap[c.id];
+        if (!at) return true;
+        const secAgo = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
+        return secAgo > 300;
+      });
+      const staleHtml = stale.length ? `
+        <div style="margin-bottom:8px;padding:8px;background:rgba(245,158,11,0.12);border-left:3px solid #f59e0b;border-radius:6px">
+          <div style="font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:4px">⚠️ GPS frío (online pero no reportan)</div>
+          ${stale.map(c => {
+            const phone = phoneMap[c.id];
+            const waTxt = encodeURIComponent('Hola ' + (c.name||'') + ', tu GPS no está reportando a la app. Cerrá y volvé a abrir Cadete OK, y si seguís sin actualizar dejá la pantalla del cel prendida 🙏');
+            const wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g,'') + '?text=' + waTxt : null;
+            return `<div style="display:flex;align-items:center;gap:6px;padding:3px 0">
+              <span style="font-size:11px;color:#e5e5e5;flex:1">${_esc(c.name)}</span>
+              ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="background:#25D366;color:white;font-size:10px;font-weight:600;padding:3px 8px;border-radius:4px;text-decoration:none">WhatsApp</a>` : '<span style="font-size:10px;color:#94a3b8">sin tel</span>'}
+            </div>`;
+          }).join('')}
+        </div>` : '';
+
+      cadeteEl.innerHTML = staleHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;
