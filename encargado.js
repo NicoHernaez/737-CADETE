@@ -2349,14 +2349,21 @@
       <div class="flex justify-between text-sm text-red-400 mb-1">
         <span>Base ${delivered.length} entregas x $${cadeteTripFee.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
       </div>`;
-    if (zoneBonuses !== 0) {
-      const zonaLabel = zoneBonuses >= 0 ? 'Extras por zona' : 'Descuento por zona';
-      const zonaColor = zoneBonuses >= 0 ? 'text-red-400' : 'text-emerald-400';
-      const zonaSign = zoneBonuses >= 0 ? '-' : '+';
+    // Mostrar bloque si hay al menos un pedido con surcharge ≠ 0, independiente del neto.
+    // Antes usabamos `zoneBonuses !== 0` y cuando positivos y negativos se compensaban exactamente (neto=0),
+    // el desglose entero desaparecia aunque hubiera agregados reales por pedido.
+    if (zoneDetails.length > 0) {
+      const zonaLabel = zoneBonuses > 0 ? 'Extras por zona'
+                       : zoneBonuses < 0 ? 'Descuento por zona'
+                       : 'Extras/descuentos por zona';
+      const zonaColor = zoneBonuses > 0 ? 'text-red-400'
+                       : zoneBonuses < 0 ? 'text-emerald-400'
+                       : 'text-slate-300';
+      const zonaSign = zoneBonuses > 0 ? '-' : zoneBonuses < 0 ? '+' : '';
       html += `<div class="flex justify-between text-sm ${zonaColor} mb-1">
         <span>${zonaLabel}</span><span>${zonaSign}$${Math.abs(zoneBonuses).toLocaleString('es-AR')}</span>
       </div>`;
-      // Zone detail
+      // Zone detail siempre presente cuando hay surcharges, da trazabilidad al operador
       html += `<div class="ml-3 mb-1">`;
       zoneDetails.forEach(zd => {
         const zdSign = zd.surcharge >= 0 ? '+' : '';
