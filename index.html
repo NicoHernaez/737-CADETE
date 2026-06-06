@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-05-v60">
+    <meta name="build-id" content="2026-06-05-v61">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3069,9 +3069,71 @@ function openLocationSettings() {
     showToast('Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación → "Permitir siempre" + "Usar ubicación precisa"', 'info', 7000);
 }
 
+// ─── Red de seguridad: confirmar entregas al volver al local ──────────────
+// El GPS casa-por-casa no es confiable (se cae a coarse, se corta con la
+// pantalla bloqueada), así que el auto-entregado por geofence falla seguido.
+// Lo único 100% confiable es que el GPS da preciso EN EL LOCAL. Cuando el
+// cadete vuelve al local con entregas sin marcar, le ofrecemos marcarlas
+// todas de un toque. NO depende de tener GPS durante el viaje.
+const RTB_RADIUS_M = 90;     // "estoy en el local"
+const RTB_AWAY_M = 250;      // "me fui del local" (no disparar antes de salir)
+const RTB_MAX_ACC_M = 100;   // sólo confiar si el fix es razonablemente preciso
+function _checkReturnToBase(lat, lng, accuracy) {
+    if (accuracy == null || accuracy > RTB_MAX_ACC_M) return;
+    if (!window.__geofenceHaversine) return;
+    const pend = (state.orders || []).filter(o => !o.delivered_at &&
+        (o.status === 'delivering' || o.accepted_at || o.picked_up_at));
+    // Detectar que el cadete "salió a repartir" SIN depender del GPS del viaje
+    // (que se muere). Dos señales: (a) GPS lejos del local, o (b) hay un pedido
+    // en reparto desde hace >3 min (ya se fue hace rato aunque no haya track).
+    const d = window.__geofenceHaversine(lat, lng, _LOCAL_LAT_RT, _LOCAL_LNG_RT);
+    const someOld = pend.some(o => {
+        const t = o.picked_up_at || o.accepted_at || o.created_at;
+        return t && (Date.now() - new Date(t).getTime()) > 3 * 60 * 1000;
+    });
+    if (d > RTB_AWAY_M || someOld) state._wasAwayFromBase = true;
+    // De vuelta en el local con entregas sin marcar → ofrecer marcarlas
+    if (d <= RTB_RADIUS_M && state._wasAwayFromBase && pend.length) {
+        state._wasAwayFromBase = false;
+        _showReturnToBaseBanner(pend);
+    }
+}
+
+function _showReturnToBaseBanner(orders) {
+    if (document.getElementById('rtb-banner')) return; // ya visible
+    const n = orders.length;
+    const b = document.createElement('div');
+    b.id = 'rtb-banner';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:60;background:#0f172a;border:2px solid #22c55e;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,0.55)';
+    b.innerHTML = `
+      <div style="font-size:14px;font-weight:800;color:#4ade80;margin-bottom:2px">Volviste al local 🛵</div>
+      <div style="font-size:13px;color:#e2e8f0;margin-bottom:10px">Tenés <b>${n}</b> ${n === 1 ? 'entrega sin marcar' : 'entregas sin marcar'}. ¿Las entregaste?</div>
+      <div style="display:flex;gap:8px">
+        <button id="rtb-confirm" style="flex:1;background:#22c55e;color:#04220f;font-weight:800;font-size:14px;padding:11px;border-radius:10px;border:none">Sí, marcar ${n} entregada${n === 1 ? '' : 's'}</button>
+        <button id="rtb-dismiss" style="background:transparent;color:#94a3b8;font-size:13px;padding:11px 14px;border-radius:10px;border:1px solid #334155">Ahora no</button>
+      </div>`;
+    document.body.appendChild(b);
+    document.getElementById('rtb-dismiss').onclick = () => b.remove();
+    document.getElementById('rtb-confirm').onclick = async () => {
+        const btn = document.getElementById('rtb-confirm');
+        if (btn) { btn.disabled = true; btn.textContent = 'Marcando…'; }
+        for (const o of orders) {
+            const zoneId = (o.delivery_lat && o.delivery_lng)
+                ? _detectZone(o.delivery_lat, o.delivery_lng)
+                : (o.delivery_zone_id || null);
+            try {
+                await confirmDeliveryFinal(o.id, zoneId, null, null, o.delivery_lat || null, o.delivery_lng || null);
+            } catch (_) {}
+        }
+        b.remove();
+        showToast(n === 1 ? 'Entrega marcada ✅' : `${n} entregas marcadas ✅`, 'success');
+    };
+}
+
 async function _bgSavePosition(pos) {
     const { latitude, longitude, accuracy, speed, heading } = pos.coords;
     _checkGpsPrecision(accuracy);
+    _checkReturnToBase(latitude, longitude, accuracy);
     // Siempre actualizar lastKnownPosition en memoria (usado como fallback para zona)
     state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
     const now = Date.now();
