@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-05-v59">
+    <meta name="build-id" content="2026-06-05-v60">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1446,6 +1446,16 @@ async function _flushSyncQueue() {
 window.addEventListener('online', () => { _isOnline = true; _hideOfflineBanner(); _flushSyncQueue(); loadOrders(); });
 window.addEventListener('offline', () => { _isOnline = false; _showOfflineBanner(); });
 
+// El evento 'online' del WebView no es confiable: a veces no salta al volver
+// la red. Reforzamos el vaciado de la cola de entregas pendientes con:
+//  - un timer cada 25s (no hace nada si la cola está vacía)
+//  - cuando la app vuelve al primer plano (visibilitychange)
+// Así una entrega marcada sin red termina llegando a la base (y a Caja) sí o sí.
+setInterval(() => { _flushSyncQueue().catch(() => {}); }, 25000);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') _flushSyncQueue().catch(() => {});
+});
+
 function _showOfflineBanner() {
     let b = document.getElementById('offline-banner');
     if (!b) {
@@ -1469,6 +1479,12 @@ function startOfTodayISO() {
 
 async function loadOrders() {
     const { id, name } = state.session;
+    // Red de seguridad: si quedó alguna entrega encolada (se marcó entregado
+    // sin red), intentar mandarla a la base antes de recargar. Sin esto, un
+    // pedido entregado en el cadete podía quedar "delivering" en Caja para
+    // siempre porque la cola sólo se vaciaba en el evento 'online' (poco
+    // confiable en el WebView de Android). No bloqueante.
+    _flushSyncQueue().catch(() => {});
     try {
         const { data, error } = await db
             .from('orders')
