@@ -2105,6 +2105,22 @@
         statusMap[s.id] = s.driver_status;
       });
 
+      // Accuracy del ultimo fix por cadete: detecta "ubicacion aproximada"
+      // (permiso COARSE de Android 12+ en vez de PRECISE). Con accuracy de cientos/
+      // miles de m el geofence nunca confirma y el pin no se mueve — el cadete reporta
+      // pero la posicion es inutil. Distinto de "GPS frio" (no reporta hace rato).
+      const accuracyMap = {};
+      try {
+        const { data: recentLocs } = await _db.from('delivery_locations')
+          .select('driver_id, accuracy, created_at')
+          .order('created_at', { ascending: false })
+          .limit(120);
+        (recentLocs || []).forEach(l => {
+          if (accuracyMap[l.driver_id] === undefined) accuracyMap[l.driver_id] = l.accuracy;
+        });
+      } catch (_) {}
+      const COARSE_M = 150;
+
       // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
       const stale = cadetes.filter(c => {
         const st = statusMap[c.id];
@@ -2113,6 +2129,15 @@
         if (!at) return true;
         const secAgo = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
         return secAgo > 300;
+      });
+
+      // Warning: cadetes que SI reportan reciente pero con ubicacion imprecisa
+      const coarse = cadetes.filter(c => {
+        const st = statusMap[c.id];
+        if (st !== 'online' && st !== 'busy') return false;
+        if (stale.includes(c)) return false; // ya cubierto por GPS frio
+        const acc = accuracyMap[c.id];
+        return acc != null && acc > COARSE_M;
       });
       const staleHtml = stale.length ? `
         <div style="margin-bottom:8px;padding:8px;background:rgba(245,158,11,0.12);border-left:3px solid #f59e0b;border-radius:6px">
@@ -2128,7 +2153,22 @@
           }).join('')}
         </div>` : '';
 
-      cadeteEl.innerHTML = staleHtml + cadetes.map(c => {
+      const coarseHtml = coarse.length ? `
+        <div style="margin-bottom:8px;padding:8px;background:rgba(249,115,22,0.12);border-left:3px solid #f97316;border-radius:6px">
+          <div style="font-size:11px;font-weight:700;color:#fb923c;margin-bottom:4px">📡 GPS impreciso (ubicación aproximada)</div>
+          ${coarse.map(c => {
+            const phone = phoneMap[c.id];
+            const acc = Math.round(accuracyMap[c.id]);
+            const waTxt = encodeURIComponent('Hola ' + (c.name||'') + ', tu ubicación está en modo APROXIMADO (' + acc + 'm) y así no anda el auto-entregado ni la moto en vivo. Andá a Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación y activá "Usar ubicación precisa" 🙏');
+            const wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g,'') + '?text=' + waTxt : null;
+            return `<div style="display:flex;align-items:center;gap:6px;padding:3px 0">
+              <span style="font-size:11px;color:#e5e5e5;flex:1">${_esc(c.name)} <span style="color:#fb923c">~${acc}m</span></span>
+              ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="background:#25D366;color:white;font-size:10px;font-weight:600;padding:3px 8px;border-radius:4px;text-decoration:none">WhatsApp</a>` : '<span style="font-size:10px;color:#94a3b8">sin tel</span>'}
+            </div>`;
+          }).join('')}
+        </div>` : '';
+
+      cadeteEl.innerHTML = staleHtml + coarseHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;

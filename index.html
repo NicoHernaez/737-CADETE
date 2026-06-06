@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-04-v58">
+    <meta name="build-id" content="2026-06-05-v59">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -488,6 +488,17 @@
                     <div class="text-sm font-semibold text-emerald-300">Estás en la zona de entrega</div>
                     <div class="text-xs text-emerald-300/70" id="geo-banner-sub">Se confirmará automáticamente al alejarte</div>
                 </div>
+            </div>
+        </div>
+
+        <!-- GPS impreciso (ubicación aproximada en vez de precisa) -->
+        <div id="gps-coarse-banner" class="hidden">
+            <div class="geo-banner" style="background:rgba(245,158,11,0.12);border-color:#f59e0b">
+                <div class="flex-1">
+                    <div class="text-sm font-semibold text-amber-300">⚠️ Ubicación imprecisa</div>
+                    <div class="text-xs text-amber-200/80">Tu GPS está en modo aproximado. El auto-entregado y la moto en vivo no funcionan así. Activá <b>Ubicación precisa</b>.</div>
+                </div>
+                <button onclick="openLocationSettings()" class="bg-amber-500 text-black text-xs font-bold px-3 py-2 rounded-lg whitespace-nowrap">Ajustes</button>
             </div>
         </div>
 
@@ -3013,8 +3024,38 @@ async function downloadGpMapTiles() {
 }
 window.downloadGpMapTiles = downloadGpMapTiles;
 
+// Detección de "ubicación aproximada": cuando el cadete concede permiso de
+// ubicación COARSE (no PRECISE — toggle de Android 12+) o el teléfono no logra
+// fix satelital, el accuracy llega en cientos/miles de metros. Con eso el
+// geofence (≤50m) nunca confirma y el pin no se mueve. Avisamos al cadete con un
+// botón directo a los ajustes. Usamos un contador para no asustar por un único
+// fix malo mientras el GPS calienta.
+const GPS_COARSE_THRESHOLD_M = 150;
+let _coarseStreak = 0;
+function _checkGpsPrecision(accuracy) {
+    const banner = document.getElementById('gps-coarse-banner');
+    if (!banner) return;
+    if (accuracy != null && accuracy > GPS_COARSE_THRESHOLD_M) {
+        _coarseStreak++;
+        if (_coarseStreak >= 2) banner.classList.remove('hidden');
+    } else if (accuracy != null) {
+        _coarseStreak = 0;
+        banner.classList.add('hidden');
+    }
+}
+
+// Abre los ajustes de la app (donde está el toggle de Ubicación precisa).
+// En el APK usa el plugin nativo; en web no hay deep-link, mostramos guía.
+function openLocationSettings() {
+    if (_isNativeApp() && state._nativeBgGeo && state._nativeBgGeo.openSettings) {
+        try { state._nativeBgGeo.openSettings(); return; } catch (_) {}
+    }
+    showToast('Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación → "Permitir siempre" + "Usar ubicación precisa"', 'info', 7000);
+}
+
 async function _bgSavePosition(pos) {
     const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    _checkGpsPrecision(accuracy);
     // Siempre actualizar lastKnownPosition en memoria (usado como fallback para zona)
     state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
     const now = Date.now();
