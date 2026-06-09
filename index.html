@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-09-v66">
+    <meta name="build-id" content="2026-06-09-v67">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1397,9 +1397,49 @@ async function verifyPin() {
     }
 }
 
+// ─── Sprint 6.1: email-capture forzado (encargados sin email) ──────────────
+function _showEmailCapture() {
+    let o = document.getElementById('email-capture-overlay');
+    if (!o) { o = document.createElement('div'); o.id = 'email-capture-overlay'; o.style.cssText = 'position:fixed;inset:0;background:#0a0a0f;z-index:3000;display:flex;align-items:center;justify-content:center;padding:1.5rem'; document.body.appendChild(o); }
+    o.innerHTML = `<div style="max-width:360px;width:100%;background:#16161e;border:1px solid #262633;border-radius:1rem;padding:1.5rem;text-align:center">
+        <img src="/assets/brand/logo-icon-128.png" alt="" style="width:48px;height:48px;margin:0 auto .75rem;display:block">
+        <h2 style="font-weight:700;font-size:1.05rem;margin-bottom:.4rem">Activá tu cuenta</h2>
+        <p style="color:#9ca3af;font-size:.85rem;margin-bottom:1rem">Necesitamos tu email para poder recuperar tu PIN si alguna vez lo olvidás.</p>
+        <input id="ec-email" type="email" autocomplete="email" placeholder="tu@email.com" style="width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.6rem;padding:.7rem .8rem;color:#e5e7eb;text-align:center">
+        <p id="ec-err" style="color:#ef4444;font-size:.78rem;min-height:1rem;margin:.4rem 0"></p>
+        <button id="ec-save" style="width:100%;padding:.75rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar y entrar</button>
+      </div>`;
+    const emailIn = document.getElementById('ec-email');
+    emailIn.focus();
+    document.getElementById('ec-save').addEventListener('click', async () => {
+        const email = (emailIn.value || '').trim().toLowerCase();
+        const err = document.getElementById('ec-err');
+        const btn = document.getElementById('ec-save');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Ingresá un email válido.'; return; }
+        btn.disabled = true; btn.textContent = 'Guardando…';
+        try {
+            const { data: dup } = await db.from('staff').select('id').neq('id', state.session.id).ilike('email', email).maybeSingle();
+            if (dup) { err.textContent = 'Ese email ya está en uso por otro usuario.'; btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
+            const { error } = await db.from('staff').update({ email }).eq('id', state.session.id);
+            if (error) throw error;
+        } catch (e) { err.textContent = 'Error: ' + (e?.message || e); btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
+        state.session._emailOk = true;
+        o.remove();
+        enterHome();
+    });
+}
+
 // ─── Home / orders ───────────────────────────────────────────
 async function enterHome() {
     const s = state.session;
+    // Sprint 6.1: email-capture forzado para encargados sin email (necesario para recovery de PIN).
+    // Bloquea el acceso al panel hasta cargar el email; al guardar, re-llama enterHome.
+    if (['encargado', 'encargada'].includes((s.role || '').toLowerCase()) && !s._emailOk) {
+        let _email = null;
+        try { const { data } = await db.from('staff').select('email').eq('id', s.id).maybeSingle(); _email = data?.email; } catch (_) {}
+        if (!_email || String(_email).trim() === '') { _showEmailCapture(); return; }
+        s._emailOk = true;
+    }
     // Ensure deferred scripts are loaded
     if (!window.EncargadoModule) await _waitForDeferredScripts();
 
