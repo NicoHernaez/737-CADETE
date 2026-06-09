@@ -178,13 +178,14 @@
     document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
     document.getElementById('enc-vespa-panel')?.classList.add('hidden');
+    document.getElementById('enc-cadetes-panel')?.classList.add('hidden');
     // Sprint 4 Vespa: stop polling badge cuando salimos del tab
     if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
     // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes') ? 'none' : '';
 
     // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
     // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
@@ -196,6 +197,7 @@
     else if (tab === 'editor') _initEditorTab();
     else if (tab === 'historico') _initHistoricoTab();
     else if (tab === 'vespa') _initVespaTab();
+    else if (tab === 'cadetes') _initCadetesTab();
   }
 
   function _clearEditorLayers() {
@@ -3171,5 +3173,142 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone };
+  // ─── Sprint 6.1: Panel "Mis cadetes" (gestión de la flota del merchant) ─────
+  let _cadetesBizId = null;
+  const _cadInputCss = 'width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.55rem .7rem;color:#e5e7eb;font-size:.9rem;margin-bottom:.5rem';
+
+  async function _initCadetesTab() {
+    document.getElementById('enc-cadetes-panel')?.classList.remove('hidden');
+    await _renderCadetesTab();
+  }
+
+  async function _renderCadetesTab() {
+    const panel = document.getElementById('enc-cadetes-panel');
+    if (!panel) return;
+    panel.innerHTML = '<div style="color:#9ca3af;padding:1rem">Cargando cadetes…</div>';
+    if (!_cadetesBizId) {
+      const { data: me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+      _cadetesBizId = me?.business_id || null;
+    }
+    let q = _db.from('staff').select('id, name, phone, role, is_active, pin_hash, business_id').eq('role', 'cadete');
+    if (_cadetesBizId) q = q.eq('business_id', _cadetesBizId);
+    const { data: cadetes, error } = await q.order('name');
+    if (error) { panel.innerHTML = `<div style="color:#ef4444;padding:1rem">Error: ${_esc(error.message)}</div>`; return; }
+    const activos = (cadetes || []).filter(c => c.is_active !== false);
+    const inactivos = (cadetes || []).filter(c => c.is_active === false);
+    const row = c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
+        <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
+        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
+        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
+      </div>`;
+    panel.innerHTML = `<div style="max-width:560px;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+          <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
+          <span style="font-size:.8rem;color:#9ca3af">${activos.length} activo${activos.length === 1 ? '' : 's'}</span>
+        </div>
+        ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
+        <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
+        ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
+          <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
+      </div>`;
+  }
+
+  function _cadeteModal(innerHtml) {
+    let m = document.getElementById('enc-cadete-modal');
+    if (!m) { m = document.createElement('div'); m.id = 'enc-cadete-modal'; m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem'; m.addEventListener('click', e => { if (e.target === m) m.remove(); }); document.body.appendChild(m); }
+    m.innerHTML = `<div style="background:#16161e;border:1px solid #262633;border-radius:1rem;padding:1.25rem;max-width:380px;width:100%">${innerHtml}</div>`;
+  }
+  function _cadeteCloseModal() { document.getElementById('enc-cadete-modal')?.remove(); }
+
+  function _cadeteAdd() {
+    _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.75rem">Agregar cadete</h3>
+      <label style="font-size:.75rem;color:#9ca3af">Nombre *</label><input id="cad-add-name" style="${_cadInputCss}" placeholder="Ej: Genesis">
+      <label style="font-size:.75rem;color:#9ca3af">Teléfono *</label><input id="cad-add-phone" inputmode="numeric" style="${_cadInputCss}" placeholder="2302...">
+      <label style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;font-size:.85rem"><input type="checkbox" id="cad-add-haspin" onchange="document.getElementById('cad-add-pinwrap').style.display=this.checked?'block':'none'"> ¿Requiere PIN para entrar?</label>
+      <div id="cad-add-pinwrap" style="display:none"><label style="font-size:.75rem;color:#9ca3af">PIN (4 dígitos)</label><input id="cad-add-pin" inputmode="numeric" maxlength="4" style="${_cadInputCss}" placeholder="••••"></div>
+      <div id="cad-add-err" style="color:#ef4444;font-size:.78rem;min-height:1rem"></div>
+      <div style="display:flex;gap:.5rem;margin-top:.25rem"><button onclick="EncargadoModule._cadeteCloseModal()" style="flex:1;padding:.6rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Cancelar</button><button onclick="EncargadoModule._cadeteSaveNew()" style="flex:1;padding:.6rem;border:none;border-radius:.6rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar</button></div>`);
+  }
+
+  async function _cadeteSaveNew() {
+    const name = (document.getElementById('cad-add-name').value || '').trim();
+    const phone = (document.getElementById('cad-add-phone').value || '').replace(/\D/g, '');
+    const hasPin = document.getElementById('cad-add-haspin').checked;
+    const pin = (document.getElementById('cad-add-pin')?.value || '').trim();
+    const err = document.getElementById('cad-add-err');
+    if (!name) { err.textContent = 'Falta el nombre.'; return; }
+    if (phone.length < 8) { err.textContent = 'Teléfono inválido (8+ dígitos).'; return; }
+    if (hasPin && !/^\d{4}$/.test(pin)) { err.textContent = 'El PIN debe ser de 4 dígitos.'; return; }
+    const { data: dup } = await _db.from('staff').select('id').eq('phone', phone).maybeSingle();
+    if (dup) { err.textContent = 'Ya existe un staff con ese teléfono.'; return; }
+    const pin_hash = hasPin ? await window.__hashPin(pin) : null;
+    const payload = { name, phone, role: 'cadete', is_active: true, pin_hash };
+    if (_cadetesBizId) payload.business_id = _cadetesBizId;
+    const { error } = await _db.from('staff').insert(payload);
+    if (error) { err.textContent = 'Error: ' + error.message; return; }
+    _cadeteCloseModal(); window.showToast?.('Cadete agregado', 'success'); await _renderCadetesTab();
+  }
+
+  async function _cadeteEdit(id) {
+    const { data: c } = await _db.from('staff').select('id, name, phone, pin_hash, is_active').eq('id', id).maybeSingle();
+    if (!c) return;
+    _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.75rem">Editar — ${_esc(c.name)}</h3>
+      <label style="font-size:.75rem;color:#9ca3af">Nombre</label><input id="cad-ed-name" style="${_cadInputCss}" value="${_esc(c.name || '')}">
+      <label style="font-size:.75rem;color:#9ca3af">Teléfono</label><input id="cad-ed-phone" inputmode="numeric" style="${_cadInputCss}" value="${_esc(c.phone || '')}">
+      <div style="font-size:.78rem;color:#9ca3af;margin:.4rem 0">PIN: <b style="color:${c.pin_hash ? '#fbbf24' : '#4ade80'}">${c.pin_hash ? 'activado 🔒' : 'sin PIN'}</b></div>
+      <div id="cad-ed-err" style="color:#ef4444;font-size:.78rem;min-height:1rem"></div>
+      <div style="display:flex;flex-direction:column;gap:.4rem">
+        <button onclick="EncargadoModule._cadeteSaveEdit('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar cambios</button>
+        <button onclick="EncargadoModule._cadeteResetPin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">🔑 ${c.pin_hash ? 'Resetear' : 'Asignar'} PIN</button>
+        ${c.pin_hash ? `<button onclick="EncargadoModule._cadeteRemovePin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Quitar PIN</button>` : ''}
+        <button onclick="EncargadoModule._cadeteDeactivate('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#7f1d1d;color:#fff;cursor:pointer">Desactivar cadete</button>
+        <button onclick="EncargadoModule._cadeteCloseModal()" style="padding:.55rem;border:none;border-radius:.6rem;background:transparent;color:#9ca3af;cursor:pointer">Cerrar</button>
+      </div>`);
+  }
+
+  async function _cadeteSaveEdit(id) {
+    const name = (document.getElementById('cad-ed-name').value || '').trim();
+    const phone = (document.getElementById('cad-ed-phone').value || '').replace(/\D/g, '');
+    const err = document.getElementById('cad-ed-err');
+    if (!name) { err.textContent = 'Falta el nombre.'; return; }
+    if (phone.length < 8) { err.textContent = 'Teléfono inválido.'; return; }
+    const { data: dup } = await _db.from('staff').select('id').eq('phone', phone).neq('id', id).maybeSingle();
+    if (dup) { err.textContent = 'Otro staff ya tiene ese teléfono.'; return; }
+    const { error } = await _db.from('staff').update({ name, phone }).eq('id', id);
+    if (error) { err.textContent = 'Error: ' + error.message; return; }
+    _cadeteCloseModal(); window.showToast?.('Cadete actualizado', 'success'); await _renderCadetesTab();
+  }
+
+  async function _cadeteResetPin(id) {
+    const pin = (window.prompt('Nuevo PIN de 4 dígitos para el cadete:') || '').trim();
+    if (!pin) return;
+    if (!/^\d{4}$/.test(pin)) { window.showToast?.('El PIN debe ser de 4 dígitos', 'error'); return; }
+    const pin_hash = await window.__hashPin(pin);
+    const { error } = await _db.from('staff').update({ pin_hash }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('PIN actualizado', 'success'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteRemovePin(id) {
+    if (!window.confirm('¿Quitar el PIN de este cadete? Va a entrar solo con el teléfono.')) return;
+    const { error } = await _db.from('staff').update({ pin_hash: null }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('PIN quitado', 'success'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteDeactivate(id) {
+    if (!window.confirm('¿Desactivar este cadete? No va a poder entrar (no se borra).')) return;
+    const { error } = await _db.from('staff').update({ is_active: false }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('Cadete desactivado', 'info'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteReactivate(id) {
+    const { error } = await _db.from('staff').update({ is_active: true }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('Cadete reactivado', 'success'); await _renderCadetesTab();
+  }
+
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
+    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
 })(window);

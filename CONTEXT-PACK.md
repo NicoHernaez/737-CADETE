@@ -616,6 +616,18 @@ El modelo de anillos+base $3.500 es para General Pico. CABA/GBA necesitan tarifa
 por horario/vehículo. Caso a relevar: tío de Nico (cadete en auto, Berazategui). Detalle completo en
 `docs/SPRINT-10-CADETE-MARKETPLACE-VISION.md` §4. **BLOQUEANTE** para onboarding CABA/GBA, no para interior.
 
+### 10.5 Vespa locale-aware (preparación lista, deploy diferido a Sprint 7+)
+Diseño completo y validado, deploy diferido por seguridad:
+- Función `localeDirective(locale)` que devuelve `''` para `'es-AR'` (→ system prompt **byte-idéntico**
+  al actual) y, para locales no-AR, **anexa** un override de dialecto al system prompt.
+- Diccionario `localeInstructions` con es-AR / es-UY / es-MX / es-ES / pt-BR.
+- Cambio quirúrgico: ~5 líneas en cada una de `vespa-ask`, `vespa-learn`, `vespa-resolve` (leer
+  `business_config.locale` + concatenar el directive).
+- **Deploy diferido:** las 3 edge functions son grandes y operativas; el deploy reemplaza el archivo
+  completo → reenviar verbatim = riesgo de typo que tira Vespa en prod, **para cero beneficio hoy**
+  (solo existe 7Tres7 = es-AR). **Trigger para activar:** primer merchant con `locale != 'es-AR'`.
+  Estimado 30-60 min con foco. NO bloqueante.
+
 ---
 
 **Fin del context pack.** Archivos canónicos para info más detallada:
