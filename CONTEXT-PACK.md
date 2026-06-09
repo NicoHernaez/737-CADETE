@@ -648,6 +648,34 @@ Diseño completo y validado, deploy diferido por seguridad:
   (solo existe 7Tres7 = es-AR). **Trigger para activar:** primer merchant con `locale != 'es-AR'`.
   Estimado 30-60 min con foco. NO bloqueante.
 
+### 10.6 Sprint 6 fase 1 — estado real (cierre 9-jun) + próximo build
+
+| Componente | Estado |
+|---|---|
+| Schema marketplace (`business_config`+`business_id`, Migrations 51/58) | ✅ 100% (aditivo, sin breakage) |
+| Backend infra (edges recovery x2 + OSM + geocode-reverse) | ✅ 100% (smokeadas) |
+| Login PIN-por-rol + fix cache (v63/v64) | ✅ 100% |
+| Panel "Mis cadetes" (v65) | ✅ 100% |
+| UI recovery de PIN (v66) | ✅ 100% (falta solo Resend API key para envío real) |
+| Email-capture forzado (v67) | ✅ 100% (Nico cargó su email) |
+| **Onboarding 4 pantallas** | ⏳ **0% deployado.** Mockups aprobados + decisiones técnicas registradas |
+
+**Onboarding — decisiones técnicas ya cerradas (para el build dedicado):**
+- PARTE 1 dirección: **Opción 1 (geocode al confirmar)** — input texto + `geocode` (texto→latlng) +
+  botón GPS via `geocode-reverse` + mapa de confirmación Leaflet. NO Google Places en vivo (sin key
+  cliente; backlog: "Places Autocomplete en vivo" cuando haya fricción real de merchants).
+- PARTE 2: 5 círculos Leaflet concéntricos arrastrables (handle en borde, label metros en vivo,
+  min 200m / max 10000m, zona N+1 > zona N). PARTE 3: selector `zone_surcharge_paid_by` (radio,
+  default 'customer'). Pantalla 4: PIN 4-díg autogenerado mostrado 1 vez + primer cadete + auto-login.
+- Crea fila `business_config` (operator_type='restaurant_with_fleet', plan='trial', trial_ends_at=+30d)
+  + 5 `delivery_zones` + `staff` encargado con `business_id`.
+
+**Próximo build dedicado (estimado 1.5-2.5h):** onboarding 4 pantallas completo → smoke con Nico
+simulando merchant nuevo → CLEANUP del business de test (DELETE zones+staff+business_config) → bump
+v68 + commit. **Trigger:** Nico con 1-2h y cabeza fresca, idealmente fuera de horario operativo (riesgo
+cero porque solo se dispara con teléfonos no registrados, pero mejor por enfoque). Con esto Sprint 6.1
+queda al 100%.
+
 ---
 
 **Fin del context pack.** Archivos canónicos para info más detallada:
