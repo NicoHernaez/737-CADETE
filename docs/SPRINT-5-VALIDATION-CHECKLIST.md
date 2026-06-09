@@ -1,92 +1,109 @@
 # Sprint 5 — Checklist de validación física (GPS background nativo)
 
 > Para Nico + un cadete (Manuel primero; Fernando el sábado). ~15-30 min.
-> Objetivo: confirmar que el APK con Capacitor mantiene el GPS vivo **con la pantalla bloqueada**
-> (lo que la PWA web no lograba por el throttling de `watchPosition`).
+> **Leé también `DIAGNOSTICO-GPS-Y-AUTOENTREGA.md`** (sesión en vivo 5-6 jun) — este checklist
+> incorpora sus hallazgos. Los dos docs son consistentes; este es el procedimiento paso a paso.
 
-## Contexto en una línea
-El APK ya está instalado en los celulares de Manuel y Fernando (la PWA vieja se sacó). El fin de
-semana se vio "SIN SEÑAL GPS" + pings espaciados → **sospecha #1: el permiso de ubicación no quedó
-en "Permitir todo el tiempo"** (Android 11+ no da GPS en background con "solo mientras se usa").
+## Causa raíz (reconciliada con el diagnóstico en vivo del 5-6 jun)
+Los tres síntomas (auto-entregado no dispara, moto no se ve en vivo, "línea fija" en vez de ruta) son
+**el mismo problema**: el GPS de fondo del celular **deja de mandar posiciones durante el viaje**.
+Solo manda un punto bueno parado en el local. Sin flujo continuo, **ningún** código puede dibujar la
+moto ni confirmar entregas por cercanía. Las posibles causas (a descartar en orden): **(0) el cadete
+abre una app VIEJA y no el APK** (le pasó a Manuel — apenas abrió el correcto el GPS saltó a 14m);
+(1) permiso de ubicación NO en "Permitir todo el tiempo"; (2) batería NO en "Sin restricciones"
+(Android mata el servicio); (3) el foreground-service no arranca (no aparece la notificación fija).
+
+> **Importante sobre Capa 4 / Capa 5:** la flecha direccional (moto en vivo) y la ruta proyectada
+> punteada que se agregaron hoy **dependen de este mismo GPS continuo**. Si el GPS de fondo no fluye,
+> la moto va a aparecer quieta y la ruta no se va a dibujar — **no es un bug del código nuevo**, es el
+> mismo root fix. Recién cuando los pings entren cada pocos segundos, Capa 4/5 "se encienden" solas.
 
 ---
 
 ## Pasos
 
-1. **Pedirle el celular a Manuel** un momento.
+0. **Verificar QUÉ app abre el cadete (lección Manuel 5-jun).** En el celular, confirmar que abre el
+   APK **"Cadete OK" / "7Tres7 Cadete"** (ícono de la app instalada), **NO** un acceso directo viejo
+   del navegador ni una PWA vieja. Si hay dudas, desinstalar accesos viejos.
 
-2. Ir a: **Configuración → Apps → "Cadete OK"** (puede figurar como **"7Tres7 Cadete"**) **→ Permisos → Ubicación**.
+1. **Pedirle el celular a Manuel.**
 
-3. **Verificar que esté marcado "Permitir todo el tiempo".**
-   - Si está en "Permitir solo mientras se usa" / "Preguntar siempre" → **ESE ES EL BUG.**
-     Cambiarlo a "Permitir todo el tiempo" ahí mismo. (Probable causa raíz.)
-   - Si ya estaba en "Permitir todo el tiempo" y aun así fallaba → ir al **PASO 1B** (abajo).
+2. **Configuración → Apps → "Cadete OK" (o "7Tres7 Cadete") → Permisos → Ubicación.**
+   - Debe estar en **"Permitir todo el tiempo"**. Si está en "Solo mientras se usa" / "Preguntar" →
+     corregir a "Permitir todo el tiempo".
+   - Verificar que **"Usar ubicación precisa"** esté **activada**.
 
-4. **Anotar dos datos** (sirven para el 1B si hace falta):
-   - Versión de Android (Configuración → Acerca del teléfono).
-   - Dentro de Ubicación, si existe **"Usar ubicación precisa"** → ¿está activada? (debe estarlo).
+3. **Batería:** Configuración → Apps → Cadete OK → **Batería → "Sin restricciones"** (clave en
+   Android 12+: con restricción, el SO mata el servicio de fondo al rato).
 
-5. Manuel **deja la app abierta** y **bloquea la pantalla** del celular.
+4. **Anotar:** versión de Android del celular.
 
-6. Manuel **camina 5 minutos**: una cuadra abajo y una cuadra arriba (con la pantalla bloqueada).
+5. **Foreground service (el diagnóstico más importante):** con la app abierta, Manuel **bloquea la
+   pantalla** y sale a caminar. **¿Aparece una notificación fija "7Tres7 Cadete — GPS activo"** (o
+   similar) en la barra de notificaciones?
+   - **SÍ aparece** → el servicio arranca; si igual no manda, es permiso/batería (pasos 2-3).
+   - **NO aparece** → el foreground-service NO arranca → ese es el bug a cazar (ir a 1B).
 
-7. **Nico, en su compu**, corre esta query cada ~20s (o se la pasa a Claude para monitoreo en vivo):
-   ```sql
-   SELECT name, last_location_at,
-          EXTRACT(EPOCH FROM (now() - last_location_at))::int AS secs_ago,
-          last_location_lat, last_location_lng
-   FROM staff
-   WHERE name IN ('Manuel','Fernando');
-   ```
-   > Importante: medimos **`staff.last_location_at`**, NO `delivery_locations`. El GPS de fondo
-   > escribe a `staff` cada 12s aunque el cadete **no** tenga un pedido activo. `delivery_locations`
-   > solo se llena cuando hay un geofence corriendo (pedido en curso), así que para el test de
-   > "caminar la cuadra" sin pedido, `staff` es la tabla correcta.
+6. Manuel **camina 5 minutos** (cuadra abajo, cuadra arriba) con la pantalla bloqueada.
 
-8. **Resultado esperado (APK OK):** `secs_ago` se mantiene **< 15** y las coordenadas cambian,
-   incluso con la pantalla bloqueada. Eso es Sprint 5 funcionando.
+7. **Nico monitorea en su compu** (o se lo pasa a Claude). Dos miradas complementarias:
+   - **Frescura** (sirve sin pedido activo): `staff.last_location_at` debe avanzar cada ~12s:
+     ```sql
+     SELECT name, EXTRACT(EPOCH FROM (now() - last_location_at))::int AS secs_ago,
+            last_location_lat, last_location_lng
+     FROM staff WHERE name IN ('Manuel','Fernando');
+     ```
+   - **Precisión** (si hay un pedido en curso con geofence): `delivery_locations.accuracy`:
+     ```sql
+     SELECT created_at, accuracy, latitude, longitude
+     FROM delivery_locations
+     WHERE driver_id = 'fb3c7d73-ccd3-4b9b-8d07-f2c8ae2334b4'  -- Manuel
+     ORDER BY created_at DESC LIMIT 15;
+     ```
+     - `accuracy` 10-35m = GPS satelital real ✅
+     - `accuracy` 1000-2000m con coords idénticas = ubicación de RED ❌ (no sirve para geofence)
 
-9. **Bonus visual (Capa 4 + Capa 5):** Nico abre el panel **Fleet** y, al seleccionar a Manuel:
-   - ve el marker de Manuel **moverse en vivo** con la **flecha (beak) rotada** hacia donde camina
-     (si está quieto, círculo sin flecha);
-   - si Manuel tiene un pedido en **`delivering`**, ve la **ruta proyectada punteada** del color de
-     Manuel siguiendo las calles hasta el destino.
+8. **Esperado (APK OK):** `secs_ago` se mantiene **< 15** y las coords cambian con la pantalla
+   bloqueada; si hay pedido, `accuracy` < 35m.
+
+9. **Bonus visual (Capa 4 + Capa 5 — solo si el GPS fluye):** Nico abre **Fleet**, selecciona a
+   Manuel: ve la **flecha** rotando hacia donde camina (quieto = círculo) y, si Manuel tiene un
+   pedido en `delivering`, la **ruta proyectada punteada** del color de Manuel siguiendo las calles.
 
 10. **Veredicto:**
-    - **Todo verde** (pings cada ~12s con pantalla bloqueada) → **Sprint 5 VALIDADO.**
-    - **Sigue fallando** (pings se cortan al bloquear / `secs_ago` sube > 60) → **PASO 1B.**
+    - **Verde** (pings cada ~12s con pantalla bloqueada) → **Sprint 5 GPS VALIDADO** → Capa 4/5 vivas.
+    - **Sigue fallando** → **PASO 1B**.
 
 ---
 
-## PASO 1B — si el permiso ya estaba bien y aun así falla
+## PASO 1B — si permisos + batería + app correcta están OK y aun así falla
 
-El problema es más profundo (no es config de permiso). Opciones, en orden:
+El foreground service nativo no arranca o no se mantiene. En orden:
 
-1. **ADB logcat** (si hay una compu con cable USB a mano):
-   - En el celular: Configuración → Acerca del teléfono → tocar 7 veces "Número de compilación"
-     → activar "Opciones de desarrollador" → activar "Depuración USB".
-   - En la compu, con el cel conectado:
-     ```
-     adb logcat | findstr /I "geolocation background cadete capacitor"
-     ```
-   - Mirar errores nativos mientras el cadete usa la app con pantalla bloqueada.
+1. **ADB logcat** (si hay compu con cable USB):
+   - Celular: Acerca del teléfono → tocar 7× "Número de compilación" → Opciones de desarrollador →
+     "Depuración USB".
+   - Compu: `adb logcat | findstr /I "geolocation background cadete capacitor"` mientras camina.
 
-2. **Si no hay ADB a mano:**
-   - Desinstalar y reinstalar el APK desde cero (`C:\Users\Nico\Downloads\7tres7-cadete.apk`),
-     volver a conceder "Permitir todo el tiempo" + notificaciones.
-   - Verificar versión de Android (12+ es más estricto con background location y foreground service).
-   - Revisar que el **foreground service** del plugin arranque (debería aparecer una notificación
-     persistente tipo "Cadete OK está usando tu ubicación" — si NO aparece, el servicio no arrancó).
+2. **Recompilar el APK** (ver receta en `CONTEXT-PACK.md` §5 y `DIAGNOSTICO-GPS-Y-AUTOENTREGA.md` §6.1):
+   - ⚠️ `npm install` primero (el plugin `@capacitor-community/background-geolocation` está vacío en
+     `node_modules`).
+   - `npm run build:web && npx cap copy android && cd android && ./gradlew assembleDebug`
+     (JDK 21 + Android SDK en BARRA).
+   - Verificar que el `<service>` de equimaps quede en el manifest mergeado del APK.
+   - Reinstalar el APK nuevo en los celulares + re-conceder permisos.
 
-3. **Reportar a Claude** la versión de Android + si apareció o no la notificación persistente del
-   foreground service + cualquier línea de logcat. Con eso se diagnostica el problema nativo.
+3. **Reportar a Claude:** versión Android + si apareció la notificación fija + líneas de logcat.
 
 ---
+
+## Pendiente de raíz (próxima sesión, ver DIAGNOSTICO §6.2)
+Rediseñar el geofence: vigilar **todos** los pedidos activos (hoy solo el más nuevo), confirmar **al
+llegar** (no al salir), usar `delivery_lat/lng` guardado (no re-geocodear), margen configurable.
+Combinado con el catch-all v61 ("auto-marcar al volver al local") da cobertura máxima.
 
 ## Notas
-
-- El **encargado (Nico)** NO instala nada: ve la flota en la **web** (panel Fleet). El APK va solo
-  en los celulares de los cadetes.
-- Como el APK carga la web en vivo (`server.url = 737-cadete.vercel.app`), las Capas 4 y 5 ya están
-  disponibles en el celular sin re-buildear el APK.
-- Repetir el mismo checklist con **Fernando** el sábado.
+- El **encargado** ve la flota en la **web** (Fleet); el APK va solo en los celulares de cadetes.
+- El APK carga la web en vivo → Capa 4/5 ya están sin re-buildear APK. El re-build solo hace falta si
+  se toca algo **nativo** (plugin/permisos/foreground service).
+- Repetir el checklist con **Fernando** el sábado.
