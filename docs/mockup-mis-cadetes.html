@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Mockup — Panel "Mis cadetes" (Sprint 6.1)</title>
+<style>
+  body{margin:0;background:#0a0a0f;color:#e5e7eb;font-family:system-ui,sans-serif;padding:28px}
+  h1{font-size:18px}h2{font-size:13px;color:#9ca3af;margin:26px 0 10px;text-transform:uppercase;letter-spacing:.05em}
+  .row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+  .panel{width:340px;background:#16161e;border:1px solid #262633;border-radius:16px;padding:18px}
+  .crow{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #262633;border-radius:10px;margin-bottom:8px}
+  .av{width:34px;height:34px;border-radius:50%;background:#3b82f6;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+  .crow .n{font-weight:600;font-size:14px}.crow .m{font-size:11px;color:#9ca3af}
+  .pin{font-size:10px;padding:2px 7px;border-radius:99px;margin-left:auto}
+  .pin.on{background:#f59e0b22;color:#fbbf24}.pin.off{background:#22c55e22;color:#4ade80}
+  .btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#dc2626;color:#fff;border:none;border-radius:10px;padding:10px;font-weight:600;margin-top:14px;cursor:pointer}
+  .btn.ghost{background:#1f1f2b;color:#cbd5e1}.btn.danger{background:#7f1d1d}
+  label{display:block;font-size:11px;color:#9ca3af;margin:12px 0 4px}
+  input{width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:8px;padding:9px 11px;color:#e5e7eb;font-size:13px}
+  .toggle{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px}
+  .sw{width:42px;height:24px;background:#22c55e;border-radius:99px;position:relative}.sw::after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;background:#fff;border-radius:50%}
+  .sw.off{background:#3b3b4d}.sw.off::after{left:3px;right:auto}
+  .pinbox{display:flex;gap:8px;margin-top:6px}.pinbox input{text-align:center;font-size:18px;letter-spacing:4px}
+  .arrow{align-self:center;color:#4b5563;font-size:24px}
+  small{color:#6b7280}.collapse{margin-top:14px;font-size:12px;color:#9ca3af;border-top:1px solid #262633;padding-top:10px}
+</style></head><body>
+<h1>Panel "Mis cadetes" (dentro del panel encargado · encargado.js)</h1>
+<p><small>El encargado gestiona los cadetes de SU merchant (filtra <b>staff</b> por <b>business_id</b> + role='cadete'). Modelo A: el cadete NO tiene cuenta propia; el encargado decide PIN sí/no por cadete y lo resetea a mano. NO se toca el flujo del cadete empleado.</small></p>
+
+<div class="row">
+  <!-- Lista -->
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>Mis cadetes</b><span style="font-size:11px;color:#9ca3af">3 activos</span></div>
+    <div style="margin-top:12px">
+      <div class="crow"><div class="av">M</div><div><div class="n">Manuel</div><div class="m">2302 51-5656</div></div><span class="pin off">sin PIN</span></div>
+      <div class="crow"><div class="av" style="background:#f59e0b">F</div><div><div class="n">Fernando</div><div class="m">2302 44-1122</div></div><span class="pin off">sin PIN</span></div>
+      <div class="crow"><div class="av" style="background:#a78bfa">B</div><div><div class="n">Bauti</div><div class="m">2302 33-7788</div></div><span class="pin on">🔒 con PIN</span></div>
+    </div>
+    <button class="btn">+ Agregar cadete</button>
+    <div class="collapse">▸ Cadetes desactivados (2) — ale, Cami · <span style="color:#60a5fa;cursor:pointer">Reactivar</span></div>
+  </div>
+
+  <div class="arrow">→</div>
+  <!-- Agregar -->
+  <div class="panel">
+    <b>Agregar cadete</b>
+    <label>Nombre *</label><input placeholder="Ej: Genesis">
+    <label>Teléfono * (único)</label><input placeholder="2302...">
+    <div class="toggle"><div class="sw off"></div> ¿Requiere PIN para entrar?</div>
+    <small>Si está apagado, el cadete entra solo con el teléfono (login directo).</small>
+    <div style="opacity:.5">
+      <label>PIN (4 dígitos)</label>
+      <div class="pinbox"><input maxlength="1" value="•"><input maxlength="1" value="•"><input maxlength="1" value="•"><input maxlength="1" value="•"></div>
+    </div>
+    <button class="btn">Guardar cadete</button>
+    <p><small>Valida teléfono único · INSERT en staff con tu business_id + role='cadete'. Si PIN on → pin_hash; si off → pin_hash NULL.</small></p>
+  </div>
+
+  <div class="arrow">→</div>
+  <!-- Editar -->
+  <div class="panel">
+    <b>Editar — Bauti</b>
+    <label>Nombre</label><input value="Bauti">
+    <label>Teléfono</label><input value="2302 33-7788">
+    <div class="toggle"><div class="sw"></div> Requiere PIN <span class="pin on" style="margin-left:auto">🔒 activo</span></div>
+    <button class="btn ghost">🔑 Resetear PIN</button>
+    <button class="btn ghost">Quitar PIN</button>
+    <button class="btn danger">Desactivar cadete</button>
+    <p><small>Desactivar = UPDATE is_active=false (NO delete). Reset/quitar PIN = el encargado lo hace a mano (sin email, Modelo A).</small></p>
+  </div>
+</div>
+</body></html>

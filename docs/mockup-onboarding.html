@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Mockup — Onboarding merchant (Sprint 6.1)</title>
+<style>
+  body{margin:0;background:#0a0a0f;color:#e5e7eb;font-family:system-ui,sans-serif;padding:28px}
+  h1{font-size:18px}h2{font-size:13px;color:#9ca3af;margin:28px 0 10px;text-transform:uppercase;letter-spacing:.05em}
+  .row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+  .screen{width:300px;background:#16161e;border:1px solid #262633;border-radius:16px;padding:20px;min-height:380px}
+  .screen .step{font-size:11px;color:#6b7280;margin-bottom:4px}
+  .screen h3{font-size:16px;margin:0 0 16px}
+  .card{border:1px solid #2d2d3d;border-radius:12px;padding:16px;margin-bottom:12px;cursor:pointer;transition:.15s}
+  .card:hover{border-color:#dc2626;background:#dc262610}
+  .card .t{font-weight:600;font-size:14px}.card .d{font-size:12px;color:#9ca3af;margin-top:4px}
+  .card.soon{opacity:.55}.badge{font-size:9px;background:#3b3b4d;padding:2px 7px;border-radius:99px;margin-left:6px;vertical-align:middle}
+  label{display:block;font-size:11px;color:#9ca3af;margin:12px 0 4px}
+  input,.fakeinput{width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:8px;padding:9px 11px;color:#e5e7eb;font-size:13px}
+  .fakeinput{color:#6b7280}
+  .btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#dc2626;color:#fff;border:none;border-radius:10px;padding:11px;font-weight:600;margin-top:18px;cursor:pointer}
+  .btn.ghost{background:#1f1f2b;color:#cbd5e1}
+  .zones{font-size:12px;color:#cbd5e1;line-height:1.7;background:#0f0f16;border-radius:8px;padding:10px;margin-top:8px}
+  .arrow{align-self:center;color:#4b5563;font-size:24px}
+  small{color:#6b7280}
+</style></head><body>
+<h1>Onboarding de un merchant nuevo (login sin business_id)</h1>
+<p><small>Decisión aplicada: el merchant es una fila en <b>business_config</b> (no tabla nueva). El onboarding crea/configura esa fila + sus zonas. Clave = <b>business_id</b>.</small></p>
+
+<h2>Camino A — Dueño de un local</h2>
+<div class="row">
+  <div class="screen">
+    <div class="step">Paso 1 de 4</div><h3>¿Qué tipo de operador sos?</h3>
+    <div class="card"><div class="t">🏪 Soy dueño de un local con cadetes propios</div><div class="d">Configurás tu local y sumás tu flota de cadetes.</div></div>
+    <div class="card"><div class="t">🛵 Soy cadete independiente<span class="badge">PRÓXIMAMENTE</span></div><div class="d">Click → modal "en desarrollo" + captura de email (Ajuste 4: clickeable, no disabled).</div></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="screen">
+    <div class="step">Paso 2 de 4</div><h3>Datos de tu local</h3>
+    <label>Nombre del local *</label><input placeholder="Ej: La Esquina">
+    <label>Dirección *</label><input placeholder="Calle y número (autocomplete Google)">
+    <label>Teléfono *</label><input placeholder="2302..."><label>Email *</label><input placeholder="dueño@local.com">
+    <label>Ciudad</label><div class="fakeinput">General Pico (detectada)</div>
+    <button class="btn">Continuar</button>
+  </div>
+  <div class="arrow">→</div>
+  <div class="screen">
+    <div class="step">Paso 3 de 4</div><h3>Tus zonas de reparto</h3>
+    <small>Pre-cargamos 5 anillos desde tu dirección. Las ajustás después.</small>
+    <div class="zones">Zona 0 · 1000m · −$500<br>Zona 1 · 1500m · $0<br>Zona 2 · 2200m · +$500<br>Zona 3 · 2800m · +$1000<br>Zona 4 · 3500m · +$1500</div>
+    <button class="btn">Confirmar zonas</button><button class="btn ghost">Ajustar después</button>
+  </div>
+  <div class="arrow">→</div>
+  <div class="screen">
+    <div class="step">Paso 4 de 4</div><h3>¡Listo! 🎉</h3>
+    <p style="font-size:13px;color:#cbd5e1">Tu local <b>La Esquina</b> ya está cargado. Ahora sumá tu primer cadete.</p>
+    <button class="btn">+ Sumar mi primer cadete</button>
+    <button class="btn ghost">Ir al panel</button>
+    <p><small>Crea fila en business_config (operator_type=restaurant_with_fleet) + el encargado en staff con tu business_id + 5 delivery_zones.</small></p>
+  </div>
+</div>
+
+<h2>Camino B — Cadete independiente (Sprint 7+, hoy solo captura interés)</h2>
+<div class="row">
+  <div class="screen">
+    <div class="step">Paso 1 de 2</div><h3>¿Qué tipo de operador sos?</h3>
+    <div class="card soon" style="opacity:1;border-color:#dc2626"><div class="t">🛵 Soy cadete independiente<span class="badge">PRÓXIMAMENTE</span></div></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="screen">
+    <div class="step">Modal</div><h3>En desarrollo 🚧</h3>
+    <p style="font-size:13px;color:#cbd5e1">Esta función está en desarrollo. Te avisamos cuando esté lista.</p>
+    <label>Email *</label><input placeholder="vos@email.com">
+    <label>Teléfono (opcional)</label><input placeholder="WhatsApp">
+    <label>Ciudad (opcional)</label><input placeholder="General Pico">
+    <button class="btn">Avisame</button>
+    <p><small>INSERT en <b>interested_couriers</b> (email NOT NULL, phone/city opcional, source='onboarding_card', notified=false) vía edge function. Ajuste 4.</small></p>
+  </div>
+</div>
+</body></html>

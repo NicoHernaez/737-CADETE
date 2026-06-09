@@ -343,6 +343,27 @@ Todo en `encargado.js` / `index.html` (auto-deploy Vercel, el APK lo toma en viv
   Botón "cerrar cadete X desde Caja" POSTPUESTO (redundante con los 2 cierres manuales que ya existen).
 - **Fix:** `staff` Maria → **Genesis** (role moza).
 
+### Sesión 9 jun 2026 (cont.) — Sprint 6.1: schema marketplace + login PIN-por-rol
+
+Schema multi-tenant **aditivo** (decisión: reusar `business_config`, NO tabla `merchants`; clave
+`business_id`) + fix del login. Migration `51` (aplicada vía MCP). Builds v63 + v64.
+
+- **Schema (Migration 51, todo aditivo, sin breakage):** `business_config` += `operator_type` (enum
+  restaurant_with_fleet|independent_courier), `locale`, `timezone`, `region`, `plan`, `trial_ends_at`,
+  `monthly_fee_ars`, `commission_pct_per_order`, `is_active`, `zone_surcharge_paid_by`
+  (customer|business). 7Tres7 = enterprise/$0/`business`/email. `business_id` (nullable, FK) en
+  `orders`/`customers`/`staff`/`delivery_zones` — backfill SOLO staff/zones/vespa; **orders+customers
+  quedan NULL a propósito** (backfill masivo dispara print/stats triggers → Sprint 6 fase 2). Tablas
+  nuevas `interested_couriers` + `pin_recovery_tokens` (RLS service_role-only). 7Tres7 `business_id` =
+  `d162fbc2-7dfc-4afb-88d0-75c491876ca5`.
+- **Login PIN-por-rol (v63) + fix bug cache (v64):** encargado SIEMPRE pide PIN y **no** persiste/
+  auto-restaura sesión (fix "entra con cache sin PIN"); cadete igual que antes (directo si `pin_hash`
+  NULL). Fix del PIN que se revalidaba solo al reabrir pestaña (bfcache): `verifyPin` se dispara solo
+  al completar el 4º dígito real + resetea `pinDraft` al éxito. **El PIN es un keypad + var JS, NO un
+  `<input>`** (por eso no era autocomplete ni localStorage). Path del cadete intacto.
+- **Staged para ventana supervisada** (no se deployó en vivo al mediodía): onboarding UI, email-capture
+  forzado, panel Mis cadetes, UI recovery + sus edge functions.
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
@@ -553,6 +574,47 @@ Implementar:
 | **Brigada AI** | `NicoHernaez/737-Gestion-Admin.BrigadaAI` | Sistema operativo restaurantes con agentes IA |
 
 Todos los productos 7Tres7 comparten el mismo Supabase `yfdustfjfmifvgybwinr`. Cualquier cambio a `customers`, `orders`, `staff`, `delivery_zones`, etc impacta a múltiples apps.
+
+---
+
+## 10. Visión del producto + roadmap marketplace (Sprint 6+)
+
+### 10.1 Modelo de tenancy (decisión arquitectónica 9-jun)
+**`business_config` es la tabla de merchants/tenants** del ecosistema (la usan Online/Caja/Brigada
+AI). NO se creó tabla `merchants`. Clave canónica = **`business_id`**. Internamente se dice
+"business"; "merchant" solo para marketing externo. `business_config.operator_type` (enum) soporta 2
+modelos **desde el día uno sin refactor**:
+- **`restaurant_with_fleet`** (ACTIVO): dueño de local + flota propia (caso 7Tres7). SaaS B2B.
+- **`independent_courier`** (POSTERGADO a Sprint 10+): el cadete es el operador central, los locales
+  chicos son sus clientes. Ver `docs/SPRINT-10-CADETE-MARKETPLACE-VISION.md` (visión + economía +
+  datos de mercado + preguntas estratégicas). Decisión: enfoque en SaaS (ingresos día uno), posponer
+  marketplace hasta 20+ merchants rentables (falta de capital para sostener 18-24 meses sin ingresos).
+
+### 10.2 Roadmap (deuda registrada con plan)
+
+| Sprint | Qué | Estado / plan |
+|---|---|---|
+| **6 fase 2** | Aislamiento tenant cross-app | **Pre-requisito:** las 7 apps setean `business_id` en sus INSERTs. Luego, en madrugada (local cerrado): backfill `orders`/`customers.business_id` con `SET LOCAL session_replication_role='replica'` (evita tormenta print/stats/events) → `NOT NULL` en `business_id` → RLS por header `x-business-id` (patrón PostgREST `request.headers`) → smoke cross-app. ~3-4h supervisado. |
+| **6.5** | Historial del cadete empleado | Vista mobile-first: sus entregas por día/turno/rango (viajes vs extras, total bruto, efectivo a rendir, balance). Solo sus datos (RLS `driver_id`=sesión), sin ver otros cadetes/clientes/agregados. Sin export ni ranking en MVP. Mockup `docs/mockup-cadete-historial.html` previo. ~4-5h. Prioridad media (después de validar Sprint 5 + bugs Caja). |
+| **6.6** | "Perfil del negocio" editable | Sección en encargado.js, 5 tabs (Info / Zonas mapa-arrastrable / Precios y comisiones / Cadetes / Avanzado). Edita `business_config` con audit en tabla nueva `business_config_changes`. Mockup `docs/mockup-perfil-negocio.html`. |
+| **6.7** | Caja/Online/Print respetan `zone_surcharge_paid_by` | Si `customer`: `delivery_fee = base + zone_surcharge` (cliente paga). Si `business`: cliente paga solo base, el bonus de zona al cadete sale de la caja del local (modelo 7Tres7 actual). Toca Caja (cálculo), Online (muestra), Cadete (settlement), Print (desglose). Cross-app + smoke. |
+
+### 10.3 Mejoras de onboarding planificadas (ventana supervisada, junto al onboarding base)
+- **PARTE 1 — Dirección híbrida:** Google Places Autocomplete (país=AR) como primario + botón "📍 Usar
+  mi ubicación actual" (`getCurrentPosition` + **reverse geocoding** — extender edge `geocode` con
+  `{lat,lng,reverse:true}`, cache key `rev:<lat>,<lng>`) + mapa de confirmación con marker.
+- **PARTE 2 — Zonas arrastrables:** mapa Leaflet con 5 círculos concéntricos editables por drag del
+  handle del borde (label de metros en vivo), en vez de inputs numéricos. Gris(z0)→verde(z1)→
+  amarillo/rojo(z2-4). Mockup `docs/mockup-onboarding-zonas.html`. INSERT en `delivery_zones` al
+  confirmar.
+- **PARTE 3 — Selector "¿quién paga el recargo de zona?":** cliente (default) / mi local. Persiste en
+  `business_config.zone_surcharge_paid_by` (columna ya creada en Migration 51). Impacto operativo =
+  Sprint 6.7.
+
+### 10.4 Investigación pendiente — pricing en ciudades grandes (Sprint 7+)
+El modelo de anillos+base $3.500 es para General Pico. CABA/GBA necesitan tarifa por km + modifiers
+por horario/vehículo. Caso a relevar: tío de Nico (cadete en auto, Berazategui). Detalle completo en
+`docs/SPRINT-10-CADETE-MARKETPLACE-VISION.md` §4. **BLOQUEANTE** para onboarding CABA/GBA, no para interior.
 
 ---
 
