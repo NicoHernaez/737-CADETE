@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-09-v65">
+    <meta name="build-id" content="2026-06-09-v66">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -440,6 +440,29 @@
                     <button class="keypad-btn" data-digit="0">0</button>
                     <button class="keypad-btn backspace" data-action="back">⌫</button>
                 </div>
+                <button id="btn-forgot-pin" class="hidden w-full text-center text-xs text-slate-400 hover:text-white mt-4 underline">¿Olvidaste tu PIN?</button>
+            </div>
+
+            <div id="step-forgot" class="hidden">
+                <button id="btn-forgot-back" class="text-slate-400 hover:text-white text-sm mb-3">← Volver</button>
+                <p class="text-sm text-slate-300 mb-3">Te enviamos un link a tu email para resetear el PIN.</p>
+                <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Email</label>
+                <input id="input-forgot-email" type="email" autocomplete="email" placeholder="tu@email.com" class="input-dark w-full px-4 py-3 rounded-lg">
+                <button id="btn-forgot-send" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-4">Enviar link</button>
+                <p id="forgot-msg" class="text-xs text-slate-400 mt-3 hidden"></p>
+            </div>
+
+            <div id="step-reset" class="hidden">
+                <p class="text-sm text-slate-300 mb-1" id="reset-greeting">Elegí tu nuevo PIN</p>
+                <p id="reset-error" class="text-xs text-red-400 mb-2 hidden"></p>
+                <div id="reset-form">
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-2">Nuevo PIN (4 dígitos)</label>
+                    <input id="input-reset-pin" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-3">Confirmar PIN</label>
+                    <input id="input-reset-pin2" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+                    <button id="btn-reset-save" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-4">Guardar PIN</button>
+                </div>
+                <button id="btn-reset-tologin" class="hidden w-full text-center text-sm text-blue-400 mt-3">Ir al login</button>
             </div>
         </div>
 
@@ -1239,6 +1262,8 @@ btnNextPhone.addEventListener('click', async () => {
         pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
         stepPhone.classList.add('hidden');
         stepPin.classList.remove('hidden');
+        // Sprint 6.1: link "¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
+        document.getElementById('btn-forgot-pin')?.classList.toggle('hidden', !isEncargadoRole);
     } catch (err) {
         console.error('[login] phone lookup', err);
         showToast('Error de conexión. Probá de nuevo.', 'error');
@@ -1256,6 +1281,70 @@ document.getElementById('btn-back-phone').addEventListener('click', () => {
     stepPhone.classList.remove('hidden');
     inputPhone.focus();
 });
+
+// ─── Sprint 6.1: recuperación de PIN por email (solo encargados) ───────────────
+(function initPinRecovery() {
+    const stepForgot = document.getElementById('step-forgot');
+    const stepReset = document.getElementById('step-reset');
+
+    document.getElementById('btn-forgot-pin')?.addEventListener('click', () => {
+        stepPin.classList.add('hidden');
+        stepForgot.classList.remove('hidden');
+        const em = document.getElementById('input-forgot-email');
+        em.value = ''; em.focus();
+        document.getElementById('forgot-msg').classList.add('hidden');
+        const sendBtn = document.getElementById('btn-forgot-send');
+        sendBtn.disabled = false; sendBtn.textContent = 'Enviar link';
+    });
+    document.getElementById('btn-forgot-back')?.addEventListener('click', () => {
+        stepForgot.classList.add('hidden');
+        stepPin.classList.remove('hidden');
+    });
+    document.getElementById('btn-forgot-send')?.addEventListener('click', async () => {
+        const email = (document.getElementById('input-forgot-email').value || '').trim();
+        const msg = document.getElementById('forgot-msg');
+        const btn = document.getElementById('btn-forgot-send');
+        btn.disabled = true; btn.textContent = 'Enviando…';
+        // Backend hoy NO manda email real (// TODO Resend); igual graba el token.
+        try { await db.functions.invoke('pin-recovery-request', { body: { email } }); } catch (_) {}
+        // Mensaje genérico SIEMPRE (no revela si el email existe).
+        msg.textContent = 'Si tu email está registrado, te enviamos un link para resetear el PIN.';
+        msg.classList.remove('hidden');
+        btn.textContent = 'Enviado';
+    });
+
+    // Reset por token del email: /?pin_reset=<token>
+    const token = new URLSearchParams(location.search).get('pin_reset');
+    if (token) {
+        stepPhone.classList.add('hidden');
+        stepPin.classList.add('hidden');
+        stepForgot.classList.add('hidden');
+        stepReset.classList.remove('hidden');
+        document.getElementById('btn-reset-tologin')?.addEventListener('click', () => { location.href = location.pathname; });
+        document.getElementById('btn-reset-save')?.addEventListener('click', async () => {
+            const p1 = (document.getElementById('input-reset-pin').value || '').trim();
+            const p2 = (document.getElementById('input-reset-pin2').value || '').trim();
+            const errEl = document.getElementById('reset-error');
+            const show = (t) => { errEl.textContent = t; errEl.classList.remove('hidden'); };
+            if (!/^\d{4}$/.test(p1)) return show('El PIN debe ser de 4 dígitos.');
+            if (p1 !== p2) return show('Los PIN no coinciden.');
+            errEl.classList.add('hidden');
+            const btn = document.getElementById('btn-reset-save'); btn.disabled = true; btn.textContent = 'Guardando…';
+            let resp;
+            try { resp = await db.functions.invoke('pin-recovery-complete', { body: { token, new_pin: p1 } }); }
+            catch (e) { resp = { error: e }; }
+            const data = resp && resp.data;
+            if ((resp && resp.error) || (data && data.error)) {
+                show((data && data.error) ? data.error : 'Link inválido o expirado.');
+                btn.disabled = false; btn.textContent = 'Guardar PIN';
+                return;
+            }
+            document.getElementById('reset-form').classList.add('hidden');
+            document.getElementById('reset-greeting').textContent = 'PIN actualizado. Ya podés ingresar normalmente.';
+            document.getElementById('btn-reset-tologin').classList.remove('hidden');
+        });
+    }
+})();
 
 function renderPinDots() {
     const dots = pinDots.querySelectorAll('.pin-dot');
