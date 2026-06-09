@@ -364,6 +364,26 @@ Schema multi-tenant **aditivo** (decisión: reusar `business_config`, NO tabla `
 - **Staged para ventana supervisada** (no se deployó en vivo al mediodía): onboarding UI, email-capture
   forzado, panel Mis cadetes, UI recovery + sus edge functions.
 
+### Sesión 9 jun 2026 (ventana supervisada) — Sprint 6.1 SUB-BLOQUE 1/2/3 (builds v65→v67)
+
+- **Edge functions nuevas (todas `verify_jwt:false`, smokeadas):** `pin-recovery-request` (email →
+  token hash + expiry 30min, genérico no-reveal, `// TODO: Resend`), `pin-recovery-complete` (valida
+  token + `sha256hex(new_pin)` = mismo `hashPin` del frontend → UPDATE pin_hash), `merchant-onboard-barrios`
+  (OSM Overpass → 25 barrios GP; necesita header User-Agent), `geocode-reverse` (lat/lng → formatted_address,
+  cache `rev:<lat>,<lng>`; SEPARADA de la `geocode` crítica para no arriesgarla).
+- **Panel "Mis cadetes" (v65, `encargado.js`):** tab `👥 Cadetes`, lista filtrada por `business_id`+role,
+  agregar (tel único + hash PIN), editar (resetear/quitar PIN, desactivar), desactivados + reactivar.
+- **UI recovery de PIN (v66, login):** link "¿Olvidaste tu PIN?" en step-pin SOLO para encargados +
+  pantalla email (genérico no-reveal) + pantalla reset por `?pin_reset=<token>`.
+- **Email-capture forzado (v67):** `enterHome` bloquea a encargados sin `staff.email` con overlay
+  "Activá tu cuenta" hasta cargarlo. Nico cargó `nicohernaez22@gmail.com`.
+- **Migration 58** (`chk_encargado_email`): encargados activos con teléfono deben tener email. Exime
+  inactivos y sin-teléfono (Anabella, encargada placeholder sin tel) para no romper.
+- **PENDIENTE (próximo build enfocado):** las 4 pantallas del **onboarding** (PARTE 1 dirección
+  geocode-al-confirmar + GPS via `geocode-reverse` + mapa; PARTE 2 zonas Leaflet arrastrables; PARTE 3
+  selector `zone_surcharge_paid_by`; PARTE 4 PIN generado + primer cadete + auto-login). Decisión: NO
+  Google Places en vivo (sin key cliente; backlog). Solo afecta a merchants nuevos (sin usuarios reales hoy).
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
