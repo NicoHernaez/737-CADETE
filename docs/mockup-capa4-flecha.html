@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mockup Capa 4 — flecha orientada del cadete</title>
+<style>
+  body { margin:0; background:#0a0a0f; color:#e5e7eb; font-family:system-ui,sans-serif; padding:32px; }
+  h1 { font-size:18px; font-weight:700; }
+  h2 { font-size:14px; color:#9ca3af; margin-top:32px; border-bottom:1px solid #1f2937; padding-bottom:6px; }
+  .row { display:flex; gap:40px; flex-wrap:wrap; align-items:flex-start; margin-top:20px; }
+  .cell { text-align:center; }
+  .cap { margin-top:14px; font-size:12px; color:#9ca3af; }
+  /* ── Marker base ── */
+  .marker { position:relative; width:44px; height:44px; }
+  /* La rotación va en un wrapper HIJO, nunca en la raíz (regla Leaflet C4) */
+  .rot { position:absolute; inset:0; transition: transform 0.6s linear; }
+  .beak { position:absolute; top:-3px; left:50%; transform:translateX(-50%);
+          width:0; height:0; border-left:7px solid transparent; border-right:7px solid transparent;
+          border-bottom:11px solid var(--c); filter:drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+  .disc { position:absolute; inset:5px; background:var(--c); border-radius:50%;
+          display:flex; align-items:center; justify-content:center;
+          font-size:16px; font-weight:700; color:#fff; border:2.5px solid #fff;
+          filter: drop-shadow(0 0 7px var(--c)) drop-shadow(0 2px 5px rgba(0,0,0,.55)); }
+  .signal { position:absolute; top:-1px; right:-1px; width:11px; height:11px; border-radius:50%;
+            border:2px solid #0a0a0f; z-index:3; }
+  .green { background:#22c55e; } .amber { background:#f59e0b; } .red { background:#ef4444; }
+  .spin .rot { animation: spin 6s linear infinite; }
+  @keyframes spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+  .mapbg { background:linear-gradient(135deg,#1a2e1f 0%,#243447 60%,#2d2a3a 100%); padding:24px; border-radius:12px; }
+</style>
+</head>
+<body>
+<h1>Capa 4 — marker direccional del cadete (36px disco + beak rotante)</h1>
+<p style="color:#9ca3af;font-size:13px;max-width:640px">
+El disco con la inicial y el color del cadete <b>nunca rota</b> (la letra queda siempre legible).
+La direccón la indica el <b>beak</b> (triángulo) que gira alrededor del disco según el rumbo.
+Quieto (&lt;8m entre samples) → sin beak (círculo puro). Moviéndose → beak apuntando al bearing.
+</p>
+
+<h2>1 · Quieto vs moviéndose (mismo cadete, color azul = Manuel)</h2>
+<div class="row mapbg">
+  <div class="cell">
+    <div class="marker" style="--c:#3b82f6">
+      <div class="disc">M</div>
+      <div class="signal green"></div>
+    </div>
+    <div class="cap">QUIETO<br>(círculo, sin beak)</div>
+  </div>
+  <div class="cell">
+    <div class="marker" style="--c:#3b82f6">
+      <div class="rot" style="transform:rotate(0deg)"><div class="beak"></div></div>
+      <div class="disc">M</div>
+      <div class="signal green"></div>
+    </div>
+    <div class="cap">MOVIÉNDOSE AL NORTE<br>(heading 0°)</div>
+  </div>
+  <div class="cell">
+    <div class="marker" style="--c:#3b82f6">
+      <div class="rot" style="transform:rotate(90deg)"><div class="beak"></div></div>
+      <div class="disc">M</div>
+      <div class="signal green"></div>
+    </div>
+    <div class="cap">AL ESTE (90°)</div>
+  </div>
+  <div class="cell">
+    <div class="marker" style="--c:#3b82f6">
+      <div class="rot" style="transform:rotate(225deg)"><div class="beak"></div></div>
+      <div class="disc">M</div>
+      <div class="signal green"></div>
+    </div>
+    <div class="cap">AL SUDOESTE (225°)</div>
+  </div>
+  <div class="cell">
+    <div class="marker spin" style="--c:#3b82f6">
+      <div class="rot"><div class="beak"></div></div>
+      <div class="disc">M</div>
+      <div class="signal green"></div>
+    </div>
+    <div class="cap">animado<br>(transition 0.6s)</div>
+  </div>
+</div>
+
+<h2>2 · Los 5 cadetes (paleta real, orden de aparición)</h2>
+<div class="row mapbg">
+  <div class="cell"><div class="marker" style="--c:#3b82f6"><div class="rot" style="transform:rotate(30deg)"><div class="beak"></div></div><div class="disc">M</div><div class="signal green"></div></div><div class="cap">Manuel</div></div>
+  <div class="cell"><div class="marker" style="--c:#f59e0b"><div class="rot" style="transform:rotate(110deg)"><div class="beak"></div></div><div class="disc">F</div><div class="signal green"></div></div><div class="cap">Fernando</div></div>
+  <div class="cell"><div class="marker" style="--c:#ef4444"><div class="disc">A</div><div class="signal amber"></div></div><div class="cap">ale (quieto, ámbar)</div></div>
+  <div class="cell"><div class="marker" style="--c:#a78bfa"><div class="rot" style="transform:rotate(200deg)"><div class="beak"></div></div><div class="disc">B</div><div class="signal green"></div></div><div class="cap">Bauti</div></div>
+  <div class="cell"><div class="marker" style="--c:#06b6d4"><div class="disc">C</div><div class="signal red"></div></div><div class="cap">Cami (sin señal, rojo)</div></div>
+</div>
+
+<h2>3 · Tamaño comparado contra el círculo actual (44px contenedor)</h2>
+<div class="row mapbg">
+  <div class="cell"><div class="marker" style="--c:#06b6d4"><div class="disc" style="inset:4px;border-width:3px;font-size:17px">C</div><div class="signal green"></div></div><div class="cap">ACTUAL (solo círculo)</div></div>
+  <div class="cell"><div class="marker" style="--c:#06b6d4"><div class="rot" style="transform:rotate(45deg)"><div class="beak"></div></div><div class="disc">C</div><div class="signal green"></div></div><div class="cap">NUEVO (disco + beak)</div></div>
+</div>
+
+</body>
+</html>

@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v47 (sw.js + meta build-id, post Sprint 2.5).
+- **Build actual:** v57 (sw.js + meta build-id, post Capa 4/5 + Sprint 5.5/5.6 — 9 jun 2026).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -307,6 +307,42 @@ Cerró lo "posible v2" de arriba: Vespa ahora propone **sola** cuando una direcc
 - **UI (`encargado.js` + `index.html`):** nueva sub-tab **🐝 Sugerencias** en el panel Vespa (`_renderVespaSuggestions` + `_resolvePendingSugg`): lista las pending con #pedido, dirección, acción propuesta, reasoning, confianza, badge auto/manual + botones Aceptar/Rechazar. Aceptar `retry_geocode` actualiza `delivery_address` al reformateado (dispara C6) y confirma lecciones; resto va por el RPC. El badge del tab Vespa ahora suma preguntas + sugerencias pendientes.
 - **El botón 🐝 on-demand de v1 sigue** (ahora `_vespaSuggestZone` resuelve vía el mismo RPC para cerrar el feedback). Commit `20232e0`, build/sw v56. Auto-deploy Vercel (APK lo toma en vivo).
 
+### Sesión 9 jun 2026 — Capa 4 + Capa 5 + Sprint 5.5 + Sprint 5.6 (build/sw v57)
+
+Todo en `encargado.js` / `index.html` (auto-deploy Vercel, el APK lo toma en vivo). Cero rebuild de APK.
+
+- **Capa 4 — marker direccional del cadete (Fleet).** Disco con color+inicial que **NO rota** (identidad
+  siempre legible) + **beak** (triángulo) que rota al **rumbo**. El rumbo se deriva **en el cliente**
+  del desplazamiento entre samples (cero migración, cero `heading` en DB, cero rebuild APK).
+  Smoothing con histéresis de 3 deltas (`_headingState`): beak si ≥2 de 3 deltas ≥6m, círculo si 0,
+  zona intermedia mantiene estado previo (anti-parpadeo en semáforos). Beak solo si EN VIVO
+  (`secAgo<120`) y moviéndose. `setIcon` solo se rebuildea si cambia la firma visual (`_markerSig`);
+  el rumbo se actualiza in-place sobre `.enc-rot` → anima con `transition .6s` en vez de saltar.
+  Mockup en `docs/mockup-capa4-flecha.html`.
+- **Capa 5 — ruta proyectada multi-stop (Fleet).** Para el cadete **seleccionado**, solo pedidos en
+  `delivering`, ordenados por `delivery_order` (NULLS last → created_at), `routes-eta` con
+  `optimize=false` (respeta orden manual, consistente con C3). Polyline encoded de Google decodificado
+  (`_decodePolyline`), estilo punteado color cadete (opacity 0.6, weight 4). **Cache en memoria**
+  (`_routeCache`, NO en DB — ver Deuda registrada), recálculo cada 60s o si el cadete se movió >120m.
+  Se borra en deselección / delivered / cierre de panel / pedido fuera de delivering. Fallback a línea
+  recta si Google no devuelve polyline. Conector recto previo se suprime para el cadete seleccionado.
+- **Sprint 5.5 — orden de pedidos Caja↔Cadete.** Bug raíz: `loadOrders` (cadete) **no traía**
+  `delivery_order` en el SELECT, pero `renderOrders` ordenaba por él → `undefined ?? 9999` → sort no-op,
+  el orden del batch/casillero nunca se reflejaba. Fix mínimo (solo Cadete): agregar `delivery_order` al
+  SELECT + desempate por `created_at`. Caja ya escribía bien (`dispatch_orders_batch` + `set_order_delivery_position`);
+  el handler de Realtime ya refetcheaba+reordenaba, solo le faltaba el dato. **NO** hizo falta Migration 52
+  (`delivery_order` ya existía de Sprint 2.5). Individuales (`assignStaff`, NULL) van al final — decisión
+  Opción (a); si en uso real necesitan orden auto, Sprint 5.7.
+- **Sprint 5.6 — cierre de turno "se cierra a las 00hs".** Bug raíz: `startOfTodayISO()` usaba
+  **medianoche calendario**; `loadOrders` filtraba `created_at >= medianoche` → a las 00:00 ART los
+  pedidos de la noche desaparecían de la lista. El cron (02:00 ART) y el fix C1 NO eran la causa.
+  Fix: nueva `startOfOperationalDayART()` (día operativo 6 AM; si <6 AM → ayer 6 AM), reemplaza
+  `startOfTodayISO` en `loadOrders` + `loadAllCadetes`. La rendición del cadete hereda el fix (usa
+  `state.orders`). **Robustez extra:** cron `auto-close-noche` movido 02:00 → **03:00 ART**
+  (`cron.alter_job(2, schedule := '0 6 * * *')`) como red de seguridad para cierres tardíos de finde.
+  Botón "cerrar cadete X desde Caja" POSTPUESTO (redundante con los 2 cierres manuales que ya existen).
+- **Fix:** `staff` Maria → **Genesis** (role moza).
+
 ### 5.OLD-21may. Lo del 21 may 2026
 
 Sesión grande, ~25 commits entre repos, build v34 → v47. Sprint 1 completo + Sprint 2 al 90%.
@@ -424,6 +460,7 @@ Items abiertos documentados para no olvidar (no urgentes, no bloqueantes):
 | Pipeline async pg_net fire-and-forget | Sprint 4 Migration 48 | Si vespa-ask o vespa-learn fallan, no se reintenta automáticamente. `learn_processed_at` permite identificar questions sin learn. UI de reintento manual pendiente Sprint futuro. |
 | Edge function `probe-env` deployada para diagnóstico Sprint 4 | Sprint 4 verificación API key | Limpiar antes de Sprint 5. Función trivial que solo retorna boolean `has_anthropic_key`. |
 | Prompt cache Anthropic no activa con system prompt actual (<4096 tokens Haiku 4.5) | Sprint 4 vespa-ask/learn | `cache_control` marker presente forward-compat. Cuando crezcan mandamientos+lecciones, auto-activa. Costo actual ya trivial ($0.10/mo). |
+| Cache de polylines de Capa 5 en memoria (`_routeCache` en `encargado.js`), NO en DB | Sprint 5 Capa 5 (9 jun) | Decisión deliberada: la ruta cambia cada 60s (no es valor estable) y escribir `orders` cada 60s dispararía `create_print_jobs_for_order` + `trigger_update_customer_stats` (print jobs espurios). Solo Nico ve la vista → memoria alcanza; F5 recomputa en ~1s. Si en futuro se necesita **tracking público del cliente** (link sin login con la ruta), recién ahí considerar: (1) `ALTER TABLE orders ADD COLUMN delivery_polyline text NULL`; (2) patchear `create_print_jobs_for_order` con `WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.delivery_zone_id IS DISTINCT FROM NEW.delivery_zone_id)`; (3) patchear `trigger_update_customer_stats` con guard similar; (4) todo en una migration dedicada atómica. |
 
 ---
 

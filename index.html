@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-05-v61">
+    <meta name="build-id" content="2026-06-09-v62">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1473,8 +1473,25 @@ function _hideOfflineBanner() {
 }
 
 // ─── Loader de pedidos ──────────────────────────────────────
-function startOfTodayISO() {
-    const d = new Date(); d.setHours(0,0,0,0); return d.toISOString();
+// Sprint 5.6 (2026-06-09): inicio del DÍA OPERATIVO en ART (6 AM), no medianoche calendario.
+// Bug "el turno noche se cierra a las 00hs": loadOrders filtraba created_at >= medianoche local,
+// así a las 00:00 ART los pedidos de la noche (19:00–23:59) desaparecían de la lista del cadete.
+// La convención del ecosistema (y el fix C1 / _operationalDateART) es día operativo desde las
+// 6 AM. Si ahora es antes de las 6 AM ART, el día operativo arrancó AYER a las 6 AM.
+function startOfOperationalDayART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    const y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10);
+    let base = new Date(Date.UTC(y, m - 1, d));
+    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000); // antes de las 6 AM → ayer
+    const yy = base.getUTCFullYear();
+    const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(base.getUTCDate()).padStart(2, '0');
+    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString(); // 06:00 ART (UTC-3 todo el año)
 }
 
 async function loadOrders() {
@@ -1488,10 +1505,10 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
-            .gte('created_at', startOfTodayISO())
+            .gte('created_at', startOfOperationalDayART())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
             .order('created_at', { ascending: false });
         if (error) throw error;
@@ -1599,9 +1616,12 @@ function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval);
 
 function renderOrders() {
     // Sprint 2.5: ordenar por delivery_order (TSP del despacho batch).
-    // Pedidos sin orden (individuales o pre-Sprint 2.5) quedan al final.
+    // Sprint 5.5 (2026-06-09): loadOrders ahora SÍ trae delivery_order (antes faltaba en el
+    // SELECT → el sort era no-op y el orden del casillero/batch no se reflejaba). Desempate por
+    // created_at para los NULL (individuales / pre-2.5), que quedan al final en orden de llegada.
     const undelivered = state.orders.filter(o => !o.delivered_at)
-        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
+        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999)
+            || (new Date(a.created_at) - new Date(b.created_at)));
     const delivered = state.orders.filter(o => o.delivered_at);
 
     const container = document.getElementById('deliveries-container');
@@ -2583,7 +2603,7 @@ async function loadAllCadetes() {
     const { data: allOrders } = await db.from('orders')
         .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
         .eq('delivery_type', 'delivery')
-        .gte('created_at', startOfTodayISO())
+        .gte('created_at', startOfOperationalDayART())
         .order('created_at', { ascending: false });
 
     const container = document.getElementById('all-cadetes-container');

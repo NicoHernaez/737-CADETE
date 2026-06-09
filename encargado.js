@@ -50,6 +50,19 @@
   // Sprint 5 — tracking moto vivo
   let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
   let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
+  // Capa 4 — marker direccional (flecha/beak orientada al rumbo)
+  let _cadetePosHistory = {}; // cadeteId → { pts:[{lat,lng}], moving:bool, heading:deg }
+  let _markerSig = {};        // cadeteId → firma visual del icono (evita setIcon innecesario)
+  const HEADING_HISTORY = 4;  // 4 puntos = 3 deltas para la histéresis del smoothing
+  const MOVE_MIN_M = 6;       // desplazamiento mínimo entre samples para contar como "se movió"
+  const MOVE_SIMPLE_M = 8;    // umbral simple cuando todavía hay <3 deltas (recién logueado)
+  // Capa 5 — ruta proyectada (polyline multi-stop del cadete seleccionado, solo delivering).
+  // Cache en memoria (NO en DB: ver Deuda registrada — escribir orders cada 60s dispararía
+  // create_print_jobs_for_order y trigger_update_customer_stats). Solo Nico ve esta vista.
+  let _routeLayer = null;     // L.polyline de la ruta proyectada del cadete seleccionado
+  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng }
+  const ROUTE_TTL_MS = 60000; // recomputar pasados 60s
+  const ROUTE_MOVE_M = 120;   // ...o si el cadete se movió >120m desde el último cómputo
 
   // Editor state
   let _zones = [];
@@ -88,6 +101,10 @@
     if (_vespaPollInterval) clearInterval(_vespaPollInterval);
     if (_map) { _map.remove(); _map = null; }
     _fleetMarkers = {};
+    _markerSig = {};
+    _cadetePosHistory = {};
+    _routeLayer = null;
+    _routeCache = new Map();
     _zoneLayers = [];
     _barrioLayers = [];
   }
@@ -138,6 +155,10 @@
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
     _fleetMarkers = {};
+    _markerSig = {};
+    _cadetePosHistory = {};
+    if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    _routeCache = new Map();
     Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
     _breadcrumbLayers = {};
     _clearDestMarkers();
@@ -247,7 +268,7 @@
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at, status, delivery_order')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .is('delivered_at', null)
         .gte('created_at', today.toISOString())
@@ -324,25 +345,50 @@
         ? `<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ${color};opacity:0;animation:encPulse 2s infinite"></div>`
         : '';
       const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
+      const initial = (c.name || '?').charAt(0);
+      // Capa 4 — beak direccional. El disco + letra NO rotan (identidad siempre legible);
+      // el beak (triángulo) rota al rumbo, derivado del desplazamiento entre samples (sin
+      // migración). Solo se muestra si el cadete está EN VIVO y moviéndose (histéresis en
+      // _headingState evita parpadeo en semáforos/jitter del GPS parado).
+      const hs = _headingState(c.id, c.last_location_lat, c.last_location_lng);
+      const showBeak = hs.moving && isLive;
+      const beak = showBeak
+        ? `<div class="enc-rot" style="position:absolute;inset:0;transform:rotate(${Math.round(hs.heading)}deg);transition:transform 0.6s linear;z-index:1">
+             <div style="position:absolute;top:-3px;left:50%;margin-left:-7px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid ${color};filter:drop-shadow(0 0 3px rgba(0,0,0,0.6))"></div>
+           </div>`
+        : '';
       const icon = L.divIcon({
         className: 'enc-cadete-marker',
         html: `<div style="position:relative;width:44px;height:44px">
           ${pulseRing}
-          <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
+          ${beak}
+          <div style="position:absolute;inset:5px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:white;border:2.5px solid white;filter:drop-shadow(0 0 7px ${color}) drop-shadow(0 2px 5px rgba(0,0,0,0.55));z-index:2;opacity:${isRecent ? 1 : 0.5}">${initial}</div>
           ${signalDot}
         </div>`,
         iconSize: [44, 44], iconAnchor: [22, 22]
       });
       const ago = c.last_location_at ? _timeAgo(c.last_location_at) : 'sin datos';
       const popupHtml = `<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status}<br><span style="color:${signalColor};font-weight:bold">${signalLabel}</span> &middot; ${ago}`;
+      // Capa 4: rebuildeamos el icono (setIcon) solo cuando cambia la estructura visual
+      // (firma). Así la rotación del beak se actualiza in-place y anima con su transition
+      // 0.6s en vez de "saltar" en cada refresh de 8s. También evita rebuilds inútiles.
+      const sig = `${color}|${isLive}|${isRecent}|${doPulse}|${initial}|${signalColor}|${showBeak}`;
       if (_fleetMarkers[c.id]) {
-        _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
+        _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]);
+        if (_markerSig[c.id] !== sig) { _fleetMarkers[c.id].setIcon(icon); _markerSig[c.id] = sig; }
         _fleetMarkers[c.id].setPopupContent(popupHtml);
       } else {
         _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: _dim ? 200 : 1000 })
           .bindPopup(popupHtml).addTo(_map);
+        _markerSig[c.id] = sig;
       }
       _fleetMarkers[c.id].setOpacity(_dim ? 0.4 : 1); // C4: atenuar cadetes no seleccionados
+      // Capa 4: actualizar la rotación del beak in-place (anima vía transition de .enc-rot)
+      if (showBeak) {
+        const _el = _fleetMarkers[c.id].getElement();
+        const _rot = _el && _el.querySelector('.enc-rot');
+        if (_rot) _rot.style.transform = `rotate(${Math.round(hs.heading)}deg)`;
+      }
       // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
       if (isRecent && !_dim) _updateBreadcrumb(c, color);
     });
@@ -395,7 +441,10 @@
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
-        if (prevLat && prevLng) {
+        // Conector recto cadete→parada→parada. Para el cadete SELECCIONADO no lo dibujamos:
+        // Capa 5 le pinta la ruta real (sigue calles) por encima. Para el resto, queda el
+        // conector recto tenue como contexto.
+        if (prevLat && prevLng && cId !== _selectedCadeteId) {
           const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
             { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
           _fleetDestMarkers.push(line);
@@ -403,6 +452,9 @@
         prevLat = coords.lat; prevLng = coords.lng;
       });
     }
+
+    // ── Capa 5: ruta proyectada del cadete seleccionado (street-following, multi-stop) ──
+    _updateProjectedRoute(cadetes, activeOrders, _resolveCoords);
 
     // Delivered orders: checkmark pins, faded color, zone + $ info
     const deliveredByCadete = {};
@@ -527,6 +579,84 @@
     } catch (e) {
       console.warn('[breadcrumb]', e?.message);
     }
+  }
+
+  // ─── Capa 5: ruta proyectada del cadete seleccionado ──────
+  // Decoder estándar del encoded polyline de Google → [[lat,lng],...]
+  function _decodePolyline(str) {
+    let index = 0, lat = 0, lng = 0;
+    const coords = [];
+    while (index < str.length) {
+      let b, shift = 0, result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = 0; result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      coords.push([lat / 1e5, lng / 1e5]);
+    }
+    return coords;
+  }
+
+  // Dibuja/actualiza la ruta proyectada multi-stop del cadete SELECCIONADO, SOLO para
+  // sus pedidos en 'delivering', ordenados por delivery_order (NULLS last → created_at).
+  // optimize=false → respeta el orden manual del encargado (consistente con C3). El cache
+  // en memoria evita recomputar: solo recalcula si pasaron >60s, se movió >120m, o cambió
+  // el set de pedidos. resolveCoords se inyecta (es closure de _updateFleet).
+  async function _updateProjectedRoute(cadetes, activeOrders, resolveCoords) {
+    const clearRoute = () => {
+      if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    };
+    if (!_selectedCadeteId) { clearRoute(); return; }
+    const cadete = cadetes.find(c => c.id === _selectedCadeteId);
+    if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) { clearRoute(); return; }
+
+    const stops = activeOrders
+      .filter(o => o.status === 'delivering' && _ownerIdOf(o, cadetes) === _selectedCadeteId)
+      .map(o => ({ o, coords: resolveCoords(o) }))
+      .filter(s => s.coords)
+      .sort((a, b) => {
+        const ao = a.o.delivery_order, bo = b.o.delivery_order;
+        if (ao != null && bo != null) return ao - bo;
+        if (ao != null) return -1;
+        if (bo != null) return 1;
+        return new Date(a.o.created_at) - new Date(b.o.created_at);
+      });
+    if (!stops.length) { clearRoute(); return; }
+
+    const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
+    const orderKey = stops.map(s => s.o.id).join(',');
+    const now = Date.now();
+    const cached = _routeCache.get(_selectedCadeteId);
+    const fresh = cached
+      && cached.orderKey === orderKey
+      && (now - cached.computedAt) <= ROUTE_TTL_MS
+      && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
+    if (fresh && _routeLayer) return; // ruta vigente, no recomputar
+
+    let coords = null;
+    try {
+      const { data, error } = await _db.functions.invoke('routes-eta', {
+        body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
+      });
+      if (error) throw error;
+      if (data && data.polyline) coords = _decodePolyline(data.polyline);
+    } catch (e) {
+      console.warn('[capa5 route]', e?.message);
+    }
+    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden
+    if (!coords || coords.length < 2) {
+      coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
+    }
+    // El cadete pudo deseleccionarse mientras esperábamos la edge: revalidar
+    if (!_selectedCadeteId || _selectedCadeteId !== cadete.id) { clearRoute(); return; }
+
+    _routeCache.set(_selectedCadeteId, { orderKey, computedAt: now, fromLat, fromLng });
+    clearRoute();
+    _routeLayer = L.polyline(coords, {
+      color: _getCadeteColor(_selectedCadeteId), weight: 4, opacity: 0.6,
+      dashArray: '10,10', smoothFactor: 1.3
+    }).addTo(_map);
   }
 
   // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
@@ -2654,6 +2784,57 @@
     const dLng = toRad(lng2 - lng1);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // Capa 4 — rumbo (bearing) inicial de A→B en grados [0,360), 0 = norte, 90 = este.
+  function _bearingDeg(lat1, lng1, lat2, lng2) {
+    const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+    const dLng = toRad(lng2 - lng1);
+    const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+              Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  // Capa 4 — estado de movimiento + rumbo del cadete con smoothing (Ajuste 1, histéresis).
+  // Mantiene un buffer de los últimos HEADING_HISTORY puntos (=3 deltas) por cadete:
+  //  • beak  si ≥2 de los 3 deltas se movieron ≥MOVE_MIN_M (6m)
+  //  • círculo si 0 de los 3 deltas se movió ≥6m
+  //  • zona intermedia (exactamente 1) → mantiene el estado previo (anti-parpadeo)
+  // Con <3 deltas (cadete recién logueado) usa el umbral simple MOVE_SIMPLE_M (8m).
+  // El rumbo es el bearing del delta significativo más reciente.
+  function _headingState(id, lat, lng) {
+    let h = _cadetePosHistory[id];
+    if (!h) { h = _cadetePosHistory[id] = { pts: [], moving: false, heading: 0 }; }
+    const pts = h.pts;
+    const last = pts[pts.length - 1];
+    // Solo agregamos lecturas nuevas (coords distintas a la última); si el cadete está
+    // parado, staff devuelve las mismas coords cada 8s y no tiene sentido duplicarlas.
+    if (!last || last.lat !== lat || last.lng !== lng) {
+      pts.push({ lat, lng });
+      if (pts.length > HEADING_HISTORY) pts.shift();
+    }
+    if (pts.length < 2) { h.moving = false; return h; }
+    const deltas = [];
+    for (let i = 1; i < pts.length; i++) {
+      deltas.push({
+        d: _haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng),
+        brg: _bearingDeg(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng)
+      });
+    }
+    // Rumbo = bearing del delta significativo más reciente
+    for (let i = deltas.length - 1; i >= 0; i--) {
+      if (deltas[i].d >= MOVE_MIN_M) { h.heading = deltas[i].brg; break; }
+    }
+    if (deltas.length < 3) { // lógica simple, todavía sin histéresis completa
+      h.moving = deltas[deltas.length - 1].d >= MOVE_SIMPLE_M;
+      return h;
+    }
+    const moved = deltas.filter(x => x.d >= MOVE_MIN_M).length;
+    if (moved >= 2) h.moving = true;
+    else if (moved === 0) h.moving = false;
+    // moved === 1 → mantener h.moving previo (smoothing)
+    return h;
   }
 
   function _payCategory(method) {
