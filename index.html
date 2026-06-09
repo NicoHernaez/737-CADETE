@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-09-v63">
+    <meta name="build-id" content="2026-06-09-v64">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1264,10 +1264,15 @@ document.querySelectorAll('.keypad-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
         const digit = btn.dataset.digit;
         const action = btn.dataset.action;
-        if (action === 'back') state.pinDraft = state.pinDraft.slice(0, -1);
-        else if (digit && state.pinDraft.length < 4) state.pinDraft += digit;
-        renderPinDots();
-        if (state.pinDraft.length === 4) await verifyPin();
+        if (action === 'back') { state.pinDraft = state.pinDraft.slice(0, -1); renderPinDots(); return; }
+        // Sprint 6.1 fix: verifyPin se dispara SOLO cuando este dígito completa los 4 reales.
+        // Antes se re-disparaba al tocar cualquier tecla con el PIN viejo ya en 4 (lingering por
+        // bfcache al reabrir pestaña) → "entraba solo validando el PIN anterior".
+        if (digit && state.pinDraft.length < 4) {
+            state.pinDraft += digit;
+            renderPinDots();
+            if (state.pinDraft.length === 4) await verifyPin();
+        }
     });
 });
 
@@ -1290,6 +1295,10 @@ async function verifyPin() {
         const _isEnc = ['encargado', 'encargada'].includes((staff.role || '').toLowerCase());
         if (_isEnc) localStorage.removeItem(SESSION_KEY);
         else localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        // Sprint 6.1 fix: limpiar el PIN tras login exitoso para que no quede cargado en memoria
+        // (bfcache) y no se revalide solo al reabrir la pestaña.
+        state.pinDraft = '';
+        renderPinDots();
         await enterHome();
     } catch (err) {
         console.error('[login] verify', err);
