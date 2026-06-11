@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-10-v69">
+    <meta name="build-id" content="2026-06-10-v70">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3085,11 +3085,13 @@ function _startNativeTracking() {
         }, (location, error) => {
             if (error) {
                 console.warn('[native-gps]', error.code, error.message);
+                _gpsDebug('native_cb_error', { code: error.code, message: String(error.message || error) });
                 return; // si deniega permiso, el botón manual de Entregado sigue disponible
             }
             if (!location) return;
             // Llegó una ubicación nativa → cancelar el fallback web (no hace falta)
             state._nativeGotFix = true;
+            if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: location.accuracy }); }
             if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
             const pos = { coords: {
                 latitude: location.latitude,
@@ -3102,7 +3104,8 @@ function _startNativeTracking() {
             if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
                 try { state.geofence._onPosition(pos); } catch (_) {}
             }
-        }).then(id => { state._nativeWatcherId = id; });
+        }).then(id => { state._nativeWatcherId = id; _gpsDebug('native_watcher_ok', { watcher_id: String(id) }); })
+          .catch(err => { _gpsDebug('native_watcher_err', { error: String((err && err.message) || err) }); });
         // Red de seguridad: si el GPS nativo no entrega NINGUNA ubicación en 30s
         // (permiso coarse/denegado, servicio que no arranca en ese teléfono, etc.),
         // arrancamos igual el watchPosition web como respaldo. Sin esto, un APK con
@@ -3122,13 +3125,36 @@ function _startNativeTracking() {
         console.info('[native-gps] BackgroundGeolocation watcher iniciado');
     } catch (e) {
         console.error('[native-gps] fallo, fallback a watchPosition web', e);
+        _gpsDebug('native_threw', { error: String((e && e.message) || e) });
         _startWebTracking();
     }
+}
+
+// DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por qué el GPS
+// nativo no arranca en el teléfono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
+async function _gpsDebug(ev, extra) {
+    try {
+        const cap = window.Capacitor;
+        await db.from('gps_debug').insert({
+            driver_id: state.session?.id || null,
+            info: Object.assign({
+                ev,
+                build: 'v70',
+                isNativeApp: _isNativeApp(),
+                hasCapacitor: !!cap,
+                platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
+                isNativePlatform: (cap && cap.isNativePlatform) ? cap.isNativePlatform() : null,
+                hasRegisterPlugin: !!(cap && cap.registerPlugin),
+                ua: (navigator.userAgent || '').slice(0, 140)
+            }, extra || {})
+        });
+    } catch (_) {}
 }
 
 function startBackgroundTracking() {
     stopBackgroundTracking();
     if (!state.session?.id) return;
+    _gpsDebug('start');
     // Sprint 5: APK nativo → GPS en background nativo. Web → watchPosition (como antes).
     if (_isNativeApp()) { _startNativeTracking(); return; }
     _startWebTracking();
