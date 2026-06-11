@@ -2592,6 +2592,19 @@
     body.innerHTML = html;
     panel.classList.remove('hidden');
 
+    // Ancho ajustable persistente: el operador arrastra el borde derecho del panel
+    // (resize:horizontal en el CSS) y recordamos el ancho elegido entre sesiones.
+    try {
+      const savedW = localStorage.getItem('enc_detail_width');
+      if (savedW) panel.style.width = savedW;
+      if (!panel._wBound) {
+        panel._wBound = true;
+        panel.addEventListener('mouseup', () => {
+          try { if (panel.style.width) localStorage.setItem('enc_detail_width', panel.style.width); } catch (_) {}
+        });
+      }
+    } catch (_) {}
+
     // Click en cualquier pedido (activo o delivered) del panel → focus en mapa
     body.querySelectorAll('[data-order-id]').forEach(el => {
       el.addEventListener('click', () => _focusOrder(el.dataset.orderId));
