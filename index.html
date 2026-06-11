@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-09-v67">
+    <meta name="build-id" content="2026-06-10-v68">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3088,6 +3088,9 @@ function _startNativeTracking() {
                 return; // si deniega permiso, el botón manual de Entregado sigue disponible
             }
             if (!location) return;
+            // Llegó una ubicación nativa → cancelar el fallback web (no hace falta)
+            state._nativeGotFix = true;
+            if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
             const pos = { coords: {
                 latitude: location.latitude,
                 longitude: location.longitude,
@@ -3100,6 +3103,19 @@ function _startNativeTracking() {
                 try { state.geofence._onPosition(pos); } catch (_) {}
             }
         }).then(id => { state._nativeWatcherId = id; });
+        // Red de seguridad: si el GPS nativo no entrega NINGUNA ubicación en 30s
+        // (permiso coarse/denegado, servicio que no arranca en ese teléfono, etc.),
+        // arrancamos igual el watchPosition web como respaldo. Sin esto, un APK con
+        // el GPS nativo mudo deja al cadete con CERO tracking y sin plan B (causa
+        // raíz del corte de GPS de todos los cadetes del 7-jun en adelante).
+        state._nativeGotFix = false;
+        if (state._nativeFallbackTimer) clearTimeout(state._nativeFallbackTimer);
+        state._nativeFallbackTimer = setTimeout(() => {
+            if (!state._nativeGotFix) {
+                console.warn('[native-gps] sin ubicación nativa en 30s → backup watchPosition web');
+                _startWebTracking();
+            }
+        }, 30000);
         if (state.driverStatus === 'offline') {
             db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
         }
@@ -3149,6 +3165,8 @@ function _startWebTracking() {
 }
 
 function stopBackgroundTracking() {
+    // Cancelar el timer de fallback nativo→web si estaba pendiente.
+    if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
     // Sprint 5: parar el watcher nativo si está activo (APK).
     if (state._nativeBgGeo && state._nativeWatcherId != null) {
         try { state._nativeBgGeo.removeWatcher({ id: state._nativeWatcherId }); } catch(_){}
