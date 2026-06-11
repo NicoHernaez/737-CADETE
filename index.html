@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-10-v71">
+    <meta name="build-id" content="2026-06-10-v72">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3091,7 +3091,7 @@ function _startNativeTracking() {
         });
         if (!BgGeo) throw new Error('BackgroundGeolocation no disponible en el bridge');
         state._nativeBgGeo = BgGeo;
-        BgGeo.addWatcher({
+        const _watcherRet = BgGeo.addWatcher({
             backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
             backgroundTitle: '7Tres7 Cadete — GPS activo',
             requestPermissions: true,
@@ -3119,7 +3119,11 @@ function _startNativeTracking() {
             if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
                 try { state.geofence._onPosition(pos); } catch (_) {}
             }
-        }).then(id => { state._nativeWatcherId = id; _gpsDebug('native_watcher_ok', { watcher_id: String(id) }); })
+        });
+        // addWatcher puede devolver el id directo (este bridge) o una promesa (otras
+        // versiones). Promise.resolve() maneja ambos sin romper.
+        Promise.resolve(_watcherRet)
+          .then(id => { state._nativeWatcherId = id; _gpsDebug('native_watcher_ok', { watcher_id: String(id) }); })
           .catch(err => { _gpsDebug('native_watcher_err', { error: String((err && err.message) || err) }); });
         // Red de seguridad: si el GPS nativo no entrega NINGUNA ubicación en 30s
         // (permiso coarse/denegado, servicio que no arranca en ese teléfono, etc.),
