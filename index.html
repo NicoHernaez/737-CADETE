@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-10-v70">
+    <meta name="build-id" content="2026-06-10-v71">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3074,7 +3074,22 @@ function _isNativeApp() {
 // como el geofence activo.
 function _startNativeTracking() {
     try {
-        const BgGeo = window.Capacitor.registerPlugin('BackgroundGeolocation');
+        // FIX v71: cuando el APK carga la web EN VIVO (server.url remoto), el puente
+        // nativo inyectado NO incluye Capacitor.registerPlugin (eso vive en el JS de
+        // @capacitor/core que no se bundlea en la página remota). Pero los plugins con
+        // implementación nativa SÍ quedan accesibles en Capacitor.Plugins.<Nombre>.
+        // Causa raíz del GPS muerto: el código usaba registerPlugin → throw → caía a web.
+        const cap = window.Capacitor || {};
+        const BgGeo = (cap.Plugins && cap.Plugins.BackgroundGeolocation)
+            || (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('BackgroundGeolocation') : null);
+        _gpsDebug('native_plugin_lookup', {
+            via: (cap.Plugins && cap.Plugins.BackgroundGeolocation) ? 'Plugins'
+                 : (typeof cap.registerPlugin === 'function' ? 'registerPlugin' : 'none'),
+            gotPlugin: !!BgGeo,
+            capKeys: Object.keys(cap).slice(0, 40),
+            pluginKeys: Object.keys(cap.Plugins || {}).slice(0, 40)
+        });
+        if (!BgGeo) throw new Error('BackgroundGeolocation no disponible en el bridge');
         state._nativeBgGeo = BgGeo;
         BgGeo.addWatcher({
             backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
@@ -3139,7 +3154,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v70',
+                build: 'v71',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
