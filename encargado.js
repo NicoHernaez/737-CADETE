@@ -2761,7 +2761,8 @@
   //   (el trigger C6 re-geocodifica solo).
   // - ask_customer / baja confianza: solo informa, el encargado decide.
   async function _vespaSuggestZone(orderId) {
-    _showToast('🐝 Vespa analizando…');
+    // v3 corre en Opus con thinking: la respuesta puede tardar 30-60s
+    _showToast('🐝 Vespa analizando… (puede tardar hasta 1 minuto)');
     let data;
     try {
       const resp = await _db.functions.invoke('vespa-resolve', { body: { order_id: orderId } });
@@ -2778,22 +2779,29 @@
     // Vespa v3: observación de recorrido/prioridad (ingeniera de tránsito)
     const prio = s.priority_note ? `\n\n🛵 Recorrido: ${s.priority_note}` : '';
 
+    try {
     if (s.recommended_action === 'apply_zone' && s.suggested_zone_id) {
       const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"${prio}\n\n¿Aplicar esta zona? (Vespa aprende de tu respuesta)`);
       // v2 feedback: el RPC aplica la zona Y confirma las lecciones que Vespa usó.
-      if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: ok, p_zone_id: ok ? s.suggested_zone_id : null });
-      else if (ok) await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
+      if (suggId) await _rpcResolveSuggestion(suggId, ok, ok ? s.suggested_zone_id : null);
+      else if (ok) {
+        const { error } = await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
+        if (error) throw error;
+      }
       _showToast(ok ? `Zona ${s.zone_name} aplicada — Vespa aprendió 👍` : 'Descartada — Vespa lo tendrá en cuenta');
     } else if (s.recommended_action === 'retry_geocode' && s.reformatted_address) {
       const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"${prio}\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
-      if (!ok) { if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: false }); _showToast('Descartada'); return; }
+      if (!ok) { if (suggId) await _rpcResolveSuggestion(suggId, false, null); _showToast('Descartada'); return; }
       const { error } = await _db.from('orders').update({ delivery_address: s.reformatted_address }).eq('id', orderId);
       if (error) { _showToast('Error: ' + error.message); return; }
-      if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: true, p_zone_id: null }); // confirma lecciones, sin zona
+      if (suggId) await _rpcResolveSuggestion(suggId, true, null); // confirma lecciones, sin zona
       _showToast('Dirección reformateada — recalculando zona…');
     } else {
       // ask_customer o baja confianza: informar, no tocar (queda pendiente para revisar)
       alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${prio}${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
+    }
+    } catch (e) {
+      _showToast('🐝 Error: ' + (e?.message || e));
     }
   }
 
@@ -3020,25 +3028,44 @@
       el.addEventListener('click', () => _resolvePendingSugg(el.dataset.suggNo, false)));
   }
 
+  // El RPC devuelve jsonb: {ok:true} o {error:'not_found'|'already_resolved'}.
+  // Esos errores "blandos" llegan como HTTP 200 — si no se inspecciona data,
+  // un fallo se disfraza de éxito (fail-open) y el botón parece muerto.
+  async function _rpcResolveSuggestion(suggId, accept, zoneId) {
+    const { data, error } = await _db.rpc('vespa_resolve_suggestion',
+      { p_suggestion_id: suggId, p_accept: accept, p_zone_id: zoneId, p_resolved_by: _session?.id || null });
+    if (error) throw error;
+    if (data && data.error === 'already_resolved') throw new Error('Esa sugerencia ya estaba resuelta — actualizo la lista');
+    if (data && data.error) throw new Error('Vespa: ' + data.error);
+    return data;
+  }
+
   async function _resolvePendingSugg(suggId, accept) {
     const sg = (_vespaData.suggestions || []).find(x => x.id === suggId);
     if (!sg) return;
+    // feedback inmediato: botones deshabilitados mientras la llamada está en vuelo
+    const btns = document.querySelectorAll(`[data-sugg-ok="${suggId}"],[data-sugg-no="${suggId}"]`);
+    btns.forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+    const clicked = document.querySelector(`[data-sugg-${accept ? 'ok' : 'no'}="${suggId}"]`);
+    if (clicked) clicked.textContent = accept ? '⏳ Aplicando…' : '⏳ Rechazando…';
     try {
       if (accept && sg.recommended_action === 'retry_geocode' && sg.reformatted_address) {
         // reformatear la dirección (dispara el trigger C6 que re-geocodifica) + confirmar lecciones
         const { error } = await _db.from('orders').update({ delivery_address: sg.reformatted_address }).eq('id', sg.order_id);
         if (error) throw error;
-        await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: true, p_zone_id: null });
+        await _rpcResolveSuggestion(suggId, true, null);
       } else {
-        await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: accept, p_zone_id: (accept ? sg.suggested_zone_id : null) });
+        await _rpcResolveSuggestion(suggId, accept, accept ? sg.suggested_zone_id : null);
       }
       _showToast(accept ? 'Aplicado — Vespa aprendió 👍' : 'Rechazado — Vespa lo tendrá en cuenta');
-      await _loadVespaData();
-      _switchVespaSubTab('sugerencias');
-      _updateVespaBadge();
     } catch (e) {
       _showToast('Error: ' + (e?.message || e));
+      btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-50'); });
     }
+    // refrescar siempre: si estaba already_resolved, la card desaparece acá
+    await _loadVespaData();
+    _switchVespaSubTab('sugerencias');
+    _updateVespaBadge();
   }
 
   function _renderVespaCommandments() {
@@ -3149,7 +3176,7 @@
     container.innerHTML = _vespaData.questions.map(q => `
       <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
         <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
-        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta..." class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
+        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta... (Enter envía)" class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
         <div class="flex gap-2 justify-end">
           <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
           <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
@@ -3158,21 +3185,42 @@
     container.querySelectorAll('[data-q-action]').forEach(btn => {
       btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
     });
+    // "la tecla de responder": Enter envía (Shift+Enter hace salto de línea)
+    container.querySelectorAll('[data-q-answer]').forEach(ta => {
+      ta.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          _handleVespaQuestionAction(ta.dataset.qAnswer, 'answer');
+        }
+      });
+    });
   }
 
   async function _handleVespaQuestionAction(qId, action) {
     const textarea = document.querySelector(`[data-q-answer="${qId}"]`);
     const answer = (textarea?.value || '').trim();
     if (action === 'answer' && !answer) {
-      alert('Escribí una respuesta antes de enviar.');
+      _showToast('Escribí una respuesta antes de enviar.');
+      textarea?.focus();
       return;
     }
+    // feedback inmediato: deshabilitar mientras la llamada está en vuelo
+    const btns = document.querySelectorAll(`[data-q-action][data-q-id="${qId}"]`);
+    btns.forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+    const clicked = document.querySelector(`[data-q-action="${action}"][data-q-id="${qId}"]`);
+    if (clicked) clicked.textContent = '⏳ Enviando…';
     const update = action === 'dismiss'
       ? { status: 'dismissed', answered_at: new Date().toISOString(), answered_by: _session?.id || null }
       : { status: 'answered', answer_text: answer, answered_at: new Date().toISOString(), answered_by: _session?.id || null };
-    const { error } = await _db.from('vespa_questions').update(update).eq('id', qId);
+    // .select() para saber si REALMENTE se actualizó una fila: con RLS o pregunta
+    // ya resuelta, el UPDATE matchea 0 filas SIN error — sin esto se mostraba
+    // "Respuesta enviada" sin haber guardado nada (fail-open).
+    const { data, error } = await _db.from('vespa_questions')
+      .update(update).eq('id', qId).eq('status', 'pending').select('id');
     if (error) {
       _showToast('Error al responder: ' + error.message);
+      btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-50'); });
+      if (clicked) clicked.textContent = action === 'answer' ? 'Responder' : 'Descartar';
       return;
     }
     // Sprint 4.1 — feedback UX: confirmar acción ANTES de refrescar la lista.
@@ -3180,7 +3228,9 @@
     // RLS (Migration 49 fix), pero la pregunta desapareció visualmente del array
     // post-_loadVespaData (porque seguía pending, no respondida... bug confuso).
     // Toast explícito elimina la ambigüedad.
-    if (action === 'answer') {
+    if (!data || !data.length) {
+      _showToast('No se guardó: la pregunta ya no estaba pendiente. Actualizo la lista.');
+    } else if (action === 'answer') {
       _showToast('Respuesta enviada · Vespa está aprendiendo...');
     } else {
       _showToast('Pregunta descartada');
