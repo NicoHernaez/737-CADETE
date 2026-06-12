@@ -417,10 +417,23 @@
       const initial = (cadete?.name || '?').charAt(0);
       let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
 
-      orders.forEach((o, idx) => {
+      // 2026-06-11 FIX: numerar pines + dibujar la ruta por delivery_order (el orden que
+      // el operador FIJÓ en Caja), NO por created_at/numero de pedido. activeOrders venía
+      // ordenado por created_at → el mapa rotulaba #1/#2/#3 al reves del orden real y la
+      // linea de ruta cruzaba. Mismo desempate que _updateProjectedRoute (NULLS → created_at).
+      const orderedStops = [...orders].sort((a, b) => {
+        const ao = a.delivery_order, bo = b.delivery_order;
+        if (ao != null && bo != null) return ao - bo;
+        if (ao != null) return -1;
+        if (bo != null) return 1;
+        return new Date(a.created_at) - new Date(b.created_at);
+      });
+
+      orderedStops.forEach((o, idx) => {
         const coords = _resolveCoords(o);
         if (!coords) return;
-        const num = idx + 1;
+        // El badge usa delivery_order real (coincide con la lista); fallback a posicion.
+        const num = (typeof o.delivery_order === 'number' && o.delivery_order > 0) ? o.delivery_order : idx + 1;
         const custName = _parseCustomerName(o);
         const icon = L.divIcon({
           className: '',
