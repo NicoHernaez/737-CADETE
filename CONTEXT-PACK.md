@@ -353,6 +353,30 @@ que no haga preguntas básicas, inteligente como ingeniero de tránsito, lista p
 - Migration en repo: `database/59_vespa_v3_triage_routes_multicity.sql` (+ patch
   `vespa_v3_ask_async_entity_dedupe` aplicado vía MCP, integrado en el archivo 59).
 
+### Sesión 12 jun 2026 (cont.) — v75: feedback honesto en panel Vespa (commit `28ae7a0`)
+
+Nico reportó "no puedo aceptar las sugerencias / no anda la tecla de responder".
+**Auditoría completa: el backend funcionaba** — sus clicks de las 15:20 ART entraron
+(sugerencia #2643 "arcor" accepted + Zona 2 aplicada al pedido; pregunta answered con
+su UUID + vespa-learn procesó a los 8s). RPC con grants OK, v74 deployado, cero errores
+en logs API/Postgres. El problema era la UI que tragaba fallos y no daba señales:
+
+- **Fail-open 1:** `vespa_resolve_suggestion` devuelve errores blandos
+  (`already_resolved`/`not_found`) como HTTP 200 → la UI mostraba éxito sin mirar
+  `data`. Nuevo helper `_rpcResolveSuggestion` los eleva a error visible.
+- **Fail-open 2:** UPDATE a `vespa_questions` que matchea 0 filas (RLS sin header /
+  pregunta ya resuelta) no es error en PostgREST → toast "Respuesta enviada" sin
+  guardar nada. Ahora `.select('id')` verifica filas reales y avisa honesto.
+- **Botones sin estado en vuelo** → parecían muertos. Ahora se deshabilitan con
+  "⏳ Enviando/Aplicando…" hasta que vuelve la llamada.
+- **Enter en el textarea envía** la respuesta (Shift+Enter = salto de línea).
+- `alert()` de validación → toast. Toast del 🐝 avisa que Opus+thinking tarda ~1 min.
+- El RPC ahora recibe `p_resolved_by` = UUID del encargado (antes quedaba NULL).
+
+Si vuelve a "no andar": primero recargar la pestaña (o `/reset.html`) — una pestaña
+abierta a través de deploys corre JS viejo; el fix de feedback ahora hace visible
+cualquier fallo real con toast de error.
+
 ### Sesión 9 jun 2026 — Capa 4 + Capa 5 + Sprint 5.5 + Sprint 5.6 (build/sw v57)
 
 Todo en `encargado.js` / `index.html` (auto-deploy Vercel, el APK lo toma en vivo). Cero rebuild de APK.
