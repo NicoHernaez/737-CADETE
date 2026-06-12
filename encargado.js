@@ -2775,15 +2775,17 @@
     const suggId = data && data.suggestion_id;
     if (!s) { _showToast('🐝 Vespa no pudo sugerir'); return; }
     const conf = Math.round((Number(s.confidence) || 0) * 100);
+    // Vespa v3: observación de recorrido/prioridad (ingeniera de tránsito)
+    const prio = s.priority_note ? `\n\n🛵 Recorrido: ${s.priority_note}` : '';
 
     if (s.recommended_action === 'apply_zone' && s.suggested_zone_id) {
-      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"\n\n¿Aplicar esta zona? (Vespa aprende de tu respuesta)`);
+      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"${prio}\n\n¿Aplicar esta zona? (Vespa aprende de tu respuesta)`);
       // v2 feedback: el RPC aplica la zona Y confirma las lecciones que Vespa usó.
       if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: ok, p_zone_id: ok ? s.suggested_zone_id : null });
       else if (ok) await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
       _showToast(ok ? `Zona ${s.zone_name} aplicada — Vespa aprendió 👍` : 'Descartada — Vespa lo tendrá en cuenta');
     } else if (s.recommended_action === 'retry_geocode' && s.reformatted_address) {
-      const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
+      const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"${prio}\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
       if (!ok) { if (suggId) await _db.rpc('vespa_resolve_suggestion', { p_suggestion_id: suggId, p_accept: false }); _showToast('Descartada'); return; }
       const { error } = await _db.from('orders').update({ delivery_address: s.reformatted_address }).eq('id', orderId);
       if (error) { _showToast('Error: ' + error.message); return; }
@@ -2791,7 +2793,7 @@
       _showToast('Dirección reformateada — recalculando zona…');
     } else {
       // ask_customer o baja confianza: informar, no tocar (queda pendiente para revisar)
-      alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
+      alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${prio}${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
     }
   }
 
@@ -2935,7 +2937,7 @@
         .eq('is_active', true).order('priority', { ascending: false }),
       _db.from('vespa_lessons').select('*')
         .eq('is_active', true).order('confidence', { ascending: false }),
-      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,staff:corrected_by(name)')
+      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,triage_action,triage_reasoning,staff:corrected_by(name)')
         .order('corrected_at', { ascending: false }).limit(50),
       _db.from('vespa_questions').select('*')
         .eq('status', 'pending').order('created_at'),
@@ -3005,6 +3007,7 @@
           <div class="text-xs text-slate-400 mb-1">📍 ${_vespaEsc(ord.delivery_address || '(sin dirección)')}</div>
           <div class="text-sm text-amber-200 mb-1">🐝 ${actLabel}</div>
           <div class="text-xs text-slate-300 italic mb-2">"${_vespaEsc(s.reasoning || '')}"</div>
+          ${s.priority_note ? `<div class="text-xs text-cyan-300 mb-2">🛵 ${_vespaEsc(s.priority_note)}</div>` : ''}
           <div class="flex gap-2">
             <button data-sugg-ok="${s.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Aceptar</button>
             <button data-sugg-no="${s.id}" class="text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold">✗ Rechazar</button>
@@ -3094,6 +3097,17 @@
     }).join('');
   }
 
+  // Vespa v3: etiqueta legible de la decisión del triage de cada corrección
+  function _vespaTriageLabel(action) {
+    return {
+      'ASK': '❓ preguntó',
+      'SILENT_CONFIRM': '🤫 confirmó solo',
+      'SILENT_LEARN': '💡 aprendió solo',
+      'SKIP': '— sin valor',
+      'ASK_SUPPRESSED': '🔕 pregunta contenida'
+    }[action] || action;
+  }
+
   function _renderVespaCorrections() {
     const container = document.getElementById('vespa-correcciones-content');
     if (!container) return;
@@ -3118,6 +3132,7 @@
             Campo <span class="text-amber-300">${_vespaEsc(c.field_name)}</span> ·
             por <span class="text-blue-300">${_vespaEsc(byName)}</span> ·
             ${c.processed ? '<span class="text-emerald-400">✓ procesado</span>' : '<span class="text-slate-500">⏳ pendiente</span>'}
+            ${c.triage_action ? ` · <span class="${c.triage_action === 'ASK' ? 'text-amber-300' : 'text-cyan-300'}" title="${_vespaEsc(c.triage_reasoning || '')}">${_vespaEsc(_vespaTriageLabel(c.triage_action))}</span>` : ''}
           </div>
           <div class="text-slate-500 mt-1 truncate" title="${_vespaEsc(addr)}">${_vespaEsc(addr)}</div>
         </div>`;
@@ -3128,7 +3143,7 @@
     const container = document.getElementById('vespa-preguntas-content');
     if (!container) return;
     if (!_vespaData.questions.length) {
-      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Vespa todavía no tiene preguntas pendientes. Cuando vea correcciones que no entienda, te va a preguntar acá.</div>';
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin preguntas pendientes. Vespa v3 solo pregunta cuando algo no cierra: una zona que no se tomó, algo que contradice lo que aprendió, o una excepción genuina. El resto lo aprende sola (mirá la tab Correcciones).</div>';
       return;
     }
     container.innerHTML = _vespaData.questions.map(q => `

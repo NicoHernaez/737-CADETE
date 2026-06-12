@@ -1,4 +1,4 @@
-> **Si sos Claude leyendo esto al arrancar una sesión: este archivo es la fuente de verdad del estado de Cadete OK. Las decisiones importantes, los sprints terminados, los pendientes, y la deuda registrada viven acá. Leé hasta el final antes de tocar nada.**
+﻿> **Si sos Claude leyendo esto al arrancar una sesión: este archivo es la fuente de verdad del estado de Cadete OK. Las decisiones importantes, los sprints terminados, los pendientes, y la deuda registrada viven acá. Leé hasta el final antes de tocar nada.**
 
 ---
 
@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v57 (sw.js + meta build-id, post Capa 4/5 + Sprint 5.5/5.6 — 9 jun 2026).
+- **Build actual:** v74 (sw.js + meta build-id, post Vespa v3 — 12 jun 2026).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -306,6 +306,52 @@ Cerró lo "posible v2" de arriba: Vespa ahora propone **sola** cuando una direcc
 - **Feedback loop — RPC `vespa_resolve_suggestion(p_suggestion_id, p_accept, p_zone_id, p_resolved_by)`:** si ACEPTA → aplica zona + `times_confirmed++` + `confidence = LEAST(0.95, +0.10)` en las lecciones de `applied_lesson_ids`; si RECHAZA → `times_contradicted++` + `confidence = GREATEST(0.10, -0.20)` + `is_active=(nueva_conf>0.10)`. Marca la sugerencia accepted/rejected. **Las lecciones se afinan solas con el uso.**
 - **UI (`encargado.js` + `index.html`):** nueva sub-tab **🐝 Sugerencias** en el panel Vespa (`_renderVespaSuggestions` + `_resolvePendingSugg`): lista las pending con #pedido, dirección, acción propuesta, reasoning, confianza, badge auto/manual + botones Aceptar/Rechazar. Aceptar `retry_geocode` actualiza `delivery_address` al reformateado (dispara C6) y confirma lecciones; resto va por el RPC. El badge del tab Vespa ahora suma preguntas + sugerencias pendientes.
 - **El botón 🐝 on-demand de v1 sigue** (ahora `_vespaSuggestZone` resuelve vía el mismo RPC para cerrar el feedback). Commit `20232e0`, build/sw v56. Auto-deploy Vercel (APK lo toma en vivo).
+
+### Sesión 12 jun 2026 — Vespa v3: triage + ingeniera de tránsito + multi-ciudad (build/sw v74)
+
+Upgrade integral del agente Vespa pedido por Nico: "que sea independiente, que aprenda mejor,
+que no haga preguntas básicas, inteligente como ingeniero de tránsito, lista para otra ciudad".
+
+- **Triage en vespa-ask (v6 deployada):** ANTES preguntaba por CADA corrección (350 preguntas /
+  364 correcciones en 3 semanas). AHORA una llamada con structured output decide:
+  `SILENT_CONFIRM` (calza con lección → +0.05 conf sin molestar) / `SILENT_LEARN` (patrón evidente
+  → lección nueva conf 0.40 sin preguntar) / `ASK` (SOLO si contradice lección ≥70%, pedido sin
+  zona inexplicable, excepción genuina, o cambio de prioridad de recorrido con criterio nuevo) /
+  `SKIP`. Tope 5 preguntas pendientes (ASK se degrada a silencioso = `ASK_SUPPRESSED`). Auditoría
+  en `vespa_corrections.triage_action/triage_reasoning` (badge en tab Correcciones).
+- **Modelos (decisión de arquitectura por el cap $8/mes):** vespa-ask triage queda en
+  **claude-haiku-4-5** (~25 calls/día × $0.01; en Opus serían ~$25/mes y reventaría el cap).
+  **vespa-resolve y vespa-learn pasan a claude-opus-4-8** con adaptive thinking + effort
+  (high/medium) + structured outputs vía `output_config.format` (resolve dejó el tool_choice
+  forzado, incompatible con thinking). Pricing actualizado en los calcCost.
+- **vespa-resolve v3 "ingeniera de tránsito" (v3 deployada):** ahora ve FOTO DE LA FLOTA (pedidos
+  activos por cadete con paradas y zonas) + hora/día + lecciones de routes, y devuelve
+  `priority_note` (observación de recorrido, null si no hay nada valioso — anti-ruido explícito).
+  Smoke real #2634: Zona 2 conf 95% por historial, lección correcta mapeada, priority_note null.
+  ~$0.06/call.
+- **Skill 'routes' (Migration 59):** CHECKs ampliados a ('zones','routes');
+  `fn_vespa_capture_corrections` captura reordenamientos MANUALES de `delivery_order`
+  (excluye alta inicial NULL→n y batch TSP vía GUC skip_audit_trigger) con contexto
+  driver/posiciones/activos; trigger recreado con delivery_order en el OF. Vespa aprende
+  criterios de prioridad de recorrido y pregunta solo cuando el criterio no se deduce.
+- **Gates SQL sin costo de API (`fn_vespa_ask_async`):** zona-OK-automático (ya existía, ahora
+  solo aplica a 'zones') + dedupe por pedido 15 min (ajustes en ráfaga del mismo pedido) +
+  dedupe routes 2 min (un swap genera 2 updates).
+- **Multi-ciudad:** `business_config.address_system` ('numbered_grid' Pico / 'named_streets'
+  default ciudades nuevas) + los 3 system prompts se arman desde business_config (nombre,
+  dirección, ciudad, timezone) — nada hardcodeado a General Pico. Lecciones filtradas por
+  `merchant_id` (or null). vespa-learn instruye redactar lecciones generalizables.
+- **vespa-learn v3 (v6 deployada):** nueva acción `REFINES_EXISTING_LESSON` — reescribe el
+  summary de una lección existente en vez de acumular casi-duplicadas (había 3 variantes de
+  "Calle X NNNN compacto"). Smoke sintético OK (CONFIRMS correcto, estado revertido).
+- **UI (encargado.js):** `priority_note` 🛵 en cards de sugerencias y en los confirm del botón 🐝;
+  badge de triage en Correcciones (🤫 confirmó solo / 💡 aprendió solo / ❓ preguntó / 🔕
+  contenida); copy de Preguntas actualizado.
+- **NOTA repo:** el `vespa-resolve/index.ts` del repo estaba en v1 (la v2 deployada nunca se
+  versionó) — v3 se escribió partiendo de la v2 real bajada de Supabase; repo y deploy quedan
+  sincronizados.
+- Migration en repo: `database/59_vespa_v3_triage_routes_multicity.sql` (+ patch
+  `vespa_v3_ask_async_entity_dedupe` aplicado vía MCP, integrado en el archivo 59).
 
 ### Sesión 9 jun 2026 — Capa 4 + Capa 5 + Sprint 5.5 + Sprint 5.6 (build/sw v57)
 
