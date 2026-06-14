@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-12-v75">
+    <meta name="build-id" content="2026-06-14-v76">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2601,7 +2601,9 @@ document.getElementById('modal-edit-order').addEventListener('click', (e) => {
 });
 
 // ─── Cierre de turno ─────────────────────────────────────────
+let _settlementInFlight = false;
 document.getElementById('btn-close-settlement').addEventListener('click', async () => {
+    if (_settlementInFlight) return; // anti doble-tap: evita 2 cierres en ráfaga
     const all = state.orders.filter(o => o.delivered_at);
     const delivered = state.shiftView === 'all' ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
     if (!delivered.length) return;
@@ -2642,10 +2644,31 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     // Log defensivo para auditar 48h post-deploy: muestreo manual via DevTools.
     console.log('[settlement] insert con shift:', shiftValue, 'shiftView origen:', state.shiftView);
 
+    const opDate = _operationalDateART();
+
+    // Anti-duplicado: si ya existe un cierre de este turno/día operativo para este
+    // cadete, no insertar otro (causa de los settlements repetidos en la base).
+    if (shiftValue) {
+        const { data: dup } = await db.from('delivery_settlements')
+            .select('id')
+            .eq('driver_id', state.session.id)
+            .eq('date', opDate)
+            .eq('shift', shiftValue)
+            .limit(1);
+        if (dup && dup.length) {
+            showToast('Ya cerraste este turno. No se duplica.', 'info', 3000);
+            document.getElementById('btn-close-settlement').classList.add('hidden');
+            return;
+        }
+    }
+
+    _settlementInFlight = true;
+    const btnClose = document.getElementById('btn-close-settlement');
+    btnClose.disabled = true;
     const { error } = await db.from('delivery_settlements').insert({
         driver_id: state.session.id,
         settled_by: state.session.id,
-        date: _operationalDateART(),   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
+        date: opDate,   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
         shift: shiftValue,
         total_deliveries: delivered.length,
         cash_collected: cashTotal,
@@ -2657,6 +2680,8 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
         balance: balance,
         order_ids: delivered.map(o => o.id)
     });
+    _settlementInFlight = false;
+    btnClose.disabled = false;
     if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
     // Brand: modal de éxito con mascot-helmet (reemplaza el toast efímero)
     const modal = document.getElementById('shift-success-modal');

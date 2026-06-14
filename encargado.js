@@ -2663,6 +2663,28 @@
 
   // ─── Admin actions (item 2 backlog 5may) ────────────────────
 
+  // Fecha del DÍA OPERATIVO en ART (arranca 6 AM). Espejo de _operationalDateART()
+  // de index.html. BUG histórico ("el turno cierra a las 00"): este path usaba
+  // new Date().toISOString() (UTC) → un cierre nocturno a las 21:00–23:59 ART
+  // (00:00–02:59 UTC del día siguiente) quedaba datado el día siguiente, partiendo
+  // la noche en dos fechas. Los 5 fixes previos sólo tocaron el self-close del
+  // cadete (index.html); este cierre forzado del encargado quedó con el bug vivo.
+  function _operationalDateART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    let y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24; // Intl puede devolver '24' a medianoche
+    if (h < 6) {
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      dt.setUTCDate(dt.getUTCDate() - 1);
+      y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
+    }
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
   // 2a: cierre forzado de turno desde el admin (solo el encargado).
   // Idempotente: si ya hay settlement (driver_id, date, shift), avisa y no duplica.
   async function _adminCloseShift(cadete, shift, delivered, totals, basePay, zoneBonuses, balance) {
@@ -2671,7 +2693,7 @@
       _showToast('Elegí un turno específico (mediodía/noche) antes de cerrar');
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = _operationalDateART();
     if (!confirm(`¿Cerrar turno ${shift} de ${cadete.name} con ${delivered.length} entregas?\n\nBalance: ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`)) return;
 
     // Verificar duplicado
