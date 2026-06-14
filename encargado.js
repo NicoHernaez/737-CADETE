@@ -264,7 +264,7 @@
   async function _updateFleet() {
     if (!_map || _currentTab !== 'fleet') return;
 
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
       _db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
@@ -273,13 +273,13 @@
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at, status, delivery_order')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .is('delivered_at', null)
-        .gte('created_at', today.toISOString())
+        .gte('created_at', todayIso)
         .order('created_at', { ascending: true }),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .not('delivered_at', 'is', null)
-        .gte('created_at', today.toISOString())
+        .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
       _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
       _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
@@ -2226,10 +2226,10 @@
     const { data: cadetes } = await _db.from('staff')
       .select('id, name, driver_status, total_deliveries')
       .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: todayOrders } = await _db.from('orders')
       .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
-      .eq('delivery_type', 'delivery').gte('created_at', today.toISOString())
+      .eq('delivery_type', 'delivery').gte('created_at', todayIso)
       .order('created_at', { ascending: false });
     const orders = todayOrders || [];
     const active = orders.filter(o => !o.delivered_at);
@@ -2424,11 +2424,11 @@
     const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
 
     // Then fetch orders using cadete name
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: allOrders } = await _db.from('orders')
       .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
-      .gte('created_at', today.toISOString())
+      .gte('created_at', todayIso)
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
       .order('created_at', { ascending: true });
     // Filtro de unicidad: si tiene driver_id, debe ser exactamente este cadete.
@@ -2683,6 +2683,29 @@
       y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
     }
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  // Inicio del DÍA OPERATIVO en ART (6 AM) como ISO/UTC. Espejo de
+  // startOfOperationalDayART() de index.html. BUG "a las 00 se cierran las cuentas
+  // de los cadetes en el panel del encargado": _updateFleet/_updateSidebar/
+  // _openCadeteDetail filtraban created_at >= medianoche calendario local, así a las
+  // 00:00 ART los pedidos de la noche (19:00–23:59 de ayer) quedaban afuera y la
+  // rendición/lista del cadete se vaciaba. El día operativo arranca 6 AM: si ahora es
+  // antes de las 6 AM, arrancó AYER a las 6 AM.
+  function _startOfOperationalDayART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    const y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24;
+    let base = new Date(Date.UTC(y, m - 1, d));
+    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000);
+    const yy = base.getUTCFullYear();
+    const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(base.getUTCDate()).padStart(2, '0');
+    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString();
   }
 
   // 2a: cierre forzado de turno desde el admin (solo el encargado).
