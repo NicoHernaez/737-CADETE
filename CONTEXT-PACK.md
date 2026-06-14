@@ -222,6 +222,41 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 14 jun 2026 — "cierre a las 00" (3 bugs), orden por tanda, direcciones que se pegan, cron (builds v76→v78)
+
+Sesión grande (Cadete + Online + Caja). Lo de **Cadete**:
+
+- **El "turno noche cierra a las 00" eran TRES bugs distintos**, no uno:
+  1. **La que Nico veía: el PANEL del encargado se vaciaba a las 00.** `encargado.js`
+     (`_updateFleet` / `_updateSidebar` / `_openCadeteDetail`) filtraba `created_at >= medianoche
+     calendario` (`new Date().setHours(0,0,0,0)`) → a las 00:00 ART los pedidos de la noche caían
+     en "ayer" y las cuentas de los cadetes se vaciaban. El fix Sprint 5.6 (`startOfOperationalDayART`)
+     estaba SOLO en `index.html`, nunca en `encargado.js`. **Por eso sobrevivió los ~5 intentos.**
+     Fix: helper `_startOfOperationalDayART` en encargado.js (día operativo 6 AM). Ver
+     [[feedback-cadete-fix-fecha-doble-archivo]].
+  2. **Cierres datados al día siguiente:** `encargado.js _adminCloseShift` usaba
+     `new Date().toISOString()` (UTC) → cierre nocturno post-21h ART quedaba con fecha de mañana.
+     Fix: `_operationalDateART()` en el insert + dedup. El self-close de index.html ya estaba bien.
+  3. **Settlements duplicados:** cada noche tenía self-close (~23:45) + cron auto-close (02:00) =
+     2 settlements. Se limpiaron **8 duplicados históricos** (may-jun) conservando 1 correcto por
+     noche (el 30-may se preservó el del cadete con 9 entregas y se le corrigió la fecha). Guard
+     anti doble-tap + dedup agregados al self-close (index.html).
+- **Cron `auto-close-noche` reactivado a las 02:00 ART** (`0 5 * * *`; estaba en 03:00 y DESACTIVADO).
+  Con las fechas arregladas ya no duplica (encuentra el self-close y lo skipea). Red de seguridad.
+- **Item 4 — orden por recorrido en el celu (v77):** `dispatch_orders_batch` numera `delivery_order`
+  1..N POR TANDA (reinicia en 1 cada batch) → con 2 tandas activas el celu las intercalaba (1,1,2,2).
+  Fix del lado cadete: `renderOrders` ordena por clave compuesta `(delivering_at de la tanda →
+  delivery_order → created_at)`; el batch setea el mismo `delivering_at` a todos sus pedidos → cola
+  continua. Agregado `delivering_at` al SELECT de `loadOrders`. **Esto cubre también "el casillero de
+  Caja no actualiza el orden": Caja escribe bien (`dispatch_orders_batch` + `set_order_delivery_position`);
+  era el celu que no respetaba el orden. → los cadetes deben RECARGAR para tomar v77.**
+- **Item 1a — la corrección de dirección AHORA SE PEGA al cliente** (decisión de Nico "que se pegue
+  siempre"): el trigger `orders_to_lucy_addresses`, cuando se EDITA `delivery_address` (UPDATE),
+  propaga a `customers.address` (antes solo backfilleaba NULLs). Smoke rollback-safe OK. Si Nico
+  corrige una dirección, el cliente la toma (no la cacheada).
+- Lección de método: [[feedback-cadete-fix-fecha-doble-archivo]] (fixes de fecha van en index.html
+  Y encargado.js — son archivos separados con lógica de fecha propia).
+
 ### Sesión 3 jun 2026 — C1: fecha del cierre manual en ART (build v49, commit `b189eb8`)
 
 Parte de la planilla de mejoras prod (Tier 2; el grueso fue en repo 7Tres7-Caja).
