@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-14-v76">
+    <meta name="build-id" content="2026-06-14-v77">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1661,7 +1661,7 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
@@ -1770,13 +1770,28 @@ function startLiveTimers() {
 }
 function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
 
+// Momento en que el pedido entró a la cola del cadete. Para una tanda (batch),
+// dispatch_orders_batch setea el MISMO delivering_at a todos sus pedidos → es la
+// "firma" de la tanda. Si todavía no se despachó (confirmed/preparing) o es un
+// suelto sin delivering_at, caemos a created_at.
+function _dispatchBatchKey(o) {
+    return new Date(o.delivering_at || o.created_at).getTime();
+}
+
 function renderOrders() {
-    // Sprint 2.5: ordenar por delivery_order (TSP del despacho batch).
-    // Sprint 5.5 (2026-06-09): loadOrders ahora SÍ trae delivery_order (antes faltaba en el
-    // SELECT → el sort era no-op y el orden del casillero/batch no se reflejaba). Desempate por
-    // created_at para los NULL (individuales / pre-2.5), que quedan al final en orden de llegada.
+    // Orden de la lista del cadete = orden de RECORRIDO, no por número de pedido.
+    // Sprint 6.x (2026-06-14): el delivery_order que arma Caja se REINICIA en 1 por cada
+    // tanda (dispatch_orders_batch numera 1..N por batch, no mira lo que el cadete ya tiene).
+    // Si ordenábamos sólo por delivery_order, dos tandas activas se intercalaban (1,1,2,2,3…)
+    // y los sueltos (delivery_order NULL) caían todos al final por hora. Fix: clave compuesta
+    //   1) momento de despacho de la tanda (delivering_at común por batch)
+    //   2) delivery_order dentro de la tanda (el recorrido que fijó Caja)
+    //   3) created_at como último desempate
+    // → cola CONTINUA: la tanda despachada primero arriba, cada tanda en su orden de reparto.
     const undelivered = state.orders.filter(o => !o.delivered_at)
-        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999)
+        .sort((a, b) =>
+            (_dispatchBatchKey(a) - _dispatchBatchKey(b))
+            || ((a.delivery_order ?? 9999) - (b.delivery_order ?? 9999))
             || (new Date(a.created_at) - new Date(b.created_at)));
     const delivered = state.orders.filter(o => o.delivered_at);
 
