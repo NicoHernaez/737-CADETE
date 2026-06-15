@@ -222,6 +222,45 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 15 jun 2026 — Sprint 5.8: GPS motor nativo Transistorsoft + Anabella cadete (build v79)
+
+**"La solución hablada" / motor nativo definitivo — ejecutada.** El auto-entregado y la moto en vivo
+no andaban porque el plugin anterior (`@capacitor-community/background-geolocation`) entrega ubicaciones
+a un **callback JS**, y MIUI/Xiaomi **congela la WebView** con pantalla bloqueada → posiciones en ráfagas
+solo al tocar el teléfono. Ningún parche JS lo arregla (el JS no corre en background).
+
+- **Motor:** migrado a **`@transistorsoft/capacitor-background-geolocation` v9.1.1** (+ `background-fetch`
+  8.1.3). El servicio nativo postea cada fix **directo a Supabase (HTTP POST nativo + autoSync)**, inmune
+  a la WebView congelada. Es lo que usan las apps de tracking pro (PedidosYa/Uber). **mauron85 descartado**
+  (plugin Cordova muerto: 22 archivos `android.support.*`, no compila en AndroidX/Capacitor 8).
+- **Costo (decisión Nico):** **modo DEBUG = gratis** (el SDK es 100% funcional en debug; licencia solo
+  para RELEASE firmado). Cadetes usan APK debug sideloaded → $0 en el trial de 1-3 meses. Pasar a licencia
+  paga (~US$399, v9 key) recién al ir a Play Store/release; migración < 30 min (license key + assembleRelease),
+  cero retrabajo de código. Ver memoria `cadete_gps_motor_transistorsoft.md`.
+- **Arquitectura engine-agnostic (NO se tira al cambiar de motor):** POST → `delivery_locations`
+  (anon key en headers, RLS ya permite anon insert; `rootProperty:'.'`, `locationTemplate` con driver_id
+  literal + lat/lng/accuracy/speed/heading, `distanceFilter:20`, `desiredAccuracy:-1 HIGH`). **Migration 60**
+  (`fn_sync_staff_last_location` + trigger AFTER INSERT) propaga cada punto a `staff.last_location_*`
+  (marcador en vivo), con guard anti-retroceso por batches offline. Smoke rollback-safe OK.
+- **`_startNativeTracking` reescrito** (index.html): `ready()`+`start()` de Transistorsoft. Guard
+  `typeof BgGeo.ready==='function'` → el APK VIEJO (community, sin `ready`) cae a web foreground sin romper
+  al desplegar el JS v79 (rollout seguro). Listeners `location` (geofence foreground) + `http` (telemetría
+  trial). `stopBackgroundTracking` usa `stop()`.
+- **Build local OK** (esta máquina, JDK21 + SDK36): `assembleDebug` = BUILD SUCCESSFUL, APK **17.9 MB** con
+  `TSLocationManager` foreground service `foregroundServiceType=location` + permisos background mergeados.
+- **PENDIENTE:** (1) **auto-entrega server-side** (geocerca en DB, R=60m/D=45s a confirmar) — secuenciar
+  DESPUÉS de validar que el trail nativo llega denso en la calle; (2) distribuir APK + permisos por teléfono
+  ("Permitir siempre" + batería sin restricciones + MIUI autostart); (3) limpiar instrumentación `gps_debug`
+  cuando el motor nuevo quede confirmado.
+
+**Anabella = cadete real multipropósito (cuenta compartida).** Se repurposeó la fila dormida `5a07bc9c…`
+(era `encargada` placeholder sin teléfono → no podía loguear) a **cadete**: tel `2302649797`, **sin PIN
+intencional** (acceso compartido), `trip_fee 3500`, `business_id d162fbc2…`. Casos de uso: Nico cubriendo
+pedidos (su iPhone no corre la app), cadetes nuevos en prueba, temporales por cobertura, smoke de features.
+Trazabilidad: los settlements registran "Anabella" como entregador, Nico administra la plata internamente.
+Patrón estándar (Uber/Cabify usan cuentas similares) — replicable en merchants nuevos. **NO crear segunda
+fila Anabella**: la canónica es `5a07bc9c…`.
+
 ### Sesión 14 jun 2026 — "cierre a las 00" (3 bugs), orden por tanda, direcciones que se pegan, cron (builds v76→v78)
 
 Sesión grande (Cadete + Online + Caja). Lo de **Cadete**:

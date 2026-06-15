@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-14-v78">
+    <meta name="build-id" content="2026-06-15-v79">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3114,74 +3114,101 @@ function _isNativeApp() {
 // como el geofence activo.
 function _startNativeTracking() {
     try {
-        // FIX v71: cuando el APK carga la web EN VIVO (server.url remoto), el puente
-        // nativo inyectado NO incluye Capacitor.registerPlugin (eso vive en el JS de
-        // @capacitor/core que no se bundlea en la página remota). Pero los plugins con
-        // implementación nativa SÍ quedan accesibles en Capacitor.Plugins.<Nombre>.
-        // Causa raíz del GPS muerto: el código usaba registerPlugin → throw → caía a web.
+        // Sprint 5.8 — motor Transistorsoft (@transistorsoft/capacitor-background-geolocation v9).
+        // Diferencia FUNDAMENTAL con el plugin anterior: el POST de cada ubicación lo hace el
+        // SERVICIO NATIVO directo a Supabase (autoSync), NO un callback JS. Por eso sobrevive a que
+        // MIUI/Xiaomi congele la WebView con la pantalla bloqueada — que era la causa raíz de que
+        // el auto-entregado no disparara y la moto no se viera en vivo (las posiciones llegaban en
+        // ráfagas solo al tocar el teléfono). Registrado como Capacitor.Plugins.BackgroundGeolocation.
         const cap = window.Capacitor || {};
-        const BgGeo = (cap.Plugins && cap.Plugins.BackgroundGeolocation)
-            || (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('BackgroundGeolocation') : null);
+        const BgGeo = cap.Plugins && cap.Plugins.BackgroundGeolocation;
         _gpsDebug('native_plugin_lookup', {
-            via: (cap.Plugins && cap.Plugins.BackgroundGeolocation) ? 'Plugins'
-                 : (typeof cap.registerPlugin === 'function' ? 'registerPlugin' : 'none'),
+            via: BgGeo ? 'Plugins' : 'none',
             gotPlugin: !!BgGeo,
-            capKeys: Object.keys(cap).slice(0, 40),
+            engine: 'transistorsoft',
             pluginKeys: Object.keys(cap.Plugins || {}).slice(0, 40)
         });
-        if (!BgGeo) throw new Error('BackgroundGeolocation no disponible en el bridge');
+        if (!BgGeo) throw new Error('BackgroundGeolocation (transistorsoft) no disponible en el bridge');
+        // Rollout seguro: si el APK es el VIEJO (plugin community, expone addWatcher pero no
+        // ready()), no rompemos — caemos al tracking web foreground hasta que instale el APK nuevo.
+        if (typeof BgGeo.ready !== 'function') throw new Error('APK viejo sin Transistorsoft.ready → fallback web');
         state._nativeBgGeo = BgGeo;
-        const _watcherRet = BgGeo.addWatcher({
-            backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
-            backgroundTitle: '7Tres7 Cadete — GPS activo',
-            requestPermissions: true,
-            stale: false,
-            distanceFilter: 10
-        }, (location, error) => {
-            if (error) {
-                console.warn('[native-gps]', error.code, error.message);
-                _gpsDebug('native_cb_error', { code: error.code, message: String(error.message || error) });
-                return; // si deniega permiso, el botón manual de Entregado sigue disponible
+        const driverId = state.session.id;
+
+        // Config: el servicio nativo postea cada fix a PostgREST → inserta en delivery_locations.
+        // Un trigger en DB propaga ese punto a staff.last_location (marcador en vivo). Headers con
+        // anon key (los cadetes NO tienen JWT de Auth; RLS permite anon INSERT). El template arma
+        // la fila exacta: driver_id literal + columnas reales de la tabla (sin business_id ni
+        // battery_level, que no calzan con el schema).
+        const cfg = {
+            reset: true,
+            desiredAccuracy: -1,            // DESIRED_ACCURACY_HIGH
+            distanceFilter: 20,             // metros entre samples
+            stopTimeout: 5,
+            stopOnTerminate: true,          // si cierra la app, deja de trackear (re-loguea)
+            startOnBoot: false,
+            notification: {
+                title: 'Cadete OK activo',
+                text: 'Registrando tus entregas en tiempo real'
+            },
+            backgroundPermissionRationale: {
+                title: 'Permití la ubicación "todo el tiempo"',
+                message: 'Para registrar tus entregas con la pantalla bloqueada, cambiá el permiso de ubicación a "Permitir siempre".',
+                positiveAction: 'Cambiar a "Permitir siempre"'
+            },
+            // HTTP nativo → Supabase PostgREST
+            url: SUPABASE_URL + '/rest/v1/delivery_locations',
+            rootProperty: '.',              // body = el template tal cual (insert PostgREST), sin wrapper
+            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>,"accuracy":<%= accuracy %>,"speed":<%= speed %>,"heading":<%= heading %>}',
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+                'Content-Type': 'application/json',
+                Prefer: 'return=minimal'
+            },
+            autoSync: true,
+            autoSyncThreshold: 0,
+            batchSync: false,
+            maxRecordsToPersist: 200
+        };
+
+        // Listeners SOLO útiles en foreground (la WebView muere en background, ahí trabajan el
+        // POST nativo + la geocerca server-side). Se agregan una sola vez. Best-effort.
+        if (!state._nativeListenersAdded) {
+            state._nativeListenersAdded = true;
+            try {
+                BgGeo.addListener('location', (location) => {
+                    const c = location && location.coords;
+                    if (!c) return;
+                    if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: c.accuracy, engine: 'transistorsoft' }); }
+                    state.lastKnownPosition = { lat: c.latitude, lng: c.longitude, at: Date.now() };
+                    const pos = { coords: { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading } };
+                    if (state.geofence && state.geofence.isActive()) {   // auto-entrega instantánea con app abierta
+                        try { state.geofence._onPosition(pos); } catch (_) {}
+                    }
+                });
+                // Telemetría del POST nativo durante el trial: status 201 = fila insertada en Supabase.
+                BgGeo.addListener('http', (res) => { _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) }); });
+            } catch (_) {}
+        }
+
+        BgGeo.ready(cfg).then((st) => {
+            _gpsDebug('native_ready', { enabled: !!(st && st.enabled) });
+            if (!st || !st.enabled) {
+                BgGeo.start().then(
+                    () => _gpsDebug('native_started', {}),
+                    (e) => _gpsDebug('native_start_err', { error: String((e && e.message) || e) })
+                );
             }
-            if (!location) return;
-            // Llegó una ubicación nativa → cancelar el fallback web (no hace falta)
-            state._nativeGotFix = true;
-            if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: location.accuracy }); }
-            if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
-            const pos = { coords: {
-                latitude: location.latitude,
-                longitude: location.longitude,
-                accuracy: location.accuracy,
-                speed: location.speed,
-                heading: location.bearing
-            }};
-            _bgSavePosition(pos);                                 // C5: staff.last_location (moto en vivo)
-            if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
-                try { state.geofence._onPosition(pos); } catch (_) {}
-            }
+        }).catch((e) => {
+            _gpsDebug('native_ready_err', { error: String((e && e.message) || e) });
+            _startWebTracking();   // red de seguridad foreground si ready() falla
         });
-        // addWatcher puede devolver el id directo (este bridge) o una promesa (otras
-        // versiones). Promise.resolve() maneja ambos sin romper.
-        Promise.resolve(_watcherRet)
-          .then(id => { state._nativeWatcherId = id; _gpsDebug('native_watcher_ok', { watcher_id: String(id) }); })
-          .catch(err => { _gpsDebug('native_watcher_err', { error: String((err && err.message) || err) }); });
-        // Red de seguridad: si el GPS nativo no entrega NINGUNA ubicación en 30s
-        // (permiso coarse/denegado, servicio que no arranca en ese teléfono, etc.),
-        // arrancamos igual el watchPosition web como respaldo. Sin esto, un APK con
-        // el GPS nativo mudo deja al cadete con CERO tracking y sin plan B (causa
-        // raíz del corte de GPS de todos los cadetes del 7-jun en adelante).
-        state._nativeGotFix = false;
-        if (state._nativeFallbackTimer) clearTimeout(state._nativeFallbackTimer);
-        state._nativeFallbackTimer = setTimeout(() => {
-            if (!state._nativeGotFix) {
-                console.warn('[native-gps] sin ubicación nativa en 30s → backup watchPosition web');
-                _startWebTracking();
-            }
-        }, 30000);
+
         if (state.driverStatus === 'offline') {
             db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
         }
-        console.info('[native-gps] BackgroundGeolocation watcher iniciado');
+        console.info('[native-gps] Transistorsoft ready+start');
     } catch (e) {
         console.error('[native-gps] fallo, fallback a watchPosition web', e);
         _gpsDebug('native_threw', { error: String((e && e.message) || e) });
@@ -3252,10 +3279,9 @@ function _startWebTracking() {
 function stopBackgroundTracking() {
     // Cancelar el timer de fallback nativo→web si estaba pendiente.
     if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
-    // Sprint 5: parar el watcher nativo si está activo (APK).
-    if (state._nativeBgGeo && state._nativeWatcherId != null) {
-        try { state._nativeBgGeo.removeWatcher({ id: state._nativeWatcherId }); } catch(_){}
-        state._nativeWatcherId = null;
+    // Sprint 5.8: parar el motor nativo Transistorsoft si está activo (APK).
+    if (state._nativeBgGeo && typeof state._nativeBgGeo.stop === 'function') {
+        try { state._nativeBgGeo.stop(); } catch(_){}
     }
     if (state.bgWatchId !== null) {
         try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
