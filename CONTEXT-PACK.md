@@ -261,6 +261,41 @@ Trazabilidad: los settlements registran "Anabella" como entregador, Nico adminis
 Patrón estándar (Uber/Cabify usan cuentas similares) — replicable en merchants nuevos. **NO crear segunda
 fila Anabella**: la canónica es `5a07bc9c…`.
 
+**Cierre del día 15-jun (estado real):** el código del motor está **deployado y verificado a nivel build**
+(commit + Vercel v79 en vivo + APK 17.9 MB). La **validación física quedó pendiente para mañana** con el
+celular de Manuel (Android 12, representativo). Se intentó el smoke con el teléfono disponible (Samsung
+**J7 Prime SM-G610M, Android 8.1**) pero **se descartó**: la app **crasheaba al abrir** ("7tres7 cadete se
+detuvo" = crash nativo en el arranque del plugin, antes del login) y **el USB no enumeraba** para ADB
+(error de descriptor con 2 cables distintos) → imposible capturar el logcat. El J7 es el peor caso (2016,
+Android 8.1 = el mínimo de Transistorsoft, hardware viejo); no es representativo y no bloquea. **OJO:** no
+sabemos si ese crash es solo del J7 o un bug general — **hay que mirarlo en el smoke de Manuel** (si crashea
+en Android 12 también, hay bug real; el USB de un equipo moderno sí conecta para el logcat).
+
+- **Artefactos para el smoke:** APK nuevo `7tres7-cadete-v79-debug.apk` (17.9 MB) + APK rollback
+  `7tres7-cadete-PRE-TRANSISTOR-debug.apk` (6.2 MB, plugin community, jun-4) — ambos en `C:\Users\Nico\Downloads\`.
+  Guías: `docs/SMOKE-MANUEL-FERNANDO.md` (instalación + permisos por marca + rollback) y
+  `docs/SMOKE-VALIDATION-QUERY.sql` (queries de validación + baseline). **Rollback rápido (web):**
+  `git revert 9ca23ec && git push` → Vercel vuelve a pre-v79, sin tocar teléfonos.
+- **PENDIENTE post-validación:** (1) si smoke OK → distribuir APK + permisos a Manuel/Fernando/Cami/ale/Bauti;
+  (2) **auto-entrega server-side = Sprint 5.9** (abajo); (3) limpiar instrumentación `gps_debug`.
+
+### Sprint 5.9 (DISEÑADO, NO activar hasta validar el trail) — auto-entrega server-side
+
+Mueve la geocerca de auto-entrega al **lado servidor**, porque el geofence JS (`geofence.js`) muere en
+background igual que moría el GPS — por eso el auto-entregado "no disparaba". Con el trail llegando confiable
+vía POST nativo, la confirmación se hace en la DB.
+
+- **Diseño:** función + trigger AFTER INSERT en `delivery_locations`. Para cada pedido activo del cadete
+  (`status='delivering'`, `delivered_at IS NULL`, con `delivery_lat/lng`), si el cadete está dentro de
+  **R=60 m** del destino por **D=45 s** (≥2 lecturas dentro del radio que abarquen el dwell, anti drive-by)
+  → `UPDATE orders SET status='delivered', delivered_at=now()`. Idempotente. El catch-all "volver al local"
+  (`_checkReturnToBase`) sigue como red.
+- **Por qué NO se activa hoy:** no auto-confirmar entregas (afecta plata/settlements/cliente) sobre datos
+  GPS que todavía no validamos en la calle con el motor nuevo.
+- **Trigger para activar:** 2-3 días con APK v79 estable en Manuel/Fernando dando trail denso.
+- **Ajuste posible de R/D según data real:** centro denso (casas pegadas) puede pedir R menor; barrios
+  abiertos, R mayor. Calibrar con los primeros días de trail.
+
 ### Sesión 14 jun 2026 — "cierre a las 00" (3 bugs), orden por tanda, direcciones que se pegan, cron (builds v76→v78)
 
 Sesión grande (Cadete + Online + Caja). Lo de **Cadete**:
@@ -646,6 +681,10 @@ Items abiertos documentados para no olvidar (no urgentes, no bloqueantes):
 | Edge function `probe-env` deployada para diagnóstico Sprint 4 | Sprint 4 verificación API key | Limpiar antes de Sprint 5. Función trivial que solo retorna boolean `has_anthropic_key`. |
 | Prompt cache Anthropic no activa con system prompt actual (<4096 tokens Haiku 4.5) | Sprint 4 vespa-ask/learn | `cache_control` marker presente forward-compat. Cuando crezcan mandamientos+lecciones, auto-activa. Costo actual ya trivial ($0.10/mo). |
 | Cache de polylines de Capa 5 en memoria (`_routeCache` en `encargado.js`), NO en DB | Sprint 5 Capa 5 (9 jun) | Decisión deliberada: la ruta cambia cada 60s (no es valor estable) y escribir `orders` cada 60s dispararía `create_print_jobs_for_order` + `trigger_update_customer_stats` (print jobs espurios). Solo Nico ve la vista → memoria alcanza; F5 recomputa en ~1s. Si en futuro se necesita **tracking público del cliente** (link sin login con la ruta), recién ahí considerar: (1) `ALTER TABLE orders ADD COLUMN delivery_polyline text NULL`; (2) patchear `create_print_jobs_for_order` con `WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.delivery_zone_id IS DISTINCT FROM NEW.delivery_zone_id)`; (3) patchear `trigger_update_customer_stats` con guard similar; (4) todo en una migration dedicada atómica. |
+| `delivery_locations` sin `business_id` | Sprint 5.8 / Sprint 6 fase 2 | Hoy single-tenant, no bloqueante. El POST nativo inserta sin `business_id`. Cuando se onboardee el primer merchant nuevo, decidir: ¿filtrar el tracking por business o mantenerlo global? Si se filtra → agregar columna + sumarla al `locationTemplate` del POST nativo. |
+| `battery_level` type mismatch en el POST nativo | Sprint 5.8 | Se omite hoy (Transistorsoft manda `battery.level` float 0-1; la columna es `integer`). Para alertar batería <20% en turno: Opción A `ALTER COLUMN battery_level TYPE numeric(3,2)`; Opción B multiplicar ×100 en el template (más simple, queda integer 0-100). |
+| Instrumentación `gps_debug` activa | Sprint 5.8 | Tabla `gps_debug` + `_gpsDebug` en index.html siguen vivos (sirven para validar el motor nuevo en la calle). Limpiar (tabla + función + llamadas) cuando Transistorsoft quede confirmado = limpieza Sprint 5.9. |
+| J7 Prime descartado para Anabella permanente | Sprint 5.8 (15-jun) | Hardware viejo (2016, Android 8.1 al límite + USB que no enumera + crash al abrir). El patrón Anabella sigue válido, solo cambia el hardware: Nico evaluará comprar un Android usado moderno (~$30-60k ARS) o usar otro disponible. |
 
 ---
 
