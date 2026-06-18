@@ -258,6 +258,23 @@ del motor Transistorsoft.
   Tailwind/Supabase (no CDN). Es trabajo de la WEB, no del APK, y afecta a todos los repos del ecosistema
   que cargan JS moderno. Hoy no se hizo (el J7 no es representativo; los cadetes están en Android 12+).
 
+**Pendientes / próximos pasos (estado al 18-jun, fin de sesión):**
+1. **Validación física del motor GPS con Manuel (Android 12) — agendada para la NOCHE del 18-jun.**
+   Es el bloqueante de toda la cadena GPS. Instalar `7tres7-cadete-v80-debug.apk` (desinstalando el
+   v79 antes), con WiFi prendido. Verificar: abre OK + trail denso en la calle con pantalla bloqueada.
+2. **J7 Prime (Android 8.1) = NO soportado por WebView viejo.** No es bug del v80 (le pasa igual al APK
+   original; los dos cargan la misma web en vivo). Antes de descartarlo del todo: en el J7 probar
+   **actualizar "Android System WebView" + "Chrome" desde Play Store** (Android 8.1 puede correr Chrome
+   ≥80 que sí parsea `?.`/`??`). Si aun así no anda → es demasiado viejo, no perseguirlo. La solución
+   definitiva para soportar Android viejo sigue siendo transpilar la web a ES5 (ver arriba), no se hizo.
+3. **Tras validar el trail (2-3 días estable):** (a) distribuir APK v80 + permisos por teléfono a
+   Manuel/Fernando/Cami/ale/Bauti ("Permitir siempre" + batería sin restricciones + autostart MIUI);
+   (b) activar **Sprint 5.9 auto-entrega server-side** (diseñado, NO activado); (c) limpiar
+   instrumentación `gps_debug`. (Ver Sprint 5.8 §PENDIENTE y Sprint 5.9 más abajo, sin cambios.)
+4. **Sección 7 del CONTEXT-PACK tiene items con fechas de mayo** (ej. Sprint 2.1C backfill 25 settlements
+   `shift=NULL`) que pueden estar hechos o caducos — NO verificados en DB esta sesión. Revisar y limpiar
+   cuando se retome.
+
 ### Sesión 15 jun 2026 — Sprint 5.8: GPS motor nativo Transistorsoft + Anabella cadete (build v79)
 
 **"La solución hablada" / motor nativo definitivo — ejecutada.** El auto-entregado y la moto en vivo
