@@ -44,12 +44,25 @@
   let _sidebarInterval = null;
   // Sprint 4 Vespa state
   let _vespaSubTab = 'mandamientos';
-  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [] };
+  let _vespaData = { commandments: [], lessons: [], corrections: [], questions: [], suggestions: [] };
   let _vespaPendingCount = 0;
   let _vespaPollInterval = null;
   // Sprint 5 — tracking moto vivo
   let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
   let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
+  // Capa 4 — marker direccional (flecha/beak orientada al rumbo)
+  let _cadetePosHistory = {}; // cadeteId → { pts:[{lat,lng}], moving:bool, heading:deg }
+  let _markerSig = {};        // cadeteId → firma visual del icono (evita setIcon innecesario)
+  const HEADING_HISTORY = 4;  // 4 puntos = 3 deltas para la histéresis del smoothing
+  const MOVE_MIN_M = 6;       // desplazamiento mínimo entre samples para contar como "se movió"
+  const MOVE_SIMPLE_M = 8;    // umbral simple cuando todavía hay <3 deltas (recién logueado)
+  // Capa 5 — ruta proyectada (polyline multi-stop del cadete seleccionado, solo delivering).
+  // Cache en memoria (NO en DB: ver Deuda registrada — escribir orders cada 60s dispararía
+  // create_print_jobs_for_order y trigger_update_customer_stats). Solo Nico ve esta vista.
+  let _routeLayer = null;     // L.polyline de la ruta proyectada del cadete seleccionado
+  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng }
+  const ROUTE_TTL_MS = 60000; // recomputar pasados 60s
+  const ROUTE_MOVE_M = 120;   // ...o si el cadete se movió >120m desde el último cómputo
 
   // Editor state
   let _zones = [];
@@ -88,6 +101,10 @@
     if (_vespaPollInterval) clearInterval(_vespaPollInterval);
     if (_map) { _map.remove(); _map = null; }
     _fleetMarkers = {};
+    _markerSig = {};
+    _cadetePosHistory = {};
+    _routeLayer = null;
+    _routeCache = new Map();
     _zoneLayers = [];
     _barrioLayers = [];
   }
@@ -138,6 +155,10 @@
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     Object.values(_fleetMarkers).forEach(m => _map.removeLayer(m));
     _fleetMarkers = {};
+    _markerSig = {};
+    _cadetePosHistory = {};
+    if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    _routeCache = new Map();
     Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
     _breadcrumbLayers = {};
     _clearDestMarkers();
@@ -157,13 +178,14 @@
     document.getElementById('enc-intel-sidebar')?.classList.add('hidden');
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
     document.getElementById('enc-vespa-panel')?.classList.add('hidden');
+    document.getElementById('enc-cadetes-panel')?.classList.add('hidden');
     // Sprint 4 Vespa: stop polling badge cuando salimos del tab
     if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
     // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes') ? 'none' : '';
 
     // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
     // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
@@ -175,6 +197,7 @@
     else if (tab === 'editor') _initEditorTab();
     else if (tab === 'historico') _initHistoricoTab();
     else if (tab === 'vespa') _initVespaTab();
+    else if (tab === 'cadetes') _initCadetesTab();
   }
 
   function _clearEditorLayers() {
@@ -241,22 +264,22 @@
   async function _updateFleet() {
     if (!_map || _currentTab !== 'fleet') return;
 
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
       _db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true),
       _db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at, status, delivery_order')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .is('delivered_at', null)
-        .gte('created_at', today.toISOString())
+        .gte('created_at', todayIso)
         .order('created_at', { ascending: true }),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
         .eq('delivery_type', 'delivery').neq('status', 'cancelled')
         .not('delivered_at', 'is', null)
-        .gte('created_at', today.toISOString())
+        .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
       _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
       _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
@@ -324,25 +347,50 @@
         ? `<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ${color};opacity:0;animation:encPulse 2s infinite"></div>`
         : '';
       const signalDot = `<div style="position:absolute;top:-2px;right:-2px;background:${signalColor};width:12px;height:12px;border-radius:50%;border:2px solid #0a0a0f;z-index:3"></div>`;
+      const initial = (c.name || '?').charAt(0);
+      // Capa 4 — beak direccional. El disco + letra NO rotan (identidad siempre legible);
+      // el beak (triángulo) rota al rumbo, derivado del desplazamiento entre samples (sin
+      // migración). Solo se muestra si el cadete está EN VIVO y moviéndose (histéresis en
+      // _headingState evita parpadeo en semáforos/jitter del GPS parado).
+      const hs = _headingState(c.id, c.last_location_lat, c.last_location_lng);
+      const showBeak = hs.moving && isLive;
+      const beak = showBeak
+        ? `<div class="enc-rot" style="position:absolute;inset:0;transform:rotate(${Math.round(hs.heading)}deg);transition:transform 0.6s linear;z-index:1">
+             <div style="position:absolute;top:-3px;left:50%;margin-left:-7px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid ${color};filter:drop-shadow(0 0 3px rgba(0,0,0,0.6))"></div>
+           </div>`
+        : '';
       const icon = L.divIcon({
         className: 'enc-cadete-marker',
         html: `<div style="position:relative;width:44px;height:44px">
           ${pulseRing}
-          <div style="position:absolute;inset:4px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;color:white;border:3px solid white;box-shadow:0 0 20px ${color}99,0 2px 8px rgba(0,0,0,0.5);z-index:2;opacity:${isRecent ? 1 : 0.5}">${(c.name||'?').charAt(0)}</div>
+          ${beak}
+          <div style="position:absolute;inset:5px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:white;border:2.5px solid white;filter:drop-shadow(0 0 7px ${color}) drop-shadow(0 2px 5px rgba(0,0,0,0.55));z-index:2;opacity:${isRecent ? 1 : 0.5}">${initial}</div>
           ${signalDot}
         </div>`,
         iconSize: [44, 44], iconAnchor: [22, 22]
       });
       const ago = c.last_location_at ? _timeAgo(c.last_location_at) : 'sin datos';
       const popupHtml = `<b style="color:${color}">${_esc(c.name)}</b><br>${c.driver_status}<br><span style="color:${signalColor};font-weight:bold">${signalLabel}</span> &middot; ${ago}`;
+      // Capa 4: rebuildeamos el icono (setIcon) solo cuando cambia la estructura visual
+      // (firma). Así la rotación del beak se actualiza in-place y anima con su transition
+      // 0.6s en vez de "saltar" en cada refresh de 8s. También evita rebuilds inútiles.
+      const sig = `${color}|${isLive}|${isRecent}|${doPulse}|${initial}|${signalColor}|${showBeak}`;
       if (_fleetMarkers[c.id]) {
-        _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]).setIcon(icon);
+        _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]);
+        if (_markerSig[c.id] !== sig) { _fleetMarkers[c.id].setIcon(icon); _markerSig[c.id] = sig; }
         _fleetMarkers[c.id].setPopupContent(popupHtml);
       } else {
         _fleetMarkers[c.id] = L.marker([c.last_location_lat, c.last_location_lng], { icon, zIndexOffset: _dim ? 200 : 1000 })
           .bindPopup(popupHtml).addTo(_map);
+        _markerSig[c.id] = sig;
       }
       _fleetMarkers[c.id].setOpacity(_dim ? 0.4 : 1); // C4: atenuar cadetes no seleccionados
+      // Capa 4: actualizar la rotación del beak in-place (anima vía transition de .enc-rot)
+      if (showBeak) {
+        const _el = _fleetMarkers[c.id].getElement();
+        const _rot = _el && _el.querySelector('.enc-rot');
+        if (_rot) _rot.style.transform = `rotate(${Math.round(hs.heading)}deg)`;
+      }
       // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
       if (isRecent && !_dim) _updateBreadcrumb(c, color);
     });
@@ -369,10 +417,23 @@
       const initial = (cadete?.name || '?').charAt(0);
       let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
 
-      orders.forEach((o, idx) => {
+      // 2026-06-11 FIX: numerar pines + dibujar la ruta por delivery_order (el orden que
+      // el operador FIJÓ en Caja), NO por created_at/numero de pedido. activeOrders venía
+      // ordenado por created_at → el mapa rotulaba #1/#2/#3 al reves del orden real y la
+      // linea de ruta cruzaba. Mismo desempate que _updateProjectedRoute (NULLS → created_at).
+      const orderedStops = [...orders].sort((a, b) => {
+        const ao = a.delivery_order, bo = b.delivery_order;
+        if (ao != null && bo != null) return ao - bo;
+        if (ao != null) return -1;
+        if (bo != null) return 1;
+        return new Date(a.created_at) - new Date(b.created_at);
+      });
+
+      orderedStops.forEach((o, idx) => {
         const coords = _resolveCoords(o);
         if (!coords) return;
-        const num = idx + 1;
+        // El badge usa delivery_order real (coincide con la lista); fallback a posicion.
+        const num = (typeof o.delivery_order === 'number' && o.delivery_order > 0) ? o.delivery_order : idx + 1;
         const custName = _parseCustomerName(o);
         const icon = L.divIcon({
           className: '',
@@ -395,7 +456,10 @@
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
-        if (prevLat && prevLng) {
+        // Conector recto cadete→parada→parada. Para el cadete SELECCIONADO no lo dibujamos:
+        // Capa 5 le pinta la ruta real (sigue calles) por encima. Para el resto, queda el
+        // conector recto tenue como contexto.
+        if (prevLat && prevLng && cId !== _selectedCadeteId) {
           const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
             { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
           _fleetDestMarkers.push(line);
@@ -403,6 +467,9 @@
         prevLat = coords.lat; prevLng = coords.lng;
       });
     }
+
+    // ── Capa 5: ruta proyectada del cadete seleccionado (street-following, multi-stop) ──
+    _updateProjectedRoute(cadetes, activeOrders, _resolveCoords);
 
     // Delivered orders: checkmark pins, faded color, zone + $ info
     const deliveredByCadete = {};
@@ -527,6 +594,84 @@
     } catch (e) {
       console.warn('[breadcrumb]', e?.message);
     }
+  }
+
+  // ─── Capa 5: ruta proyectada del cadete seleccionado ──────
+  // Decoder estándar del encoded polyline de Google → [[lat,lng],...]
+  function _decodePolyline(str) {
+    let index = 0, lat = 0, lng = 0;
+    const coords = [];
+    while (index < str.length) {
+      let b, shift = 0, result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = 0; result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      coords.push([lat / 1e5, lng / 1e5]);
+    }
+    return coords;
+  }
+
+  // Dibuja/actualiza la ruta proyectada multi-stop del cadete SELECCIONADO, SOLO para
+  // sus pedidos en 'delivering', ordenados por delivery_order (NULLS last → created_at).
+  // optimize=false → respeta el orden manual del encargado (consistente con C3). El cache
+  // en memoria evita recomputar: solo recalcula si pasaron >60s, se movió >120m, o cambió
+  // el set de pedidos. resolveCoords se inyecta (es closure de _updateFleet).
+  async function _updateProjectedRoute(cadetes, activeOrders, resolveCoords) {
+    const clearRoute = () => {
+      if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    };
+    if (!_selectedCadeteId) { clearRoute(); return; }
+    const cadete = cadetes.find(c => c.id === _selectedCadeteId);
+    if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) { clearRoute(); return; }
+
+    const stops = activeOrders
+      .filter(o => o.status === 'delivering' && _ownerIdOf(o, cadetes) === _selectedCadeteId)
+      .map(o => ({ o, coords: resolveCoords(o) }))
+      .filter(s => s.coords)
+      .sort((a, b) => {
+        const ao = a.o.delivery_order, bo = b.o.delivery_order;
+        if (ao != null && bo != null) return ao - bo;
+        if (ao != null) return -1;
+        if (bo != null) return 1;
+        return new Date(a.o.created_at) - new Date(b.o.created_at);
+      });
+    if (!stops.length) { clearRoute(); return; }
+
+    const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
+    const orderKey = stops.map(s => s.o.id).join(',');
+    const now = Date.now();
+    const cached = _routeCache.get(_selectedCadeteId);
+    const fresh = cached
+      && cached.orderKey === orderKey
+      && (now - cached.computedAt) <= ROUTE_TTL_MS
+      && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
+    if (fresh && _routeLayer) return; // ruta vigente, no recomputar
+
+    let coords = null;
+    try {
+      const { data, error } = await _db.functions.invoke('routes-eta', {
+        body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
+      });
+      if (error) throw error;
+      if (data && data.polyline) coords = _decodePolyline(data.polyline);
+    } catch (e) {
+      console.warn('[capa5 route]', e?.message);
+    }
+    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden
+    if (!coords || coords.length < 2) {
+      coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
+    }
+    // El cadete pudo deseleccionarse mientras esperábamos la edge: revalidar
+    if (!_selectedCadeteId || _selectedCadeteId !== cadete.id) { clearRoute(); return; }
+
+    _routeCache.set(_selectedCadeteId, { orderKey, computedAt: now, fromLat, fromLng });
+    clearRoute();
+    _routeLayer = L.polyline(coords, {
+      color: _getCadeteColor(_selectedCadeteId), weight: 4, opacity: 0.6,
+      dashArray: '10,10', smoothFactor: 1.3
+    }).addTo(_map);
   }
 
   // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
@@ -2081,10 +2226,10 @@
     const { data: cadetes } = await _db.from('staff')
       .select('id, name, driver_status, total_deliveries')
       .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: todayOrders } = await _db.from('orders')
       .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
-      .eq('delivery_type', 'delivery').gte('created_at', today.toISOString())
+      .eq('delivery_type', 'delivery').gte('created_at', todayIso)
       .order('created_at', { ascending: false });
     const orders = todayOrders || [];
     const active = orders.filter(o => !o.delivered_at);
@@ -2092,14 +2237,83 @@
 
     const cadeteEl = document.getElementById('enc-sidebar-cadetes');
     if (cadeteEl && cadetes) {
-      // Fetch GPS freshness from staff
+      // Fetch GPS freshness + phone + driver_status from staff
       const { data: staffGps } = await _db.from('staff')
-        .select('id, last_location_at')
+        .select('id, last_location_at, phone, driver_status')
         .in('role', ['cadete', 'Cadete']).eq('is_active', true);
       const gpsMap = {};
-      (staffGps || []).forEach(s => { gpsMap[s.id] = s.last_location_at; });
+      const phoneMap = {};
+      const statusMap = {};
+      (staffGps || []).forEach(s => {
+        gpsMap[s.id] = s.last_location_at;
+        phoneMap[s.id] = s.phone;
+        statusMap[s.id] = s.driver_status;
+      });
 
-      cadeteEl.innerHTML = cadetes.map(c => {
+      // Accuracy del ultimo fix por cadete: detecta "ubicacion aproximada"
+      // (permiso COARSE de Android 12+ en vez de PRECISE). Con accuracy de cientos/
+      // miles de m el geofence nunca confirma y el pin no se mueve — el cadete reporta
+      // pero la posicion es inutil. Distinto de "GPS frio" (no reporta hace rato).
+      const accuracyMap = {};
+      try {
+        const { data: recentLocs } = await _db.from('delivery_locations')
+          .select('driver_id, accuracy, created_at')
+          .order('created_at', { ascending: false })
+          .limit(120);
+        (recentLocs || []).forEach(l => {
+          if (accuracyMap[l.driver_id] === undefined) accuracyMap[l.driver_id] = l.accuracy;
+        });
+      } catch (_) {}
+      const COARSE_M = 150;
+
+      // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
+      const stale = cadetes.filter(c => {
+        const st = statusMap[c.id];
+        if (st !== 'online' && st !== 'busy') return false;
+        const at = gpsMap[c.id];
+        if (!at) return true;
+        const secAgo = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
+        return secAgo > 300;
+      });
+
+      // Warning: cadetes que SI reportan reciente pero con ubicacion imprecisa
+      const coarse = cadetes.filter(c => {
+        const st = statusMap[c.id];
+        if (st !== 'online' && st !== 'busy') return false;
+        if (stale.includes(c)) return false; // ya cubierto por GPS frio
+        const acc = accuracyMap[c.id];
+        return acc != null && acc > COARSE_M;
+      });
+      const staleHtml = stale.length ? `
+        <div style="margin-bottom:8px;padding:8px;background:rgba(245,158,11,0.12);border-left:3px solid #f59e0b;border-radius:6px">
+          <div style="font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:4px">⚠️ GPS frío (online pero no reportan)</div>
+          ${stale.map(c => {
+            const phone = phoneMap[c.id];
+            const waTxt = encodeURIComponent('Hola ' + (c.name||'') + ', tu GPS no está reportando a la app. Cerrá y volvé a abrir Cadete OK, y si seguís sin actualizar dejá la pantalla del cel prendida 🙏');
+            const wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g,'') + '?text=' + waTxt : null;
+            return `<div style="display:flex;align-items:center;gap:6px;padding:3px 0">
+              <span style="font-size:11px;color:#e5e5e5;flex:1">${_esc(c.name)}</span>
+              ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="background:#25D366;color:white;font-size:10px;font-weight:600;padding:3px 8px;border-radius:4px;text-decoration:none">WhatsApp</a>` : '<span style="font-size:10px;color:#94a3b8">sin tel</span>'}
+            </div>`;
+          }).join('')}
+        </div>` : '';
+
+      const coarseHtml = coarse.length ? `
+        <div style="margin-bottom:8px;padding:8px;background:rgba(249,115,22,0.12);border-left:3px solid #f97316;border-radius:6px">
+          <div style="font-size:11px;font-weight:700;color:#fb923c;margin-bottom:4px">📡 GPS impreciso (ubicación aproximada)</div>
+          ${coarse.map(c => {
+            const phone = phoneMap[c.id];
+            const acc = Math.round(accuracyMap[c.id]);
+            const waTxt = encodeURIComponent('Hola ' + (c.name||'') + ', tu ubicación está en modo APROXIMADO (' + acc + 'm) y así no anda el auto-entregado ni la moto en vivo. Andá a Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación y activá "Usar ubicación precisa" 🙏');
+            const wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g,'') + '?text=' + waTxt : null;
+            return `<div style="display:flex;align-items:center;gap:6px;padding:3px 0">
+              <span style="font-size:11px;color:#e5e5e5;flex:1">${_esc(c.name)} <span style="color:#fb923c">~${acc}m</span></span>
+              ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="background:#25D366;color:white;font-size:10px;font-weight:600;padding:3px 8px;border-radius:4px;text-decoration:none">WhatsApp</a>` : '<span style="font-size:10px;color:#94a3b8">sin tel</span>'}
+            </div>`;
+          }).join('')}
+        </div>` : '';
+
+      cadeteEl.innerHTML = staleHtml + coarseHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;
@@ -2210,11 +2424,11 @@
     const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
 
     // Then fetch orders using cadete name
-    const today = new Date(); today.setHours(0,0,0,0);
+    const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: allOrders } = await _db.from('orders')
       .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
-      .gte('created_at', today.toISOString())
+      .gte('created_at', todayIso)
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
       .order('created_at', { ascending: true });
     // Filtro de unicidad: si tiene driver_id, debe ser exactamente este cadete.
@@ -2320,14 +2534,21 @@
       <div class="flex justify-between text-sm text-red-400 mb-1">
         <span>Base ${delivered.length} entregas x $${cadeteTripFee.toLocaleString('es-AR')}</span><span>-$${basePay.toLocaleString('es-AR')}</span>
       </div>`;
-    if (zoneBonuses !== 0) {
-      const zonaLabel = zoneBonuses >= 0 ? 'Extras por zona' : 'Descuento por zona';
-      const zonaColor = zoneBonuses >= 0 ? 'text-red-400' : 'text-emerald-400';
-      const zonaSign = zoneBonuses >= 0 ? '-' : '+';
+    // Mostrar bloque si hay al menos un pedido con surcharge ≠ 0, independiente del neto.
+    // Antes usabamos `zoneBonuses !== 0` y cuando positivos y negativos se compensaban exactamente (neto=0),
+    // el desglose entero desaparecia aunque hubiera agregados reales por pedido.
+    if (zoneDetails.length > 0) {
+      const zonaLabel = zoneBonuses > 0 ? 'Extras por zona'
+                       : zoneBonuses < 0 ? 'Descuento por zona'
+                       : 'Extras/descuentos por zona';
+      const zonaColor = zoneBonuses > 0 ? 'text-red-400'
+                       : zoneBonuses < 0 ? 'text-emerald-400'
+                       : 'text-slate-300';
+      const zonaSign = zoneBonuses > 0 ? '-' : zoneBonuses < 0 ? '+' : '';
       html += `<div class="flex justify-between text-sm ${zonaColor} mb-1">
         <span>${zonaLabel}</span><span>${zonaSign}$${Math.abs(zoneBonuses).toLocaleString('es-AR')}</span>
       </div>`;
-      // Zone detail
+      // Zone detail siempre presente cuando hay surcharges, da trazabilidad al operador
       html += `<div class="ml-3 mb-1">`;
       zoneDetails.forEach(zd => {
         const zdSign = zd.surcharge >= 0 ? '+' : '';
@@ -2372,6 +2593,7 @@
             <span class="text-slate-300 truncate">#${o.order_number} ${_esc(_parseCustomerName(o))}${problem}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
+            <button data-vespa-zone="${o.id}" title="Vespa sugiere zona" class="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">🐝</button>
             ${zBadge}
             <span class="font-semibold" style="color:${pColor}">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
           </div>
@@ -2382,6 +2604,19 @@
 
     body.innerHTML = html;
     panel.classList.remove('hidden');
+
+    // Ancho ajustable persistente: el operador arrastra el borde derecho del panel
+    // (resize:horizontal en el CSS) y recordamos el ancho elegido entre sesiones.
+    try {
+      const savedW = localStorage.getItem('enc_detail_width');
+      if (savedW) panel.style.width = savedW;
+      if (!panel._wBound) {
+        panel._wBound = true;
+        panel.addEventListener('mouseup', () => {
+          try { if (panel.style.width) localStorage.setItem('enc_detail_width', panel.style.width); } catch (_) {}
+        });
+      }
+    } catch (_) {}
 
     // Click en cualquier pedido (activo o delivered) del panel → focus en mapa
     body.querySelectorAll('[data-order-id]').forEach(el => {
@@ -2415,9 +2650,63 @@
         _openCadeteDetail(cadeteId, shiftFilter); // reload
       });
     });
+
+    // Sprint 5 (Vespa actúa): sugerir zona con IA
+    body.querySelectorAll('[data-vespa-zone]').forEach(el => {
+      el.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        await _vespaSuggestZone(el.dataset.vespaZone);
+        _openCadeteDetail(cadeteId, shiftFilter); // reload
+      });
+    });
   }
 
   // ─── Admin actions (item 2 backlog 5may) ────────────────────
+
+  // Fecha del DÍA OPERATIVO en ART (arranca 6 AM). Espejo de _operationalDateART()
+  // de index.html. BUG histórico ("el turno cierra a las 00"): este path usaba
+  // new Date().toISOString() (UTC) → un cierre nocturno a las 21:00–23:59 ART
+  // (00:00–02:59 UTC del día siguiente) quedaba datado el día siguiente, partiendo
+  // la noche en dos fechas. Los 5 fixes previos sólo tocaron el self-close del
+  // cadete (index.html); este cierre forzado del encargado quedó con el bug vivo.
+  function _operationalDateART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    let y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24; // Intl puede devolver '24' a medianoche
+    if (h < 6) {
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      dt.setUTCDate(dt.getUTCDate() - 1);
+      y = dt.getUTCFullYear(); m = dt.getUTCMonth() + 1; d = dt.getUTCDate();
+    }
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  // Inicio del DÍA OPERATIVO en ART (6 AM) como ISO/UTC. Espejo de
+  // startOfOperationalDayART() de index.html. BUG "a las 00 se cierran las cuentas
+  // de los cadetes en el panel del encargado": _updateFleet/_updateSidebar/
+  // _openCadeteDetail filtraban created_at >= medianoche calendario local, así a las
+  // 00:00 ART los pedidos de la noche (19:00–23:59 de ayer) quedaban afuera y la
+  // rendición/lista del cadete se vaciaba. El día operativo arranca 6 AM: si ahora es
+  // antes de las 6 AM, arrancó AYER a las 6 AM.
+  function _startOfOperationalDayART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    const y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10) % 24;
+    let base = new Date(Date.UTC(y, m - 1, d));
+    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000);
+    const yy = base.getUTCFullYear();
+    const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(base.getUTCDate()).padStart(2, '0');
+    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString();
+  }
 
   // 2a: cierre forzado de turno desde el admin (solo el encargado).
   // Idempotente: si ya hay settlement (driver_id, date, shift), avisa y no duplica.
@@ -2427,7 +2716,7 @@
       _showToast('Elegí un turno específico (mediodía/noche) antes de cerrar');
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = _operationalDateART();
     if (!confirm(`¿Cerrar turno ${shift} de ${cadete.name} con ${delivered.length} entregas?\n\nBalance: ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`)) return;
 
     // Verificar duplicado
@@ -2510,6 +2799,57 @@
     _showToast(`Zona ${zone.name} asignada (${zone.surcharge >= 0 ? '+' : ''}$${zone.surcharge})`);
   }
 
+  // Sprint 5 — Vespa "actúa": sugiere zona usando sus lecciones + historial del
+  // cliente (edge function vespa-resolve). El encargado aprueba con 1 toque.
+  // - apply_zone: Vespa propone una zona concreta → confirmar → set zona.
+  // - retry_geocode: Vespa reformatea la dirección → confirmar → update address
+  //   (el trigger C6 re-geocodifica solo).
+  // - ask_customer / baja confianza: solo informa, el encargado decide.
+  async function _vespaSuggestZone(orderId) {
+    // v3 corre en Opus con thinking: la respuesta puede tardar 30-60s
+    _showToast('🐝 Vespa analizando… (puede tardar hasta 1 minuto)');
+    let data;
+    try {
+      const resp = await _db.functions.invoke('vespa-resolve', { body: { order_id: orderId } });
+      if (resp.error) throw resp.error;
+      data = resp.data;
+    } catch (e) {
+      _showToast('🐝 Vespa: error — ' + (e?.message || e));
+      return;
+    }
+    const s = data && data.suggestion;
+    const suggId = data && data.suggestion_id;
+    if (!s) { _showToast('🐝 Vespa no pudo sugerir'); return; }
+    const conf = Math.round((Number(s.confidence) || 0) * 100);
+    // Vespa v3: observación de recorrido/prioridad (ingeniera de tránsito)
+    const prio = s.priority_note ? `\n\n🛵 Recorrido: ${s.priority_note}` : '';
+
+    try {
+    if (s.recommended_action === 'apply_zone' && s.suggested_zone_id) {
+      const ok = confirm(`🐝 Vespa sugiere zona: ${s.zone_name || '?'} (confianza ${conf}%)\n\n"${s.reasoning}"${prio}\n\n¿Aplicar esta zona? (Vespa aprende de tu respuesta)`);
+      // v2 feedback: el RPC aplica la zona Y confirma las lecciones que Vespa usó.
+      if (suggId) await _rpcResolveSuggestion(suggId, ok, ok ? s.suggested_zone_id : null);
+      else if (ok) {
+        const { error } = await _db.from('orders').update({ delivery_zone_id: s.suggested_zone_id }).eq('id', orderId);
+        if (error) throw error;
+      }
+      _showToast(ok ? `Zona ${s.zone_name} aplicada — Vespa aprendió 👍` : 'Descartada — Vespa lo tendrá en cuenta');
+    } else if (s.recommended_action === 'retry_geocode' && s.reformatted_address) {
+      const ok = confirm(`🐝 Vespa (confianza ${conf}%): "${s.reasoning}"${prio}\n\nReformatear la dirección a:\n"${s.reformatted_address}"\ny reintentar la ubicación automática?`);
+      if (!ok) { if (suggId) await _rpcResolveSuggestion(suggId, false, null); _showToast('Descartada'); return; }
+      const { error } = await _db.from('orders').update({ delivery_address: s.reformatted_address }).eq('id', orderId);
+      if (error) { _showToast('Error: ' + error.message); return; }
+      if (suggId) await _rpcResolveSuggestion(suggId, true, null); // confirma lecciones, sin zona
+      _showToast('Dirección reformateada — recalculando zona…');
+    } else {
+      // ask_customer o baja confianza: informar, no tocar (queda pendiente para revisar)
+      alert(`🐝 Vespa (confianza ${conf}%):\n\n"${s.reasoning}"${prio}${s.reformatted_address ? `\n\nSugerencia de dirección: "${s.reformatted_address}"` : ''}\n\nNo hay seguridad para asignar zona sola — conviene que lo revises o le preguntes la altura al cliente.`);
+    }
+    } catch (e) {
+      _showToast('🐝 Error: ' + (e?.message || e));
+    }
+  }
+
   // Helper local: zona desde coords (mismo algoritmo que Caja-09)
   function _detectZoneFromCoords(lat, lng) {
     if (lat == null || lng == null) return null;
@@ -2527,6 +2867,57 @@
     const dLng = toRad(lng2 - lng1);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // Capa 4 — rumbo (bearing) inicial de A→B en grados [0,360), 0 = norte, 90 = este.
+  function _bearingDeg(lat1, lng1, lat2, lng2) {
+    const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+    const dLng = toRad(lng2 - lng1);
+    const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+              Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  // Capa 4 — estado de movimiento + rumbo del cadete con smoothing (Ajuste 1, histéresis).
+  // Mantiene un buffer de los últimos HEADING_HISTORY puntos (=3 deltas) por cadete:
+  //  • beak  si ≥2 de los 3 deltas se movieron ≥MOVE_MIN_M (6m)
+  //  • círculo si 0 de los 3 deltas se movió ≥6m
+  //  • zona intermedia (exactamente 1) → mantiene el estado previo (anti-parpadeo)
+  // Con <3 deltas (cadete recién logueado) usa el umbral simple MOVE_SIMPLE_M (8m).
+  // El rumbo es el bearing del delta significativo más reciente.
+  function _headingState(id, lat, lng) {
+    let h = _cadetePosHistory[id];
+    if (!h) { h = _cadetePosHistory[id] = { pts: [], moving: false, heading: 0 }; }
+    const pts = h.pts;
+    const last = pts[pts.length - 1];
+    // Solo agregamos lecturas nuevas (coords distintas a la última); si el cadete está
+    // parado, staff devuelve las mismas coords cada 8s y no tiene sentido duplicarlas.
+    if (!last || last.lat !== lat || last.lng !== lng) {
+      pts.push({ lat, lng });
+      if (pts.length > HEADING_HISTORY) pts.shift();
+    }
+    if (pts.length < 2) { h.moving = false; return h; }
+    const deltas = [];
+    for (let i = 1; i < pts.length; i++) {
+      deltas.push({
+        d: _haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng),
+        brg: _bearingDeg(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng)
+      });
+    }
+    // Rumbo = bearing del delta significativo más reciente
+    for (let i = deltas.length - 1; i >= 0; i--) {
+      if (deltas[i].d >= MOVE_MIN_M) { h.heading = deltas[i].brg; break; }
+    }
+    if (deltas.length < 3) { // lógica simple, todavía sin histéresis completa
+      h.moving = deltas[deltas.length - 1].d >= MOVE_SIMPLE_M;
+      return h;
+    }
+    const moved = deltas.filter(x => x.d >= MOVE_MIN_M).length;
+    if (moved >= 2) h.moving = true;
+    else if (moved === 0) h.moving = false;
+    // moved === 1 → mantener h.moving previo (smoothing)
+    return h;
   }
 
   function _payCategory(method) {
@@ -2594,20 +2985,23 @@
   }
 
   async function _loadVespaData() {
-    const [cmds, lessons, corrections, questions] = await Promise.all([
+    const [cmds, lessons, corrections, questions, suggestions] = await Promise.all([
       _db.from('vespa_commandments').select('*')
         .eq('is_active', true).order('priority', { ascending: false }),
       _db.from('vespa_lessons').select('*')
         .eq('is_active', true).order('confidence', { ascending: false }),
-      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,staff:corrected_by(name)')
+      _db.from('vespa_corrections').select('id,skill_type,entity_type,entity_id,field_name,corrected_by,corrected_at,context,processed,triage_action,triage_reasoning,staff:corrected_by(name)')
         .order('corrected_at', { ascending: false }).limit(50),
       _db.from('vespa_questions').select('*')
-        .eq('status', 'pending').order('created_at')
+        .eq('status', 'pending').order('created_at'),
+      _db.from('vespa_suggestions').select('*, orders(order_number, delivery_address)')
+        .eq('status', 'pending').order('created_at', { ascending: false }).limit(50)
     ]);
     _vespaData.commandments = cmds.data || [];
     _vespaData.lessons = lessons.data || [];
     _vespaData.corrections = corrections.data || [];
     _vespaData.questions = questions.data || [];
+    _vespaData.suggestions = suggestions.data || [];
     _updateVespaSubTabLabels();
   }
 
@@ -2620,13 +3014,14 @@
     set('lecciones',    '📚 Lecciones',    _vespaData.lessons.length);
     set('correcciones', '🔧 Correcciones', _vespaData.corrections.length);
     set('preguntas',    '❓ Preguntas',    _vespaData.questions.length);
+    set('sugerencias',  '🐝 Sugerencias',  _vespaData.suggestions.length);
   }
 
   function _switchVespaSubTab(sub) {
     _vespaSubTab = sub;
     document.querySelectorAll('[data-vespa-tab]').forEach(b =>
       b.classList.toggle('active', b.dataset.vespaTab === sub));
-    ['mandamientos','lecciones','correcciones','preguntas'].forEach(s => {
+    ['mandamientos','lecciones','correcciones','preguntas','sugerencias'].forEach(s => {
       const el = document.getElementById(`vespa-${s}-content`);
       if (el) el.classList.toggle('hidden', s !== sub);
     });
@@ -2634,6 +3029,88 @@
     else if (sub === 'lecciones') _renderVespaLessons();
     else if (sub === 'correcciones') _renderVespaCorrections();
     else if (sub === 'preguntas') _renderVespaQuestions();
+    else if (sub === 'sugerencias') _renderVespaSuggestions();
+  }
+
+  // Sprint 5 v2: sugerencias de Vespa (del pipeline automático o del botón) pendientes
+  // de revisar. Aceptar/Rechazar pasa por el RPC vespa_resolve_suggestion (aplica zona/
+  // reformateo + ajusta la confianza de las lecciones que Vespa usó → se afina sola).
+  function _renderVespaSuggestions() {
+    const container = document.getElementById('vespa-sugerencias-content');
+    if (!container) return;
+    const list = _vespaData.suggestions || [];
+    if (!list.length) {
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin sugerencias pendientes. Vespa propone solo cuando una dirección falla la ubicación automática (o desde el botón 🐝 en un pedido).</div>';
+      return;
+    }
+    container.innerHTML = list.map(s => {
+      const conf = Math.round((Number(s.confidence) || 0) * 100);
+      const ord = s.orders || {};
+      const actLabel = s.recommended_action === 'apply_zone' ? `Aplicar zona: <b>${_vespaEsc(s.zone_name || '?')}</b>`
+                     : s.recommended_action === 'retry_geocode' ? `Reformatear a: <b>${_vespaEsc(s.reformatted_address || '?')}</b>`
+                     : 'Revisar / preguntar al cliente';
+      const srcBadge = s.source === 'auto' ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">auto</span>' : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-600/40 text-slate-300">manual</span>';
+      return `
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10 mb-2">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-sm font-semibold text-slate-200">#${ord.order_number || '?'}</span>
+            ${srcBadge}
+            <span class="text-[10px] text-slate-500">confianza ${conf}%</span>
+          </div>
+          <div class="text-xs text-slate-400 mb-1">📍 ${_vespaEsc(ord.delivery_address || '(sin dirección)')}</div>
+          <div class="text-sm text-amber-200 mb-1">🐝 ${actLabel}</div>
+          <div class="text-xs text-slate-300 italic mb-2">"${_vespaEsc(s.reasoning || '')}"</div>
+          ${s.priority_note ? `<div class="text-xs text-cyan-300 mb-2">🛵 ${_vespaEsc(s.priority_note)}</div>` : ''}
+          <div class="flex gap-2">
+            <button data-sugg-ok="${s.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Aceptar</button>
+            <button data-sugg-no="${s.id}" class="text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold">✗ Rechazar</button>
+          </div>
+        </div>`;
+    }).join('');
+    container.querySelectorAll('[data-sugg-ok]').forEach(el =>
+      el.addEventListener('click', () => _resolvePendingSugg(el.dataset.suggOk, true)));
+    container.querySelectorAll('[data-sugg-no]').forEach(el =>
+      el.addEventListener('click', () => _resolvePendingSugg(el.dataset.suggNo, false)));
+  }
+
+  // El RPC devuelve jsonb: {ok:true} o {error:'not_found'|'already_resolved'}.
+  // Esos errores "blandos" llegan como HTTP 200 — si no se inspecciona data,
+  // un fallo se disfraza de éxito (fail-open) y el botón parece muerto.
+  async function _rpcResolveSuggestion(suggId, accept, zoneId) {
+    const { data, error } = await _db.rpc('vespa_resolve_suggestion',
+      { p_suggestion_id: suggId, p_accept: accept, p_zone_id: zoneId, p_resolved_by: _session?.id || null });
+    if (error) throw error;
+    if (data && data.error === 'already_resolved') throw new Error('Esa sugerencia ya estaba resuelta — actualizo la lista');
+    if (data && data.error) throw new Error('Vespa: ' + data.error);
+    return data;
+  }
+
+  async function _resolvePendingSugg(suggId, accept) {
+    const sg = (_vespaData.suggestions || []).find(x => x.id === suggId);
+    if (!sg) return;
+    // feedback inmediato: botones deshabilitados mientras la llamada está en vuelo
+    const btns = document.querySelectorAll(`[data-sugg-ok="${suggId}"],[data-sugg-no="${suggId}"]`);
+    btns.forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+    const clicked = document.querySelector(`[data-sugg-${accept ? 'ok' : 'no'}="${suggId}"]`);
+    if (clicked) clicked.textContent = accept ? '⏳ Aplicando…' : '⏳ Rechazando…';
+    try {
+      if (accept && sg.recommended_action === 'retry_geocode' && sg.reformatted_address) {
+        // reformatear la dirección (dispara el trigger C6 que re-geocodifica) + confirmar lecciones
+        const { error } = await _db.from('orders').update({ delivery_address: sg.reformatted_address }).eq('id', sg.order_id);
+        if (error) throw error;
+        await _rpcResolveSuggestion(suggId, true, null);
+      } else {
+        await _rpcResolveSuggestion(suggId, accept, accept ? sg.suggested_zone_id : null);
+      }
+      _showToast(accept ? 'Aplicado — Vespa aprendió 👍' : 'Rechazado — Vespa lo tendrá en cuenta');
+    } catch (e) {
+      _showToast('Error: ' + (e?.message || e));
+      btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-50'); });
+    }
+    // refrescar siempre: si estaba already_resolved, la card desaparece acá
+    await _loadVespaData();
+    _switchVespaSubTab('sugerencias');
+    _updateVespaBadge();
   }
 
   function _renderVespaCommandments() {
@@ -2692,6 +3169,17 @@
     }).join('');
   }
 
+  // Vespa v3: etiqueta legible de la decisión del triage de cada corrección
+  function _vespaTriageLabel(action) {
+    return {
+      'ASK': '❓ preguntó',
+      'SILENT_CONFIRM': '🤫 confirmó solo',
+      'SILENT_LEARN': '💡 aprendió solo',
+      'SKIP': '— sin valor',
+      'ASK_SUPPRESSED': '🔕 pregunta contenida'
+    }[action] || action;
+  }
+
   function _renderVespaCorrections() {
     const container = document.getElementById('vespa-correcciones-content');
     if (!container) return;
@@ -2716,6 +3204,7 @@
             Campo <span class="text-amber-300">${_vespaEsc(c.field_name)}</span> ·
             por <span class="text-blue-300">${_vespaEsc(byName)}</span> ·
             ${c.processed ? '<span class="text-emerald-400">✓ procesado</span>' : '<span class="text-slate-500">⏳ pendiente</span>'}
+            ${c.triage_action ? ` · <span class="${c.triage_action === 'ASK' ? 'text-amber-300' : 'text-cyan-300'}" title="${_vespaEsc(c.triage_reasoning || '')}">${_vespaEsc(_vespaTriageLabel(c.triage_action))}</span>` : ''}
           </div>
           <div class="text-slate-500 mt-1 truncate" title="${_vespaEsc(addr)}">${_vespaEsc(addr)}</div>
         </div>`;
@@ -2726,13 +3215,13 @@
     const container = document.getElementById('vespa-preguntas-content');
     if (!container) return;
     if (!_vespaData.questions.length) {
-      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Vespa todavía no tiene preguntas pendientes. Cuando vea correcciones que no entienda, te va a preguntar acá.</div>';
+      container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin preguntas pendientes. Vespa v3 solo pregunta cuando algo no cierra: una zona que no se tomó, algo que contradice lo que aprendió, o una excepción genuina. El resto lo aprende sola (mirá la tab Correcciones).</div>';
       return;
     }
     container.innerHTML = _vespaData.questions.map(q => `
       <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
         <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
-        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta..." class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
+        <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta... (Enter envía)" class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
         <div class="flex gap-2 justify-end">
           <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
           <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
@@ -2741,21 +3230,42 @@
     container.querySelectorAll('[data-q-action]').forEach(btn => {
       btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
     });
+    // "la tecla de responder": Enter envía (Shift+Enter hace salto de línea)
+    container.querySelectorAll('[data-q-answer]').forEach(ta => {
+      ta.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          _handleVespaQuestionAction(ta.dataset.qAnswer, 'answer');
+        }
+      });
+    });
   }
 
   async function _handleVespaQuestionAction(qId, action) {
     const textarea = document.querySelector(`[data-q-answer="${qId}"]`);
     const answer = (textarea?.value || '').trim();
     if (action === 'answer' && !answer) {
-      alert('Escribí una respuesta antes de enviar.');
+      _showToast('Escribí una respuesta antes de enviar.');
+      textarea?.focus();
       return;
     }
+    // feedback inmediato: deshabilitar mientras la llamada está en vuelo
+    const btns = document.querySelectorAll(`[data-q-action][data-q-id="${qId}"]`);
+    btns.forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+    const clicked = document.querySelector(`[data-q-action="${action}"][data-q-id="${qId}"]`);
+    if (clicked) clicked.textContent = '⏳ Enviando…';
     const update = action === 'dismiss'
       ? { status: 'dismissed', answered_at: new Date().toISOString(), answered_by: _session?.id || null }
       : { status: 'answered', answer_text: answer, answered_at: new Date().toISOString(), answered_by: _session?.id || null };
-    const { error } = await _db.from('vespa_questions').update(update).eq('id', qId);
+    // .select() para saber si REALMENTE se actualizó una fila: con RLS o pregunta
+    // ya resuelta, el UPDATE matchea 0 filas SIN error — sin esto se mostraba
+    // "Respuesta enviada" sin haber guardado nada (fail-open).
+    const { data, error } = await _db.from('vespa_questions')
+      .update(update).eq('id', qId).eq('status', 'pending').select('id');
     if (error) {
       _showToast('Error al responder: ' + error.message);
+      btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-50'); });
+      if (clicked) clicked.textContent = action === 'answer' ? 'Responder' : 'Descartar';
       return;
     }
     // Sprint 4.1 — feedback UX: confirmar acción ANTES de refrescar la lista.
@@ -2763,7 +3273,9 @@
     // RLS (Migration 49 fix), pero la pregunta desapareció visualmente del array
     // post-_loadVespaData (porque seguía pending, no respondida... bug confuso).
     // Toast explícito elimina la ambigüedad.
-    if (action === 'answer') {
+    if (!data || !data.length) {
+      _showToast('No se guardó: la pregunta ya no estaba pendiente. Actualizo la lista.');
+    } else if (action === 'answer') {
       _showToast('Respuesta enviada · Vespa está aprendiendo...');
     } else {
       _showToast('Pregunta descartada');
@@ -2775,10 +3287,11 @@
 
   async function _updateVespaBadge() {
     try {
-      const { count } = await _db.from('vespa_questions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending');
-      _vespaPendingCount = count || 0;
+      const [{ count: q }, { count: sg }] = await Promise.all([
+        _db.from('vespa_questions').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        _db.from('vespa_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending')
+      ]);
+      _vespaPendingCount = (q || 0) + (sg || 0);
       const badge = document.getElementById('vespa-badge');
       if (badge) {
         if (_vespaPendingCount > 0) {
@@ -2796,5 +3309,142 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone };
+  // ─── Sprint 6.1: Panel "Mis cadetes" (gestión de la flota del merchant) ─────
+  let _cadetesBizId = null;
+  const _cadInputCss = 'width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.55rem .7rem;color:#e5e7eb;font-size:.9rem;margin-bottom:.5rem';
+
+  async function _initCadetesTab() {
+    document.getElementById('enc-cadetes-panel')?.classList.remove('hidden');
+    await _renderCadetesTab();
+  }
+
+  async function _renderCadetesTab() {
+    const panel = document.getElementById('enc-cadetes-panel');
+    if (!panel) return;
+    panel.innerHTML = '<div style="color:#9ca3af;padding:1rem">Cargando cadetes…</div>';
+    if (!_cadetesBizId) {
+      const { data: me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+      _cadetesBizId = me?.business_id || null;
+    }
+    let q = _db.from('staff').select('id, name, phone, role, is_active, pin_hash, business_id').eq('role', 'cadete');
+    if (_cadetesBizId) q = q.eq('business_id', _cadetesBizId);
+    const { data: cadetes, error } = await q.order('name');
+    if (error) { panel.innerHTML = `<div style="color:#ef4444;padding:1rem">Error: ${_esc(error.message)}</div>`; return; }
+    const activos = (cadetes || []).filter(c => c.is_active !== false);
+    const inactivos = (cadetes || []).filter(c => c.is_active === false);
+    const row = c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
+        <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
+        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
+        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
+      </div>`;
+    panel.innerHTML = `<div style="max-width:560px;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+          <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
+          <span style="font-size:.8rem;color:#9ca3af">${activos.length} activo${activos.length === 1 ? '' : 's'}</span>
+        </div>
+        ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
+        <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
+        ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
+          <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
+      </div>`;
+  }
+
+  function _cadeteModal(innerHtml) {
+    let m = document.getElementById('enc-cadete-modal');
+    if (!m) { m = document.createElement('div'); m.id = 'enc-cadete-modal'; m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem'; m.addEventListener('click', e => { if (e.target === m) m.remove(); }); document.body.appendChild(m); }
+    m.innerHTML = `<div style="background:#16161e;border:1px solid #262633;border-radius:1rem;padding:1.25rem;max-width:380px;width:100%">${innerHtml}</div>`;
+  }
+  function _cadeteCloseModal() { document.getElementById('enc-cadete-modal')?.remove(); }
+
+  function _cadeteAdd() {
+    _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.75rem">Agregar cadete</h3>
+      <label style="font-size:.75rem;color:#9ca3af">Nombre *</label><input id="cad-add-name" style="${_cadInputCss}" placeholder="Ej: Genesis">
+      <label style="font-size:.75rem;color:#9ca3af">Teléfono *</label><input id="cad-add-phone" inputmode="numeric" style="${_cadInputCss}" placeholder="2302...">
+      <label style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;font-size:.85rem"><input type="checkbox" id="cad-add-haspin" onchange="document.getElementById('cad-add-pinwrap').style.display=this.checked?'block':'none'"> ¿Requiere PIN para entrar?</label>
+      <div id="cad-add-pinwrap" style="display:none"><label style="font-size:.75rem;color:#9ca3af">PIN (4 dígitos)</label><input id="cad-add-pin" inputmode="numeric" maxlength="4" style="${_cadInputCss}" placeholder="••••"></div>
+      <div id="cad-add-err" style="color:#ef4444;font-size:.78rem;min-height:1rem"></div>
+      <div style="display:flex;gap:.5rem;margin-top:.25rem"><button onclick="EncargadoModule._cadeteCloseModal()" style="flex:1;padding:.6rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Cancelar</button><button onclick="EncargadoModule._cadeteSaveNew()" style="flex:1;padding:.6rem;border:none;border-radius:.6rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar</button></div>`);
+  }
+
+  async function _cadeteSaveNew() {
+    const name = (document.getElementById('cad-add-name').value || '').trim();
+    const phone = (document.getElementById('cad-add-phone').value || '').replace(/\D/g, '');
+    const hasPin = document.getElementById('cad-add-haspin').checked;
+    const pin = (document.getElementById('cad-add-pin')?.value || '').trim();
+    const err = document.getElementById('cad-add-err');
+    if (!name) { err.textContent = 'Falta el nombre.'; return; }
+    if (phone.length < 8) { err.textContent = 'Teléfono inválido (8+ dígitos).'; return; }
+    if (hasPin && !/^\d{4}$/.test(pin)) { err.textContent = 'El PIN debe ser de 4 dígitos.'; return; }
+    const { data: dup } = await _db.from('staff').select('id').eq('phone', phone).maybeSingle();
+    if (dup) { err.textContent = 'Ya existe un staff con ese teléfono.'; return; }
+    const pin_hash = hasPin ? await window.__hashPin(pin) : null;
+    const payload = { name, phone, role: 'cadete', is_active: true, pin_hash };
+    if (_cadetesBizId) payload.business_id = _cadetesBizId;
+    const { error } = await _db.from('staff').insert(payload);
+    if (error) { err.textContent = 'Error: ' + error.message; return; }
+    _cadeteCloseModal(); window.showToast?.('Cadete agregado', 'success'); await _renderCadetesTab();
+  }
+
+  async function _cadeteEdit(id) {
+    const { data: c } = await _db.from('staff').select('id, name, phone, pin_hash, is_active').eq('id', id).maybeSingle();
+    if (!c) return;
+    _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.75rem">Editar — ${_esc(c.name)}</h3>
+      <label style="font-size:.75rem;color:#9ca3af">Nombre</label><input id="cad-ed-name" style="${_cadInputCss}" value="${_esc(c.name || '')}">
+      <label style="font-size:.75rem;color:#9ca3af">Teléfono</label><input id="cad-ed-phone" inputmode="numeric" style="${_cadInputCss}" value="${_esc(c.phone || '')}">
+      <div style="font-size:.78rem;color:#9ca3af;margin:.4rem 0">PIN: <b style="color:${c.pin_hash ? '#fbbf24' : '#4ade80'}">${c.pin_hash ? 'activado 🔒' : 'sin PIN'}</b></div>
+      <div id="cad-ed-err" style="color:#ef4444;font-size:.78rem;min-height:1rem"></div>
+      <div style="display:flex;flex-direction:column;gap:.4rem">
+        <button onclick="EncargadoModule._cadeteSaveEdit('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar cambios</button>
+        <button onclick="EncargadoModule._cadeteResetPin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">🔑 ${c.pin_hash ? 'Resetear' : 'Asignar'} PIN</button>
+        ${c.pin_hash ? `<button onclick="EncargadoModule._cadeteRemovePin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Quitar PIN</button>` : ''}
+        <button onclick="EncargadoModule._cadeteDeactivate('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#7f1d1d;color:#fff;cursor:pointer">Desactivar cadete</button>
+        <button onclick="EncargadoModule._cadeteCloseModal()" style="padding:.55rem;border:none;border-radius:.6rem;background:transparent;color:#9ca3af;cursor:pointer">Cerrar</button>
+      </div>`);
+  }
+
+  async function _cadeteSaveEdit(id) {
+    const name = (document.getElementById('cad-ed-name').value || '').trim();
+    const phone = (document.getElementById('cad-ed-phone').value || '').replace(/\D/g, '');
+    const err = document.getElementById('cad-ed-err');
+    if (!name) { err.textContent = 'Falta el nombre.'; return; }
+    if (phone.length < 8) { err.textContent = 'Teléfono inválido.'; return; }
+    const { data: dup } = await _db.from('staff').select('id').eq('phone', phone).neq('id', id).maybeSingle();
+    if (dup) { err.textContent = 'Otro staff ya tiene ese teléfono.'; return; }
+    const { error } = await _db.from('staff').update({ name, phone }).eq('id', id);
+    if (error) { err.textContent = 'Error: ' + error.message; return; }
+    _cadeteCloseModal(); window.showToast?.('Cadete actualizado', 'success'); await _renderCadetesTab();
+  }
+
+  async function _cadeteResetPin(id) {
+    const pin = (window.prompt('Nuevo PIN de 4 dígitos para el cadete:') || '').trim();
+    if (!pin) return;
+    if (!/^\d{4}$/.test(pin)) { window.showToast?.('El PIN debe ser de 4 dígitos', 'error'); return; }
+    const pin_hash = await window.__hashPin(pin);
+    const { error } = await _db.from('staff').update({ pin_hash }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('PIN actualizado', 'success'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteRemovePin(id) {
+    if (!window.confirm('¿Quitar el PIN de este cadete? Va a entrar solo con el teléfono.')) return;
+    const { error } = await _db.from('staff').update({ pin_hash: null }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('PIN quitado', 'success'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteDeactivate(id) {
+    if (!window.confirm('¿Desactivar este cadete? No va a poder entrar (no se borra).')) return;
+    const { error } = await _db.from('staff').update({ is_active: false }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('Cadete desactivado', 'info'); _cadeteCloseModal(); await _renderCadetesTab();
+  }
+
+  async function _cadeteReactivate(id) {
+    const { error } = await _db.from('staff').update({ is_active: true }).eq('id', id);
+    if (error) { window.showToast?.('Error: ' + error.message, 'error'); return; }
+    window.showToast?.('Cadete reactivado', 'success'); await _renderCadetesTab();
+  }
+
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
+    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
 })(window);

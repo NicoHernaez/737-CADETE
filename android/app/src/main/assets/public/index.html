@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-03-v53">
+    <meta name="build-id" content="2026-06-15-v79">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -440,6 +440,29 @@
                     <button class="keypad-btn" data-digit="0">0</button>
                     <button class="keypad-btn backspace" data-action="back">⌫</button>
                 </div>
+                <button id="btn-forgot-pin" class="hidden w-full text-center text-xs text-slate-400 hover:text-white mt-4 underline">¿Olvidaste tu PIN?</button>
+            </div>
+
+            <div id="step-forgot" class="hidden">
+                <button id="btn-forgot-back" class="text-slate-400 hover:text-white text-sm mb-3">← Volver</button>
+                <p class="text-sm text-slate-300 mb-3">Te enviamos un link a tu email para resetear el PIN.</p>
+                <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Email</label>
+                <input id="input-forgot-email" type="email" autocomplete="email" placeholder="tu@email.com" class="input-dark w-full px-4 py-3 rounded-lg">
+                <button id="btn-forgot-send" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-4">Enviar link</button>
+                <p id="forgot-msg" class="text-xs text-slate-400 mt-3 hidden"></p>
+            </div>
+
+            <div id="step-reset" class="hidden">
+                <p class="text-sm text-slate-300 mb-1" id="reset-greeting">Elegí tu nuevo PIN</p>
+                <p id="reset-error" class="text-xs text-red-400 mb-2 hidden"></p>
+                <div id="reset-form">
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-2">Nuevo PIN (4 dígitos)</label>
+                    <input id="input-reset-pin" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-3">Confirmar PIN</label>
+                    <input id="input-reset-pin2" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+                    <button id="btn-reset-save" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-4">Guardar PIN</button>
+                </div>
+                <button id="btn-reset-tologin" class="hidden w-full text-center text-sm text-blue-400 mt-3">Ir al login</button>
             </div>
         </div>
 
@@ -488,6 +511,17 @@
                     <div class="text-sm font-semibold text-emerald-300">Estás en la zona de entrega</div>
                     <div class="text-xs text-emerald-300/70" id="geo-banner-sub">Se confirmará automáticamente al alejarte</div>
                 </div>
+            </div>
+        </div>
+
+        <!-- GPS impreciso (ubicación aproximada en vez de precisa) -->
+        <div id="gps-coarse-banner" class="hidden">
+            <div class="geo-banner" style="background:rgba(245,158,11,0.12);border-color:#f59e0b">
+                <div class="flex-1">
+                    <div class="text-sm font-semibold text-amber-300">⚠️ Ubicación imprecisa</div>
+                    <div class="text-xs text-amber-200/80">Tu GPS está en modo aproximado. El auto-entregado y la moto en vivo no funcionan así. Activá <b>Ubicación precisa</b>.</div>
+                </div>
+                <button onclick="openLocationSettings()" class="bg-amber-500 text-black text-xs font-bold px-3 py-2 rounded-lg whitespace-nowrap">Ajustes</button>
             </div>
         </div>
 
@@ -615,6 +649,11 @@
             <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
                 📋 Mis cierres (30 días)
             </button>
+            <!-- Sprint 5 v2: descargar mapa de GP para navegar offline (tocar en WiFi antes de salir) -->
+            <button id="btn-download-map" onclick="downloadGpMapTiles()" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm">
+                📥 Descargar mapa de GP (offline)
+            </button>
+            <p id="map-download-progress" class="text-[11px] text-slate-400 text-center mt-1 hidden"></p>
         </section>
 
         <!-- Sección TODOS LOS CADETES (solo Encargado) -->
@@ -688,6 +727,7 @@
                 <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
                 <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
                 <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
+                <button data-enc-tab="cadetes" class="enc-tab">👥 Cadetes</button>
                 <button data-enc-tab="vespa" class="enc-tab" style="position:relative">🐝 Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
@@ -859,6 +899,7 @@
         </div>
 
         <!-- Vespa panel (Sprint 4 MVP - skill 1: zones/addresses) -->
+        <div id="enc-cadetes-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400"></div>
         <div id="enc-vespa-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
             <div class="flex items-center gap-2 mb-3 flex-wrap">
                 <h3 class="text-base font-bold text-white">🐝 Vespa</h3>
@@ -871,15 +912,17 @@
                 <button data-vespa-tab="lecciones" class="heatmap-period-btn">📚 Lecciones</button>
                 <button data-vespa-tab="correcciones" class="heatmap-period-btn">🔧 Correcciones</button>
                 <button data-vespa-tab="preguntas" class="heatmap-period-btn">❓ Preguntas</button>
+                <button data-vespa-tab="sugerencias" class="heatmap-period-btn">🐝 Sugerencias</button>
             </div>
             <div id="vespa-mandamientos-content"></div>
             <div id="vespa-lecciones-content" class="hidden"></div>
             <div id="vespa-correcciones-content" class="hidden"></div>
             <div id="vespa-preguntas-content" class="hidden"></div>
+            <div id="vespa-sugerencias-content" class="hidden"></div>
         </div>
 
         <!-- Cadete settlement detail panel (overlay on map) -->
-        <div id="enc-cadete-detail" class="hidden" style="position:absolute;top:40px;left:16px;z-index:500;width:380px;max-height:calc(100vh - 60px);overflow-y:auto;background:#101016;border:1px solid rgba(255,255,255,0.12);border-radius:1rem;box-shadow:0 8px 40px rgba(0,0,0,0.6)">
+        <div id="enc-cadete-detail" class="hidden" style="position:absolute;top:40px;left:16px;z-index:500;width:440px;min-width:340px;max-width:80vw;resize:horizontal;max-height:calc(100vh - 60px);overflow:auto;background:#101016;border:1px solid rgba(255,255,255,0.12);border-radius:1rem;box-shadow:0 8px 40px rgba(0,0,0,0.6)">
             <div class="p-4">
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-3">
@@ -1194,19 +1237,33 @@ btnNextPhone.addEventListener('click', async () => {
 
         state.staffCandidate = staff;
 
-        if (!staff.pin_hash) {
-            // Sin PIN → login directo
+        // Sprint 6.1: política de PIN por rol.
+        //  - Encargado/a: SIEMPRE pide PIN (accede a audit, settlements, datos sensibles).
+        //    Sin pin_hash configurado → bloquear (no login directo).
+        //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activó.
+        const isEncargadoRole = ['encargado', 'encargada'].includes(staffRoleLower);
+
+        if (isEncargadoRole && !staff.pin_hash) {
+            showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
+            return;
+        }
+
+        if (!isEncargadoRole && !staff.pin_hash) {
+            // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
             state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
         }
 
+        // Resto → pedir PIN (cadete con PIN activado, o cualquier encargado/a)
         state.pinDraft = '';
         renderPinDots();
         pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
         stepPhone.classList.add('hidden');
         stepPin.classList.remove('hidden');
+        // Sprint 6.1: link "¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
+        document.getElementById('btn-forgot-pin')?.classList.toggle('hidden', !isEncargadoRole);
     } catch (err) {
         console.error('[login] phone lookup', err);
         showToast('Error de conexión. Probá de nuevo.', 'error');
@@ -1225,6 +1282,70 @@ document.getElementById('btn-back-phone').addEventListener('click', () => {
     inputPhone.focus();
 });
 
+// ─── Sprint 6.1: recuperación de PIN por email (solo encargados) ───────────────
+(function initPinRecovery() {
+    const stepForgot = document.getElementById('step-forgot');
+    const stepReset = document.getElementById('step-reset');
+
+    document.getElementById('btn-forgot-pin')?.addEventListener('click', () => {
+        stepPin.classList.add('hidden');
+        stepForgot.classList.remove('hidden');
+        const em = document.getElementById('input-forgot-email');
+        em.value = ''; em.focus();
+        document.getElementById('forgot-msg').classList.add('hidden');
+        const sendBtn = document.getElementById('btn-forgot-send');
+        sendBtn.disabled = false; sendBtn.textContent = 'Enviar link';
+    });
+    document.getElementById('btn-forgot-back')?.addEventListener('click', () => {
+        stepForgot.classList.add('hidden');
+        stepPin.classList.remove('hidden');
+    });
+    document.getElementById('btn-forgot-send')?.addEventListener('click', async () => {
+        const email = (document.getElementById('input-forgot-email').value || '').trim();
+        const msg = document.getElementById('forgot-msg');
+        const btn = document.getElementById('btn-forgot-send');
+        btn.disabled = true; btn.textContent = 'Enviando…';
+        // Backend hoy NO manda email real (// TODO Resend); igual graba el token.
+        try { await db.functions.invoke('pin-recovery-request', { body: { email } }); } catch (_) {}
+        // Mensaje genérico SIEMPRE (no revela si el email existe).
+        msg.textContent = 'Si tu email está registrado, te enviamos un link para resetear el PIN.';
+        msg.classList.remove('hidden');
+        btn.textContent = 'Enviado';
+    });
+
+    // Reset por token del email: /?pin_reset=<token>
+    const token = new URLSearchParams(location.search).get('pin_reset');
+    if (token) {
+        stepPhone.classList.add('hidden');
+        stepPin.classList.add('hidden');
+        stepForgot.classList.add('hidden');
+        stepReset.classList.remove('hidden');
+        document.getElementById('btn-reset-tologin')?.addEventListener('click', () => { location.href = location.pathname; });
+        document.getElementById('btn-reset-save')?.addEventListener('click', async () => {
+            const p1 = (document.getElementById('input-reset-pin').value || '').trim();
+            const p2 = (document.getElementById('input-reset-pin2').value || '').trim();
+            const errEl = document.getElementById('reset-error');
+            const show = (t) => { errEl.textContent = t; errEl.classList.remove('hidden'); };
+            if (!/^\d{4}$/.test(p1)) return show('El PIN debe ser de 4 dígitos.');
+            if (p1 !== p2) return show('Los PIN no coinciden.');
+            errEl.classList.add('hidden');
+            const btn = document.getElementById('btn-reset-save'); btn.disabled = true; btn.textContent = 'Guardando…';
+            let resp;
+            try { resp = await db.functions.invoke('pin-recovery-complete', { body: { token, new_pin: p1 } }); }
+            catch (e) { resp = { error: e }; }
+            const data = resp && resp.data;
+            if ((resp && resp.error) || (data && data.error)) {
+                show((data && data.error) ? data.error : 'Link inválido o expirado.');
+                btn.disabled = false; btn.textContent = 'Guardar PIN';
+                return;
+            }
+            document.getElementById('reset-form').classList.add('hidden');
+            document.getElementById('reset-greeting').textContent = 'PIN actualizado. Ya podés ingresar normalmente.';
+            document.getElementById('btn-reset-tologin').classList.remove('hidden');
+        });
+    }
+})();
+
 function renderPinDots() {
     const dots = pinDots.querySelectorAll('.pin-dot');
     dots.forEach((d, i) => d.classList.toggle('filled', i < state.pinDraft.length));
@@ -1234,10 +1355,15 @@ document.querySelectorAll('.keypad-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
         const digit = btn.dataset.digit;
         const action = btn.dataset.action;
-        if (action === 'back') state.pinDraft = state.pinDraft.slice(0, -1);
-        else if (digit && state.pinDraft.length < 4) state.pinDraft += digit;
-        renderPinDots();
-        if (state.pinDraft.length === 4) await verifyPin();
+        if (action === 'back') { state.pinDraft = state.pinDraft.slice(0, -1); renderPinDots(); return; }
+        // Sprint 6.1 fix: verifyPin se dispara SOLO cuando este dígito completa los 4 reales.
+        // Antes se re-disparaba al tocar cualquier tecla con el PIN viejo ya en 4 (lingering por
+        // bfcache al reabrir pestaña) → "entraba solo validando el PIN anterior".
+        if (digit && state.pinDraft.length < 4) {
+            state.pinDraft += digit;
+            renderPinDots();
+            if (state.pinDraft.length === 4) await verifyPin();
+        }
     });
 });
 
@@ -1255,7 +1381,15 @@ async function verifyPin() {
             return;
         }
         state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
+        // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
+        const _isEnc = ['encargado', 'encargada'].includes((staff.role || '').toLowerCase());
+        if (_isEnc) localStorage.removeItem(SESSION_KEY);
+        else localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        // Sprint 6.1 fix: limpiar el PIN tras login exitoso para que no quede cargado en memoria
+        // (bfcache) y no se revalide solo al reabrir la pestaña.
+        state.pinDraft = '';
+        renderPinDots();
         await enterHome();
     } catch (err) {
         console.error('[login] verify', err);
@@ -1263,9 +1397,49 @@ async function verifyPin() {
     }
 }
 
+// ─── Sprint 6.1: email-capture forzado (encargados sin email) ──────────────
+function _showEmailCapture() {
+    let o = document.getElementById('email-capture-overlay');
+    if (!o) { o = document.createElement('div'); o.id = 'email-capture-overlay'; o.style.cssText = 'position:fixed;inset:0;background:#0a0a0f;z-index:3000;display:flex;align-items:center;justify-content:center;padding:1.5rem'; document.body.appendChild(o); }
+    o.innerHTML = `<div style="max-width:360px;width:100%;background:#16161e;border:1px solid #262633;border-radius:1rem;padding:1.5rem;text-align:center">
+        <img src="/assets/brand/logo-icon-128.png" alt="" style="width:48px;height:48px;margin:0 auto .75rem;display:block">
+        <h2 style="font-weight:700;font-size:1.05rem;margin-bottom:.4rem">Activá tu cuenta</h2>
+        <p style="color:#9ca3af;font-size:.85rem;margin-bottom:1rem">Necesitamos tu email para poder recuperar tu PIN si alguna vez lo olvidás.</p>
+        <input id="ec-email" type="email" autocomplete="email" placeholder="tu@email.com" style="width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.6rem;padding:.7rem .8rem;color:#e5e7eb;text-align:center">
+        <p id="ec-err" style="color:#ef4444;font-size:.78rem;min-height:1rem;margin:.4rem 0"></p>
+        <button id="ec-save" style="width:100%;padding:.75rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar y entrar</button>
+      </div>`;
+    const emailIn = document.getElementById('ec-email');
+    emailIn.focus();
+    document.getElementById('ec-save').addEventListener('click', async () => {
+        const email = (emailIn.value || '').trim().toLowerCase();
+        const err = document.getElementById('ec-err');
+        const btn = document.getElementById('ec-save');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Ingresá un email válido.'; return; }
+        btn.disabled = true; btn.textContent = 'Guardando…';
+        try {
+            const { data: dup } = await db.from('staff').select('id').neq('id', state.session.id).ilike('email', email).maybeSingle();
+            if (dup) { err.textContent = 'Ese email ya está en uso por otro usuario.'; btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
+            const { error } = await db.from('staff').update({ email }).eq('id', state.session.id);
+            if (error) throw error;
+        } catch (e) { err.textContent = 'Error: ' + (e?.message || e); btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
+        state.session._emailOk = true;
+        o.remove();
+        enterHome();
+    });
+}
+
 // ─── Home / orders ───────────────────────────────────────────
 async function enterHome() {
     const s = state.session;
+    // Sprint 6.1: email-capture forzado para encargados sin email (necesario para recovery de PIN).
+    // Bloquea el acceso al panel hasta cargar el email; al guardar, re-llama enterHome.
+    if (['encargado', 'encargada'].includes((s.role || '').toLowerCase()) && !s._emailOk) {
+        let _email = null;
+        try { const { data } = await db.from('staff').select('email').eq('id', s.id).maybeSingle(); _email = data?.email; } catch (_) {}
+        if (!_email || String(_email).trim() === '') { _showEmailCapture(); return; }
+        s._emailOk = true;
+    }
     // Ensure deferred scripts are loaded
     if (!window.EncargadoModule) await _waitForDeferredScripts();
 
@@ -1428,6 +1602,16 @@ async function _flushSyncQueue() {
 window.addEventListener('online', () => { _isOnline = true; _hideOfflineBanner(); _flushSyncQueue(); loadOrders(); });
 window.addEventListener('offline', () => { _isOnline = false; _showOfflineBanner(); });
 
+// El evento 'online' del WebView no es confiable: a veces no salta al volver
+// la red. Reforzamos el vaciado de la cola de entregas pendientes con:
+//  - un timer cada 25s (no hace nada si la cola está vacía)
+//  - cuando la app vuelve al primer plano (visibilitychange)
+// Así una entrega marcada sin red termina llegando a la base (y a Caja) sí o sí.
+setInterval(() => { _flushSyncQueue().catch(() => {}); }, 25000);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') _flushSyncQueue().catch(() => {});
+});
+
 function _showOfflineBanner() {
     let b = document.getElementById('offline-banner');
     if (!b) {
@@ -1445,19 +1629,42 @@ function _hideOfflineBanner() {
 }
 
 // ─── Loader de pedidos ──────────────────────────────────────
-function startOfTodayISO() {
-    const d = new Date(); d.setHours(0,0,0,0); return d.toISOString();
+// Sprint 5.6 (2026-06-09): inicio del DÍA OPERATIVO en ART (6 AM), no medianoche calendario.
+// Bug "el turno noche se cierra a las 00hs": loadOrders filtraba created_at >= medianoche local,
+// así a las 00:00 ART los pedidos de la noche (19:00–23:59) desaparecían de la lista del cadete.
+// La convención del ecosistema (y el fix C1 / _operationalDateART) es día operativo desde las
+// 6 AM. Si ahora es antes de las 6 AM ART, el día operativo arrancó AYER a las 6 AM.
+function startOfOperationalDayART() {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]));
+    const y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+    const h = parseInt(parts.hour, 10);
+    let base = new Date(Date.UTC(y, m - 1, d));
+    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000); // antes de las 6 AM → ayer
+    const yy = base.getUTCFullYear();
+    const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(base.getUTCDate()).padStart(2, '0');
+    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString(); // 06:00 ART (UTC-3 todo el año)
 }
 
 async function loadOrders() {
     const { id, name } = state.session;
+    // Red de seguridad: si quedó alguna entrega encolada (se marcó entregado
+    // sin red), intentar mandarla a la base antes de recargar. Sin esto, un
+    // pedido entregado en el cadete podía quedar "delivering" en Caja para
+    // siempre porque la cola sólo se vaciaba en el evento 'online' (poco
+    // confiable en el WebView de Android). No bloqueante.
+    _flushSyncQueue().catch(() => {});
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
-            .gte('created_at', startOfTodayISO())
+            .gte('created_at', startOfOperationalDayART())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
             .order('created_at', { ascending: false });
         if (error) throw error;
@@ -1563,11 +1770,29 @@ function startLiveTimers() {
 }
 function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
 
+// Momento en que el pedido entró a la cola del cadete. Para una tanda (batch),
+// dispatch_orders_batch setea el MISMO delivering_at a todos sus pedidos → es la
+// "firma" de la tanda. Si todavía no se despachó (confirmed/preparing) o es un
+// suelto sin delivering_at, caemos a created_at.
+function _dispatchBatchKey(o) {
+    return new Date(o.delivering_at || o.created_at).getTime();
+}
+
 function renderOrders() {
-    // Sprint 2.5: ordenar por delivery_order (TSP del despacho batch).
-    // Pedidos sin orden (individuales o pre-Sprint 2.5) quedan al final.
+    // Orden de la lista del cadete = orden de RECORRIDO, no por número de pedido.
+    // Sprint 6.x (2026-06-14): el delivery_order que arma Caja se REINICIA en 1 por cada
+    // tanda (dispatch_orders_batch numera 1..N por batch, no mira lo que el cadete ya tiene).
+    // Si ordenábamos sólo por delivery_order, dos tandas activas se intercalaban (1,1,2,2,3…)
+    // y los sueltos (delivery_order NULL) caían todos al final por hora. Fix: clave compuesta
+    //   1) momento de despacho de la tanda (delivering_at común por batch)
+    //   2) delivery_order dentro de la tanda (el recorrido que fijó Caja)
+    //   3) created_at como último desempate
+    // → cola CONTINUA: la tanda despachada primero arriba, cada tanda en su orden de reparto.
     const undelivered = state.orders.filter(o => !o.delivered_at)
-        .sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
+        .sort((a, b) =>
+            (_dispatchBatchKey(a) - _dispatchBatchKey(b))
+            || ((a.delivery_order ?? 9999) - (b.delivery_order ?? 9999))
+            || (new Date(a.created_at) - new Date(b.created_at)));
     const delivered = state.orders.filter(o => o.delivered_at);
 
     const container = document.getElementById('deliveries-container');
@@ -2391,7 +2616,9 @@ document.getElementById('modal-edit-order').addEventListener('click', (e) => {
 });
 
 // ─── Cierre de turno ─────────────────────────────────────────
+let _settlementInFlight = false;
 document.getElementById('btn-close-settlement').addEventListener('click', async () => {
+    if (_settlementInFlight) return; // anti doble-tap: evita 2 cierres en ráfaga
     const all = state.orders.filter(o => o.delivered_at);
     const delivered = state.shiftView === 'all' ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
     if (!delivered.length) return;
@@ -2432,10 +2659,31 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     // Log defensivo para auditar 48h post-deploy: muestreo manual via DevTools.
     console.log('[settlement] insert con shift:', shiftValue, 'shiftView origen:', state.shiftView);
 
+    const opDate = _operationalDateART();
+
+    // Anti-duplicado: si ya existe un cierre de este turno/día operativo para este
+    // cadete, no insertar otro (causa de los settlements repetidos en la base).
+    if (shiftValue) {
+        const { data: dup } = await db.from('delivery_settlements')
+            .select('id')
+            .eq('driver_id', state.session.id)
+            .eq('date', opDate)
+            .eq('shift', shiftValue)
+            .limit(1);
+        if (dup && dup.length) {
+            showToast('Ya cerraste este turno. No se duplica.', 'info', 3000);
+            document.getElementById('btn-close-settlement').classList.add('hidden');
+            return;
+        }
+    }
+
+    _settlementInFlight = true;
+    const btnClose = document.getElementById('btn-close-settlement');
+    btnClose.disabled = true;
     const { error } = await db.from('delivery_settlements').insert({
         driver_id: state.session.id,
         settled_by: state.session.id,
-        date: _operationalDateART(),   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
+        date: opDate,   // C1: fecha operativa ART, no CURRENT_DATE (UTC)
         shift: shiftValue,
         total_deliveries: delivered.length,
         cash_collected: cashTotal,
@@ -2447,6 +2695,8 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
         balance: balance,
         order_ids: delivered.map(o => o.id)
     });
+    _settlementInFlight = false;
+    btnClose.disabled = false;
     if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
     // Brand: modal de éxito con mascot-helmet (reemplaza el toast efímero)
     const modal = document.getElementById('shift-success-modal');
@@ -2549,7 +2799,7 @@ async function loadAllCadetes() {
     const { data: allOrders } = await db.from('orders')
         .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
         .eq('delivery_type', 'delivery')
-        .gte('created_at', startOfTodayISO())
+        .gte('created_at', startOfOperationalDayART())
         .order('created_at', { ascending: false });
 
     const container = document.getElementById('all-cadetes-container');
@@ -2864,45 +3114,133 @@ function _isNativeApp() {
 // como el geofence activo.
 function _startNativeTracking() {
     try {
-        const BgGeo = window.Capacitor.registerPlugin('BackgroundGeolocation');
+        // Sprint 5.8 — motor Transistorsoft (@transistorsoft/capacitor-background-geolocation v9).
+        // Diferencia FUNDAMENTAL con el plugin anterior: el POST de cada ubicación lo hace el
+        // SERVICIO NATIVO directo a Supabase (autoSync), NO un callback JS. Por eso sobrevive a que
+        // MIUI/Xiaomi congele la WebView con la pantalla bloqueada — que era la causa raíz de que
+        // el auto-entregado no disparara y la moto no se viera en vivo (las posiciones llegaban en
+        // ráfagas solo al tocar el teléfono). Registrado como Capacitor.Plugins.BackgroundGeolocation.
+        const cap = window.Capacitor || {};
+        const BgGeo = cap.Plugins && cap.Plugins.BackgroundGeolocation;
+        _gpsDebug('native_plugin_lookup', {
+            via: BgGeo ? 'Plugins' : 'none',
+            gotPlugin: !!BgGeo,
+            engine: 'transistorsoft',
+            pluginKeys: Object.keys(cap.Plugins || {}).slice(0, 40)
+        });
+        if (!BgGeo) throw new Error('BackgroundGeolocation (transistorsoft) no disponible en el bridge');
+        // Rollout seguro: si el APK es el VIEJO (plugin community, expone addWatcher pero no
+        // ready()), no rompemos — caemos al tracking web foreground hasta que instale el APK nuevo.
+        if (typeof BgGeo.ready !== 'function') throw new Error('APK viejo sin Transistorsoft.ready → fallback web');
         state._nativeBgGeo = BgGeo;
-        BgGeo.addWatcher({
-            backgroundMessage: 'Rastreando tu ubicación para coordinar las entregas.',
-            backgroundTitle: '7Tres7 Cadete — GPS activo',
-            requestPermissions: true,
-            stale: false,
-            distanceFilter: 10
-        }, (location, error) => {
-            if (error) {
-                console.warn('[native-gps]', error.code, error.message);
-                return; // si deniega permiso, el botón manual de Entregado sigue disponible
+        const driverId = state.session.id;
+
+        // Config: el servicio nativo postea cada fix a PostgREST → inserta en delivery_locations.
+        // Un trigger en DB propaga ese punto a staff.last_location (marcador en vivo). Headers con
+        // anon key (los cadetes NO tienen JWT de Auth; RLS permite anon INSERT). El template arma
+        // la fila exacta: driver_id literal + columnas reales de la tabla (sin business_id ni
+        // battery_level, que no calzan con el schema).
+        const cfg = {
+            reset: true,
+            desiredAccuracy: -1,            // DESIRED_ACCURACY_HIGH
+            distanceFilter: 20,             // metros entre samples
+            stopTimeout: 5,
+            stopOnTerminate: true,          // si cierra la app, deja de trackear (re-loguea)
+            startOnBoot: false,
+            notification: {
+                title: 'Cadete OK activo',
+                text: 'Registrando tus entregas en tiempo real'
+            },
+            backgroundPermissionRationale: {
+                title: 'Permití la ubicación "todo el tiempo"',
+                message: 'Para registrar tus entregas con la pantalla bloqueada, cambiá el permiso de ubicación a "Permitir siempre".',
+                positiveAction: 'Cambiar a "Permitir siempre"'
+            },
+            // HTTP nativo → Supabase PostgREST
+            url: SUPABASE_URL + '/rest/v1/delivery_locations',
+            rootProperty: '.',              // body = el template tal cual (insert PostgREST), sin wrapper
+            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>,"accuracy":<%= accuracy %>,"speed":<%= speed %>,"heading":<%= heading %>}',
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+                'Content-Type': 'application/json',
+                Prefer: 'return=minimal'
+            },
+            autoSync: true,
+            autoSyncThreshold: 0,
+            batchSync: false,
+            maxRecordsToPersist: 200
+        };
+
+        // Listeners SOLO útiles en foreground (la WebView muere en background, ahí trabajan el
+        // POST nativo + la geocerca server-side). Se agregan una sola vez. Best-effort.
+        if (!state._nativeListenersAdded) {
+            state._nativeListenersAdded = true;
+            try {
+                BgGeo.addListener('location', (location) => {
+                    const c = location && location.coords;
+                    if (!c) return;
+                    if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: c.accuracy, engine: 'transistorsoft' }); }
+                    state.lastKnownPosition = { lat: c.latitude, lng: c.longitude, at: Date.now() };
+                    const pos = { coords: { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading } };
+                    if (state.geofence && state.geofence.isActive()) {   // auto-entrega instantánea con app abierta
+                        try { state.geofence._onPosition(pos); } catch (_) {}
+                    }
+                });
+                // Telemetría del POST nativo durante el trial: status 201 = fila insertada en Supabase.
+                BgGeo.addListener('http', (res) => { _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) }); });
+            } catch (_) {}
+        }
+
+        BgGeo.ready(cfg).then((st) => {
+            _gpsDebug('native_ready', { enabled: !!(st && st.enabled) });
+            if (!st || !st.enabled) {
+                BgGeo.start().then(
+                    () => _gpsDebug('native_started', {}),
+                    (e) => _gpsDebug('native_start_err', { error: String((e && e.message) || e) })
+                );
             }
-            if (!location) return;
-            const pos = { coords: {
-                latitude: location.latitude,
-                longitude: location.longitude,
-                accuracy: location.accuracy,
-                speed: location.speed,
-                heading: location.bearing
-            }};
-            _bgSavePosition(pos);                                 // C5: staff.last_location (moto en vivo)
-            if (state.geofence && state.geofence.isActive()) {    // C2: auto-entrega por geofence
-                try { state.geofence._onPosition(pos); } catch (_) {}
-            }
-        }).then(id => { state._nativeWatcherId = id; });
+        }).catch((e) => {
+            _gpsDebug('native_ready_err', { error: String((e && e.message) || e) });
+            _startWebTracking();   // red de seguridad foreground si ready() falla
+        });
+
         if (state.driverStatus === 'offline') {
             db.from('staff').update({ driver_status: 'online' }).eq('id', state.session.id).then(() => {}, () => {});
         }
-        console.info('[native-gps] BackgroundGeolocation watcher iniciado');
+        console.info('[native-gps] Transistorsoft ready+start');
     } catch (e) {
         console.error('[native-gps] fallo, fallback a watchPosition web', e);
+        _gpsDebug('native_threw', { error: String((e && e.message) || e) });
         _startWebTracking();
     }
+}
+
+// DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por qué el GPS
+// nativo no arranca en el teléfono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
+async function _gpsDebug(ev, extra) {
+    try {
+        const cap = window.Capacitor;
+        await db.from('gps_debug').insert({
+            driver_id: state.session?.id || null,
+            info: Object.assign({
+                ev,
+                build: 'v71',
+                isNativeApp: _isNativeApp(),
+                hasCapacitor: !!cap,
+                platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
+                isNativePlatform: (cap && cap.isNativePlatform) ? cap.isNativePlatform() : null,
+                hasRegisterPlugin: !!(cap && cap.registerPlugin),
+                ua: (navigator.userAgent || '').slice(0, 140)
+            }, extra || {})
+        });
+    } catch (_) {}
 }
 
 function startBackgroundTracking() {
     stopBackgroundTracking();
     if (!state.session?.id) return;
+    _gpsDebug('start');
     // Sprint 5: APK nativo → GPS en background nativo. Web → watchPosition (como antes).
     if (_isNativeApp()) { _startNativeTracking(); return; }
     _startWebTracking();
@@ -2939,10 +3277,11 @@ function _startWebTracking() {
 }
 
 function stopBackgroundTracking() {
-    // Sprint 5: parar el watcher nativo si está activo (APK).
-    if (state._nativeBgGeo && state._nativeWatcherId != null) {
-        try { state._nativeBgGeo.removeWatcher({ id: state._nativeWatcherId }); } catch(_){}
-        state._nativeWatcherId = null;
+    // Cancelar el timer de fallback nativo→web si estaba pendiente.
+    if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
+    // Sprint 5.8: parar el motor nativo Transistorsoft si está activo (APK).
+    if (state._nativeBgGeo && typeof state._nativeBgGeo.stop === 'function') {
+        try { state._nativeBgGeo.stop(); } catch(_){}
     }
     if (state.bgWatchId !== null) {
         try { navigator.geolocation.clearWatch(state.bgWatchId); } catch(_){}
@@ -2955,8 +3294,151 @@ function stopBackgroundTracking() {
     _releaseWakeLock();
 }
 
+// ─── Sprint 5 v2: mapa offline de General Pico ──────────────
+// Pre-cachea los tiles de Google de la zona de GP en el TILE_CACHE del SW para que
+// el cadete navegue con poca señal / sin datos. El SW (cache-first, fix v54 cachea
+// respuestas opacas) los sirve. El cadete toca el botón UNA vez en WiFi antes de salir.
+// z13-16 (~900 tiles, ~12MB) cubre la zona de reparto a nivel calle. La nav turn-by-turn
+// real la hace Google Maps externo; este mapa es el contexto in-app (mini-mapas + Fleet).
+function _lngToTileX(lng, z) { return Math.floor((lng + 180) / 360 * Math.pow(2, z)); }
+function _latToTileY(lat, z) {
+    const r = lat * Math.PI / 180;
+    return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z));
+}
+async function downloadGpMapTiles() {
+    const btn = document.getElementById('btn-download-map');
+    const prog = document.getElementById('map-download-progress');
+    if (btn && btn._downloading) return;
+    if (btn) btn._downloading = true;
+    const LAT = -35.6606, LNG = -63.7539;   // local 7Tres7
+    const dLat = 0.06, dLng = 0.075;         // ~6-7 km de radio (zona de reparto)
+    const minZ = 13, maxZ = 16;
+    const urls = [];
+    for (let z = minZ; z <= maxZ; z++) {
+        const xMin = _lngToTileX(LNG - dLng, z), xMax = _lngToTileX(LNG + dLng, z);
+        const yMin = _latToTileY(LAT + dLat, z), yMax = _latToTileY(LAT - dLat, z);
+        for (let x = Math.min(xMin, xMax); x <= Math.max(xMin, xMax); x++)
+            for (let y = Math.min(yMin, yMax); y <= Math.max(yMin, yMax); y++)
+                urls.push(`https://mt1.google.com/vt/lyrs=m&x=${x}&y=${y}&z=${z}`);
+    }
+    const total = urls.length;
+    if (prog) { prog.classList.remove('hidden'); prog.textContent = `Descargando mapa… 0/${total}`; }
+    if (btn) { btn.disabled = true; }
+    let cache = null;
+    try { cache = await caches.open('737-cadete-tiles'); } catch (_) {}
+    let done = 0, failed = 0;
+    const BATCH = 6;
+    for (let i = 0; i < urls.length; i += BATCH) {
+        await Promise.all(urls.slice(i, i + BATCH).map(async u => {
+            try {
+                const r = await fetch(u, { mode: 'no-cors' });
+                if (cache) await cache.put(u, r);
+            } catch (_) { failed++; }
+            done++;
+        }));
+        if (prog) prog.textContent = `Descargando mapa… ${done}/${total}`;
+    }
+    if (btn) { btn.disabled = false; btn._downloading = false; }
+    if (prog) prog.textContent = (failed > total * 0.3)
+        ? `⚠️ Mapa parcial (${total - failed}/${total}). Reintentá con mejor señal.`
+        : `✅ Mapa de GP listo (${total - failed} tiles). Ya funciona con poca señal.`;
+}
+window.downloadGpMapTiles = downloadGpMapTiles;
+
+// Detección de "ubicación aproximada": cuando el cadete concede permiso de
+// ubicación COARSE (no PRECISE — toggle de Android 12+) o el teléfono no logra
+// fix satelital, el accuracy llega en cientos/miles de metros. Con eso el
+// geofence (≤50m) nunca confirma y el pin no se mueve. Avisamos al cadete con un
+// botón directo a los ajustes. Usamos un contador para no asustar por un único
+// fix malo mientras el GPS calienta.
+const GPS_COARSE_THRESHOLD_M = 150;
+let _coarseStreak = 0;
+function _checkGpsPrecision(accuracy) {
+    const banner = document.getElementById('gps-coarse-banner');
+    if (!banner) return;
+    if (accuracy != null && accuracy > GPS_COARSE_THRESHOLD_M) {
+        _coarseStreak++;
+        if (_coarseStreak >= 2) banner.classList.remove('hidden');
+    } else if (accuracy != null) {
+        _coarseStreak = 0;
+        banner.classList.add('hidden');
+    }
+}
+
+// Abre los ajustes de la app (donde está el toggle de Ubicación precisa).
+// En el APK usa el plugin nativo; en web no hay deep-link, mostramos guía.
+function openLocationSettings() {
+    if (_isNativeApp() && state._nativeBgGeo && state._nativeBgGeo.openSettings) {
+        try { state._nativeBgGeo.openSettings(); return; } catch (_) {}
+    }
+    showToast('Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación → "Permitir siempre" + "Usar ubicación precisa"', 'info', 7000);
+}
+
+// ─── Red de seguridad: confirmar entregas al volver al local ──────────────
+// El GPS casa-por-casa no es confiable (se cae a coarse, se corta con la
+// pantalla bloqueada), así que el auto-entregado por geofence falla seguido.
+// Lo único 100% confiable es que el GPS da preciso EN EL LOCAL. Cuando el
+// cadete vuelve al local con entregas sin marcar, le ofrecemos marcarlas
+// todas de un toque. NO depende de tener GPS durante el viaje.
+const RTB_RADIUS_M = 90;     // "estoy en el local"
+const RTB_AWAY_M = 250;      // "me fui del local" (no disparar antes de salir)
+const RTB_MAX_ACC_M = 100;   // sólo confiar si el fix es razonablemente preciso
+function _checkReturnToBase(lat, lng, accuracy) {
+    if (accuracy == null || accuracy > RTB_MAX_ACC_M) return;
+    if (!window.__geofenceHaversine) return;
+    const pend = (state.orders || []).filter(o => !o.delivered_at &&
+        (o.status === 'delivering' || o.accepted_at || o.picked_up_at));
+    // Detectar que el cadete "salió a repartir" SIN depender del GPS del viaje
+    // (que se muere). Dos señales: (a) GPS lejos del local, o (b) hay un pedido
+    // en reparto desde hace >3 min (ya se fue hace rato aunque no haya track).
+    const d = window.__geofenceHaversine(lat, lng, _LOCAL_LAT_RT, _LOCAL_LNG_RT);
+    const someOld = pend.some(o => {
+        const t = o.picked_up_at || o.accepted_at || o.created_at;
+        return t && (Date.now() - new Date(t).getTime()) > 3 * 60 * 1000;
+    });
+    if (d > RTB_AWAY_M || someOld) state._wasAwayFromBase = true;
+    // De vuelta en el local con entregas sin marcar → ofrecer marcarlas
+    if (d <= RTB_RADIUS_M && state._wasAwayFromBase && pend.length) {
+        state._wasAwayFromBase = false;
+        _showReturnToBaseBanner(pend);
+    }
+}
+
+function _showReturnToBaseBanner(orders) {
+    if (document.getElementById('rtb-banner')) return; // ya visible
+    const n = orders.length;
+    const b = document.createElement('div');
+    b.id = 'rtb-banner';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:60;background:#0f172a;border:2px solid #22c55e;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,0.55)';
+    b.innerHTML = `
+      <div style="font-size:14px;font-weight:800;color:#4ade80;margin-bottom:2px">Volviste al local 🛵</div>
+      <div style="font-size:13px;color:#e2e8f0;margin-bottom:10px">Tenés <b>${n}</b> ${n === 1 ? 'entrega sin marcar' : 'entregas sin marcar'}. ¿Las entregaste?</div>
+      <div style="display:flex;gap:8px">
+        <button id="rtb-confirm" style="flex:1;background:#22c55e;color:#04220f;font-weight:800;font-size:14px;padding:11px;border-radius:10px;border:none">Sí, marcar ${n} entregada${n === 1 ? '' : 's'}</button>
+        <button id="rtb-dismiss" style="background:transparent;color:#94a3b8;font-size:13px;padding:11px 14px;border-radius:10px;border:1px solid #334155">Ahora no</button>
+      </div>`;
+    document.body.appendChild(b);
+    document.getElementById('rtb-dismiss').onclick = () => b.remove();
+    document.getElementById('rtb-confirm').onclick = async () => {
+        const btn = document.getElementById('rtb-confirm');
+        if (btn) { btn.disabled = true; btn.textContent = 'Marcando…'; }
+        for (const o of orders) {
+            const zoneId = (o.delivery_lat && o.delivery_lng)
+                ? _detectZone(o.delivery_lat, o.delivery_lng)
+                : (o.delivery_zone_id || null);
+            try {
+                await confirmDeliveryFinal(o.id, zoneId, null, null, o.delivery_lat || null, o.delivery_lng || null);
+            } catch (_) {}
+        }
+        b.remove();
+        showToast(n === 1 ? 'Entrega marcada ✅' : `${n} entregas marcadas ✅`, 'success');
+    };
+}
+
 async function _bgSavePosition(pos) {
     const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+    _checkGpsPrecision(accuracy);
+    _checkReturnToBase(latitude, longitude, accuracy);
     // Siempre actualizar lastKnownPosition en memoria (usado como fallback para zona)
     state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
     const now = Date.now();
@@ -3046,6 +3528,12 @@ function _waitForDeferredScripts() {
             .from('staff').select('id, name, phone, is_active, role, trip_fee')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
+            localStorage.removeItem(SESSION_KEY); return;
+        }
+        // Sprint 6.1: NUNCA auto-restaurar sesión de encargado/a — deben re-autenticar con
+        // PIN en cada apertura del browser (fix del bug "entra con cache"). Solo los cadetes
+        // mantienen sesión persistida (sin datos sensibles, sin fricción).
+        if (['encargado', 'encargada'].includes((data.role || '').toLowerCase())) {
             localStorage.removeItem(SESSION_KEY); return;
         }
         state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY) };

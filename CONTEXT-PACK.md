@@ -222,6 +222,42 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 18 jun 2026 — "el v79 no deja entrar": diagnóstico en emuladores + red de seguridad offline (APK v80, versionCode 2)
+
+**Reporte de Nico:** el APK `7tres7-cadete-v79-debug.apk` "no deja entrar" — ni en el J7 (Android 8.1)
+ni en el de Manuel (Android 12), mientras el APK original sí se podía usar. Se temía un crash nativo
+del motor Transistorsoft.
+
+**Diagnóstico real (reproducido en emuladores locales, con screenshots):**
+- Se instaló y abrió el v79 EXACTO en emuladores Android **14**, **12** (la versión de Manuel) y **8.1**
+  (la del J7). **v79 NO crashea ni está roto en Android moderno:** en 12 y 14 abre perfecto, login
+  estilado, todos los plugins (incluido Transistorsoft) registran OK. El "LICENSE VALIDATION FAILURE"
+  del log es **solo un warning** ("BGGeo is fully functional in DEBUG builds without a license"), no un crash.
+- En **Android 8.1 (J7)** la página carga **rota/sin estilos**: el WebView viejo **no parsea el JS
+  moderno** (`?.` / `??`) ni Tailwind/Supabase desde CDN → `Uncaught SyntaxError` en cascada. Esto le
+  pasa **igual al APK original**, porque los dos cargan la MISMA web en vivo de Vercel. No es algo que
+  el rebuild del APK arregle (es la web). El J7 queda confirmado como no soportado (WebView demasiado viejo).
+- En **Android 12** se probó también **offline**: tras el primer load, el Service Worker sirve la shell
+  cacheada y abre bien sin internet. **El único hueco real:** la **PRIMERA apertura sin internet** (antes
+  de que el SW cachee) → pantalla en blanco = "no me deja entrar". Esa es la causa más probable de lo de
+  Manuel (cadetes con datos justos), NO un bug nativo de v79.
+
+**Fix robusto aplicado (APK v80) — red de seguridad offline:**
+- `capacitor.config.ts` → `server.errorPath: 'error.html'`. Cuando el WebView falla a cargar la web en
+  vivo (main frame, `onReceivedError`), en vez de quedar en blanco carga una página **local bundleada**
+  `error.html` con mensaje claro "Sin conexión a internet" + botón **Reintentar** (navega de nuevo a la
+  URL en vivo). 100% autocontenida (sin CDN ni JS moderno) para funcionar offline y en WebViews viejos.
+- `error.html` nuevo en la raíz del repo + agregado al `build:web` (se bundlea en `www/` → APK).
+- **Verificado end-to-end en emulador Android 12:** instalación limpia + modo avión → muestra la pantalla
+  "Sin conexión" (log: `Handling local request: https://localhost/error.html`); reactivando internet +
+  "Reintentar" → carga el login normal. Screenshot de la prueba: `Downloads/cadete-v80-offline-limpio.png`.
+- **NO se tocó el motor GPS, ni server.url, ni el SDK target** (target 36 no afecta a los teléfonos de
+  campo: ningún cadete tiene Android 16). El APK abre igual que el v79 en Android 12/14, ahora con la red
+  de seguridad. Entregable: `Downloads/7tres7-cadete-v80-debug.apk` (versionCode 2, versionName 1.1).
+- **Pendiente real para soportar Android viejo (≤8.1):** transpilar el JS de la web a ES5 + bundlear
+  Tailwind/Supabase (no CDN). Es trabajo de la WEB, no del APK, y afecta a todos los repos del ecosistema
+  que cargan JS moderno. Hoy no se hizo (el J7 no es representativo; los cadetes están en Android 12+).
+
 ### Sesión 15 jun 2026 — Sprint 5.8: GPS motor nativo Transistorsoft + Anabella cadete (build v79)
 
 **"La solución hablada" / motor nativo definitivo — ejecutada.** El auto-entregado y la moto en vivo

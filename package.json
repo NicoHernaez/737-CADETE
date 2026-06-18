@@ -4,7 +4,7 @@
   "description": "App para cadetes/repartidores de 7Tres7. Cierra el ciclo del pedido: Online/Caja crean → Caja confirma → **Cadete entrega**.",
   "main": "barrios.js",
   "scripts": {
-    "build:web": "mkdir -p www && cp index.html encargado.js geofence.js geocoding.js barrios.js heatmap.js manifest.json sw.js plano-gp.png www/",
+    "build:web": "mkdir -p www && cp index.html error.html encargado.js geofence.js geocoding.js barrios.js heatmap.js manifest.json sw.js plano-gp.png www/",
     "build:android": "npm run build:web && npx cap copy android && cd android && ./gradlew assembleDebug",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

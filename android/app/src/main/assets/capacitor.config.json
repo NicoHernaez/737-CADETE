@@ -5,7 +5,8 @@
 	"server": {
 		"url": "https://737-cadete.vercel.app",
 		"androidScheme": "https",
-		"cleartext": false
+		"cleartext": false,
+		"errorPath": "error.html"
 	},
 	"plugins": {
 		"Geolocation": {},

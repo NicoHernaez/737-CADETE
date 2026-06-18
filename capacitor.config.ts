@@ -11,7 +11,12 @@ const config: CapacitorConfig = {
     // + plugins) igual se inyecta en la página remota.
     url: 'https://737-cadete.vercel.app',
     androidScheme: 'https',
-    cleartext: false
+    cleartext: false,
+    // Red de seguridad: si la web en vivo no carga (sin internet en la primera
+    // apertura, antes de que el Service Worker cachee la shell), en vez de quedar
+    // en pantalla en blanco ("no me deja entrar") el WebView carga esta página
+    // local bundleada con un mensaje claro + botón Reintentar.
+    errorPath: 'error.html'
   },
   plugins: {
     Geolocation: {
