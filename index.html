@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-15-v79">
+    <meta name="build-id" content="2026-06-19-v81">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3192,7 +3192,13 @@ function _startNativeTracking() {
             } catch (_) {}
         }
 
-        BgGeo.ready(cfg).then((st) => {
+        // IMPORTANTE: el plugin nativo de Transistorsoft lee la config con
+        // call.getObject("options") → hay que envolverla en { options: cfg }.
+        // Llamar BgGeo.ready(cfg) plano hace que el nativo reciba options=null y
+        // crashee el proceso con NullPointerException en BackgroundGeolocationPlugin.ready
+        // (línea 132) → "la app me saca al abrir". El wrapper oficial @transistorsoft
+        // (dist/index.js) hace exactamente NativeModule.ready({ options: config }).
+        BgGeo.ready({ options: cfg }).then((st) => {
             _gpsDebug('native_ready', { enabled: !!(st && st.enabled) });
             if (!st || !st.enabled) {
                 BgGeo.start().then(
@@ -3225,7 +3231,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v71',
+                build: 'v81',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
