@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v74 (sw.js + meta build-id, post Vespa v3 — 12 jun 2026).
+- **Build actual:** v81 (sw.js + meta build-id — 19 jun 2026, fix crash Transistorsoft `ready({options})`).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -221,6 +221,53 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Sesión 19 jun 2026 — Sprint 5.8.1: causa raíz del "la app me saca al abrir" RESUELTA (build/sw v81, commit `6d44a50`)
+
+**El crash de v79/v80 NO era nada de lo que se sospechaba** (ni motor nativo en sí, ni ABI, ni
+SDK 36, ni WebView viejo, ni la pantalla offline). Era un **bug de marshaling determinístico de 1 línea**.
+
+**Causa raíz exacta (capturada con logcat en emulador Android 12):**
+```
+FATAL EXCEPTION: CapacitorPlugins
+java.lang.NullPointerException: Attempt to invoke virtual method
+'boolean com.getcapacitor.JSObject.has(java.lang.String)' on a null object reference
+    at com.transistorsoft.bggeo.capacitor.BackgroundGeolocationPlugin.ready(BackgroundGeolocationPlugin.java:132)
+→ Process exited due to signal 9 (Killed)
+```
+El JS de `_startNativeTracking` llamaba al plugin **crudo** `Capacitor.Plugins.BackgroundGeolocation.ready(cfg)`
+pasando la config **plana**, salteándose el wrapper oficial `@transistorsoft/capacitor-background-geolocation`
+que **envuelve la config en `{ options: config }`** (ver `node_modules/.../dist/index.js:611`). El método
+nativo hace `call.getObject("options")` → recibe `null` → `null.has("reset")` → **NPE no atrapado en el
+hilo `CapacitorPlugins`** → mata el proceso. Por eso la promesa de `ready()` nunca resolvía ni rechazaba
+(y `_startNativeTracking` moría sin loguear `native_ready`/`native_ready_err`/`native_threw`).
+
+**Fix (1 línea):** `BgGeo.ready({ options: cfg })` — idéntico a lo que hace el wrapper oficial. Bump
+build-id + sw cache `v79 → v81`. Como el APK carga la web en vivo (`server.url`), **se auto-deployó por
+Vercel: NO hay que rebuildear ni redistribuir el APK.** Los cadetes con el v80 instalado solo reabren con
+internet → toman v81 → deja de crashear, y **recién ahí corre el GPS nativo de fondo** (que nunca había
+llegado a andar porque la app se caía antes de arrancarlo). El APK original (sin Transistorsoft) también
+sigue sirviendo.
+
+**Por qué "andaba en el emulador y lo rebotaban TODOS los teléfonos" (lección de método, no repetir):**
+`ready()` solo se llama **después del login** (`initFromSession` auto-loguea cadetes desde
+`localStorage['737cadete_session_v1']` → `enterHome` → `startBackgroundTracking` → `_startNativeTracking`).
+El test del 18-jun se hizo con **instalación limpia, sin sesión guardada** → la app se quedaba en la
+pantalla de login → **nunca llamaba a `ready()`** → falsa señal de "anda". Los teléfonos de los cadetes
+tienen sesión persistida → auto-login al abrir → `ready()` → crash inmediato. **Regla: para validar un APK
+Capacitor que auto-loguea hay que LOGUEARSE de verdad en el emulador, no alcanza con ver la pantalla de
+inicio.** La tabla `gps_debug` (Supabase, eventos `native_*`) fue la caja negra que lo destrabó: TODAS las
+sesiones nativas morían en `native_plugin_lookup` sin llegar a `native_ready`; tras el fix la secuencia
+sana `native_plugin_lookup → start → native_ready (build v81)` quedó verificada en el mismo emulador.
+
+**Validación end-to-end (misma sesión):** emulador Android 12 + APK v80 cargando la web v81 → login con
+cadete real → app sobrevive, llega al Home, dispara el permiso nativo de ubicación, `native_ready`
+registrado. Screenshots en `C:\Users\Nico\cadete_debug\`.
+
+**Estado del Sprint 5.8 tras esto:** el motor Transistorsoft por fin arranca en device real. Quedan los
+pendientes que ya estaban: (1) validar en la calle que el trail nativo llega denso con pantalla bloqueada
+(con APK v80 + web v81); (2) Sprint 5.9 auto-entrega server-side (diseñado, no activar hasta validar el
+trail); (3) limpiar instrumentación `gps_debug`.
 
 ### Sesión 18 jun 2026 — "el v79 no deja entrar": diagnóstico en emuladores + red de seguridad offline (APK v80, versionCode 2)
 
