@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-19-v81">
+    <meta name="build-id" content="2026-06-19-v82">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3145,6 +3145,12 @@ function _startNativeTracking() {
             desiredAccuracy: -1,            // DESIRED_ACCURACY_HIGH
             distanceFilter: 20,             // metros entre samples
             stopTimeout: 5,
+            // Latido cada 60s: cuando el cadete FRENA (semáforo, parado en la puerta
+            // entregando, moto detenida) Transistorsoft entra en "stationary" y deja de
+            // postear para ahorrar batería → el marcador del Fleet se enfría a amarillo y
+            // parece que "perdió señal". El heartbeat fuerza un fix cada minuto aunque esté
+            // quieto (ver listener 'heartbeat'), así la moto queda VERDE todo el turno.
+            heartbeatInterval: 60,
             stopOnTerminate: true,          // si cierra la app, deja de trackear (re-loguea)
             startOnBoot: false,
             notification: {
@@ -3189,6 +3195,12 @@ function _startNativeTracking() {
                 });
                 // Telemetría del POST nativo durante el trial: status 201 = fila insertada en Supabase.
                 BgGeo.addListener('http', (res) => { _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) }); });
+                // Heartbeat: aun detenido, forzamos un fix → autoSync lo postea a
+                // delivery_locations → el marcador no se enfría a amarillo en el panel.
+                // persist:true graba la ubicación (dispara el POST nativo + el listener 'location').
+                BgGeo.addListener('heartbeat', () => {
+                    try { BgGeo.getCurrentPosition({ samples: 1, persist: true, timeout: 20 }); } catch (_) {}
+                });
             } catch (_) {}
         }
 
