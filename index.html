@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-19-v83">
+    <meta name="build-id" content="2026-06-19-v84">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3143,16 +3143,28 @@ function _startNativeTracking() {
         const cfg = {
             reset: true,
             desiredAccuracy: -1,            // DESIRED_ACCURACY_HIGH
-            distanceFilter: 20,             // metros entre samples
+            // MODO "SIEMPRE ACTIVO" (elegido por Nico, 2026-06-19). El cadete debe quedar
+            // VERDE y bien ubicado aunque esté PARADO o con la pantalla apagada, mientras no
+            // cierre sesión. Por default Transistorsoft se DUERME al detectar "quieto" (ahorro
+            // de batería) → deja de postear → el pin queda viejo/amarillo y "en cualquier lado".
+            // Con esto el motor NO se duerme y postea por TIEMPO (nativo, sobrevive al freeze de
+            // la WebView en MIUI/Android). Trade-off ACEPTADO explícitamente: más batería.
+            disableStopDetection: true,     // no apagar el GPS al quedarse quieto
+            distanceFilter: 0,              // 0 = modo por TIEMPO (no por distancia) → postea parado
+            locationUpdateInterval: 30000,  // ~30s entre posteos quieto (verde: umbral del panel 120s)
+            fastestLocationUpdateInterval: 10000, // hasta cada 10s en movimiento → recorrido más fluido
             stopTimeout: 5,
-            // Latido cada 60s: cuando el cadete FRENA (semáforo, parado en la puerta
-            // entregando, moto detenida) Transistorsoft entra en "stationary" y deja de
-            // postear para ahorrar batería → el marcador del Fleet se enfría a amarillo y
-            // parece que "perdió señal". El heartbeat fuerza un fix cada minuto aunque esté
-            // quieto (ver listener 'heartbeat'), así la moto queda VERDE todo el turno.
+            // Heartbeat de respaldo (belt-and-suspenders): si el modo por tiempo no dispara,
+            // fuerza un fix cada 60s. Con disableStopDetection esto queda redundante pero no molesta.
             heartbeatInterval: 60,
-            stopOnTerminate: true,          // si cierra la app, deja de trackear (re-loguea)
-            startOnBoot: false,
+            // "está un rato y se le sale la app" (Manuel): la UI/WebView se cierra o la mata
+            // Android (RAM baja / MIUI), y con stopOnTerminate:true el motor moría con ella →
+            // hueco de tracking hasta reabrir (explica los gaps de 20+ min en el timeline).
+            // Con stopOnTerminate:false el SERVICIO nativo sigue posteando aunque se cierre la
+            // app (el POST es nativo, no necesita la WebView). startOnBoot:true lo revive tras
+            // reiniciar el teléfono. Para de trackear solo en el logout (llama BgGeo.stop()).
+            stopOnTerminate: false,         // seguir trackeando aunque se cierre/crashee la app
+            startOnBoot: true,              // revivir el servicio tras reiniciar el teléfono
             notification: {
                 title: 'Cadete OK activo',
                 text: 'Registrando tus entregas en tiempo real'
@@ -3165,15 +3177,17 @@ function _startNativeTracking() {
             // HTTP nativo → Supabase PostgREST
             url: SUPABASE_URL + '/rest/v1/delivery_locations',
             rootProperty: '.',              // body = el template tal cual (insert PostgREST), sin wrapper
-            // speed/heading se OMITEN a propósito: en algunos dispositivos (ej. Samsung
-            // A03 de Fernando, Android 13) el fix viene SIN esos campos —sobre todo
-            // parado o en getCurrentPosition— y la plantilla los renderiza VACÍOS →
-            // '{"...":,"heading":}' = JSON inválido → PostgREST 400 (PGRST102 "Empty or
-            // invalid json") → CERO puntos guardados (el GPS "no toma"). lat/lng/accuracy
-            // siempre están presentes en un fix → JSON siempre válido. Trade-off: se pierde
-            // speed/heading en la BD (la moto-en-vivo no muestra velocidad). TODO: reponer
-            // speed/heading de forma segura por device cuando estén definidos.
-            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>,"accuracy":<%= accuracy %>}',
+            // PLANTILLA A PRUEBA DE BALAS: solo driver_id + lat + lng. La causa del POST
+            // 400 (PGRST102 "Empty or invalid json") es que <%= campo %> se renderiza VACÍO
+            // cuando el device NO trae ese campo en el fix → '{"...":,...}' = JSON inválido
+            // → CERO puntos guardados ("el GPS no toma"). Pasó con speed/heading (Samsung A03)
+            // y reapareció con accuracy (Xiaomi de Manuel) parado/coarse. latitude y longitude
+            // SON OBLIGATORIOS en cualquier ubicación → nunca vienen vacíos → JSON siempre
+            // válido → 201 garantizado en cualquier teléfono. Trade-off: accuracy/speed/heading
+            // quedan NULL en BD. TODO: reponer accuracy de forma segura (coalesce server-side
+            // o postear solo si está definida). El guard de la geocerca server-side (migración
+            // 61) hay que recalibrarlo para accuracy NULL antes de activarlo.
+            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>}',
             headers: {
                 apikey: SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
