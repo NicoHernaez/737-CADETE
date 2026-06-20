@@ -254,8 +254,20 @@ tests `lib/gp-address-parser.test.js` (24/24) y shadow read-only `lib/shadow-geo
   direcciones), hasta **5.959 m** (ej. `"Calle 221 NRO 3742"` vs `"Calle 221 nro 3742, General Pico"` →
   texto casi idéntico, Google a 6 km). Canonizar antes de geocodear lo elimina. **Ese es el ROI.**
 
-**Estado: parser CERRADO y validado. NO enchufado al flujo real todavía** — espera dale de Nico + decisión
-de integración. Artefactos listos pero NO aplicados a Supabase ni deployados:
+**Estado (20-jun): ENCHUFADO al flujo real — opción (A), DEPLOYADO.** La edge `geocode` (v9, verify_jwt=false)
+canoniza las direcciones GP ANTES de geocodear (parser como módulo `supabase/functions/geocode/gp-address-parser.ts`,
+espejo de `lib/` — si cambia la gramática actualizar AMBOS). Cambio quirúrgico: try/catch blindado (parse_ok=false
+o error → comportamiento viejo), cache key = canónico (variantes colapsan → mata §6), "never worse" (reintenta el
+original si el canónico no matchea), GUARD no-calle (lote/manzana/avenida → geocode viejo). Migración 63 aplicada
+(`geocode_cache.canonical_address` telemetría + mandamiento Vespa priority 95). **Verificado post-deploy (6/6):**
+3 sistemas OK · P100 safe por arquitectura (correcciones manuales viven en `orders.delivery_lat/lng`, no en el
+cache → geocode no las toca) · §6 dedup en vivo (3 variantes de "calle 34 648" → coord idéntica) · guard OK ·
+cache viejo intacto (claves "calle N M" canonizan a sí mismas → mismo key) · shape backward-compatible para Caja.
+Rollback = 1 redeploy a v8. **Nota:** algunas afueras (ej. calle 221) ahora dan `found:false` (Google no las ubica;
+antes daban coords del bug §6 a 6km) → caen a manual/Vespa, que es lo correcto (P90 fuera de radio).
+Pendiente: alias (componente 1). Approach canario DESCARTADO (se borró `address-layer` + migración _capa).
+
+_(Artefactos históricos del canario, ya borrados — el enchufe real vive en la edge `geocode`):_
 - `database/63_capa_normalizacion_canario.sql`: campos `_capa` en `orders` (separados de delivery_lat/lng,
   P100 ✓) + `vista_comparacion_capa` (vieja vs capa, distancia haversine) + mandamiento Vespa nuevo
   (`vespa_commandments`, priority 95: "GP → capa primero; Vespa solo si no puede; nunca recalcula
