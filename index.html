@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-19-v82">
+    <meta name="build-id" content="2026-06-19-v83">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3165,7 +3165,15 @@ function _startNativeTracking() {
             // HTTP nativo → Supabase PostgREST
             url: SUPABASE_URL + '/rest/v1/delivery_locations',
             rootProperty: '.',              // body = el template tal cual (insert PostgREST), sin wrapper
-            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>,"accuracy":<%= accuracy %>,"speed":<%= speed %>,"heading":<%= heading %>}',
+            // speed/heading se OMITEN a propósito: en algunos dispositivos (ej. Samsung
+            // A03 de Fernando, Android 13) el fix viene SIN esos campos —sobre todo
+            // parado o en getCurrentPosition— y la plantilla los renderiza VACÍOS →
+            // '{"...":,"heading":}' = JSON inválido → PostgREST 400 (PGRST102 "Empty or
+            // invalid json") → CERO puntos guardados (el GPS "no toma"). lat/lng/accuracy
+            // siempre están presentes en un fix → JSON siempre válido. Trade-off: se pierde
+            // speed/heading en la BD (la moto-en-vivo no muestra velocidad). TODO: reponer
+            // speed/heading de forma segura por device cuando estén definidos.
+            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>,"accuracy":<%= accuracy %>}',
             headers: {
                 apikey: SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
