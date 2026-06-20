@@ -1,0 +1,66 @@
+============================================================
+PROMPT PARA DEEP RESEARCH (Claude.ai) — VISIÓN DE PRODUCTO
+Plataforma de automatización de delivery vendible y escalable (LATAM)
+============================================================
+Copiá y pegá TODO lo que sigue en Claude chat con Deep Research activado.
+
+------------------------------------------------------------
+Quiero una investigación profunda, comparativa y con recomendación final accionable,
+con lente de PRODUCTO y NEGOCIO (no solo técnica). Citá fuentes, datos de precios y
+ejemplos reales.
+
+== LA VISIÓN ==
+Estoy construyendo una plataforma de automatización de delivery/last-mile pensada para
+VENDER como producto (SaaS / white-label) en Argentina y LATAM. Dos tipos de usuario:
+  (a) CADETES/REPARTIDORES independientes que trabajan para varios negocios/clientes a
+      la vez (no atados a un solo comercio).
+  (b) NEGOCIOS que hacen envíos, tengan o no cadetes propios.
+Requisito central: tiene que ser **escalable + altamente automatizada + SIN BACHES** —
+que cualquiera la use sin fricción ni soporte técnico por cada dispositivo.
+
+== DÓNDE ESTOY HOY (MVP) ==
+- App de pedidos en HTML servida desde Vercel, envuelta en un wrapper Capacitor que
+  carga la web en vivo (server.url remoto). Backend Supabase (Postgres + PostgREST).
+- Tracking GPS de riders con @transistorsoft/capacitor-background-geolocation (versión
+  debug/gratis) posteando por HTTP nativo. Fallback web watchPosition.
+- PROBLEMAS que ya me frenan a escala: (1) el GPS en segundo plano no es confiable en
+  Android de gama baja con MIUI/Samsung (Doze, matanza de batería) cuando corre dentro
+  del WebView remoto; (2) los updates NO llegan bien a los teléfonos (el WebView retoma
+  la página vieja, no hay auto-update robusto); (3) onboarding y soporte no son self-serve.
+- Ya tengo automatizaciones: zonas/recargos, ruteo (Google Routes), rendición de turnos
+  automática (cron), avisos WhatsApp, CRM por segmento, multi-tenant incipiente.
+
+== LO QUE NECESITO QUE INVESTIGUES ==
+1. ARQUITECTURA DE REFERENCIA para una plataforma last-mile MULTI-TENANT y escalable:
+   app de rider + app/panel de comercio + despacho/dispatch. Patrones que usan los
+   productos serios. ¿App nativa propia (Kotlin/Flutter/React Native) vs seguir con
+   WebView/Capacitor? Trade-offs para escala y confiabilidad.
+2. GPS BACKGROUND CONFIABLE A ESCALA (el bache #1): cómo lograrlo en miles de Android
+   baratos sin pelear dispositivo por dispositivo. Rol de un motor nativo (Transistorsoft
+   licencia paga vs alternativas), foreground service, y cómo las apps reales sobreviven
+   MIUI/Samsung/Doze. Incluir cómo hacer AUTO-UPDATE / OTA que SÍ llegue a los teléfonos
+   (app store, CodePush/Capacitor Live Updates, etc.) sin intervención manual.
+3. BUILD vs BUY vs WHITE-LABEL: comparar plataformas existentes de delivery management /
+   dispatch (Onfleet, Shipday, Tookan/Jungleworks, Track-POD, Bringg, Detrack, Circuit,
+   y similares LATAM). Para cada una: qué resuelve, pricing, API/white-label, soporte
+   multi-tenant, presencia/gaps en LATAM. ¿Conviene construir desde cero, integrar su
+   tracking/dispatch por API, o white-labelear?
+4. MODELO DE DOS LADOS (marketplace): cómo funcionan plataformas donde un rider sirve a
+   MÚLTIPLES comercios. Mecánica de asignación, pagos/rendición al rider, comisiones,
+   ejemplos reales y riesgos.
+5. MONETIZACIÓN: modelos comunes (suscripción SaaS por comercio, fee por entrega,
+   take-rate de marketplace, freemium). Benchmarks de precios en LATAM.
+6. ESPECIFICIDADES ARGENTINA/LATAM: MercadoPago, WhatsApp como canal, prevalencia de
+   Android gama baja, conectividad intermitente, informalidad de los riders. Qué
+   features/decisiones son clave por el contexto local.
+7. DIFERENCIACIÓN Y MOAT: dado que el tracking es commodity, ¿dónde puede ganar un
+   producto local enfocado en AUTOMATIZACIÓN + encaje regional frente a los incumbentes?
+8. RIESGOS Y COSTOS de cada camino (técnico, regulatorio, operativo) y un PLAN DE PRIMEROS
+   PASOS priorizado (qué construir/comprar primero para validar y escalar).
+
+== FORMATO DE SALIDA ==
+Informe ejecutivo + tabla comparativa de build/buy/white-label (qué resuelve / pricing /
+API / multi-tenant / LATAM) + sección por eje (arquitectura, GPS a escala, marketplace,
+monetización, contexto LATAM) + RECOMENDACIÓN FINAL priorizada con primeros pasos
+accionables y enlaces a docs/repos/casos. Sé concreto con números cuando existan.
+------------------------------------------------------------
