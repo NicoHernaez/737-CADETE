@@ -11,6 +11,24 @@ adversarialmente, 20 confirmados / 5 refutados). Prompt fuente: `docs/Deep-Resea
 
 ---
 
+## 🎯 LECCIÓN OPERATIVA DE LA SESIÓN (leer primero)
+
+El **"motor mudo en background" NO era principalmente Doze/MIUI — era un POST 400eando en SILENCIO**
+(clave `rootProperty` mal nombrada: flat → revertía a `"location"` → body envuelto → PGRST204 → 0
+puntos). Casi se buildea para la calle en la 1ª corrida → **habría dado cero puntos → conclusión
+errónea "Transistorsoft no sirve, cambiar de motor"** (caro e incorrecto). Lo frenaron: la **Regla
+cero** (no cambiar de motor sin validar la config en un device limpio) + el **re-test en emulador a
+10 min**. **Lección: validar el PATH DE GUARDADO antes de culpar al OEM/batería.** El síntoma
+"background mudo" tenía dos causas posibles (guardado roto vs OEM-kill) y atacamos la cara primero —
+el guardado, barato de verificar en emulador. El whitelisting/MIUI/Doze era, para el problema de
+guardado, un fantasma.
+
+> Corolario de método (se repitió 2 veces hoy): **sacar lo que no sirve no alcanza — hay que dejar
+> escrito POR QUÉ no sirve** para que no vuelva. Pasó con el `foregroundService` no-op y con el
+> anon-gate de la edge function (ambos con comentario-ancla "NO re-agregar").
+
+---
+
 ## ⚠️ HALLAZGO EMPÍRICO 20-jun (build fresco v86, emulador Android 14): el POST nativo NO guardaba
 
 Test empírico en emulador A14 (cadete_test, SDK 34) con build fresco desde main (AAR
