@@ -11,6 +11,45 @@ adversarialmente, 20 confirmados / 5 refutados). Prompt fuente: `docs/Deep-Resea
 
 ---
 
+## ⚠️ HALLAZGO EMPÍRICO 20-jun (build fresco v86, emulador Android 14): el POST nativo NO guardaba
+
+Test empírico en emulador A14 (cadete_test, SDK 34) con build fresco desde main (AAR
+`tslocationmanager:4.1.+ → 4.1.9`, pinneado para reproducibilidad):
+- **[B] FG service ✅:** `Background started FGS: Allowed [...TrackingService...] targetSdkVersion:36`,
+  sin `SecurityException`. El tipo `location` está en el manifest mergeado (AAR). Gate [B] cerrado.
+- **🔴 El POST nativo devolvía 400 `PGRST204` → 0 puntos guardados.** Causa raíz:
+  el cfg pasaba **`rootProperty:'.'` como clave FLAT (top-level)**, pero el `Config` del plugin es
+  anidado (`http: HttpConfig` con `rootProperty` adentro) y el flattener legacy del runtime
+  reconoce la clave flat **`httpRootProperty`**, NO `rootProperty`. Resultado: clave ignorada →
+  default `"location"` → body envuelto `{"location":{...}}` → PostgREST "no existe columna location".
+  Verificado en el bridge: el JS manda `"rootProperty":"."` y el State nativo lo muestra como
+  `"rootProperty":"location"`. **NO es regresión de 4.1.9 ni `'.'` inválido — es clave mal nombrada
+  (config nuestra). NO requiere bump de AAR.**
+- **Reescribe el diagnóstico:** el background "mudo" era **guardado roto** (POST 400), no OEM-kill.
+  Los puntos densos (p50 16s) eran del `watchPosition` web en foreground (otro path que sí guarda).
+  La teoría MIUI/Doze/whitelisting era, para el problema de guardado, un fantasma.
+- **Fix aplicado (Opción 1, server-side):** edge function `ingest-location` que desenvuelve
+  `body.location ?? body` e inserta en `delivery_locations` con service-role (valida anon key →
+  401 si no). El cfg deja de usar `locationTemplate`/`rootProperty` y manda el body rico por
+  default + `params:{driver_id}` → la función persiste también accuracy/speed/heading (resuelve
+  backlog #3 sin el riesgo de JSON inválido del template). Desacoplado del plugin para siempre.
+- **Pendiente:** 201 en emulador valida GUARDADO, no background. La corrida de calle sigue
+  obligatoria para validar que el motor postea en background en device real (MIUI/Samsung).
+
+> **DEUDA CONOCIDA — auth de `ingest-location`:** hoy = anon key (PÚBLICO, hardcodeado en
+> index.html, sale de descompilar el APK → no es seguridad real) + check de `driver_id` contra
+> `staff` (cadete activo). Suficiente para MVP 7Tres7 (5 cadetes, daño acotado, Nico ve el mapa;
+> el check de staff evita inyección de driver_id basura o de bajas). **ENDURECER antes de
+> multi-tenant:** un endpoint de ubicación con service-role abierto al mundo es problema real al
+> vender a otros negocios → token por cadete / JWT firmado / rate-limit. Lente de producto, no de hoy.
+>
+> **DEUDA RELACIONADA — batch parcial silencioso:** el filtro `is_active+role` descarta filas de
+> cadetes desactivados a mitad de un batch EN SILENCIO (el 403 solo salta si quedan CERO aceptados;
+> un batch mixto inserta parcial sin avisar). Correcto para hoy (5 cadetes, batchSync:false). En
+> multi-tenant agregar `rejected: N` a la respuesta 201 para no debuggear a ciegas "faltan puntos".
+
+---
+
 ## Resumen ejecutivo
 
 Para GPS continuo en background confiable en Android barato argentino (MIUI/Samsung), la

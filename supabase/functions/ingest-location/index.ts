@@ -1,0 +1,82 @@
+// ingest-location — recibe los fixes GPS del motor nativo (Transistorsoft autoSync) y los
+// inserta en delivery_locations. Existe para DESACOPLAR del plugin: el plugin v9.1.1 envuelve
+// el body en {"location":{...}} (ignora rootProperty:'.' flat → default "location") y rompía el
+// POST directo a PostgREST con PGRST204 ("no existe columna location") → 0 puntos guardados.
+// Esta función desenvuelve el body sin importar la forma → inmune a futuras versiones del AAR,
+// a batch, o a un cambio de motor. Deploy con verify_jwt=false.
+//
+// Seguridad: verify_jwt=false deja el endpoint abierto, así que validamos el anon key acá
+// (apikey / Authorization Bearer, los mismos que el plugin ya manda) y devolvemos 401 si no
+// matchea — delivery_locations alimenta el mapa del encargado, no la dejamos inyectable.
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+const json = (obj: unknown, status: number) =>
+  new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+
+function isAuthed(req: Request): boolean {
+  const apikey = req.headers.get('apikey') || '';
+  const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  return apikey === ANON || bearer === ANON;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (!isAuthed(req)) return json({ error: 'unauthorized' }, 401);
+
+  let body: any;
+  try { body = await req.json(); }
+  catch { return json({ error: 'invalid json' }, 400); }
+
+  // Desenvuelve: {"location":{...}} (default del plugin) | bare {...} | batch (array).
+  const raw = body?.location ?? body;
+  const list = Array.isArray(raw) ? raw : [raw];
+
+  const rows: Record<string, unknown>[] = [];
+  for (const it of list) {
+    if (!it || typeof it !== 'object') continue;
+    const c = it.coords ?? it;                         // body rico (it.coords) o plano
+    const driver_id = body?.driver_id ?? it.driver_id; // params se mergea al root del body
+    if (!driver_id || c.latitude == null || c.longitude == null) continue;
+    rows.push({
+      driver_id,
+      latitude: Number(c.latitude),
+      longitude: Number(c.longitude),
+      // accuracy/speed/heading: opcionales, solo si vienen definidos (resuelve backlog #3 +
+      // desbloquea el guard accuracy>100 de la geocerca server-side, migración 61).
+      ...(c.accuracy != null ? { accuracy: Number(c.accuracy) } : {}),
+      ...(c.speed != null && Number(c.speed) >= 0 ? { speed: Number(c.speed) } : {}),
+      ...(c.heading != null && Number(c.heading) >= 0 ? { heading: Number(c.heading) } : {}),
+      ...(it.battery?.level != null ? { battery_level: Math.round(Number(it.battery.level) * 100) } : {}),
+    });
+  }
+
+  if (!rows.length) return json({ error: 'no valid location', got: body }, 400);
+
+  // ENDURECIMIENTO de auth: el anon key es PÚBLICO (hardcodeado en index.html, sale de
+  // descompilar el APK) → no protege la tabla. Validamos que cada driver_id sea un CADETE
+  // ACTIVO en staff antes de insertar. No frena a quien roba el anon key, pero evita inyección
+  // de driver_id basura o de cadetes dados de baja, y valida datos. Deuda conocida (ver doc):
+  // endurecer de verdad (token por cadete) antes de multi-tenant.
+  const ids = [...new Set(rows.map((r) => r.driver_id))]; // UNA query por POST, no por fila
+  let accepted = rows;
+  const { data: validStaff, error: sErr } = await sb.from('staff')
+    .select('id').in('id', ids).eq('is_active', true).ilike('role', 'cadete');
+  if (sErr) {
+    // FAIL-OPEN ante error TÉCNICO (red/timeout) consultando staff: NO descartar puntos
+    // legítimos en silencio — ese es el modo de falla (400 mudo) que nos costó toda esta
+    // cadena. El dato de ubicación vale más que el check → insertamos igual + warning.
+    console.warn('[ingest-location] staff check failed → FAIL-OPEN, inserto sin verificar:', sErr.message);
+  } else {
+    // FAIL-CLOSED solo para driver_id CONFIRMADO inexistente/inactivo (no es cadete activo).
+    const okIds = new Set((validStaff ?? []).map((s) => s.id));
+    accepted = rows.filter((r) => okIds.has(r.driver_id));
+    if (!accepted.length) return json({ error: 'driver_id no es un cadete activo', got: body }, 403);
+  }
+
+  const { error } = await sb.from('delivery_locations').insert(accepted);
+  if (error) return json({ error: error.message, rows: accepted }, 400);
+  return json({ inserted: accepted.length, ...(sErr ? { staff_check: 'skipped (technical error)' } : {}) }, 201);
+});

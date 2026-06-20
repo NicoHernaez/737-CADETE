@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-20-v86">
+    <meta name="build-id" content="2026-06-20-v87">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3180,20 +3180,22 @@ function _startNativeTracking() {
                 message: 'Para registrar tus entregas con la pantalla bloqueada, cambiá el permiso de ubicación a "Permitir siempre".',
                 positiveAction: 'Cambiar a "Permitir siempre"'
             },
-            // HTTP nativo → Supabase PostgREST
-            url: SUPABASE_URL + '/rest/v1/delivery_locations',
-            rootProperty: '.',              // body = el template tal cual (insert PostgREST), sin wrapper
-            // PLANTILLA A PRUEBA DE BALAS: solo driver_id + lat + lng. La causa del POST
-            // 400 (PGRST102 "Empty or invalid json") es que <%= campo %> se renderiza VACÍO
-            // cuando el device NO trae ese campo en el fix → '{"...":,...}' = JSON inválido
-            // → CERO puntos guardados ("el GPS no toma"). Pasó con speed/heading (Samsung A03)
-            // y reapareció con accuracy (Xiaomi de Manuel) parado/coarse. latitude y longitude
-            // SON OBLIGATORIOS en cualquier ubicación → nunca vienen vacíos → JSON siempre
-            // válido → 201 garantizado en cualquier teléfono. Trade-off: accuracy/speed/heading
-            // quedan NULL en BD. TODO: reponer accuracy de forma segura (coalesce server-side
-            // o postear solo si está definida). El guard de la geocerca server-side (migración
-            // 61) hay que recalibrarlo para accuracy NULL antes de activarlo.
-            locationTemplate: '{"driver_id":"' + driverId + '","latitude":<%= latitude %>,"longitude":<%= longitude %>}',
+            // HTTP nativo → EDGE FUNCTION ingest-location (NO PostgREST directo).
+            // Por qué la edge function y no el template custom + PostgREST:
+            //  (1) rootProperty: el plugin v9.1.1 ignora el `rootProperty:'.'` flat (la clave
+            //      flat real es `httpRootProperty`/anidar `http:{}`) → envolvía el body en
+            //      {"location":{...}} → PGRST204 "no existe columna location" → 0 puntos. La
+            //      edge function desenvuelve `body.location ?? body` → inmune a eso y a futuros AAR.
+            //  (2) accuracy/speed/heading: el template custom `<%= campo %>` se rompe (JSON
+            //      inválido PGRST102) cuando un device no trae el campo. En vez de eso mandamos
+            //      el BODY RICO por default del plugin (`params:{driver_id}` al root + el objeto
+            //      `location.coords` que SIEMPRE trae accuracy/speed/heading como números válidos),
+            //      y la edge function los extrae y persiste (resuelve backlog #3 sin reintroducir
+            //      el 400). Sin locationTemplate ni rootProperty: el default rico fluye solo.
+            //  (3) Auth: la function valida el anon key (apikey/Authorization de abajo) y rechaza
+            //      401 si no matchea → el endpoint con service-role no queda inyectable.
+            url: SUPABASE_URL + '/functions/v1/ingest-location',
+            params: { driver_id: driverId },   // se mergea al root del body → body.driver_id
             headers: {
                 apikey: SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
