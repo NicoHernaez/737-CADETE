@@ -222,6 +222,59 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 20 jun 2026 — Vespa: CAPA determinística de normalización de direcciones GP (parser cerrado, NO enchufado aún — commits hasta `a0724f6`)
+
+**Qué es:** una capa de código **determinístico (NO LLM)** que normaliza direcciones de General Pico a un
+canónico limpio ANTES de geocodear, para (a) matar el bug §6 (mismo lugar escrito distinto → Google lo
+ubica en puntos a km) y (b) que Vespa solo intervenga cuando la capa no puede. Es la gramática de la
+ciudad codificada. Vive en `lib/gp-address-parser.js` (función pura `parseGpAddress`), con batería de
+tests `lib/gp-address-parser.test.js` (24/24) y shadow read-only `lib/shadow-geocode.js`.
+
+**Modelo CERRADO (3 rangos, frontera sacada de la DATA real, no asumida):**
+- **CENTRO BAJO (calle 1-99, casco 1-58):** 4 cuadrantes. `calle 1`=eje Norte/Sur, `calle 2`=eje
+  Este/Oeste. Altura = +100 por cuadra desde el eje. **San Martín = UNA transversal par más** (posición 8
+  en la secuencia del eje E/O, entre la 16 y la 18 — NO es offset especial; cruzar 16→18 son 2 cuadras).
+  Por eso las **alturas 8xx existen** (cuadra San Martín→18). Cardinal DERIVADO por paridad: impar a-secas
+  → Este, par a-secas → Sur (cualquier altura). **El canónico OMITE el cardinal cuando es a-secas** (no
+  afirmar lado con falsa certeza; Google desambigua por la altura). Cardinal explícito (oeste/norte) SÍ va
+  al canónico (P90). Explícito que contradice paridad (`4 este`, `25 norte`) → `cardinal_imposible`→Vespa.
+- **CENTRO ALTO (calle 100-199):** ramas Norte (impares 101,103,105…) / Oeste (pares 102,104,106…). **SON
+  CENTRO.** Primer número = calle, segundo = **casa directo** (NO cuadra, sin aritmética de ejes). Canónico
+  `calle N casa`. (Corrigió el error previo de tratarlas como anómalas o como afueras.)
+- **AFUERAS (calle ≥ 200):** otro sistema. Calle + altura directo, sin cardinal/ejes/entre. Google resuelve.
+- **Frontera de la data (2026-06-20):** centro bajo hasta 58, centro alto 100-188, afueras 217+, **hueco
+  limpio 189-216** → `AFUERAS_MIN=200`, `CENTRO_ALTO_MIN=100`. Constantes aisladas/tuneables.
+- **Hardening:** `n`/`nro`/`n°`/`numero` = NÚMERO (marca la altura), NO el cardinal Norte (solo la palabra
+  `norte` es Norte). Maneja "X y Y" suelto vs "entre X y Y".
+
+**Validación (shadow read-only sobre 1000 direcciones reales de `geocode_cache.found=true`, cero Google):**
+- **parse_ok 85.1%.** El ~15% restante es **Vespa legítimo**: `falta_altura` 11.4% (sin número),
+  `no_parseable` 3.4% (basura), `cardinal_imposible` 0.1% (1 caso eje-calle "2 oeste"). NO son falsos rechazos.
+- **§6 confirmado masivo:** 82 grupos normalizan al mismo canónico con coords reales dispersas >500m (211
+  direcciones), hasta **5.959 m** (ej. `"Calle 221 NRO 3742"` vs `"Calle 221 nro 3742, General Pico"` →
+  texto casi idéntico, Google a 6 km). Canonizar antes de geocodear lo elimina. **Ese es el ROI.**
+
+**Estado: parser CERRADO y validado. NO enchufado al flujo real todavía** — espera dale de Nico + decisión
+de integración. Artefactos listos pero NO aplicados a Supabase ni deployados:
+- `database/63_capa_normalizacion_canario.sql`: campos `_capa` en `orders` (separados de delivery_lat/lng,
+  P100 ✓) + `vista_comparacion_capa` (vieja vs capa, distancia haversine) + mandamiento Vespa nuevo
+  (`vespa_commandments`, priority 95: "GP → capa primero; Vespa solo si no puede; nunca recalcula
+  altura/cuadra que la capa resolvió") + trigger fire-and-forget con `EXCEPTION→RETURN NEW`.
+- `supabase/functions/address-layer/index.ts`: edge que porta el parser (espejo de `lib/`, **si cambia la
+  gramática actualizar AMBOS**), geocodea el canónico reusando la edge `geocode` (cache), escribe `_capa`.
+- **Decisión de integración pendiente (fork):** Nico eligió "directo" (sin canario). El enchufe más limpio
+  y P100-safe sería **modificar la edge `geocode` para canonizar GP antes de geocodear** (toda llamada
+  Caja/Online/Cadete se beneficia; las correcciones manuales no pasan por geocode → P100 natural). La
+  alternativa (trigger+address-layer escribiendo coord real) necesita un flag de "corrección manual" para
+  no pisar. A resolver con el director antes de aplicar.
+- **NO hecho aún:** alias (componente 1: Arcor=Del Centro, Trisquelia=Cardenal=Hornero, San Martín,
+  Circunvalación) — va después del enchufe. `"Avenida San Martín 100"` hoy se mal-lee como calle 100 (es la
+  avenida → caso de alias).
+- **Spec:** `docs/CAPA-NORMALIZACION-DIRECCIONES-GP.md`.
+
+> ⚠️ GPS sigue CONGELADO esperando la corrida de calle de Nico (build v81/v88, clean install). El §6 ya
+> quedó cuantificado acá. Ruteo ("Ordenar viajes") y limpieza de filas test siguen sin tocar.
+
 ### Sesión 19 jun 2026 — Sprint 5.8.1: causa raíz del "la app me saca al abrir" RESUELTA (build/sw v81, commit `6d44a50`)
 
 **El crash de v79/v80 NO era nada de lo que se sospechaba** (ni motor nativo en sí, ni ABI, ni

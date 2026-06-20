@@ -1,10 +1,16 @@
 # Capa de normalización de direcciones — General Pico (FASE 0 · DISEÑO)
 
-> **🚧 ESTADO: spec EN REVISIÓN. La ARITMÉTICA DE ALTURA está PENDIENTE de validación con dirección
-> real — se detectó un CONFLICTO en el ejemplo de calibración: altura `877` → la fórmula da entre
-> transversales `116–118`, pero Nico dijo `120–122`. NO CONSTRUIR EL PARSER hasta resolver la
-> fórmula con datos reales.** (Mismo criterio que el header del Deep Research: que nadie lea esto en
-> un mes como cerrado.)
+> **✅ ESTADO (2026-06-20): PARSER CERRADO Y VALIDADO.** La fuente de verdad del modelo final es el
+> código: `lib/gp-address-parser.js` (+ tests `lib/gp-address-parser.test.js`, 24/24). Este doc es el
+> DISEÑO histórico; algunas decisiones evolucionaron — el modelo final (3 rangos: centro bajo 1-99 con
+> ejes / centro alto 100-199 ramas N-O calle+casa / afueras 200+; San Martín = transversal pos 8;
+> AFUERAS_MIN=200 y CENTRO_ALTO_MIN=100 sacados de la data; `n/nro/n°`=número; a-secas omite cardinal)
+> está resumido en `CONTEXT-PACK.md §5` (sesión 20 jun). Validación: shadow read-only sobre 1000
+> direcciones reales = 85% parse_ok, §6 confirmado (82 grupos >500m, hasta 6km). **Parser NO enchufado
+> al flujo real todavía** — espera dale + decisión de integración (directo vs canary).
+>
+> _(Header viejo, ya resuelto: la "aritmética pendiente / conflicto 877" se cerró reemplazando el offset
+> de San Martín por el modelo de transversal-en-lista y sacando la frontera de la data.)_
 >
 > Esta capa es la pieza más delicada del producto: si ubica mal, manda la moto a la cuadra equivocada
 > (precedente: bug Mica/ale, $74.500). Va POR FASES con gate de validación de Nico entre cada una.
