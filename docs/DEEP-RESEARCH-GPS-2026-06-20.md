@@ -36,10 +36,13 @@ Test empírico en emulador A14 (cadete_test, SDK 34) con build fresco desde main
 - **Pendiente:** 201 en emulador valida GUARDADO, no background. La corrida de calle sigue
   obligatoria para validar que el motor postea en background en device real (MIUI/Samsung).
 
-> **DEUDA CONOCIDA — auth de `ingest-location`:** hoy = anon key (PÚBLICO, hardcodeado en
-> index.html, sale de descompilar el APK → no es seguridad real) + check de `driver_id` contra
-> `staff` (cadete activo). Suficiente para MVP 7Tres7 (5 cadetes, daño acotado, Nico ve el mapa;
-> el check de staff evita inyección de driver_id basura o de bajas). **ENDURECER antes de
+> **DEUDA CONOCIDA — auth de `ingest-location`:** hoy = **check de `driver_id` contra `staff`
+> (cadete activo)** como única capa. El gate de anon key dentro de la función se intentó pero se
+> quitó: el gateway de Supabase Functions (verify_jwt=false) no reenvía `apikey`/`Authorization`
+> de forma usable → daba 401 incluso con el anon key correcto (verificado por curl). Y el anon key
+> es PÚBLICO igual (hardcodeado en index.html), así que no era seguridad real. Suficiente para MVP
+> 7Tres7 (5 cadetes, daño acotado, Nico ve el mapa; el check de staff evita inyección de driver_id
+> basura o de bajas). **ENDURECER antes de
 > multi-tenant:** un endpoint de ubicación con service-role abierto al mundo es problema real al
 > vender a otros negocios → token por cadete / JWT firmado / rate-limit. Lente de producto, no de hoy.
 >

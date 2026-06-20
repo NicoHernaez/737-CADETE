@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-20-v87">
+    <meta name="build-id" content="2026-06-20-v88">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3192,8 +3192,9 @@ function _startNativeTracking() {
             //      `location.coords` que SIEMPRE trae accuracy/speed/heading como números válidos),
             //      y la edge function los extrae y persiste (resuelve backlog #3 sin reintroducir
             //      el 400). Sin locationTemplate ni rootProperty: el default rico fluye solo.
-            //  (3) Auth: la function valida el anon key (apikey/Authorization de abajo) y rechaza
-            //      401 si no matchea → el endpoint con service-role no queda inyectable.
+            //  (3) Auth: la function NO chequea el anon key (el gateway de Functions gestiona ese
+            //      header y es público igual); la protección real es que el driver_id debe ser un
+            //      cadete ACTIVO en staff. Deuda: token por cadete antes de multi-tenant.
             url: SUPABASE_URL + '/functions/v1/ingest-location',
             params: { driver_id: driverId },   // se mergea al root del body → body.driver_id
             headers: {

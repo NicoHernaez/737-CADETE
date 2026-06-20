@@ -5,26 +5,27 @@
 // Esta función desenvuelve el body sin importar la forma → inmune a futuras versiones del AAR,
 // a batch, o a un cambio de motor. Deploy con verify_jwt=false.
 //
-// Seguridad: verify_jwt=false deja el endpoint abierto, así que validamos el anon key acá
-// (apikey / Authorization Bearer, los mismos que el plugin ya manda) y devolvemos 401 si no
-// matchea — delivery_locations alimenta el mapa del encargado, no la dejamos inyectable.
+// Seguridad: verify_jwt=false deja el endpoint público. La protección es que el driver_id debe
+// ser un cadete ACTIVO en staff (capa 2, abajo). NO chequeamos anon key acá: el gateway de
+// Functions gestiona ese header (con verify_jwt=false no lo reenvía usable → daba 401 con el key
+// correcto) y además es público (hardcodeado en index.html). Deuda: token por cadete (multi-tenant).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const json = (obj: unknown, status: number) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
 
-function isAuthed(req: Request): boolean {
-  const apikey = req.headers.get('apikey') || '';
-  const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  return apikey === ANON || bearer === ANON;
-}
+// ⚠️ AUTH = SOLO capa 2 (staff check, más abajo). La capa 1 (anon-gate) se removió A PROPÓSITO:
+// con verify_jwt=false el gateway de Supabase Functions se queda el apikey/Authorization y NO los
+// reenvía usables adentro → el gate rechazaba TODO el tráfico legítimo (401 incluso con el anon key
+// correcto, verificado por curl). Y el anon key es PÚBLICO igual (está hardcodeado en index.html),
+// así que nunca dio seguridad real; un header custom tendría el mismo problema (secreto público).
+// NO RE-AGREGAR un anon/header-gate sin un token-per-cadete de verdad (ver deuda en
+// docs/DEEP-RESEARCH-GPS-2026-06-20.md). Re-agregarlo vuelve a romper el guardado en silencio.
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
-  if (!isAuthed(req)) return json({ error: 'unauthorized' }, 401);
 
   let body: any;
   try { body = await req.json(); }
