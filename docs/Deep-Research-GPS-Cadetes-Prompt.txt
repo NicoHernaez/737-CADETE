@@ -1,0 +1,74 @@
+============================================================
+PROMPT PARA DEEP RESEARCH (Claude.ai) — GPS background confiable
+para app de delivery (motos) en Capacitor + Android (MIUI/Samsung)
+============================================================
+Copiá y pegá TODO lo que sigue en Claude chat con Deep Research activado.
+
+------------------------------------------------------------
+Necesito una investigación profunda y comparativa para resolver un problema
+concreto de geolocalización en segundo plano (background GPS) en una app de
+reparto. Quiero opciones accionables, rankeadas, con pros/contras, costo,
+esfuerzo de desarrollo y repos/documentación de referencia.
+
+== CONTEXTO DEL PRODUCTO ==
+- App para cadetes/repartidores en moto de un restaurante (General Pico, La Pampa,
+  Argentina). El encargado mira un panel web con un mapa tipo "Fleet" y quiere ver
+  a cada cadete MOVIÉNDOSE EN VIVO y que figure "online/verde" mientras esté logueado.
+- Stack actual:
+  * Frontend: HTML monolítico + Leaflet, servido desde Vercel.
+  * App nativa: Capacitor 5+ (el APK es un wrapper que carga la web EN VIVO de Vercel
+    vía server.url; el bridge de Capacitor se inyecta en la página remota).
+  * Backend: Supabase (Postgres + PostgREST). Las ubicaciones se insertan en una tabla
+    delivery_locations; un trigger propaga a staff.last_location para el marcador.
+- Plugin de GPS actual: @transistorsoft/capacitor-background-geolocation (versión debug/
+  gratuita). Postea cada fix por HTTP NATIVO directo a PostgREST (autoSync). Hay fallback
+  web con navigator.geolocation.watchPosition cuando la app está en foreground.
+
+== EL PROBLEMA (medido con datos reales) ==
+- El tracking SOLO funciona con la app en primer plano y pantalla encendida: ahí el
+  watchPosition web postea cada ~15s y se ve el movimiento fluido.
+- En segundo plano (pantalla apagada, teléfono en el bolsillo mientras maneja la moto),
+  el motor NATIVO queda MUDO: aparecen huecos de 12 a 27 MINUTOS sin un solo punto.
+- En algunos teléfonos la app "se sale / se cierra sola después de un rato".
+- Dispositivos reales de los cadetes: Xiaomi con MIUI (Android 12/13) y Samsung Galaxy
+  A03 (Android 13, gama baja, poca RAM). Se sospecha la matanza agresiva de procesos en
+  segundo plano de MIUI/Samsung (Doze, optimización de batería, autostart bloqueado).
+
+== LO QUE YA PROBAMOS (sin éxito en background) ==
+- heartbeatInterval (latido cada 60s con getCurrentPosition).
+- disableStopDetection: true (que no se duerma al estar quieto).
+- distanceFilter: 0 + locationUpdateInterval/fastestLocationUpdateInterval (postear por tiempo).
+- stopOnTerminate: false + startOnBoot: true (sobrevivir al cierre de la app).
+- Poner la batería del teléfono "Sin restricciones".
+- Resultado: en foreground anda; en background el motor nativo sigue sin postear de
+  forma confiable.
+
+== LO QUE NECESITO QUE INVESTIGUES Y DEVUELVAS ==
+1. ARQUITECTURA RECOMENDADA para tracking GPS continuo en segundo plano en Android,
+   ESPECIALMENTE resistente a MIUI/Xiaomi y a Samsung (Doze, battery optimization,
+   app kill, autostart). ¿Qué realmente garantiza continuidad?
+2. ¿Transistorsoft es la opción correcta? Si sí, la CONFIGURACIÓN exacta y los requisitos
+   (foreground service, permisos "Permitir siempre", manifest, licencia paga vs debug,
+   limitaciones de la versión gratuita). Si no, por qué.
+3. ALTERNATIVAS comparadas:
+   a. Otros plugins Capacitor/Cordova de background-geolocation (mauron85, capacitor-community,
+      etc.) — cuáles sobreviven mejor en MIUI/Samsung.
+   b. Escribir un FOREGROUND SERVICE nativo propio (Android, Kotlin/Java) que postee a un
+      endpoint — esfuerzo y robustez.
+   c. Salir de la WebView/Capacitor para el tracking: una app nativa fina dedicada solo a GPS.
+   d. Hardware: rastreadores GPS dedicados / trackers con SIM para la moto (costo y trade-offs).
+4. ¿Cómo lo resuelven las apps reales de delivery/rideshare de la región (PedidosYa, Rappi,
+   Uber, inDrive, Cabify)? Qué patrón de background-GPS usan.
+5. REQUISITOS DEL DISPOSITIVO: pasos de whitelisting de batería / autostart por fabricante
+   (Xiaomi/MIUI, Samsung, etc.) y cómo guiar a un repartidor NO técnico a configurarlos
+   (idealmente algo que la propia app pueda detectar o automatizar, ej. dontkillmyapp).
+6. TRADE-OFFS de cada opción: confiabilidad real en background, consumo de batería, costo
+   (licencias/hardware), esfuerzo de desarrollo, y mantenimiento.
+7. RECOMENDACIÓN FINAL priorizada (1°, 2°, 3°) con un camino concreto para empezar, y
+   enlaces a repos de GitHub, documentación oficial y ejemplos de código relevantes.
+
+== FORMATO DE SALIDA ==
+Informe estructurado: resumen ejecutivo + tabla comparativa de opciones (confiabilidad /
+batería / costo / esfuerzo) + sección por opción con pros/contras y links + recomendación
+final con primeros pasos accionables. Citá fuentes.
+------------------------------------------------------------
