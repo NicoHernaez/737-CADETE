@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-20-v85">
+    <meta name="build-id" content="2026-06-20-v86">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3165,13 +3165,12 @@ function _startNativeTracking() {
             // reiniciar el teléfono. Para de trackear solo en el logout (llama BgGeo.stop()).
             stopOnTerminate: false,         // seguir trackeando aunque se cierre/crashee la app
             startOnBoot: true,              // revivir el servicio tras reiniciar el teléfono
-            // PRECONDICIÓN (gate PASO 0): el servicio nativo debe correr como FOREGROUND
-            // SERVICE tipo 'location'. Android 12/13 (= los devices de los cadetes) throttlea
-            // /mata el GPS en background si el service NO es foreground-location. Sin esto el
-            // motor postea "unas pocas veces por hora" (huecos de 12-27 min medidos). La
-            // notificación de abajo es la que Android exige y muestra mientras el FG service
-            // está activo. Ref: docs Transistorsoft Config + Android background-location-limits.
-            foregroundService: true,
+            // NOTA: el FG service en Transistorsoft Android es AUTOMÁTICO durante el tracking
+            // (no hay key `foregroundService` en el plugin v9.1.1); el tipo 'location' lo
+            // declara el manifest (FOREGROUND_SERVICE_LOCATION + foregroundServiceType mergeado
+            // por el plugin). La notificación de abajo es la del FG service. La continuidad
+            // parado/pantalla apagada la gobiernan disableStopDetection + distanceFilter:0 +
+            // locationUpdateInterval + heartbeatInterval (ya seteados), no un toggle de FG service.
             notification: {
                 title: 'Cadete OK activo',
                 text: 'Registrando tus entregas en tiempo real'

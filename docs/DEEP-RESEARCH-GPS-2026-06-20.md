@@ -37,16 +37,24 @@ whitelisting (wizard `dont-kill-my-app`); 2) si no alcanza, HyperTrack en modo t
 SaaS por device + reescribir pipeline); 3) plan B máximo: tracker GPS de hardware con SIM en la
 moto (descartado para el producto vendible; válido solo para motos propias de 7Tres7).
 
-## Bajado a tierra contra nuestro `cfg` v85 (20-jun)
+## Bajado a tierra contra nuestro `cfg` v86 (20-jun)
 
 | Recomendación | ¿Lo tenemos? |
 |---|---|
 | POST nativo / `autoSync` (no JS) | ✅ `autoSync:true, autoSyncThreshold:0, batchSync:false` |
 | `reset:true` en `.ready()` | ✅ |
-| Notificación persistente | ✅ `notification:{...}` |
-| `foregroundService:true` explícito | ✅ **agregado en v85** (antes faltaba) |
+| Notificación persistente (= notif. del FG service) | ✅ `notification:{...}` |
+| FG service tipo `location` | ✅ **AUTOMÁTICO** en Transistorsoft v9.1.1 (no existe key `foregroundService`; se intentó agregar en v85 y se removió en v86 por no-op) + tipo declarado en manifest |
 | `ACCESS_BACKGROUND_LOCATION` + `FOREGROUND_SERVICE_LOCATION` (manifest) | ✅ L43/L45; `foregroundServiceType=location` lo mergea el plugin |
+| Continuidad parado/pantalla apagada | ✅ `disableStopDetection:true + distanceFilter:0 + locationUpdateInterval + heartbeatInterval` (lever opcional extra disponible: `preventSuspend:true`) |
 | `useLegacyBridge:true` (capacitor.config) | ⚠️ no está — solo arregla el callback JS, **NO el POST nativo** → prioridad baja |
+
+> **Corrección 20-jun (post [B-confirm]):** el Deep Research recomendó "setear `foregroundService:true`
+> explícito" como consejo genérico de Android. Verificado contra los types del plugin instalado
+> (`@transistorsoft/capacitor-background-geolocation@9.1.1`): **`foregroundService` NO es una key
+> válida** — el FG service es automático y su tipo `location` vive en el manifest. El flag se removió
+> (no-op). Lección: el consejo genérico de plataforma se valida contra la API del plugin específico
+> antes de aplicarlo.
 
 ## Hallazgos verificados (con fuentes)
 
