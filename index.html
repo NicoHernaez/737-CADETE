@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-20-v88">
+    <meta name="build-id" content="2026-06-21-v89">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -697,6 +697,26 @@
     </div>
 </div>
 <style>#modal-mis-cierres:not(.hidden){display:flex}#modal-mis-cierres.hidden{display:none}</style>
+
+<!-- Wizard de permisos GPS (camino A): se abre solo tras login si falta algún permiso del background. -->
+<div id="gps-wizard-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(4px);z-index:1100;align-items:center;justify-content:center;padding:1rem">
+    <div style="max-width:420px;width:100%;background:#13131a;border:1px solid rgba(255,255,255,0.1);border-radius:1.25rem;padding:1.25rem;max-height:90vh;overflow:auto">
+        <div class="text-center mb-1">
+            <div style="font-size:1.75rem">🛰️</div>
+            <h2 class="font-bold text-lg mt-1">Activá el GPS (1 vez)</h2>
+            <p class="text-xs text-white/60 mt-1">3 toques para que tus entregas se registren solas, aunque guardes el teléfono en el bolsillo.</p>
+        </div>
+        <div id="gps-wizard-body" class="divide-y divide-white/10"></div>
+        <div id="gps-wizard-pending" class="mt-2">
+            <button onclick="_closeGpsWizard()" class="w-full py-2 rounded-lg text-xs text-white/50 hover:text-white/80">Ahora no</button>
+        </div>
+        <div id="gps-wizard-done" class="hidden mt-3 text-center">
+            <div class="text-emerald-300 text-sm font-semibold">✅ ¡Listo! El GPS ya quedó configurado.</div>
+            <button onclick="_closeGpsWizard()" class="mt-3 w-full py-2.5 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Cerrar</button>
+        </div>
+    </div>
+</div>
+<style>#gps-wizard-modal:not(.hidden){display:flex}#gps-wizard-modal.hidden{display:none}</style>
 
 <div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;align-items:center;justify-content:center;padding:1rem">
     <div style="background:#16161e;border-radius:1rem;padding:1.5rem;max-width:380px;width:100%;border:1px solid rgba(255,255,255,0.1);text-align:center">
@@ -1453,6 +1473,7 @@ async function enterHome() {
     document.getElementById('btn-mis-cierres').classList.toggle('hidden', !isCadete);
     initGeofence();
     startBackgroundTracking();
+    if (isCadete) _maybeOpenGpsWizard();   // camino A: asistente de permisos GPS (se abre solo si falta alguno)
     await loadZones();
     await loadCadetes();
     await loadDriverStatus();
@@ -3274,7 +3295,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v81',
+                build: 'v89',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
@@ -3284,6 +3305,72 @@ async function _gpsDebug(ev, extra) {
             }, extra || {})
         });
     } catch (_) {}
+}
+
+// ─── WIZARD DE PERMISOS GPS (camino A) ──────────────────────────────────────────────────────
+// Guía al cadete a otorgar los 3 permisos que Android exige para que el GPS sobreviva en
+// background: ubicación "Permitir siempre" + batería sin restricción + sacar la app de la
+// "suspensión profunda" del fabricante (Samsung/Xiaomi = el OEM-kill). Usa la API DeviceSettings
+// de Transistorsoft (ya en el APK): abre la pantalla EXACTA según la marca, el cadete da un toque.
+// Escalable: se construye una vez, sirve igual para 3 o 5.000 cadetes; nadie toca teléfonos a mano.
+// El estado se reporta a gps_debug → el panel encargado lo muestra como semáforo por cadete.
+const GPS_PM_SEEN_KEY = 'cadete_gps_pm_seen_v1';
+function _gpsBg() { const cap = window.Capacitor || {}; return (cap.Plugins && cap.Plugins.BackgroundGeolocation) || null; }
+
+async function _gpsPermState() {
+    const out = { loc: false, bat: false, pm: localStorage.getItem(GPS_PM_SEEN_KEY) === '1', manufacturer: null, model: null };
+    const Bg = _gpsBg();
+    if (!Bg) return out;
+    try { const ps = await Bg.getProviderState(); out.loc = !!(ps && ps.status === 3); } catch (_) {}            // 3 = AUTHORIZATION_STATUS_ALWAYS
+    try { const r = await Bg.isIgnoringBatteryOptimizations(); out.bat = !!(r && (r.isIgnoringBatteryOptimizations ?? r)); } catch (_) {}
+    return out;
+}
+
+// Llamado tras el login del cadete. Reporta SIEMPRE el estado (para el semáforo del panel) y, si
+// falta algún permiso, abre el asistente solo (decisión de Nico: se abre solo la 1ra vez).
+async function _maybeOpenGpsWizard() {
+    if (!_isNativeApp()) return;
+    const Bg = _gpsBg();
+    if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft → no aplica
+    const st = await _gpsPermState();
+    _gpsDebug('permissions_status', { loc: st.loc, bat: st.bat, pm: st.pm });
+    if (!st.loc || !st.bat || !st.pm) _openGpsWizard(st);
+}
+
+function _openGpsWizard(st) { _renderGpsWizard(st); const m = document.getElementById('gps-wizard-modal'); if (m) m.classList.remove('hidden'); }
+function _closeGpsWizard() { const m = document.getElementById('gps-wizard-modal'); if (m) m.classList.add('hidden'); }
+
+function _wizStep(n, title, desc, ok, btnLabel, onclick) {
+    return `<div class="flex gap-3 items-start py-3 ${ok ? 'opacity-50' : ''}">
+        <div class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${ok ? 'bg-emerald-500/30 text-emerald-300' : 'bg-amber-500/30 text-amber-200'}">${ok ? '✓' : n}</div>
+        <div class="flex-1 min-w-0">
+            <div class="font-semibold text-sm">${title}</div>
+            <div class="text-xs text-white/60 mt-0.5">${desc}</div>
+            ${ok ? '' : `<button onclick="${onclick}" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/20 text-red-200 border border-red-500/30 hover:bg-red-500/30">${btnLabel}</button>`}
+        </div></div>`;
+}
+
+async function _renderGpsWizard(stIn) {
+    const st = stIn || await _gpsPermState();
+    const allOk = st.loc && st.bat && st.pm;
+    const body = document.getElementById('gps-wizard-body');
+    if (body) body.innerHTML =
+        _wizStep(1, 'Ubicación "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
+        _wizStep(2, 'Batería sin restricciones', 'Para que el teléfono no apague la app en segundo plano.', st.bat, 'Quitar restricción', '_wizBattery()') +
+        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu Samsung/Xiaomi suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()');
+    const done = document.getElementById('gps-wizard-done'), pend = document.getElementById('gps-wizard-pending');
+    if (done) done.classList.toggle('hidden', !allOk);
+    if (pend) pend.classList.toggle('hidden', allOk);
+    if (allOk) _gpsDebug('permissions_status', { loc: true, bat: true, pm: true });
+}
+
+async function _wizLocation() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestPermission(); } catch (_) {} } await _renderGpsWizard(); }
+async function _wizBattery() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' }); } catch (_) {} } await _renderGpsWizard(); }
+async function _wizPowerManager() {
+    const Bg = _gpsBg();
+    if (Bg) { try { await Bg.requestSettings({ action: 'POWER_MANAGER' }); } catch (_) {} }
+    localStorage.setItem(GPS_PM_SEEN_KEY, '1');   // Samsung no expone API para verificarlo → se marca visto al volver
+    await _renderGpsWizard();
 }
 
 function startBackgroundTracking() {
@@ -3608,6 +3695,40 @@ if ('serviceWorker' in navigator) {
         console.log('[sw] nuevo controlador activo — recargando para tomar la version nueva');
         window.location.reload();
     });
+}
+
+// ─── VERSION-CHECKER (bache #2: que un deploy LLEGUE sin reinstalar ni reabrir del todo) ──────────
+// El SW es network-first + auto-reload en controllerchange, PERO solo re-chequea sw.js en navegación.
+// Si el cadete deja la PWA abierta horas (típico en la moto), nunca se entera de un deploy nuevo y
+// sigue corriendo el JS viejo (el wizard, fixes, etc. no le llegan). Esto fuerza el re-chequeo al
+// volver a foreground + cada 5 min: compara el build cargado vs el de sw.js (no-store) y, si difiere,
+// fuerza el update del SW (su `activate` BORRA el cache viejo) → controllerchange → recarga. Con red
+// de seguridad: si en 6s no recargó, invalida el cache + desregistra el SW a mano y recarga.
+// NOTA chicken-and-egg: un teléfono TRABADO en una versión SIN este checker necesita entrar 1 vez por
+// /reset.html para tomarlo; de ahí en más se mantiene solo.
+const _vcLoadedBuild = (document.querySelector('meta[name="build-id"]')?.content || '').match(/v\d+/)?.[0] || '';
+let _vcBusy = false;
+async function _checkAppVersion() {
+    if (_vcBusy || !_vcLoadedBuild || document.visibilityState !== 'visible') return;
+    try {
+        const res = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const remote = ((await res.text()).match(/737-cadete-(v\d+)/) || [])[1] || '';
+        if (!remote || remote === _vcLoadedBuild) return;
+        _vcBusy = true;
+        console.log('[version-checker] nueva versión', remote, 'vs', _vcLoadedBuild, '— actualizando');
+        try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
+        setTimeout(async () => {   // red de seguridad si el update no disparó controllerchange
+            try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (_) {}
+            try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (_) {}
+            location.reload();
+        }, 6000);
+    } catch (_) {}
+}
+if ('serviceWorker' in navigator) {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _checkAppVersion(); });
+    setInterval(_checkAppVersion, 5 * 60 * 1000);
+    setTimeout(_checkAppVersion, 8000);
 }
 
 // ─── PWA install banner (Cadete OK) ───────────────────────────

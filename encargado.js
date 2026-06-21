@@ -2266,6 +2266,22 @@
       } catch (_) {}
       const COARSE_M = 150;
 
+      // Semáforo de permisos GPS: último 'permissions_status' que reportó el wizard de cada cadete.
+      // 🛡️ = los 3 permisos OK · ⚠️ = le falta config (y cuál). Así Nico ve quién necesita el wizard
+      // SIN tocar teléfonos. (camino A)
+      const permMap = {};
+      try {
+        const { data: perms } = await _db.from('gps_debug')
+          .select('driver_id, info')
+          .eq('info->>ev', 'permissions_status')
+          .order('created_at', { ascending: false }).limit(60);
+        (perms || []).forEach(p => {
+          if (p.driver_id && permMap[p.driver_id] === undefined && p.info) {
+            permMap[p.driver_id] = { loc: !!p.info.loc, bat: !!p.info.bat, pm: !!p.info.pm };
+          }
+        });
+      } catch (_) {}
+
       // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
       const stale = cadetes.filter(c => {
         const st = statusMap[c.id];
@@ -2324,13 +2340,18 @@
         const lastAt = gpsMap[c.id];
         const secAgo = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 1000) : 99999;
         const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
+        // Sem\u00E1foro de permisos (camino A): \uD83D\uDEE1\uFE0F los 3 OK \u00B7 \u26A0\uFE0F falta config (tooltip dice cu\u00E1l) \u00B7 '' sin dato/APK viejo.
+        const _pm = permMap[c.id];
+        const permIcon = !_pm ? '' : (_pm.loc && _pm.bat && _pm.pm
+          ? '<span title="Permisos GPS configurados" style="font-size:10px">\uD83D\uDEE1\uFE0F</span>'
+          : `<span title="Falta config GPS:${_pm.loc?'':' ubicaci\u00F3n'}${_pm.bat?'':' bater\u00EDa'}${_pm.pm?'':' anti-suspensi\u00F3n'}" style="font-size:10px;cursor:help">\u26A0\uFE0F</span>`);
 
         return `<div class="flex items-center gap-2 py-1.5 cursor-pointer hover:bg-white/5 rounded px-1 -mx-1" data-cadete-id="${c.id}" data-cadete-name="${_esc(c.name)}">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1">
               <span class="text-sm truncate" style="color:${color};font-weight:600">${_esc(c.name)}</span>
-              <span style="font-size:8px">${gpsIcon}</span>
+              <span style="font-size:8px">${gpsIcon}</span>${permIcon}
             </div>
             ${myDone.length ? `<div class="text-xs text-slate-400">${myDone.length} ent. &middot; $${myTotal.toLocaleString('es-AR')}</div>` : ''}
           </div>
