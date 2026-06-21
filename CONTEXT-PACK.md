@@ -222,6 +222,56 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 21 jun 2026 — Wizard de permisos GPS (camino A) + version-checker + semáforo (builds v89→v90, commits hasta `61a3fdb`)
+
+**Qué es (camino A, escalable):** asistente DENTRO de la app que guía al cadete a otorgar los 3 permisos
+que Android exige para que el GPS sobreviva en background — **ubicación "siempre"**, **batería sin
+restricción**, **sacar de "suspensión profunda" del fabricante** (Samsung/Xiaomi). Usa la API
+`DeviceSettings` de Transistorsoft (ya en el APK, sin plugins nuevos) que abre la pantalla EXACTA por
+marca. Se abre solo tras el login del cadete si falta algún permiso. **Reemplaza el "tocar teléfonos a
+mano" (no escala) por onboarding app-driven (escala a miles).** El encargado ve un **semáforo por
+cadete** (🛡️ los 3 OK / ⚠️ falta) en el panel (`encargado.js`), leído de `gps_debug` — nunca más adivina.
+
+**Decisiones de diseño confirmadas en campo (21-jun):**
+- **GATE 1 — los deploys LLEGAN ✅:** Manuel subió **v81→v89 solo** al reabrir. El "v81 trabado" era la
+  **constante de log vieja hardcodeada** (`build:'v81'`), NO un SW roto. El SW es network-first +
+  skipWaiting + clients.claim + auto-reload en controllerchange = sano. **Bache #2 descartado.** Igual se
+  agregó un **version-checker** (chequea sw.js no-store al volver a foreground + cada 5min → fuerza update)
+  como blindaje para PWA abierta horas.
+- **GATE 2 — wizard funcional ✅ (validado end-to-end en el suplente):** bug v89 corregido en **v90** — los
+  botones de batería y anti-suspensión **no abrían nada** porque llamaban `requestSettings({action})` (solo
+  AVERIGUA, devuelve un objeto) en vez de **`showSettings({action})`** (ABRE la pantalla). Patrón oficial
+  Transistorsoft: `requestSettings` → `showSettings`. (Misma lección que el `rootProperty`: confirmar la API,
+  no asumir que el nombre del método hace lo que sugiere.) Fix v90 + try/catch con rastro a `gps_debug`
+  (`wizard_battery_intent_failed`) + fallback de guía manual. **NO bloqueante** (funcionar antes que insistir).
+  Validado 21-jun en el suplente (J7/Android 8.1): v90 → botón abre (0 intent_failed) → `bat=true` por
+  getter REAL (`isIgnoringBatteryOptimizations` detectó la config manual de Nico) → semáforo 🛡️ VERDE →
+  motor `native_ready` + `native_http 201`. **Primera cadena completa en verde end-to-end.**
+- **`loc` y `bat` son REALES** (getters `getProviderState` / `isIgnoringBatteryOptimizations`). El **`pm`
+  es un flag "seen"** de localStorage (bump `_v1→_v2` en v90 invalidó los flags FALSOS que el botón roto
+  seteaba sin abrir nada).
+
+> **⚠️ GAP DE VERIFICACIÓN del `pm` (deep-sleep / Monitor de energía Samsung):** el semáforo lo marca verde
+> cuando el cadete ABRE la pantalla (flag "seen"), NO cuando confirma que destildó. Samsung no expone API
+> para leerlo → no se puede verificar por código. Implicación: un cadete puede quedar 🛡️ verde con el pm en
+> falso (abrió pero no destildó el deep-sleep), que es justo una capa que mata el GPS en 12/13. El `bat` SÍ
+> se verifica (getter real); el `pm` se confía. El JUEZ FINAL es el tracking en calle: si un 12/13 con
+> semáforo verde igual tiene huecos → sospechar pm falso. Mitigación posible (futura, no ahora): wizard
+> insistente en ese paso con captura de qué destildar + pedir confirmación. Evaluar recién en el test del gate 3.
+
+**ESTADO de los gates:** GATE 1 (deploys llegan) ✅. GATE 2 (wizard funcional + permisos reales) ✅ validado.
+GATE 3 (**¿el whitelisting alcanza en Android 12/13 en la calle?**) ⏳ ÚNICO PENDIENTE. Test válido: Manuel
+o Fernando (Android 12/13) con los **3 permisos reales en verde** → calle, pantalla apagada, a batería →
+query de huecos vs los gaps de hoy (Fernando 6→18min). El **suplente (8.1) NO cuenta** (sobrevive solo, como
+Anabella). Si con permisos completos IGUAL hay huecos → recién ahí código (`preventSuspend`/heartbeat). Si se
+cierran → GPS resuelto, pregunta 2 cerrada. **No hay código pendiente — solo el test operativo.**
+
+> Diagnóstico OEM-kill (20-jun, sigue válido): los 3 cadetes tienen motor Transistorsoft v81+, POST OK
+> (`native_http 201`). El mute en background = OEM-kill Samsung; 2 modos — proceso MATADO (cold-restart) o
+> Doze CONGELA sin matar (gaps sin cold-start, lo ataca el permiso batería). `is_charging` NO se guarda
+> (cargador descartado con battery_level: Anabella 81→73% = no cargaba). Anabella/suplente en WiFi/8.1 = NO
+> controles válidos.
+
 ### Sesión 20 jun 2026 — Vespa: CAPA determinística de normalización de direcciones GP (parser cerrado, NO enchufado aún — commits hasta `a0724f6`)
 
 **Qué es:** una capa de código **determinístico (NO LLM)** que normaliza direcciones de General Pico a un
