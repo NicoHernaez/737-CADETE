@@ -266,6 +266,20 @@ query de huecos vs los gaps de hoy (Fernando 6→18min). El **suplente (8.1) NO 
 Anabella). Si con permisos completos IGUAL hay huecos → recién ahí código (`preventSuspend`/heartbeat). Si se
 cierran → GPS resuelto, pregunta 2 cerrada. **No hay código pendiente — solo el test operativo.**
 
+> **✅ GATE 3 — RESULTADO DE CAMPO (21-22 jun, 2 cadetes reales en la calle):** con el wizard COMPLETO
+> (los 3 permisos en verde, sobre todo batería real por getter), el **tracking ACTIVO/moviéndose quedó
+> RESUELTO en Android 12 Y 13:** Manuel (A12) 88min/0 huecos moviéndose 2km · Fernando (A13) 91min/0
+> huecos moviéndose. **Gran mejora vs el OEM-kill de ayer** — control antes/después en el MISMO teléfono
+> de Fernando (A13): ayer SIN permiso de batería = huecos 11-18min aun moviéndose → hoy CON permiso = 0
+> huecos. **El permiso de batería era el cuello de botella; el wizard arreglado (v90, showSettings) lo
+> aplica.** RESIDUAL honesto: durante IDLE largo el proceso igual puede morir — Manuel tuvo 1 hueco de
+> 36min parado (murió→cold-start al retomar); Fernando fue matado 2× pero revivió en <60s (sin huecos).
+> → **El whitelisting es NECESARIO y resuelve el caso operativo (cadete en ruta, que es el que importa),
+> pero NO garantiza 100% en idle prolongado.** `preventSuspend`/heartbeat queda a EVALUAR solo para el
+> idle (no urgente — la ruta está cubierta). **GATES: 1✅ (deploys llegan) · 2✅ (wizard funcional,
+> permisos reales) · 3 = activo✅ / idle-residual⚠️.** Próximo paso = producto, no código: que TODOS los
+> cadetes lleguen a 🛡️ verde (semáforo del panel) + el wizard como onboarding de cada cadete nuevo.
+
 > Diagnóstico OEM-kill (20-jun, sigue válido): los 3 cadetes tienen motor Transistorsoft v81+, POST OK
 > (`native_http 201`). El mute en background = OEM-kill Samsung; 2 modos — proceso MATADO (cold-restart) o
 > Doze CONGELA sin matar (gaps sin cold-start, lo ataca el permiso batería). `is_charging` NO se guarda
