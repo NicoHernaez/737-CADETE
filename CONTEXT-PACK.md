@@ -243,7 +243,24 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   **85 settlements intactos, plus_total=0, 7Tres7 sin tocar** ✅. Datos de prueba borrados, flag revertido.
 - **v2 anotado (no construido):** cálculo automático por tiempo (taxímetro) usando `orders.arrived_at`
   (ya existe) cuando el GPS sea confiable.
-- **Próximo:** Fase 2 (app cadete: declarar) → Fase 3 (panel encargado: aprobar + integrar al balance). Commit `6bde5a1`.
+- **FASE 1b — modelo CADETE-CÉNTRICO (`cobro_directo`), migración 70 aplicada, DORMIDO.** Spec corregida a
+  DOS MODELOS (negocio-céntrico A / cadete-céntrico B). El modo vive en la **RELACIÓN** (tabla nueva
+  `cadete_business_terms`: cadete_id, business_id, plus_mode manual/auto/cobro_directo, `base_trip_fee`
+  dormido = precio por negocio). **Cascada de resolución:** término de la relación → default del negocio
+  (`business_config.plus_approval_mode`) → manual. `cobro_directo` = el cadete cobra directo (aprobado sin
+  intervención, `approved_via='cobro_directo'`); el negocio **VE con transparencia** (`negocio_plus_view`,
+  read-only, sin aprobar). RPCs: `declarar_plus` (ahora con `p_business_id` + cascada), `set_cadete_business_terms`,
+  `negocio_plus_view`. **Smoke OK:** cascada Manuel sin término→auto (= hoy) / con término→gana / al quitarlo→auto ·
+  Modelo B aislado (cliente ve $3000 read-only, 7Tres7 NO lo ve, negocio no puede aprobar) · 85 settlements
+  intactos, plus_total=0, base_trip_fee dormido · todo limpiado. Commits `6bde5a1`/`dc41b3c`.
+- **PROPINA (anotada, construir DESPUÉS del plus):** `docs/PROPINA-SPEC.md` — categoría APARTE del plus
+  (tabla propia, NO `cadete_plus`). La decide el cliente, **NO suma al balance** (el cadete ya la tiene en
+  efectivo en la puerta; sumarla = pagar 2 veces). Registro informativo en el cierre, separado del balance.
+- **🧭 VISIÓN MARKETPLACE DE CADETES (no construir):** `docs/MARKETPLACE-CADETES-VISION.md` — directorio
+  público (precios + semáforo `driver_status` + proximidad opt-in). Cimientos ya existen (GPS, driver_status,
+  motor de tarifas, `cadete_business_terms`). Es la culminación del modelo cadete-céntrico. Dependencias:
+  multi-tenant operativo (Sprint 6 fase 2), privacidad configurable, búsqueda, reputación. Visión norte, no corto plazo.
+- **Próximo:** Fase 2 (app cadete: declarar, los 3 modos) → Fase 3 (encargado aprobar + transparencia B + integrar al balance + base_trip_fee).
 
 ### Sesión 23 jun 2026 (cont.) — Onboarding self-service (SB1+SB2+SB3) + caja de feedback (app v94)
 
