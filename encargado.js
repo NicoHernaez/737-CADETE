@@ -2282,6 +2282,27 @@
         });
       } catch (_) {}
 
+      // FASE 3: avisos de auto-entregado que NO se pudo confirmar (GPS mudo → wait, o dudoso) → Nico
+      // los VE y marca a mano. Cubre el caso Manuel (GPS muere en ruta → el pedido queda sin auto-marca).
+      let avisoHtml = '';
+      try {
+        const { data: avisos } = await _db.from('delivery_events')
+          .select('order_id, event_type')
+          .in('event_type', ['aviso_sin_confirmar', 'dudoso'])
+          .gte('created_at', todayIso);
+        const seen = new Set();
+        const avisoOrders = (avisos || [])
+          .filter(e => { if (seen.has(e.order_id)) return false; seen.add(e.order_id); return true; })
+          .map(e => active.find(o => o.id === e.order_id))   // solo los que siguen SIN entregar
+          .filter(Boolean);
+        if (avisoOrders.length) {
+          avisoHtml = `<div style="margin-bottom:8px;padding:8px;background:rgba(239,68,68,0.12);border-left:3px solid #ef4444;border-radius:6px">
+            <div style="font-size:11px;font-weight:700;color:#f87171;margin-bottom:4px">⚠️ No se pudo auto-confirmar (revisá / marcá a mano)</div>
+            ${avisoOrders.map(o => `<div style="font-size:11px;color:#e5e5e5;padding:2px 0">#${o.order_number} &middot; ${_esc((o.customers && o.customers.name) || o.assigned_to || '')}</div>`).join('')}
+          </div>`;
+        }
+      } catch (_) {}
+
       // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
       const stale = cadetes.filter(c => {
         const st = statusMap[c.id];
@@ -2329,7 +2350,7 @@
           }).join('')}
         </div>` : '';
 
-      cadeteEl.innerHTML = staleHtml + coarseHtml + cadetes.map(c => {
+      cadeteEl.innerHTML = avisoHtml + staleHtml + coarseHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;
@@ -2465,6 +2486,15 @@
     const delivered = orders.filter(o => o.delivered_at);
     const active = orders.filter(o => !o.delivered_at);
 
+    // FASE 3: marcar cuáles entregas fueron AUTO (delivery_events) — visibilidad para Nico.
+    let autoIds = new Set();
+    try {
+      const { data: ev } = await _db.from('delivery_events')
+        .select('order_id').eq('event_type', 'auto_delivered').eq('driver_id', cadeteId).gte('created_at', todayIso);
+      (ev || []).forEach(e => autoIds.add(e.order_id));
+    } catch (_) {}
+    const autoDelivered = delivered.filter(o => autoIds.has(o.id));
+
     // Filtrar el mapa a este cadete
     _selectedCadeteId = cadeteId;
     _updateFleet();
@@ -2532,6 +2562,9 @@
     // Delivered summary
     const turnoLabel = shiftFilter === 'mediodia' ? 'mediodía' : shiftFilter === 'noche' ? 'noche' : 'todo el día';
     html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas (${turnoLabel}): ${delivered.length}</div>`;
+    if (autoDelivered.length) {
+      html += `<div class="text-[11px] mb-2 px-2 py-1 rounded" style="background:rgba(16,185,129,.1);color:#6ee7b7;border:1px solid rgba(16,185,129,.25)">✅ Auto-entregados (${autoDelivered.length}): ${autoDelivered.map(o => '#' + o.order_number).join(' ')}</div>`;
+    }
 
     // Payment breakdown
     const payCats = [

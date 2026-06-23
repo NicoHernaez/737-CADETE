@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-23-v91">
+    <meta name="build-id" content="2026-06-23-v92">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1731,8 +1731,16 @@ function subscribeRealtime() {
                 loadAllCadetes();
             }
             if (!matchedNew && !matchedOld) return;
+            // FASE 3: detectar AUTO-MARCA del server (el pedido pasó a delivered y NO lo marcó el cadete
+            // a mano) → mostrar "Deshacer (5min)". Capturar el estado previo ANTES del refetch.
+            const _tgtId = (newRow || {}).id;
+            const _prev = _tgtId ? state.orders.find(o => o.id === _tgtId) : null;
+            const _wasNotDelivered = _prev && !_prev.delivered_at;
+            const _justAutoDelivered = matchedNew && newRow && newRow.status === 'delivered'
+                && _wasNotDelivered && !(state._manualDeliveredIds && state._manualDeliveredIds.has(_tgtId));
             // Refetch para simplicidad + consistencia
             loadOrders().then(() => {
+                if (_justAutoDelivered) _showAutoUndoBar(newRow);
                 // Detectar nueva asignación: antes no era mío, ahora sí
                 const justAssigned = !matchedOld && matchedNew;
                 // Detectar des-asignación: era mío, ya no
@@ -1846,6 +1854,9 @@ function renderOrders() {
 
     // Settlement / cierre
     renderSettlement(delivered);
+
+    // FASE 3: tira de auto-entregados de hoy (Deshacer/Problema hasta cierre de turno)
+    _renderAutoStrip();
 
     // Geofence: arrancar para el primer pedido no entregado
     const first = undelivered[0];
@@ -2306,6 +2317,9 @@ async function confirmDelivery(orderId, problemType = null, problemNotes = null)
 }
 
 async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, problemNotes = null, deliveryLat = null, deliveryLng = null) {
+    // FASE 3: marcamos esta entrega como MANUAL para que el realtime no la confunda con una auto-marca
+    // del server (no mostrar el "Deshacer" cuando el propio cadete tocó Entregado).
+    (state._manualDeliveredIds = state._manualDeliveredIds || new Set()).add(orderId);
     const update = {
         status: 'delivered',
         delivered_at: new Date().toISOString()
@@ -2360,6 +2374,79 @@ function showCheckOverlay() {
     overlay.classList.remove('hidden');
     vibrateSoft();
     setTimeout(() => overlay.classList.add('hidden'), 1100);
+}
+
+// ─── FASE 3: feedback de auto-marca (Deshacer 5min + tira hasta cierre de turno) ─────────────
+// Barra "Deshacer" que aparece cuando el SERVER auto-marca un pedido (detectado por realtime).
+function _showAutoUndoBar(order) {
+    if (!order) return;
+    let bar = document.getElementById('auto-undo-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'auto-undo-bar';
+        bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:1200;background:#064e3b;border:1px solid #10b981;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+        document.body.appendChild(bar);
+    }
+    if (bar._timer) clearTimeout(bar._timer);
+    bar.innerHTML = `<div style="flex:1;font-size:13px;color:#d1fae5">✅ Marcamos <strong>#${order.order_number || '—'}</strong> como entregado.</div>
+        <button id="auto-undo-btn" style="background:#10b981;color:#04231a;font-weight:700;font-size:13px;border:none;border-radius:8px;padding:8px 12px">Deshacer</button>`;
+    bar.querySelector('#auto-undo-btn').onclick = () => _undoAutoDeliver(order.id);
+    bar.style.display = 'flex';
+    vibrateSoft();
+    bar._timer = setTimeout(() => { bar.style.display = 'none'; }, 5 * 60 * 1000); // ventana 5 min
+}
+
+// Revierte la auto-marca vía RPC server-side (revierte + descuenta + BLOQUEA re-marca).
+async function _undoAutoDeliver(orderId) {
+    try {
+        const { error } = await db.rpc('autodeliver_undo', { p_order_id: orderId });
+        if (error) throw error;
+        const bar = document.getElementById('auto-undo-bar'); if (bar) bar.style.display = 'none';
+        showToast('Listo, lo devolvimos a "en camino"', 'success');
+        await loadOrders();
+    } catch (e) {
+        showToast('No se pudo deshacer: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+// Tira de "auto-entregados hoy" con Deshacer/Problema — ventana hasta cierre de turno (guardrail 3).
+async function _renderAutoStrip() {
+    if (!state.session?.id) return;
+    const host = document.getElementById('deliveries-container');
+    if (!host) return;
+    let strip = document.getElementById('auto-delivered-strip');
+    let autoIds = [], undone = new Set();
+    try {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const { data } = await db.from('delivery_events')
+            .select('order_id, event_type')
+            .eq('driver_id', state.session.id)
+            .in('event_type', ['auto_delivered', 'undone'])
+            .gte('created_at', today.toISOString());
+        (data || []).forEach(e => e.event_type === 'undone' ? undone.add(e.order_id) : autoIds.push(e.order_id));
+    } catch (_) { return; }
+    const ids = [...new Set(autoIds)].filter(id => !undone.has(id));
+    const autoOrders = state.orders.filter(o => ids.includes(o.id) && o.delivered_at && !o.delivery_problem_type);
+    if (!strip) {
+        strip = document.createElement('div');
+        strip.id = 'auto-delivered-strip';
+        strip.className = 'mb-3';
+        host.parentNode.insertBefore(strip, host);
+    }
+    if (!autoOrders.length) { strip.innerHTML = ''; return; }
+    strip.innerHTML = `<div class="text-xs text-emerald-300/70 uppercase tracking-wider mb-1.5">✅ Auto-entregados hoy</div>` +
+        autoOrders.map(o => `
+        <div class="flex items-center gap-2 py-2 px-3 mb-1.5 rounded-lg" style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25)">
+            <span class="text-[10px] px-1.5 py-0.5 rounded font-bold" style="background:#10b98133;color:#6ee7b7">auto</span>
+            <span class="text-sm flex-1 min-w-0 truncate">#${o.order_number || '—'} · ${escHtml(getCustomerName(o))}</span>
+            <button data-undo="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">↩️ Deshacer</button>
+            <button data-prob="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">⚠️</button>
+        </div>`).join('');
+    strip.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => _undoAutoDeliver(b.dataset.undo)));
+    strip.querySelectorAll('[data-prob]').forEach(b => {
+        const o = state.orders.find(x => x.id === b.dataset.prob);
+        if (o) b.addEventListener('click', () => openProblemModal(o));
+    });
 }
 
 // ─── Zones ───────────────────────────────────────────────────
@@ -3295,7 +3382,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v91',
+                build: 'v92',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
@@ -3667,10 +3754,11 @@ async function startGeofenceForOrder(order) {
     }
     state.geofenceOrderId = order.id;
     const ok = state.geofence.start(coords.lat, coords.lng, order.id, (oid) => {
-        // Auto-confirm al salir del geofence (exit) — con zona auto-detectada
-        const zoneId = _detectZone(coords.lat, coords.lng);
-        confirmDeliveryFinal(oid, zoneId, null, null, coords.lat, coords.lng)
-            .then(() => showToast('Entregado (auto)', 'success'));
+        // FASE 3 (migración 65): el auto-marca ahora es SERVER-SIDE y autoritativo (trigger sobre
+        // delivery_locations + criterio GPS-sano). El cliente YA NO confirma — confirmar acá duplicaría
+        // la marca y el conteo de entregas. El server marca con el punto de salida real; el cadete ve
+        // el "Deshacer (5min)" vía realtime. Acá solo limpiamos el banner de feedback.
+        hideGeoBanner();
     });
     if (!ok) { state.geofenceOrderId = null; }
 }

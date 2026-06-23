@@ -222,6 +222,35 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 23 jun 2026 (cont.) — Auto-entregado FASE 3: enchufe + activación (migración 65 + app v92)
+
+**Nico decidió ACTIVAR el auto-marca real** (no notify_only) con la data de Fase 2 (0% falsos en 96
+entregas, asociación limpia). Umbrales **D = 50/150/45**. Construido con guardrails:
+
+- **Migración 65 (`database/65_autodeliver_fase3_activate.sql`)** — ⚠️ **al 23-jun: código en repo, PENDIENTE
+  de aplicar a Supabase (gate de Nico, se muestra el diff antes)**:
+  - **Trigger** `trg_autodeliver_on_location` AFTER INSERT en `delivery_locations` (fast path) → evalúa
+    los pedidos en camino del cadete con `fn_autodeliver_eval_order(p_apply=true)`. Envuelto en EXCEPTION.
+  - **Sweep** `fn_autodeliver_sweep` + **pg_cron `autodeliver-sweep` cada 2 min** → red de seguridad +
+    emite `aviso_sin_confirmar` (una vez) para pedidos viejos en `delivering` que caen en wait (caso Manuel/GPS-mudo).
+  - **RPC `autodeliver_undo`** (security definer, grant anon) → el "Deshacer" revierte + descuenta
+    `total_deliveries` + inserta evento `undone`. **Guard nuevo en el eval: NO re-marcar un pedido con
+    evento `undone`** (si no, el siguiente punto GPS lo re-marcaba).
+  - Eventos idempotentes (1 por orden por tipo: dudoso/would_deliver/aviso).
+  - **Activa** el flag del merchant: `business_config.autodeliver` → `enabled:true, notify_only:false, dwell_s:45`.
+  - Pausa instantánea: `UPDATE business_config SET autodeliver = autodeliver||'{"enabled":false}'`.
+- **App v92 (`index.html`)**: (1) **neutraliza el auto-confirm del cliente** (`startGeofenceForOrder` ya no
+  llama `confirmDeliveryFinal` → el server es autoritativo, evita doble marca/doble conteo); (2) detecta la
+  auto-marca por **realtime** y muestra la **barra "Deshacer" (5 min)** (`_showAutoUndoBar`/`_undoAutoDeliver`
+  vía RPC); (3) marca las entregas manuales (`_manualDeliveredIds`) para no confundirlas; (4) **tira
+  "Auto-entregados hoy"** con Deshacer/Problema (`_renderAutoStrip`) — ventana hasta cierre de turno (guardrail 3).
+- **Panel (`encargado.js`)**: (1) **banner de avisos** "No se pudo auto-confirmar (revisá/marcá a mano)" en
+  el sidebar; (2) línea **"Auto-entregados (N): #X #Y"** en el detalle del cadete (visibilidad guardrail 4).
+- **Sequencing seguro:** la app v92 se deploya primero (push→Vercel); entre el deploy y aplicar la
+  migración 65, NO hay auto-marca (manual sigue OK). Al aplicar la 65, el server toma el control.
+- **Arranque gradual recomendado a Nico:** mirar `delivery_events` las primeras 20-30 auto-marcas reales
+  (cobertura ~8% hoy = volumen bajo, controlable) para validar el 0% falsos en vivo antes de que escale.
+
 ### Sesión 23 jun 2026 (cont.) — Auto-entregado por geofence: FASE 0 (spec) + FASE 1 (lógica aislada, aplicada)
 
 **FASE 0 — spec completa** en `docs/AUTOENTREGADO-GEOFENCE-SPEC.md` (server-side autoritativo, app =
