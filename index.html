@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-21-v90">
+    <meta name="build-id" content="2026-06-23-v91">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3295,7 +3295,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v90',
+                build: 'v91',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
@@ -3318,16 +3318,34 @@ async function _gpsDebug(ev, extra) {
 // (bug requestSettings) pero el flag se seteaba igual. Con _v2 cada cadete arranca en pm=false y
 // recién se pone true tras el showSettings que SÍ abre la pantalla (acción real, no flag mentiroso).
 const GPS_PM_SEEN_KEY = 'cadete_gps_pm_seen_v2';
+// v91 — WIZARD HONESTO: si el wizard NO pudo ABRIR la pantalla de power-manager (equipos fuera del
+// mapeo de Transistorsoft: TCL/Hisense/ZTE/etc → wizard_pm_intent_failed), guardamos ese hecho. Antes
+// el flag pm se marcaba verde IGUAL = verde MENTIROSO (causa raíz del TCL T506A de Manuel, 21-jun: el
+// semáforo cantaba 🛡️ pero el deep-sleep nunca se desactivó → el GPS murió en ruta). Ahora pm solo se
+// pone verde si la pantalla ABRIÓ de verdad; si el intent falla, queda ⚠️ + guía manual + el panel ve
+// el motivo y el modelo. Vale a escala: cualquier comercio con cadetes en teléfonos baratos lo necesita.
+const GPS_PM_BLOCKED_KEY = 'cadete_gps_pm_blocked_v1';
 const _wizFallback = { bat: false, pm: false };   // si un intent del wizard no abre → guía manual en el render
 function _gpsBg() { const cap = window.Capacitor || {}; return (cap.Plugins && cap.Plugins.BackgroundGeolocation) || null; }
+function _deviceModel() { const m = (navigator.userAgent || '').match(/Android [\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/); return m ? m[1].trim() : null; }
 
 async function _gpsPermState() {
-    const out = { loc: false, bat: false, pm: localStorage.getItem(GPS_PM_SEEN_KEY) === '1', manufacturer: null, model: null };
+    const out = { loc: false, bat: false, pm: localStorage.getItem(GPS_PM_SEEN_KEY) === '1',
+                  pmBlocked: localStorage.getItem(GPS_PM_BLOCKED_KEY) === '1', model: _deviceModel() };
     const Bg = _gpsBg();
     if (!Bg) return out;
     try { const ps = await Bg.getProviderState(); out.loc = !!(ps && ps.status === 3); } catch (_) {}            // 3 = AUTHORIZATION_STATUS_ALWAYS
     try { const r = await Bg.isIgnoringBatteryOptimizations(); out.bat = !!(r && (r.isIgnoringBatteryOptimizations ?? r)); } catch (_) {}
     return out;
+}
+
+// Reporta el estado de permisos a gps_debug (lo lee el semáforo del panel encargado). Incluye model +
+// pm_blocked → el panel muestra "este equipo (modelo X) necesita config manual" cuando el wizard no
+// pudo abrir la pantalla. Verde honesto, nunca mentiroso.
+async function _reportPerms(st) {
+    const s = st || await _gpsPermState();
+    _gpsDebug('permissions_status', { loc: s.loc, bat: s.bat, pm: s.pm, pm_blocked: !!s.pmBlocked, model: s.model || null });
+    return s;
 }
 
 // Llamado tras el login del cadete. Reporta SIEMPRE el estado (para el semáforo del panel) y, si
@@ -3337,7 +3355,7 @@ async function _maybeOpenGpsWizard() {
     const Bg = _gpsBg();
     if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft → no aplica
     const st = await _gpsPermState();
-    _gpsDebug('permissions_status', { loc: st.loc, bat: st.bat, pm: st.pm });
+    await _reportPerms(st);
     if (!st.loc || !st.bat || !st.pm) _openGpsWizard(st);
 }
 
@@ -3359,17 +3377,19 @@ async function _renderGpsWizard(stIn) {
     const allOk = st.loc && st.bat && st.pm;
     const body = document.getElementById('gps-wizard-body');
     const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió: Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".</div>` : '';
+    // Guía manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
+    const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">⚠️ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: Ajustes → Aplicaciones → Cadete OK → Batería → desactivá "suspensión profunda" / "optimización" y permití "Ejecutar en segundo plano".</div>` : '';
     if (body) body.innerHTML =
         _wizStep(1, 'Ubicación "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
         _wizStep(2, 'Batería sin restricciones', 'Para que el teléfono no apague la app en segundo plano.', st.bat, 'Quitar restricción', '_wizBattery()') + fbBat +
-        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu Samsung/Xiaomi suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()');
+        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu teléfono suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()') + fbPm;
     const done = document.getElementById('gps-wizard-done'), pend = document.getElementById('gps-wizard-pending');
     if (done) done.classList.toggle('hidden', !allOk);
     if (pend) pend.classList.toggle('hidden', allOk);
-    if (allOk) _gpsDebug('permissions_status', { loc: true, bat: true, pm: true });
+    if (allOk) _reportPerms(st);
 }
 
-async function _wizLocation() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestPermission(); } catch (_) {} } await _renderGpsWizard(); }
+async function _wizLocation() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestPermission(); } catch (_) {} } await _renderGpsWizard(); await _reportPerms(); }
 
 // FIX v90: el botón no abría nada porque requestSettings() solo DEVUELVE un request (info del
 // device), NO abre la pantalla. La que abre es showSettings(). Patrón oficial Transistorsoft:
@@ -3382,25 +3402,34 @@ async function _wizBattery() {
             await Bg.requestSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' });  // info (no abre)
             await Bg.showSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' });      // ESTO abre el diálogo del sistema
         } catch (e) {
-            _gpsDebug('wizard_battery_intent_failed', { error: String((e && e.message) || e) });
+            _gpsDebug('wizard_battery_intent_failed', { error: String((e && e.message) || e), model: _deviceModel() });
             _wizFallback.bat = true;   // si el intent no abre → mostramos guía manual en el render
         }
     }
     await _renderGpsWizard();
+    await _reportPerms();
 }
 async function _wizPowerManager() {
     const Bg = _gpsBg();
+    let opened = false;
     if (Bg) {
         try {
             await Bg.requestSettings({ action: 'POWER_MANAGER' });
             await Bg.showSettings({ action: 'POWER_MANAGER' });    // abre el power-manager del fabricante (Samsung/Xiaomi)
+            opened = true;
         } catch (e) {
-            _gpsDebug('wizard_pm_intent_failed', { error: String((e && e.message) || e) });
+            _gpsDebug('wizard_pm_intent_failed', { error: String((e && e.message) || e), model: _deviceModel() });
             _wizFallback.pm = true;
         }
     }
-    localStorage.setItem(GPS_PM_SEEN_KEY, '1');   // Samsung no expone API para verificarlo → se marca visto al volver
+    // HONESTO (v91): solo marcamos "visto" si la pantalla ABRIÓ de verdad (no hay API para leer el
+    // deep-sleep → "visto" es lo máximo verificable). Si el intent FALLÓ (no-op silencioso en equipos
+    // fuera del mapeo: TCL/Hisense/ZTE…), NO mentimos el semáforo: pm queda ⚠️ + guía manual, y el panel
+    // encargado muestra "equipo X necesita config manual". Era la causa raíz del verde falso del TCL T506A.
+    if (opened) { localStorage.setItem(GPS_PM_SEEN_KEY, '1'); localStorage.removeItem(GPS_PM_BLOCKED_KEY); }
+    else { localStorage.setItem(GPS_PM_BLOCKED_KEY, '1'); }
     await _renderGpsWizard();
+    await _reportPerms();
 }
 
 function startBackgroundTracking() {

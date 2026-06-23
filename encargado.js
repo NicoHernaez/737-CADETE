@@ -2277,7 +2277,7 @@
           .order('created_at', { ascending: false }).limit(60);
         (perms || []).forEach(p => {
           if (p.driver_id && permMap[p.driver_id] === undefined && p.info) {
-            permMap[p.driver_id] = { loc: !!p.info.loc, bat: !!p.info.bat, pm: !!p.info.pm };
+            permMap[p.driver_id] = { loc: !!p.info.loc, bat: !!p.info.bat, pm: !!p.info.pm, pmBlocked: !!p.info.pm_blocked, model: p.info.model || null };
           }
         });
       } catch (_) {}
@@ -2342,9 +2342,12 @@
         const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
         // Sem\u00E1foro de permisos (camino A): \uD83D\uDEE1\uFE0F los 3 OK \u00B7 \u26A0\uFE0F falta config (tooltip dice cu\u00E1l) \u00B7 '' sin dato/APK viejo.
         const _pm = permMap[c.id];
+        const _pmTitle = (_pm && _pm.pmBlocked && !_pm.pm)
+          ? `Equipo ${_pm.model || '?'}: el wizard NO pudo abrir el ajuste de suspensi\u00F3n \u2014 configurar a mano (Ajustes\u2192Apps\u2192Cadete OK\u2192Bater\u00EDa)`
+          : `Falta config GPS:${_pm && _pm.loc?'':' ubicaci\u00F3n'}${_pm && _pm.bat?'':' bater\u00EDa'}${_pm && _pm.pm?'':' anti-suspensi\u00F3n'}`;
         const permIcon = !_pm ? '' : (_pm.loc && _pm.bat && _pm.pm
           ? '<span title="Permisos GPS configurados" style="font-size:10px">\uD83D\uDEE1\uFE0F</span>'
-          : `<span title="Falta config GPS:${_pm.loc?'':' ubicaci\u00F3n'}${_pm.bat?'':' bater\u00EDa'}${_pm.pm?'':' anti-suspensi\u00F3n'}" style="font-size:10px;cursor:help">\u26A0\uFE0F</span>`);
+          : `<span title="${_pmTitle}" style="font-size:10px;cursor:help">\u26A0\uFE0F</span>`);
 
         return `<div class="flex items-center gap-2 py-1.5 cursor-pointer hover:bg-white/5 rounded px-1 -mx-1" data-cadete-id="${c.id}" data-cadete-name="${_esc(c.name)}">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>

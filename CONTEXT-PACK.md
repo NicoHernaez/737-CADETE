@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-05-22** (sesiones 21-22 may consecutivas — Sprint 1 + Sprint 2 + Sprint 3 + Sprint 4 cerrados).
+> Última actualización: **2026-06-23** (wizard-honesto v91 + causa del kill-en-ruta de Manuel = TCL fuera del mapeo del wizard).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v81 (sw.js + meta build-id — 19 jun 2026, fix crash Transistorsoft `ready({options})`).
+- **Build actual:** v91 (sw.js + meta build-id — 23 jun 2026, wizard-honesto: el paso `pm` solo marca verde si la pantalla ABRIÓ).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -221,6 +221,71 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Sesión 23 jun 2026 — Causa del kill-en-ruta de Manuel + WIZARD HONESTO (build v91)
+
+**Se reabrió y se refutó la conclusión del Gate 3 sobre la dormida de Manuel (21-jun, 21:35→22:11 ART,
+~36 min).** El viernes se cerró como "idle inofensivo en el local" infiriendo de que las coords antes y
+después del hueco eran iguales (el local). **Era falso.** Evidencia independiente del GPS: en esa franja
+exacta Manuel pasó los pedidos **#3189 y #3191** a `delivering` (21:48-21:49) y los entregó (22:09) en
+domicilios a **1.212 m y 932 m** del local. Las coords iguales solo probaban "arrancó en el local y
+volvió", no "estuvo quieto". **El GPS murió EN RUTA, no en idle.** (Lección: "no vi movimiento" ≠ "no
+hubo movimiento" — un GPS mudo solo tiene los 2 puntos de los extremos.)
+
+**CAUSA RAÍZ (precisa, vía `gps_debug`):** el equipo de Manuel **no es un Samsung Tab A7 Lite — es un
+`TCL T506A`, Android 12** (user-agent). El 21-jun el paso `pm` del wizard falló con error explícito:
+`wizard_pm_intent_failed: "Failed to find POWER_MANAGER screen for device TCL T506A@12"` →
+**Transistorsoft no mapea el power-manager del TCL** → el flag `pm` se marcaba verde ("seen") **sin abrir
+nada = no-op silencioso**. El `bat` estaba real-verde (getter `isIgnoringBatteryOptimizations`) **desde
+antes** de la muerte → la causa **NO fue batería**, fue el **deep-sleep del TCL que el wizard nunca pudo
+desactivar**. Fernando (Samsung A03) nunca tuvo `intent_failed` → su wizard sí abrió → por eso anda.
+
+> **GATE 3 — versión HONESTA (corrige la nota optimista del 21-jun):** el GPS funciona en teléfonos
+> **cubiertos por el wizard** (Fernando / Samsung A03: 91 min, cero huecos moviéndose). El **kill-en-ruta
+> se observó en el TCL T506A de Manuel** — CAUSA: el wizard no mapea el power-manager del TCL
+> (`intent_failed`), el deep-sleep nunca se desactivó y el flag `pm` quedaba verde-mentiroso. El
+> **"moving = 0 huecos" del 21-jun fue cierto para Fernando y la 1ª tanda de Manuel** (20:45→21:28
+> logueó), pero **la 2ª tanda de Manuel murió en ruta** → **NO es universal, es por-teléfono.** NO es
+> arquitectura rota; es un equipo barato fuera del mapeo del plugin. `preventSuspend` **NO es la causa**
+> → no se implementó (gastaría batería a todos por un cacharro).
+
+**FIX DE PRODUCTO — wizard honesto (v91, más importante que el caso Manuel: es escala).** A escala, un
+comercio con cadetes en teléfonos baratos del interior (TCL/Hisense/ZTE…) tendría el mismo no-op
+silencioso → semáforo verde falso. El fix:
+- **El paso `pm` solo marca verde si `showSettings` ABRIÓ de verdad.** Si el intent falla
+  (`wizard_pm_intent_failed`) → se guarda `cadete_gps_pm_blocked_v1`, el flag `pm` **queda en falso** y
+  el semáforo en ⚠️ honesto (`index.html`: `_wizPowerManager` con `opened` + `_gpsPermState`/`_reportPerms`
+  reportan `pm_blocked`+`model`).
+- **Guía manual de fallback** (`fbPm`) cuando el intent falla: "Tu equipo (modelo X) no abre esta pantalla
+  solo → Ajustes → Apps → Cadete OK → Batería → desactivá suspensión profunda…".
+- **Panel encargado** (`encargado.js`): el tooltip del ⚠️ ahora dice *"Equipo {model}: el wizard NO pudo
+  abrir el ajuste de suspensión — configurar a mano"* cuando `pm_blocked`. Verde mentiroso → ⚠️ honesto + instrucción.
+- Convención de versionado: sw `v90→v91`, build-id `2026-06-23-v91`, constante de log `build:'v91'`.
+
+**PENDIENTE (verificación de la próxima ruta de Manuel):** Nico le configuró el deep-sleep del TCL **a
+mano el 23-jun** (puede o no haber alcanzado — no verificable por código). Query montada en
+`docs/VERIFY-MANUEL-NEXT-ROUTE.sql`: cuando Manuel haga un reparto (delivering→delivered a destino lejos
+del local), correrla. **Sin huecos** → la config manual alcanzó → Gate 3 cerrado también para Manuel.
+**Murió en ruta otra vez con los 3 verdes** → el TCL no se pudo domar → decisión de Nico (cambiar el
+equipo de Manuel por un Samsung, o convivir). **NO se frena el producto — Fernando prueba que anda.**
+**Auto-entregado NO se arranca hasta cerrar esto** (una geocerca sobre un GPS que muere en ruta marca
+entregas mal).
+
+**Plan de fondo para Manuel (decisión de Nico, acción futura):** si el TCL sigue fallando, Manuel pasa
+al teléfono **suplente J7 (Samsung, Android 8.1)** — es el MEJOR caso de la flota (8.1 no tiene el Doze
+agresivo de Android 12/13, anduvo impecable sin config; era el "cadete suplente" y quedó 🛡️ verde real).
+Pasa del peor equipo (TCL fuera del mapeo) al mejor. Checklist cuando suceda: (1) confirmar que el J7
+sigue con los 3 permisos OK bajo el login de Manuel; (2) **clave — el motor GPS arranca por LOGIN, no por
+equipo**: verificar en `gps_debug` que Manuel loguea con su `driver_id` desde el J7 y que el motor
+arranca (`native_ready` + `native_http 201`) → Manuel-en-J7 hereda el buen comportamiento del J7; (3) NO
+borrar los eventos del TCL en `gps_debug` — son la evidencia del caso "equipo no soportado".
+
+**Aprendizaje de producto — el wizard NO cubre todos los OEM (anotado, no se resuelve hoy):** el caso
+TCL revela que el mapeo de power-manager de Transistorsoft no incluye TCL (y probablemente Hisense/ZTE/
+otras marcas baratas del interior). Para el producto vendible, dos caminos: (a) mantener una lista de
+"equipos no soportados → config manual obligatoria", o (b) priorizar que el cadete use equipos
+soportados. El **wizard-honesto (v91) ya mitiga** (⚠️ en vez de verde falso + guía manual + modelo en el
+panel), pero a escala el mix de teléfonos del interior es una variable real de onboarding.
 
 ### Sesión 21 jun 2026 — Wizard de permisos GPS (camino A) + version-checker + semáforo (builds v89→v90, commits hasta `61a3fdb`)
 
