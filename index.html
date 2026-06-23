@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-23-v92">
+    <meta name="build-id" content="2026-06-23-v94">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -414,6 +414,8 @@
                 <button id="btn-next-phone" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-5">
                     Continuar
                 </button>
+                <!-- Onboarding self-service (SB3): link discreto, anchor puro a página separada. NO toca el login. -->
+                <a href="/onboard.html" class="block text-center text-xs text-slate-500 hover:text-white mt-4">¿Tenés un local? <span class="underline">Registralo</span></a>
             </div>
 
             <div id="step-pin" class="hidden">
@@ -674,7 +676,8 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
-        Cadete OK · deploy 7Tres7
+        <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
+        <div>Cadete OK · deploy 7Tres7</div>
     </footer>
 </div>
 
@@ -751,6 +754,7 @@
                 <button data-enc-tab="vespa" class="enc-tab" style="position:relative">🐝 Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
+                <button onclick="openFeedbackModal('panel_encargado')" class="text-xs text-amber-300/80 hover:text-amber-200 px-2 py-1 rounded bg-amber-500/10 mr-2">💬 Mejorar</button>
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
             </div>
 
@@ -1000,6 +1004,25 @@
         <div class="flex gap-2 pt-2">
             <button id="btn-cancel-problem" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cancelar</button>
             <button id="btn-submit-problem" class="btn-glow-red flex-1 py-3 rounded-lg font-semibold" disabled>Confirmar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL FEEDBACK "Ayudanos a mejorar" (cadete + encargado)
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-feedback" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">💬 Ayudanos a mejorar</h3>
+            <button onclick="closeFeedbackModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <p class="text-sm text-slate-400">Críticas, sugerencias, lo que no te gusta o lo que falta. Lo leemos todo.</p>
+        <textarea id="feedback-text" rows="4" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="Escribí acá..."></textarea>
+        <div id="feedback-thanks" class="hidden text-center text-emerald-300 text-sm py-2">¡Gracias! Lo recibimos 🙌</div>
+        <div class="flex gap-2 pt-1">
+            <button onclick="closeFeedbackModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cerrar</button>
+            <button id="btn-submit-feedback" onclick="submitFeedback()" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Enviar</button>
         </div>
     </div>
 </div>
@@ -3382,7 +3405,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v92',
+                build: 'v94',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
@@ -3784,6 +3807,41 @@ document.addEventListener('geofence:error', (e) => {
         showToast('Permiso de GPS denegado — usá el botón manual', 'info', 3500);
     }
 });
+
+// ─── Feedback "Ayudanos a mejorar" ───────────────────────────
+// Texto simple del usuario; el sistema adjunta solo el contexto (staff_id+role+pantalla+build+business)
+// vía RPC submit_feedback. Sin notificaciones (Nico lee la tabla cuando quiere).
+let _feedbackContext = 'app_cadete';
+function openFeedbackModal(context) {
+    _feedbackContext = context || 'app_cadete';
+    const ta = document.getElementById('feedback-text'); if (ta) ta.value = '';
+    document.getElementById('feedback-thanks')?.classList.add('hidden');
+    const btn = document.getElementById('btn-submit-feedback'); if (btn) { btn.disabled = false; btn.textContent = 'Enviar'; }
+    document.getElementById('modal-feedback')?.classList.remove('hidden');
+}
+function closeFeedbackModal() { document.getElementById('modal-feedback')?.classList.add('hidden'); }
+async function submitFeedback() {
+    const ta = document.getElementById('feedback-text');
+    const txt = (ta?.value || '').trim();
+    if (txt.length < 2) { ta?.focus(); return; }
+    const btn = document.getElementById('btn-submit-feedback'); if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+    const build = (document.querySelector('meta[name="build-id"]')?.content) || '';
+    try {
+        const { data, error } = await db.rpc('submit_feedback', {
+            p_text: txt,
+            p_staff_id: state.session?.id || null,
+            p_context: _feedbackContext,
+            p_build: build
+        });
+        if (error || !data?.ok) throw new Error(error?.message || 'error');
+        document.getElementById('feedback-thanks')?.classList.remove('hidden');
+        if (ta) ta.value = '';
+        setTimeout(closeFeedbackModal, 1400);
+    } catch (e) {
+        showToast('No se pudo enviar, probá de nuevo', 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Enviar'; }
+    }
+}
 
 // ─── Session persist ─────────────────────────────────────────
 // Wait for deferred scripts (encargado.js etc) before restoring session
