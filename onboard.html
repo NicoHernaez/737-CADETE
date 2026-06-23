@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#dc2626">
+<title>Registrá tu local · Cadete OK</title>
+<meta name="build-id" content="onboard-2026-06-23-v1">
+<link rel="icon" href="/assets/brand/logo-icon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --rojo:#dc2626; --bg:#0a0a0f; }
+  * { -webkit-tap-highlight-color: transparent; }
+  body { background:var(--bg); color:#f5f5f5; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; margin:0; }
+  .wrap { max-width:480px; margin:0 auto; min-height:100dvh; display:flex; flex-direction:column; }
+  .card { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:18px; }
+  .btn-primary { background:var(--rojo); color:#fff; font-weight:700; border:none; border-radius:12px; padding:14px; width:100%; font-size:15px; transition:.15s; }
+  .btn-primary:active { transform:scale(.98); } .btn-primary:disabled { opacity:.45; }
+  .btn-ghost { background:rgba(255,255,255,.06); color:#e5e5e5; border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:12px; width:100%; font-weight:600; }
+  .inp { width:100%; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:13px 14px; color:#fff; font-size:15px; box-sizing:border-box; }
+  .inp:focus { outline:none; border-color:var(--rojo); }
+  .lbl { font-size:12px; color:#a3a3a3; margin:0 0 5px 2px; font-weight:600; }
+  .step-dot { width:26px; height:4px; border-radius:2px; background:rgba(255,255,255,.15); transition:.3s; }
+  .step-dot.on { background:var(--rojo); }
+  .opt-card { cursor:pointer; transition:.15s; } .opt-card:active { transform:scale(.98); }
+  .opt-card:hover { border-color:rgba(220,38,38,.5); }
+  #map2, #map3 { height:230px; border-radius:14px; overflow:hidden; }
+  .zrow { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+  .modal-bd { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding:18px; z-index:1000; }
+  .leaflet-container { background:#1a1a2e; }
+  .radius-handle { background:#fff; border:3px solid var(--rojo); border-radius:50%; width:18px!important; height:18px!important; box-shadow:0 1px 5px rgba(0,0,0,.5); cursor:grab; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header -->
+  <div style="padding:18px 18px 8px; display:flex; align-items:center; justify-content:space-between">
+    <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x" alt="Cadete OK" style="height:26px">
+    <a href="/" style="font-size:12px; color:#737373; text-decoration:none">← Volver al login</a>
+  </div>
+  <!-- Progreso -->
+  <div id="steps" style="display:flex; gap:6px; padding:6px 18px 14px; justify-content:center">
+    <div class="step-dot on" data-s="1"></div><div class="step-dot" data-s="2"></div>
+    <div class="step-dot" data-s="3"></div><div class="step-dot" data-s="4"></div>
+  </div>
+
+  <div style="flex:1; padding:0 18px 28px; overflow-y:auto">
+
+    <!-- ════ P1 ════ -->
+    <section id="p1">
+      <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:120px;height:180px;object-fit:contain;margin:4px auto 6px;display:block">
+      <h1 style="font-size:22px; font-weight:800; text-align:center; margin:0 0 4px">Sumá tu local a Cadete OK</h1>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 22px">Gestioná tus repartos en minutos. ¿Qué sos?</p>
+
+      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goStep(2)">
+        <div style="font-size:30px">🏪</div>
+        <div style="font-weight:700; font-size:16px; margin-top:6px">Dueño de un local</div>
+        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Tengo un comercio y quiero gestionar mis cadetes y entregas.</div>
+        <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Empezar →</div>
+      </div>
+
+      <div class="card opt-card" style="padding:18px" onclick="openCourier()">
+        <div style="font-size:30px">🛵</div>
+        <div style="font-weight:700; font-size:16px; margin-top:6px">Cadete independiente</div>
+        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Hago repartos por mi cuenta y me quiero anotar.</div>
+        <div style="color:#737373; font-weight:600; font-size:13px; margin-top:10px">Anotarme en la lista →</div>
+      </div>
+    </section>
+
+    <!-- ════ P2 ════ -->
+    <section id="p2" style="display:none">
+      <h2 style="font-size:20px; font-weight:800; margin:2px 0 16px">Datos de tu local</h2>
+      <div style="margin-bottom:12px"><div class="lbl">Nombre del local *</div><input id="f-name" class="inp" placeholder="Ej: Pizzería Don José" autocomplete="off"></div>
+      <div style="display:flex; gap:10px; margin-bottom:12px">
+        <div style="flex:1"><div class="lbl">Email *</div><input id="f-email" class="inp" type="email" placeholder="local@email.com" autocomplete="off"></div>
+        <div style="flex:1"><div class="lbl">Teléfono *</div><input id="f-phone" class="inp" inputmode="tel" placeholder="2302..." autocomplete="off"></div>
+      </div>
+      <div style="margin-bottom:12px"><div class="lbl">CUIT (opcional)</div><input id="f-cuit" class="inp" inputmode="numeric" placeholder="30-12345678-9" autocomplete="off"></div>
+      <div style="margin-bottom:8px"><div class="lbl">Dirección del local *</div><input id="f-addr" class="inp" placeholder="Escribí la dirección..." autocomplete="off"></div>
+      <button class="btn-ghost" style="margin-bottom:10px" onclick="useMyLocation(this)">📍 Usar mi ubicación actual</button>
+      <div id="addr-hint" style="font-size:12px; color:#737373; margin-bottom:10px"></div>
+      <div id="map2" style="margin-bottom:14px"></div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="goStep(1)">Atrás</button>
+        <button class="btn-primary" id="p2-next" onclick="confirmP2()">Confirmar y continuar</button>
+      </div>
+    </section>
+
+    <!-- ════ P3 ════ -->
+    <section id="p3" style="display:none">
+      <h2 style="font-size:20px; font-weight:800; margin:2px 0 4px">Tus zonas de reparto</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Arrastrá los puntos blancos para ajustar el radio de cada zona.</p>
+      <div id="map3" style="margin-bottom:14px"></div>
+      <div id="zones-list" class="card" style="padding:6px 14px; margin-bottom:12px"></div>
+      <div class="card" style="padding:14px; margin-bottom:12px">
+        <div class="lbl" style="margin-bottom:8px">¿Quién paga el recargo de zona?</div>
+        <label style="display:flex; align-items:center; gap:9px; padding:6px 0; cursor:pointer">
+          <input type="radio" name="paidby" value="customer" checked style="width:18px;height:18px;accent-color:var(--rojo)">
+          <span style="font-size:14px">El cliente <span style="color:#737373">(lo suma a su pedido)</span></span></label>
+        <label style="display:flex; align-items:center; gap:9px; padding:6px 0; cursor:pointer">
+          <input type="radio" name="paidby" value="business" style="width:18px;height:18px;accent-color:var(--rojo)">
+          <span style="font-size:14px">Mi local <span style="color:#737373">(lo absorbe el comercio)</span></span></label>
+      </div>
+      <button class="btn-ghost" style="margin-bottom:10px" onclick="resetZones()">↺ Usar valores por defecto</button>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="goStep(2)">Atrás</button>
+        <button class="btn-primary" onclick="goStep(4)">Confirmar zonas</button>
+      </div>
+    </section>
+
+    <!-- ════ P4 ════ -->
+    <section id="p4" style="display:none">
+      <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:110px;height:110px;object-fit:contain;margin:4px auto 6px;display:block">
+      <h2 style="font-size:21px; font-weight:800; text-align:center; margin:0 0 4px">¡Casi listo!</h2>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 20px">Sumá tu primer cadete ahora (opcional, lo podés hacer después).</p>
+      <div class="card" style="padding:16px; margin-bottom:14px">
+        <div style="margin-bottom:12px"><div class="lbl">Nombre del cadete</div><input id="c-name" class="inp" placeholder="Ej: Juan" autocomplete="off"></div>
+        <div style="margin-bottom:12px"><div class="lbl">Teléfono</div><input id="c-phone" class="inp" inputmode="tel" placeholder="2302..." autocomplete="off"></div>
+        <label style="display:flex; align-items:center; justify-content:space-between; cursor:pointer">
+          <span style="font-size:14px">¿Requiere PIN para entrar?</span>
+          <input id="c-pin" type="checkbox" style="width:20px;height:20px;accent-color:var(--rojo)"></label>
+      </div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="goStep(3)">Atrás</button>
+        <button class="btn-primary" id="finish-btn" onclick="finish()">Crear mi local</button>
+      </div>
+    </section>
+
+    <!-- ════ ÉXITO ════ -->
+    <section id="done" style="display:none; text-align:center; padding-top:30px">
+      <div style="font-size:60px">🎉</div>
+      <h2 style="font-size:23px; font-weight:800; margin:10px 0 6px">¡Bienvenido a Cadete OK!</h2>
+      <p style="color:#a3a3a3; font-size:14px; margin:0 0 20px">Tu local quedó configurado. Te contactamos para activar tu cuenta.</p>
+      <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu local</div><div id="done-name" style="font-weight:700; font-size:16px"></div><div id="done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
+    </section>
+  </div>
+</div>
+
+<!-- Modal cadete independiente -->
+<div id="courier-modal" class="modal-bd">
+  <div class="card" style="padding:20px; width:100%; max-width:380px">
+    <div style="font-size:30px; text-align:center">🛵</div>
+    <h3 style="font-size:18px; font-weight:800; text-align:center; margin:6px 0 4px">Anotate como cadete</h3>
+    <p style="text-align:center; color:#a3a3a3; font-size:13px; margin:0 0 16px">Te avisamos cuando habilitemos cadetes independientes en tu zona.</p>
+    <div style="margin-bottom:10px"><div class="lbl">Email *</div><input id="ci-email" class="inp" type="email" placeholder="tu@email.com"></div>
+    <div style="margin-bottom:10px"><div class="lbl">Teléfono</div><input id="ci-phone" class="inp" inputmode="tel" placeholder="2302..."></div>
+    <div style="margin-bottom:16px"><div class="lbl">Ciudad</div><input id="ci-city" class="inp" placeholder="General Pico"></div>
+    <button class="btn-primary" id="ci-btn" style="margin-bottom:8px" onclick="submitCourier()">Anotarme</button>
+    <button class="btn-ghost" onclick="closeCourier()">Cancelar</button>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+// ── Google Places (browser key restringida a 737-cadete.vercel.app + localhost). VACÍO = fallback. ──
+const PLACES_KEY = '';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const GP_CENTER = [-35.6606, -63.7539];
+const ZONE_DEFAULTS = [
+  { name:'Zona 0', radius:1000, surcharge:-500, color:'#a78bfa' },
+  { name:'Zona 1 (sin agregado)', radius:1500, surcharge:0, color:'#22c55e' },
+  { name:'Zona 2', radius:2200, surcharge:500, color:'#f59e0b' },
+  { name:'Zona 3', radius:2800, surcharge:1000, color:'#06b6d4' },
+  { name:'Zona 4', radius:3500, surcharge:1500, color:'#ef4444' },
+];
+const state = { step:1, lat:null, lng:null, address:'', zones:JSON.parse(JSON.stringify(ZONE_DEFAULTS)) };
+let map2, marker2, map3, zoneCircles=[], zoneHandles=[];
+
+function goStep(n) {
+  state.step = n;
+  [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display = (s===n?'block':'none'));
+  document.getElementById('done').style.display='none';
+  document.querySelectorAll('.step-dot').forEach(d => d.classList.toggle('on', Number(d.dataset.s) <= n));
+  window.scrollTo(0,0);
+  if (n===2) setTimeout(initMap2, 60);
+  if (n===3) setTimeout(initMap3, 60);
+}
+
+// ── P2 mapa + marker arrastrable ──
+function initMap2() {
+  const c = (state.lat && state.lng) ? [state.lat, state.lng] : GP_CENTER;
+  if (!map2) {
+    map2 = L.map('map2', { zoomControl:true }).setView(c, state.lat?16:14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19 }).addTo(map2);
+    marker2 = L.marker(c, { draggable:true }).addTo(map2);
+    marker2.on('dragend', () => { const ll = marker2.getLatLng(); state.lat=ll.lat; state.lng=ll.lng; });
+    map2.on('click', e => { marker2.setLatLng(e.latlng); state.lat=e.latlng.lat; state.lng=e.latlng.lng; });
+  } else { map2.setView(c, state.lat?16:14); marker2.setLatLng(c); }
+  setTimeout(() => map2.invalidateSize(), 80);
+}
+function setLocation(lat, lng, addr) {
+  state.lat=lat; state.lng=lng;
+  if (addr) { state.address=addr; document.getElementById('f-addr').value=addr; }
+  if (map2) { map2.setView([lat,lng],16); marker2.setLatLng([lat,lng]); }
+}
+
+async function useMyLocation(btn) {
+  if (!navigator.geolocation) { hint('Tu navegador no permite ubicación.'); return; }
+  btn.disabled=true; btn.textContent='📍 Ubicando...';
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { latitude, longitude } = pos.coords;
+    setLocation(latitude, longitude);
+    hint('Ubicación tomada. Ajustá el marcador si hace falta.');
+    try {
+      const r = await fetch(SUPABASE_URL+'/functions/v1/geocode-reverse', {
+        method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_ANON_KEY, Authorization:'Bearer '+SUPABASE_ANON_KEY },
+        body: JSON.stringify({ lat:latitude, lng:longitude }) });
+      const j = await r.json(); const a = j.address || j.formatted_address;
+      if (a && !document.getElementById('f-addr').value) { state.address=a; document.getElementById('f-addr').value=a; }
+    } catch(_) {}
+    btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual';
+  }, () => { hint('No pudimos obtener tu ubicación. Tocá el mapa para marcar el local.'); btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual'; },
+  { enableHighAccuracy:true, timeout:10000 });
+}
+function hint(t){ document.getElementById('addr-hint').textContent = t; }
+
+// Geocodificar la dirección escrita (fallback sin Places)
+async function geocodeTyped(addr) {
+  try {
+    const r = await fetch(SUPABASE_URL+'/functions/v1/geocode', {
+      method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_ANON_KEY, Authorization:'Bearer '+SUPABASE_ANON_KEY },
+      body: JSON.stringify({ address: addr }) });
+    const j = await r.json();
+    if (j && j.found && j.lat) { setLocation(j.lat, j.lng); return true; }
+  } catch(_) {}
+  return false;
+}
+
+async function confirmP2() {
+  const name=val('f-name'), email=val('f-email'), phone=val('f-phone'), addr=val('f-addr');
+  if (!name) return hint('Falta el nombre del local.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return hint('Email inválido.');
+  if (!phone) return hint('Falta el teléfono.');
+  state.address = addr;
+  const btn=document.getElementById('p2-next'); btn.disabled=true; btn.textContent='Verificando...';
+  if ((!state.lat || !state.lng) && addr) await geocodeTyped(addr);
+  btn.disabled=false; btn.textContent='Confirmar y continuar';
+  if (!state.lat || !state.lng) return hint('Marcá la ubicación del local (usá el botón 📍 o tocá el mapa).');
+  goStep(3);
+}
+
+// ── P3 zonas concéntricas con handles arrastrables ──
+function eastPoint(center, radiusM) {
+  const dLng = radiusM / (111320 * Math.cos(center[0]*Math.PI/180));
+  return [center[0], center[1] + dLng];
+}
+function initMap3() {
+  const c = [state.lat, state.lng];
+  if (map3) { map3.remove(); zoneCircles=[]; zoneHandles=[]; }
+  map3 = L.map('map3', { zoomControl:true }).setView(c, 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map3);
+  L.marker(c).addTo(map3).bindTooltip('Tu local', {permanent:false});
+  // dibujar de mayor a menor para que los handles chicos queden arriba
+  state.zones.forEach((z, i) => {
+    const circle = L.circle(c, { radius:z.radius, color:z.color, weight:2, fillOpacity:0.06 }).addTo(map3);
+    const hIcon = L.divIcon({ className:'radius-handle', iconSize:[18,18] });
+    const handle = L.marker(eastPoint(c, z.radius), { draggable:true, icon:hIcon, zIndexOffset:1000+i }).addTo(map3);
+    handle.on('drag', () => {
+      let rad = map3.distance(c, handle.getLatLng());
+      rad = Math.max(200, Math.min(8000, Math.round(rad/50)*50));
+      z.radius = rad; circle.setRadius(rad);
+      handle.setLatLng(eastPoint(c, rad)); // mantener el handle al este
+      renderZonesList();
+    });
+    zoneCircles.push(circle); zoneHandles.push(handle);
+  });
+  renderZonesList();
+  setTimeout(() => { map3.invalidateSize(); map3.fitBounds(zoneCircles[zoneCircles.length-1].getBounds().pad(0.15)); }, 80);
+}
+function renderZonesList() {
+  document.getElementById('zones-list').innerHTML = state.zones.map((z,i) => `
+    <div class="zrow">
+      <span style="width:11px;height:11px;border-radius:50%;background:${z.color};flex:0 0 auto"></span>
+      <span style="flex:1;font-size:13px">${z.name}</span>
+      <span style="font-size:12px;color:#737373;min-width:62px;text-align:right">${z.radius} m</span>
+      <span style="font-size:12px;color:#a3a3a3">$</span>
+      <input type="number" value="${z.surcharge}" onchange="state.zones[${i}].surcharge=parseInt(this.value)||0"
+        style="width:66px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:6px;color:#fff;font-size:13px;text-align:right">
+    </div>`).join('');
+}
+function resetZones() {
+  state.zones = JSON.parse(JSON.stringify(ZONE_DEFAULTS));
+  initMap3();
+}
+
+// ── P4 finish → insert_merchant ──
+async function finish() {
+  const btn=document.getElementById('finish-btn'); btn.disabled=true; btn.textContent='Creando...';
+  const paidby = document.querySelector('input[name="paidby"]:checked').value;
+  const payload = {
+    business_name: val('f-name'), email: val('f-email'), phone: val('f-phone'),
+    cuit: val('f-cuit') || null, address: state.address || val('f-addr'),
+    lat: state.lat, lng: state.lng, zone_surcharge_paid_by: paidby,
+    manager: { name: val('f-name'), phone: val('f-phone') },
+    zones: state.zones.map((z,i) => ({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
+  };
+  const cName=val('c-name'), cPhone=val('c-phone');
+  if (cName && cPhone) payload.first_courier = { name:cName, phone:cPhone, require_pin: document.getElementById('c-pin').checked };
+  try {
+    const { data, error } = await db.rpc('insert_merchant', { payload });
+    if (error) throw error;
+    if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'error');
+    document.getElementById('done-name').textContent = payload.business_name;
+    document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
+    [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display='none');
+    document.getElementById('done').style.display='block';
+    document.querySelectorAll('.step-dot').forEach(d => d.classList.add('on'));
+    window.scrollTo(0,0);
+  } catch(e) {
+    const msg = (e.message==='email_en_uso') ? 'Ese email ya está registrado.' : 'No se pudo crear. Revisá los datos y probá de nuevo.';
+    alert(msg); btn.disabled=false; btn.textContent='Crear mi local';
+  }
+}
+
+// ── Cadete independiente (lead) ──
+function openCourier(){ document.getElementById('courier-modal').style.display='flex'; }
+function closeCourier(){ document.getElementById('courier-modal').style.display='none'; }
+async function submitCourier() {
+  const email=val('ci-email');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('Ingresá un email válido.');
+  const btn=document.getElementById('ci-btn'); btn.disabled=true; btn.textContent='Anotando...';
+  try {
+    const { data, error } = await db.rpc('register_interested_courier', { payload:{ email, phone:val('ci-phone'), city:val('ci-city') } });
+    if (error || !data?.ok) throw new Error();
+    closeCourier(); alert('¡Listo! Te anotamos. Te avisamos cuando esté disponible. 🛵');
+  } catch(_) { alert('No se pudo anotar, probá de nuevo.'); }
+  btn.disabled=false; btn.textContent='Anotarme';
+}
+
+function val(id){ return (document.getElementById(id).value || '').trim(); }
+
+// ── Google Places opcional (browser key) ──
+function initPlaces() {
+  if (!PLACES_KEY) { document.getElementById('addr-hint').textContent='Escribí la dirección y usá 📍, o tocá el mapa para marcar el local.'; return; }
+  const s = document.createElement('script');
+  s.src = `https://maps.googleapis.com/maps/api/js?key=${PLACES_KEY}&libraries=places&language=es&region=AR`;
+  s.async = true;
+  s.onload = () => {
+    const ac = new google.maps.places.Autocomplete(document.getElementById('f-addr'),
+      { componentRestrictions:{ country:'ar' }, fields:['geometry','formatted_address'] });
+    ac.addListener('place_changed', () => {
+      const pl = ac.getPlace();
+      if (pl.geometry) setLocation(pl.geometry.location.lat(), pl.geometry.location.lng(), pl.formatted_address);
+    });
+  };
+  document.head.appendChild(s);
+}
+initPlaces();
+goStep(1);
+</script>
+</body>
+</html>
