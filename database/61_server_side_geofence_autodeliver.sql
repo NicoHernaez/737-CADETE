@@ -1,4 +1,12 @@
--- Migración 61 (Sprint 5.9) — Geocerca SERVER-SIDE para auto-entregado
+-- ⛔ SUPERSEDIDA por la migración 64 (2026-06-23) — NO APLICAR ESTE ARCHIVO.
+-- Nunca se aplicó en la DB (verificado: sus funciones/columnas/trigger no existían). El diseño de
+-- abajo marcaba `delivered` SIN criterio GPS-sano, sin log de eventos y sin flag por merchant —
+-- habría auto-marcado mal en escenarios de GPS dudoso. La 64 (database/64_autodeliver_fase1_isolated.sql,
+-- spec docs/AUTOENTREGADO-GEOFENCE-SPEC.md) lo reemplaza con el diseño conservador (S1-S5 + delivery_events
+-- + notify_only + flag por merchant) y queda AISLADA (sin trigger/cron). Se deja este archivo solo como
+-- referencia histórica.
+-- =============================================================================
+-- Migración 61 (Sprint 5.9) — Geocerca SERVER-SIDE para auto-entregado [HISTÓRICO]
 -- =============================================================================
 -- PROBLEMA QUE RESUELVE
 -- El auto-entregado vivía 100% en geofence.js (dentro de la WebView del cadete).

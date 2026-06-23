@@ -222,6 +222,33 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 23 jun 2026 (cont.) — Auto-entregado por geofence: FASE 0 (spec) + FASE 1 (lógica aislada, aplicada)
+
+**FASE 0 — spec completa** en `docs/AUTOENTREGADO-GEOFENCE-SPEC.md` (server-side autoritativo, app =
+feedback, conservador + aviso, regla 50/150m + dwell 60s, criterio GPS-sano S1-S5, casos borde, shadow).
+Decisiones cerradas con Nico: timestamp de entrega = momento de salida (t2).
+
+**FASE 1 — lógica server-side AISLADA, aplicada a Supabase (migración 64, DORMIDA).** Crea:
+- `delivery_events` (tabla nueva append-only, RLS select abierto) — log de toda decisión.
+- `business_config.autodeliver` (jsonb, **default OFF** + `notify_only:true` + umbrales).
+- `fn_autodeliver_eval_order(order_id, p_apply=false, p_shadow=false, p_cfg_override)` — núcleo de la
+  regla + GPS-sano. PURA por defecto (no escribe); `p_shadow` evalúa histórico read-only; `p_apply` marca
+  solo si `enabled && !notify_only`. + helpers `fn_haversine_m`, `fn_detect_zone_for_business`, `fn_autodeliver_config`.
+- **NO hay trigger ni pg_cron** — nada corre solo. El enchufe es Fase 3 (gate de Nico).
+- **SUPERSEDE la migración 61** (Sprint 5.9): era un archivo NUNCA aplicado, marcaba delivered sin
+  criterio GPS-sano. Quedó con banner ⛔ NO APLICAR.
+
+**Tests Fase 1 (shadow read-only sobre data real, 0 escrituras / 0 orders tocadas):** los 2 pedidos de
+Manuel que murieron en ruta (#3189/#3191) → **wait/no_arrival** (el GPS mudo nunca generó punto de
+llegada → IMPOSIBLE auto-marcar; el aviso de "stale delivering" lo dará el sweep de Fase 3). Entregas
+limpias #3173/#3175 → **auto_delivered**. #3177 (llegó pero GPS discontinuo) → **dudoso/S5**. #3176
+(sin punto de llegada) → **wait**. Comportamiento conservador confirmado: el caso peligroso jamás marca.
+
+**Próximo:** Fase 2 = shadow de calibración de umbrales sobre el histórico (gate de Nico antes de elegir
+50/150/60). Después Fase 3 = enchufe (trigger + cron) en modo `notify_only` primero. **Auto-marca real:
+gate de Nico.** Pendiente además construir el **sweep** (cron) que emite el aviso "dudoso" para pedidos
+que quedan en `delivering` sin poder confirmarse (caso Manuel-mute).
+
 ### Sesión 23 jun 2026 — Causa del kill-en-ruta de Manuel + WIZARD HONESTO (build v91)
 
 **Se reabrió y se refutó la conclusión del Gate 3 sobre la dormida de Manuel (21-jun, 21:35→22:11 ART,
