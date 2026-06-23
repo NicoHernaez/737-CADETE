@@ -222,6 +222,29 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 23 jun 2026 (cont.) — Cuenta del cadete "Plus" del mandado · FASE 0 (spec) + FASE 1 (backend DORMIDO)
+
+**Plus** = monto extra que el cadete suma a un mandado (manejo de dinero / tiempo / otro), MONTO A MANO
+(no se calcula en v1). Producto para el cadete independiente. Modelo **declara/aprueba**. Spec completa en
+`docs/CADETE-PLUS-SPEC.md`.
+
+- **FASE 1 — backend DORMIDO (migración 69 aplicada).** Tabla `cadete_plus` (cadete_id, order_id nullable,
+  business_id, tipo, monto, nota, estado declarado/aprobado/rechazado, approved_via manual/auto, approved_by,
+  approved_at, settlement_id). RPCs: `declarar_plus` (respeta el flag del negocio), `aprobar_plus`/
+  `rechazar_plus` (solo encargado), `cadete_plus_pendientes` (aprobados sin liquidar = caso C1).
+- **Aprobación CONFIGURABLE POR NEGOCIO (ajuste de Nico):** `business_config.plus_approval_mode`
+  = `'manual'` (default, el encargado aprueba) | `'auto'` (declarado→aprobado directo, `approved_via='auto'`,
+  sin persona, igual logueado). **7Tres7 = `auto`** (Nico dueño+cadete; no se aprueba a sí mismo) — confirmar.
+- **2 columnas aditivas en `delivery_settlements` (`plus_total`, `plus_ids[]`) DORMIDAS** — NO se integran al
+  cálculo del balance todavía. La integración real (`balance = cash − basePay − zoneBonuses − plusAprobado`)
+  es **Fase 3**, con smoke aparte porque toca plata.
+- **Smoke Fase 1 (real, con limpieza):** AUTO → aprobado directo ✅ · MANUAL → declarado → Nico aprueba/
+  rechaza ✅ · guard no-encargado ✅ · pendientes Manuel $2.300 (auto+aprobado, rechazado excluido) ✅ ·
+  **85 settlements intactos, plus_total=0, 7Tres7 sin tocar** ✅. Datos de prueba borrados, flag revertido.
+- **v2 anotado (no construido):** cálculo automático por tiempo (taxímetro) usando `orders.arrived_at`
+  (ya existe) cuando el GPS sea confiable.
+- **Próximo:** Fase 2 (app cadete: declarar) → Fase 3 (panel encargado: aprobar + integrar al balance). Commit `6bde5a1`.
+
 ### Sesión 23 jun 2026 (cont.) — Onboarding self-service (SB1+SB2+SB3) + caja de feedback (app v94)
 
 **Registro self-service de comercios nuevos** (lo vendible a escala). Alcance: REGISTRO, no operación
