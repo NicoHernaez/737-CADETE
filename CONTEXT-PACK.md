@@ -227,8 +227,9 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 **Nico decidió ACTIVAR el auto-marca real** (no notify_only) con la data de Fase 2 (0% falsos en 96
 entregas, asociación limpia). Umbrales **D = 50/150/45**. Construido con guardrails:
 
-- **Migración 65 (`database/65_autodeliver_fase3_activate.sql`)** — ⚠️ **al 23-jun: código en repo, PENDIENTE
-  de aplicar a Supabase (gate de Nico, se muestra el diff antes)**:
+- **Migración 65 (`database/65_autodeliver_fase3_activate.sql`)** — ✅ **APLICADA a Supabase el 23-jun, AUTO-MARCA VIVO.**
+  Verificado post-aplicación: trigger `trg_autodeliver_on_location` enabled · cron `autodeliver-sweep` jobid=7
+  `*/2` active=true · flag `enabled=true/notify_only=false/dwell=45` · RPC `autodeliver_undo` existe:
   - **Trigger** `trg_autodeliver_on_location` AFTER INSERT en `delivery_locations` (fast path) → evalúa
     los pedidos en camino del cadete con `fn_autodeliver_eval_order(p_apply=true)`. Envuelto en EXCEPTION.
   - **Sweep** `fn_autodeliver_sweep` + **pg_cron `autodeliver-sweep` cada 2 min** → red de seguridad +
@@ -246,10 +247,18 @@ entregas, asociación limpia). Umbrales **D = 50/150/45**. Construido con guardr
   "Auto-entregados hoy"** con Deshacer/Problema (`_renderAutoStrip`) — ventana hasta cierre de turno (guardrail 3).
 - **Panel (`encargado.js`)**: (1) **banner de avisos** "No se pudo auto-confirmar (revisá/marcá a mano)" en
   el sidebar; (2) línea **"Auto-entregados (N): #X #Y"** en el detalle del cadete (visibilidad guardrail 4).
-- **Sequencing seguro:** la app v92 se deploya primero (push→Vercel); entre el deploy y aplicar la
-  migración 65, NO hay auto-marca (manual sigue OK). Al aplicar la 65, el server toma el control.
-- **Arranque gradual recomendado a Nico:** mirar `delivery_events` las primeras 20-30 auto-marcas reales
-  (cobertura ~8% hoy = volumen bajo, controlable) para validar el 0% falsos en vivo antes de que escale.
+- **⛔ BOTÓN DE PAUSA (botón rojo, a mano de Nico) — surte efecto al instante (próximo punto GPS), sin deploy:**
+  `UPDATE business_config SET autodeliver = autodeliver || '{"enabled":false}'::jsonb;` · reanudar con `'{"enabled":true}'`.
+  Verificado: el eval lee el flag en cada llamada y solo marca si `enabled && !notify_only`; el sweep filtra `enabled=true`.
+- **No hay doble marca con impacto en plata:** una orden es 1 fila (idempotente); el settlement cuenta órdenes
+  (`delivered.length × trip_fee`), NO `staff.total_deliveries`. Un cliente con caché v91 vieja solo podría sumar
+  al contador cosmético `total_deliveries` + pisar `delivered_at` — no afecta plata, se autocorrige al llegar v92.
+- **VIGILANCIA PASIVA (acordada, sin loop):** cuando caigan las primeras 20-30 `auto_delivered` reales, cruzar
+  cada una con su pedido (destino + hora vs entrega real) para validar el 0% falsos EN VIVO; reportar también los
+  `aviso_sin_confirmar` del sweep (caso GPS-mudo/Manuel). Si aparece UN falso → Nico dispara la pausa. Query de
+  vigilancia: `select event_type, order_id, dist_to_dest_m, accuracy, health_detail->>'max_gap_s', created_at from delivery_events order by created_at desc limit 20;`
+- **Cobertura ~8% hoy** (techo por salud GPS de la flota, no por umbrales) → sube sola conforme mejore el GPS
+  (wizard v91 + Manuel al J7). La lógica no se toca para que suba.
 
 ### Sesión 23 jun 2026 (cont.) — Auto-entregado por geofence: FASE 0 (spec) + FASE 1 (lógica aislada, aplicada)
 
