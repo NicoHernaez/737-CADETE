@@ -222,6 +222,41 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 23 jun 2026 (cont.) — Onboarding self-service (SB1+SB2+SB3) + caja de feedback (app v94)
+
+**Registro self-service de comercios nuevos** (lo vendible a escala). Alcance: REGISTRO, no operación
+(multi-tenant operativo = Sprint 6 fase 2). `business_config` ES la tabla de merchants (no hay tabla
+`merchants`; convención `business_id`). Construido en 3 sub-bloques con smoke entre cada uno:
+
+- **SB1 — backend (migración 66 aplicada):** RPC `insert_merchant(jsonb)` security definer crea ATÓMICO
+  un merchant nuevo = fila `business_config` + encargado en `staff` (email→CHECK 58) + zonas en
+  `delivery_zones` (5 defaults o las del wizard), scopeado por el `business_id` nuevo. Solo INSERT de
+  filas nuevas → **no toca 7Tres7 ni otro tenant** (verificado por snapshot antes/después). Validaciones
+  (nombre/email/phone/ubicación/encargado), email único, slug único. + RPC `register_interested_courier`
+  (lead path cadete independiente → `interested_couriers`). + columna `business_config.cuit`. grant anon.
+- **SB2 — `onboard.html` (página STANDALONE, no toca el login):** 4 pantallas mockup, identidad Cadete OK,
+  mobile-first. P1 tipo operador · P2 datos + dirección híbrida (Places opcional con **fallback**:
+  ubicación + reverse-geocode + mapa Leaflet con marker arrastrable + geocode de fallback) · P3 5 zonas
+  concéntricas con **handles arrastrables** + surcharge + quién paga · P4 primer cadete opcional →
+  `insert_merchant`. **Migración 67:** `insert_merchant` acepta `first_courier` (cadete de P4). Smoke
+  end-to-end real en el navegador (crear→verificar→borrar): OK, 7Tres7 intacto.
+  - **⚠️ Pendiente Nico:** browser key de Google Places (Maps JS + Places API, restringida a
+    `737-cadete.vercel.app/*` + `localhost/*`) → cargar en `PLACES_KEY` de `onboard.html`. Sin ella el
+    fallback funciona; con ella se activa el Autocomplete solo.
+- **SB3 — enganche (único cambio a `index.html`):** link discreto "¿Tenés un local? Registralo" en el
+  `step-phone` del login → `/onboard.html` (anchor puro). El CHECK 58 + email-capture v67 YA existían →
+  SB3 quedó reducido a esto. **SMOKE EXHAUSTIVO del login verificado en vivo (navegador, prod):** Manuel
+  (cadete s/PIN → home OK) · Fernando (cadete → home OK, status revertido a offline post-test) · Nico
+  (encargado → pide PIN, motor intacto) · link abre onboard.html · **auto-entregado intacto** (trigger
+  VIVO + flag + cron). El login NO se rompió.
+
+**Caja de feedback "💬 Ayudanos a mejorar" (migración 68):** botón en vista cadete (footer) + panel
+encargado (junto a Salir) → modal con textarea → RPC `submit_feedback`. El usuario solo escribe texto;
+el sistema adjunta solo: `role` (resuelto de staff), `business_id` (default 7Tres7), `context` (pantalla),
+`build` (build-id). Tabla `feedback` nueva (RLS, sin policies; lee Nico cuando quiera). Verificado en vivo
+(role=cadete, context=app_cadete, build=v94, quien=Manuel). **Sin notificaciones** (mejora futura: avisar
+por WhatsApp/email). Builds: sw v94, build-id v94. Commits hasta `c9a6f31` (+ doc).
+
 ### Sesión 23 jun 2026 (cont.) — Auto-entregado FASE 3: enchufe + activación (migración 65 + app v92)
 
 **Nico decidió ACTIVAR el auto-marca real** (no notify_only) con la data de Fase 2 (0% falsos en 96
