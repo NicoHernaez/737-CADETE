@@ -244,10 +244,33 @@ llegada → IMPOSIBLE auto-marcar; el aviso de "stale delivering" lo dará el sw
 limpias #3173/#3175 → **auto_delivered**. #3177 (llegó pero GPS discontinuo) → **dudoso/S5**. #3176
 (sin punto de llegada) → **wait**. Comportamiento conservador confirmado: el caso peligroso jamás marca.
 
-**Próximo:** Fase 2 = shadow de calibración de umbrales sobre el histórico (gate de Nico antes de elegir
-50/150/60). Después Fase 3 = enchufe (trigger + cron) en modo `notify_only` primero. **Auto-marca real:
-gate de Nico.** Pendiente además construir el **sweep** (cron) que emite el aviso "dudoso" para pedidos
-que quedan en `delivering` sin poder confirmarse (caso Manuel-mute).
+**FASE 2 — shadow de calibración (2026-06-23, read-only, 0 escrituras).** Harness en
+`docs/AUTOENTREGADO-SHADOW-FASE2.sql`. Corrida sobre la era nativa (≥15-jun, 96 entregas reales; la era
+web <15-jun se descartó: avg 1.6 pts/entrega, contamina). **Resultados:**
+- **TASA DE FALSOS = 0.0% en TODAS las combinaciones** probadas (50/150/60 · 40/120/90 · 60/200/45 ·
+  50/150/45 · 40/150/60). La geometría conservadora aguanta: todo lo que auto-marcó cayó cerca del
+  `delivered_at` real. **El diseño es seguro.**
+- **PERO cobertura bajísima: tope ~8%** (mejor set D 50/150/45 = 8 de 96 bien). **El cuello de botella es
+  la cobertura GPS, NO los umbrales** (aflojar enter a 80/150 suma 2-5 pedidos, marginal). Desglose de
+  los 96: **38 sin un punto GPS** (40%, GPS muerto = OEM-kill) · **33 nunca <150m del destino** (34%, min
+  dist prom **550m**, GPS murió en la parada) · **20 llegaron a ≤50m** (21%, techo real de auto-marcables;
+  de esos ~8 marcan limpio, el resto → dudoso por salida discontinua).
+- **Asociación punto→pedido validada:** 47 rutas multi-pedido solapadas con destinos >150m aparte, **0
+  cross-assignment** (geométricamente imposible: enter 50m + destinos >150m aparte ⇒ disjuntos).
+- **Filtro WiFi OK:** 5.832 puntos nativos, solo 10 con acc>100 (6 a ~2000m), todos excluidos por
+  `acc_max=100`. Riesgo de falso enter/exit por triangulación = despreciable en era nativa.
+
+**LECTURA / DECISIÓN PARA NICO:** la feature es **segura (0% falsos)** pero hoy **solo cubriría ~8-21%**
+de las entregas — limitada por la salud GPS de la flota (40% sin GPS, 34% sin punto cerca del destino),
+que es justo lo que el wizard-honesto v91 + sacar a Manuel del TCL vienen a mejorar. **La cobertura
+crecerá a medida que mejore el GPS, sin tocar la regla.** Opciones: (a) enchufar YA en `notify_only`
+(nunca marca mal; empieza a loguear decisiones reales y la cobertura sube sola con el GPS), o (b) esperar
+mejor cobertura. **Decisión de umbrales + cuándo enchufar = gate de Nico.** Recomendación: **D 50/150/45**
+(mejor cobertura con 0% falsos) cuando se enchufe.
+
+**Próximo:** Fase 3 = enchufe (trigger + cron) en modo `notify_only` primero + construir el **sweep**
+(cron) que emite el aviso "dudoso" para pedidos que quedan en `delivering` sin confirmarse (caso
+Manuel-mute, que cae en wait). **Auto-marca real: gate de Nico.**
 
 ### Sesión 23 jun 2026 — Causa del kill-en-ruta de Manuel + WIZARD HONESTO (build v91)
 
