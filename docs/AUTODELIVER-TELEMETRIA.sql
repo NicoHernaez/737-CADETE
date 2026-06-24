@@ -10,6 +10,16 @@
 --     el cadete a 3 cuadras destruye la confianza. El juez es Q2, por evento, no agregado.
 --   - Q5 (falsos negativos) decide si Tanda 2 (fix-time) es BLOQUEANTE: si manda un % alto de
 --     entregas buenas a dudoso, no automatiza nada aunque el misfire sea 0.
+--
+-- ⚠️ ADVERTENCIA QUE ATA LOS DOS FRENTES (GPS background ↔ telemetría):
+--   La calidad de esta semana depende de GPS SANO en repartos reales. Si los cadetes están en APK
+--   vieja o con background mudo, would_deliver se loguea pobre y la data del día 7 viene ENSUCIADA
+--   por el frente GPS (pregunta 2), NO por la feature. Con GPS intermitente NO se puede separar
+--   "feature conservadora" de "GPS malo".
+--   → Acción ideal esta misma semana (FÍSICA, de Nico — NO por software): poner a Manuel o Fernando
+--     en la build CONFIRMADA (v88+, clean install, whitelisting reconfirmado) para que la corrida de
+--     calle de pregunta 2 corra EN PARALELO y alimente telemetría sana. Mata dos pájaros: cierra
+--     pregunta 2 y le da GPS limpio al auto-entregado.
 -- =====================================================================================
 
 -- ── Q1 · VOLUMEN: would_deliver por día ──────────────────────────────────────────────
