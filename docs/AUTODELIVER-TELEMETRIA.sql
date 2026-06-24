@@ -93,3 +93,13 @@ select (created_at at time zone 'America/Argentina/Buenos_Aires')::date as dia, 
 from delivery_events
 where event_type = 'aviso_sin_confirmar'
 group by 1 order by 1 desc;
+
+-- ── Q7 · DÍA 7: leer la SERIE COMPLETA persistida por pg_cron (migración 75) ─────────
+-- Cada fila es un snapshot diario (03:00 ART). cubre_desde/cubre_hasta marcan la ventana real
+-- de cada corrida -> un número raro se distingue de un artefacto del corte horario. La curva
+-- (Q1/Q4/Q6 por día + crecimiento de Q2/Q3/Q5) muestra la forma, no una foto acumulada.
+select dia_art, cubre_desde, cubre_hasta,
+       q1_volumen, q2_misfire_outliers, q3_dudoso, q4_cobertura, q5_falsos_negativos, q6_sweep
+from autodeliver_telemetry_daily
+order by run_at;
+-- Apagar el cron al cerrar la semana:  select cron.unschedule('autodeliver-telemetry-daily');
