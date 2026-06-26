@@ -97,22 +97,24 @@ delivering 00:26:42 · **arrived 00:32:18** (arr_dist **4.0 m**, arr_acc 40 m) �
 → **DECISIÓN: would_deliver OK** (00:41:16). Entregado manual 00:46:45. **Acierto holgado.**
 
 ### #3284 — "Calle 11 bis n 437 oeste entre 108 y 110" (-35.6691734, -63.7687369)
-delivering 00:47:01 · **arrived: NULL** (nunca detectó llegada ≤50 m) · **sin evento**. Entregado manual 01:01:01.
-→ **DECISIÓN: ninguna.** Causa **a confirmar** (geocode corrido o muestreo, mismas categorías que anoche). No verificado con haversine en este informe.
+delivering 00:47:01 · **arrived: NULL** · **sin evento**. Entregado manual 01:01:01.
+**Verificación haversine sobre el track real (25 puntos):** dist_min al punto = **77.9 m** (acc 27 m) · fixes ≤50 m: **0** · ≤80 m: 2 · ≤150 m: 6.
+→ **CAUSA: MUESTREO.** El cadete pasó pegado (78 m = misma cuadra, dirección bien geocodeada), pero ningún fix cayó dentro del radio de 50 m: en moto, con fixes cada ~30-50 s, entró y salió de los 50 m entre dos puntos. **No es falla de GPS ni de dirección.**
 
 ### #3287 — "14 E 13 Y 15" (-35.6576422, -63.7636894)
 delivering 01:14:24 · **arrived: NULL** · **sin evento**. Entregado manual 01:26:17.
-→ **DECISIÓN: ninguna.** Causa **a confirmar** (geocode corrido o muestreo). No verificado en este informe.
+**Verificación haversine sobre el track real (26 puntos):** dist_min al punto = **704.1 m** (acc 16 m, GPS finísimo) · fixes ≤150 m: **0**.
+→ **CAUSA: GEOCODE CORRIDO.** El GPS estuvo perfecto, pero el cadete nunca estuvo a menos de 700 m del punto guardado — entregó a ~700 m de ahí. La dirección "14 entre 13 y 15" (calle numerada GP) se resolvió a un punto corrido. **No es falla de GPS.**
 
 ---
 
 ## 4. RESULTADO CONSOLIDADO AUTO-ENTREGADO (4 pedidos)
 
 - **would_deliver válidos:** 2 → #3281, #3274. Ambos coinciden con la entrega real del operador. **Cero falsos positivos.**
-- **Sin llegada detectada (arrived NULL, sin evento):** 2 → #3284, #3287. Entregados manual. Causa a confirmar.
+- **Sin llegada detectada (arrived NULL, sin evento):** 2 → **#3284 = muestreo** (pasó a 77.9 m, ningún fix dentro de 50 m) · **#3287 = geocode corrido** (GPS perfecto, pero el punto guardado está a 704 m del lugar real). Ambos verificados con haversine (sección 3).
 - `notify_only: true` ⇒ el motor no marcó ningún pedido solo (esperado, modo prueba).
 
-**Validación clave:** los 2 `would_deliver` fueron correctos y holgados (llegó a 18.8 m y a 4.0 m, dwell 67 s y 539 s, GPS sano). El motor decidió bien cada vez que tuvo los datos de llegada. El cuello de botella en los otros 2 es la **detección de llegada** (geocode/muestreo), no el veredicto.
+**Validación clave:** los 2 `would_deliver` fueron correctos y holgados (llegó a 18.8 m y a 4.0 m, dwell 67 s y 539 s, GPS sano). El motor decidió bien cada vez que tuvo los datos de llegada. En los otros 2 el GPS también anduvo perfecto — el cuello de botella fue la **detección de llegada**: en #3284 el muestreo (radio de 50 m + puntos espaciados), en #3287 el geocode de la dirección. **Ninguno es falla de GPS ni del motor.**
 
 ---
 
@@ -133,7 +135,7 @@ delivering 01:14:24 · **arrived: NULL** · **sin evento**. Entregado manual 01:
    - Heartbeat cada X s (postea aunque esté quieto → no depende del modo "stationary").
    Objetivo: cubrir los silencios idle del TCL (sección 2) sin nursing manual.
 2. **[Sugerencia / fix chico] Fallback de intent en el paso 3** para equipos no mapeados (TCL/Hisense/ZTE): cuando el plugin tira `Failed to find POWER_MANAGER screen`, abrir la **ficha de ajustes de la app** con un intent genérico (funciona en todos), en vez de quedar en error. Así el wizard se puede completar y el semáforo deja de marcar "no configurado" en falso.
-3. **[Verificación] #3284 y #3287 sin llegada:** confirmar con haversine sobre el track del suplente si fue geocode corrido (punto del destino mal) o muestreo (pasó cerca pero ningún fix dentro de 50 m).
+3. **[VERIFICADO] #3284 = muestreo, #3287 = geocode corrido** (haversine, sección 3). Fixes de raíz: para el muestreo → evaluar el **segmento entre fixes consecutivos** contra el destino (¿la recta A→B pasa a <50 m?) o subir la frecuencia cuando está a <300 m; para el geocode → seguir cerrando la **capa de normalización de direcciones GP (Vespa)**.
 4. **[Operación] Compu del negocio en ~v89:** atrasada respecto a producción (v94). `git pull` pendiente, en su momento.
 5. **[Activación] Sacar `notify_only`** recién cuando los fixes y la detección de llegada estén firmes — ahí el motor entrega solo.
 
@@ -143,7 +145,7 @@ delivering 01:14:24 · **arrived: NULL** · **sin evento**. Entregado manual 01:
 
 - **Incidente Manuel:** la causa del rojo fue la **reinstalación**, que borró el estado de Android (loc/bat/pm). Se reconfiguró loc+bat. El paso 3 (suspensión profunda) **no se pudo cerrar** porque el botón no abre en el TCL — pero ese paso es **cosmético** y **nunca configuró nada real en este equipo** (verde fingido en versiones viejas). No fue algo que tocó Manuel ni un cambio de código.
 - **Track gemelo:** el TCL postea bien **en movimiento**, y queda **mudo idle**; el suplente postea continuo siempre. La diferencia está en los períodos estáticos → es lo que apunta a la solución de fondo (heartbeat / foreground service persistente).
-- **Auto-entregado:** 2/2 veredictos correctos, **cero falsos positivos**. Los 2 sin veredicto fueron por falta de detección de llegada, no por el motor.
+- **Auto-entregado:** 2/2 veredictos correctos, **cero falsos positivos**. Los 2 sin veredicto NO fueron falla de GPS ni de motor: #3284 fue **muestreo** (pasó a 78 m, ningún fix dentro de 50 m) y #3287 fue **geocode corrido** (punto del destino a 704 m del lugar real). Ambos verificados con haversine.
 - **A/B logrado:** esta noche sí corrió la comparación que anoche se abortó — suplente con datos = track de referencia limpio.
 
 ---
