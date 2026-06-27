@@ -105,6 +105,47 @@ Métricas calculadas sobre `delivery_locations` de la ventana de noche (≥ 23:0
 
 Recordatorio: `notify_only: true` ⇒ el motor solo registra; no entrega solo. `dist_to_dest_m` a nivel del evento = distancia de **salida** (exit); la distancia de **llegada** real está en `health_detail.arr_dist_m` (verificado: ej. #3316 `arr_dist_m 23.0 m`, dentro de los 50 m).
 
+### Cuadro comparativo — pedido por pedido (¿se hubiera auto-entregado?)
+
+**Manuel (J7 / suplente) — 11 pedidos**
+
+| Pedido | Veredicto | dwell / GPS | ¿Auto-entregado? |
+|---|---|---|---|
+| #3316 | `would_deliver` | llegó ~23 m · dwell 314 s · sano | ✅ SÍ |
+| #3302 | `would_deliver` | dwell 180 s · sano | ✅ SÍ |
+| #3315 | `would_deliver` | dwell 157 s · sano | ✅ SÍ |
+| #3328 | `would_deliver` | dwell 242 s · sano | ✅ SÍ |
+| #3331 | `would_deliver` | dwell 209 s · sano | ✅ SÍ |
+| #3341 | `would_deliver` | dwell 349 s · sano | ✅ SÍ |
+| #3347 | `would_deliver` | dwell 67 s · sano | ✅ SÍ |
+| #3306 | `aviso_sin_confirmar` | sin llegada detectada | ❌ no |
+| #3311 | `aviso_sin_confirmar` | sin llegada detectada | ❌ no |
+| #3336 | `aviso_sin_confirmar` | sin llegada detectada | ❌ no |
+| #3340 | sin evento | cerrado a mano antes del ciclo | ❌ no |
+
+**Fernando (Galaxy A03) — 8 pedidos**
+
+| Pedido | Veredicto | ¿Auto-entregado? |
+|---|---|---|
+| #3303 | sin evento | ❌ no |
+| #3314 | sin evento | ❌ no |
+| #3333 | sin evento | ❌ no |
+| #3335 | sin evento | ❌ no |
+| #3319 | sin evento | ❌ no |
+| #3346 | sin evento | ❌ no |
+| #3344 | sin evento | ❌ no |
+| #3342 | `aviso_sin_confirmar` | ❌ no |
+
+**Consolidado — cuántos hubieran sido positivos:**
+
+| Cadete | Pedidos | Hubieran sido positivos | % |
+|---|---|---|---|
+| **Manuel (J7)** | 11 | **7** | 64 % |
+| **Fernando (A03)** | 8 | **0** | 0 % |
+| **TOTAL noche** | 19 | **7** | **37 %** |
+
+**Los 7 positivos coincidieron exactamente con la entrega que el operador marcó a mano → 7/7 aciertos, cero falsos positivos.** El 37% está limitado por (a) el teléfono de Fernando sin configurar — 0 llegadas detectables — y (b) el ciclo enter→dwell→exit que exige salida (#3340). Resueltos esos dos, sobre estos mismos 19 pedidos el número sube fuerte (ver §6).
+
 ### Manuel (J7) — 11 pedidos
 - **`would_deliver` sanos (gps_healthy=true): 7** → #3316, #3302, #3315, #3328, #3331, #3341, #3347. Todos con llegada detectada dentro de los 50 m, dwell ≥ umbral, GPS sano.
 - **`aviso_sin_confirmar` (sin llegada detectada): 3** → #3306, #3311, #3336.
