@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  let body: { address?: string; city?: string; force_refresh?: boolean };
+  let body: { address?: string; city?: string; force_refresh?: boolean; set_manual?: { lat: number; lng: number } };
   try {
     body = await req.json();
   } catch {
@@ -208,6 +208,36 @@ Deno.serve(async (req: Request) => {
   // por el original cuando no (comportamiento viejo).
   const key = normalizeKey(geocodeAddress, city);
   const hasDirectional = DIRECTIONAL_WORD_RE.test(geocodeAddress);
+
+  // ── MODO set_manual: graba una corrección humana (pin) usando la MISMA clave canónica `key` de
+  //    arriba (idéntica a la del lookup → el override SÍ se usa, no como una clave cruda calculada
+  //    aparte). source='manual_pin'; NO llama a Google/Nominatim. El guard del paso 5 impide que un
+  //    geocode automático la pise después (ni con force_refresh).
+  if (body.set_manual && typeof body.set_manual.lat === "number" && typeof body.set_manual.lng === "number") {
+    await supabase.from("geocode_cache").upsert({
+      address_key: key,
+      original_address: address,
+      canonical_address: canonicalApplied ? geocodeAddress : null,
+      lat: body.set_manual.lat,
+      lng: body.set_manual.lng,
+      found: true,
+      source: "manual_pin",
+      formatted_address: null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "address_key" });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode: "set_manual",
+        address_key: key,
+        lat: body.set_manual.lat,
+        lng: body.set_manual.lng,
+        source: "manual_pin",
+        canonical_used: canonicalApplied,
+      }),
+      { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+    );
+  }
 
   // 1) Cache hit
   if (!forceRefresh) {
@@ -302,6 +332,16 @@ Deno.serve(async (req: Request) => {
   }
 
   // 5) Persistir en cache (hit o miss). canonical_address = telemetría (qué canónico usó la capa).
+  // GUARD: nunca pisar una corrección humana (source='manual_pin'), ni siquiera con force_refresh.
+  // El lookup normal (paso 1) ya la devuelve y retorna antes; este guard cubre el camino force_refresh,
+  // que se saltea el paso 1 y llegaría acá a sobrescribirla con un geocode automático.
+  const { data: existingForKey } = await supabase
+    .from("geocode_cache")
+    .select("source")
+    .eq("address_key", key)
+    .limit(1);
+  const isManualPin = existingForKey?.[0]?.source === "manual_pin";
+
   const upsertPayload = result
     ? {
         address_key: key,
@@ -326,9 +366,11 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       };
 
-  await supabase
-    .from("geocode_cache")
-    .upsert(upsertPayload, { onConflict: "address_key" });
+  if (!isManualPin) {
+    await supabase
+      .from("geocode_cache")
+      .upsert(upsertPayload, { onConflict: "address_key" });
+  }
 
   return new Response(
     JSON.stringify({
