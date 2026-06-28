@@ -73,6 +73,12 @@ create trigger trg_orders_zone_turno_rule
   for each row execute function public.fn_enforce_zone_turno_rule();
 
 -- ── 4) Vespa capture: tag 'geocode' para correcciones de pin (GUC cadete.pin_manual) ──
+-- 4a) El CHECK de skill_type solo permitía 'zones'/'routes' → agregamos 'geocode'. Sin esto, el INSERT
+--     del tag rompe el UPDATE entero del pin (lo cazó la verificación contra DB real). Idempotente.
+alter table public.vespa_corrections drop constraint if exists vespa_corrections_skill_type_check;
+alter table public.vespa_corrections add constraint vespa_corrections_skill_type_check
+  check (skill_type = any (array['zones'::text, 'routes'::text, 'geocode'::text]));
+
 create or replace function public.fn_vespa_capture_corrections()
  returns trigger
  language plpgsql
