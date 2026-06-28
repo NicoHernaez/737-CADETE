@@ -261,6 +261,49 @@
     return `hace ${Math.floor(sec/3600)}h`;
   }
 
+  // ── PIN MANUAL: arrastrar el marker de DESTINO → corregir delivery_lat/lng (verdad de campo) ──
+  // Solo dispara en 'dragend' (al soltar), NUNCA durante el drag. Confirma con la distancia movida;
+  // si cancela, el pin vuelve a su lugar. Al confirmar: RPC correct_delivery_pin (destino + zona por
+  // turno + Vespa) y LUEGO edge geocode set_manual (reuse por dirección). Si el RPC falla, no llama al edge.
+  function _attachPinDrag(marker, order) {
+    let orig = marker.getLatLng();
+    marker.on('dragstart', () => { orig = marker.getLatLng(); });
+    marker.on('dragend', async () => {
+      const p = marker.getLatLng();
+      const dist = Math.round(_haversineMeters(orig.lat, orig.lng, p.lat, p.lng));
+      if (dist < 1) return; // movimiento nulo → no molestar
+      const ok = window.confirm(`¿Mover el destino de #${order.order_number} a este punto? (${dist} metros)`);
+      if (!ok) { marker.setLatLng(orig); return; } // cancela → el pin vuelve a su lugar
+      const saved = await _savePinCorrection(order, p.lat, p.lng);
+      if (saved) { orig = p; } else { marker.setLatLng(orig); } // si falló, revertir el pin
+    });
+  }
+
+  async function _savePinCorrection(order, lat, lng) {
+    try {
+      // 1) RPC: graba destino + zona-por-turno + Vespa. Si falla, NO seguimos al edge.
+      const { error: rpcErr } = await _db.rpc('correct_delivery_pin',
+        { p_order_id: order.id, p_lat: lat, p_lng: lng });
+      if (rpcErr) { _showToast('Error guardando el pin: ' + rpcErr.message); return false; }
+      // 2) edge geocode set_manual: override del cache por dirección (reuse futuro). Solo si (1) anduvo.
+      //    Si el edge falla, el pedido YA quedó corregido → avisamos pero no revertimos.
+      const addr = (order.delivery_address || '').trim();
+      if (addr.length > 2) {
+        try {
+          await _db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat, lng } } });
+        } catch (e) {
+          console.warn('[pin] set_manual del edge falló (el pedido ya quedó corregido):', e?.message || e);
+        }
+      }
+      _showToast(`✅ Destino de #${order.order_number} corregido`);
+      _updateFleet(); // refresca el pin a la posición nueva + ruta/breadcrumb
+      return true;
+    } catch (e) {
+      _showToast('Error: ' + (e?.message || e));
+      return false;
+    }
+  }
+
   async function _updateFleet() {
     if (!_map || _currentTab !== 'fleet') return;
 
@@ -448,9 +491,10 @@
           ${_esc(o.delivery_address || '')}<br>
           ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`;
-        const m = L.marker([coords.lat, coords.lng], { icon })
+        const m = L.marker([coords.lat, coords.lng], { icon, draggable: true })
           .bindPopup(popup)
           .addTo(_map);
+        _attachPinDrag(m, o); // pin manual: arrastrar destino → corrige coords (solo este marker, no el de cadete)
         if (_dimC) m.setOpacity(0.3); // C4: pedidos de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
@@ -517,8 +561,9 @@
           Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
           ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
-        const m = L.marker([coords.lat, coords.lng], { icon })
+        const m = L.marker([coords.lat, coords.lng], { icon, draggable: true })
           .bindPopup(popup).addTo(_map);
+        _attachPinDrag(m, o); // pin manual: arrastrar destino entregado → corrige coords (zona se congela si liquidado)
         if (_dimC) m.setOpacity(0.25); // C4: entregas de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
