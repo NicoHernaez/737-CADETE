@@ -12,8 +12,9 @@
 -- con ≥ min_pts puntos y sin huecos GPS > max_gap_s → llegó y se quedó = entregó.
 --
 -- CONSERVADOR (mantener 0% falsos positivos, igual que la calibración de Fase 2):
---   * dwell_alone_s default = 120 s (MÁS exigente que el dwell_s=45 del camino con salida).
---     Un drive-by no acumula 2 min dentro de 50 m; una entrega real sí.
+--   * dwell_alone_s default = 60 s — elegido por SHADOW (capeado en delivered_at): 120 recupera 1, 60 recupera
+--     6x, ambos 0 FP en era nativa. Más exigente que el dwell_s=45 del camino con salida; un drive-by no acumula
+--     1 min PARADO dentro de 50 m, una entrega real sí.
 --   * El camino con salida (enter→dwell→EXIT) sigue siendo el PRIMARIO y más fuerte. El dwell-only
 --     es fallback: solo corre si NO hubo salida.
 --   * Reusa los mismos chequeos de salud (pts, hueco, acc de llegada). No relaja accuracy.
@@ -82,7 +83,7 @@ begin
   enter_m      := (cfg->>'enter_m')::numeric;  exit_m  := (cfg->>'exit_m')::numeric;
   dwell_s      := (cfg->>'dwell_s')::int;      acc_max := (cfg->>'acc_max_m')::numeric;
   min_pts      := (cfg->>'min_pts')::int;      max_gap_s := (cfg->>'max_gap_s')::int;
-  dwell_alone_s:= coalesce((cfg->>'dwell_alone_s')::int, 120);  -- nuevo, default 120 s
+  dwell_alone_s:= coalesce((cfg->>'dwell_alone_s')::int, 60);   -- nuevo, default 60 s (shadow: 6x cobertura vs 120, 0 FP)
 
   v_win_start := coalesce(o.delivering_at, o.confirmed_at, o.created_at);
 
@@ -185,7 +186,7 @@ begin
     'arrived_at',v_arrived,'arr_dist_m',round(v_arr_dist::numeric,1),'arr_acc',v_arr_acc,
     'exit_at',v_exit_at,'exit_dist_m',round(v_exit_dist::numeric,1),'exit_acc',v_exit_acc,
     'pts',v_pts,'max_gap_s',round(v_max_gap::numeric,0),'last_inside_dist_m',round(v_last_inside_dist::numeric,1),
-    'gps_healthy',v_health,
+    'gps_healthy',v_health,'reason',v_reason,
     'confirm_path',v_confirm_path,
     'inside_pts',v_inside_pts,'dwell_span_s',round(v_dwell_span::numeric,0),
     'thresholds',jsonb_build_object('enter_m',enter_m,'exit_m',exit_m,'dwell_s',dwell_s,'acc_max',acc_max,'min_pts',min_pts,'max_gap_s',max_gap_s,'dwell_alone_s',dwell_alone_s)
