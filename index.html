@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-06-23-v94">
+    <meta name="build-id" content="2026-06-28-v95">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3405,7 +3405,7 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v94',
+                build: 'v95',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
@@ -3428,6 +3428,9 @@ async function _gpsDebug(ev, extra) {
 // (bug requestSettings) pero el flag se seteaba igual. Con _v2 cada cadete arranca en pm=false y
 // recién se pone true tras el showSettings que SÍ abre la pantalla (acción real, no flag mentiroso).
 const GPS_PM_SEEN_KEY = 'cadete_gps_pm_seen_v2';
+// ⚠️ NO BUMPEAR ESTA KEY NUNCA MÁS: un bump (v1→v2, 21-jun) resetea el wizard a TODO cadete ya
+// configurado (heredan pm=false) — fue el "verde-falso reaparece" del v94 de Manuel. La honestidad
+// del pm ahora vive en el tri-estado de _gpsPermState (blocked gana sobre seen), no en la versión de la key.
 // v91 — WIZARD HONESTO: si el wizard NO pudo ABRIR la pantalla de power-manager (equipos fuera del
 // mapeo de Transistorsoft: TCL/Hisense/ZTE/etc → wizard_pm_intent_failed), guardamos ese hecho. Antes
 // el flag pm se marcaba verde IGUAL = verde MENTIROSO (causa raíz del TCL T506A de Manuel, 21-jun: el
@@ -3440,12 +3443,19 @@ function _gpsBg() { const cap = window.Capacitor || {}; return (cap.Plugins && c
 function _deviceModel() { const m = (navigator.userAgent || '').match(/Android [\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/); return m ? m[1].trim() : null; }
 
 async function _gpsPermState() {
-    const out = { loc: false, bat: false, pm: localStorage.getItem(GPS_PM_SEEN_KEY) === '1',
-                  pmBlocked: localStorage.getItem(GPS_PM_BLOCKED_KEY) === '1', model: _deviceModel() };
+    const seen = localStorage.getItem(GPS_PM_SEEN_KEY) === '1';
+    const blocked = localStorage.getItem(GPS_PM_BLOCKED_KEY) === '1';
+    // pm NO es verificable por API (no hay getter del deep-sleep). Tri-estado HONESTO:
+    //   'na'      = equipo no mapeado (el intent del power-manager falló) → no se puede más por software (TCL/Hisense/ZTE…)
+    //   'seen'    = la pantalla del fabricante ABRIÓ (lo máximo verificable en equipos mapeados)
+    //   'pending' = equipo mapeado, paso aún no hecho
+    // 'blocked' GANA sobre 'seen' → nunca heredar un verde-falso viejo (caso TCL T506A, 21-25 jun).
+    const pmState = blocked ? 'na' : (seen ? 'seen' : 'pending');
+    const out = { loc: false, bat: false, pm: (seen && !blocked), pmBlocked: blocked, pmState, model: _deviceModel() };
     const Bg = _gpsBg();
     if (!Bg) return out;
-    try { const ps = await Bg.getProviderState(); out.loc = !!(ps && ps.status === 3); } catch (_) {}            // 3 = AUTHORIZATION_STATUS_ALWAYS
-    try { const r = await Bg.isIgnoringBatteryOptimizations(); out.bat = !!(r && (r.isIgnoringBatteryOptimizations ?? r)); } catch (_) {}
+    try { const ps = await Bg.getProviderState(); out.loc = !!(ps && ps.status === 3); } catch (_) {}            // 3 = AUTHORIZATION_STATUS_ALWAYS (estado REAL)
+    try { const r = await Bg.isIgnoringBatteryOptimizations(); out.bat = !!(r && (r.isIgnoringBatteryOptimizations ?? r)); } catch (_) {}  // estado REAL
     return out;
 }
 
@@ -3454,7 +3464,7 @@ async function _gpsPermState() {
 // pudo abrir la pantalla. Verde honesto, nunca mentiroso.
 async function _reportPerms(st) {
     const s = st || await _gpsPermState();
-    _gpsDebug('permissions_status', { loc: s.loc, bat: s.bat, pm: s.pm, pm_blocked: !!s.pmBlocked, model: s.model || null });
+    _gpsDebug('permissions_status', { loc: s.loc, bat: s.bat, pm: s.pm, pm_blocked: !!s.pmBlocked, pm_state: s.pmState, model: s.model || null });
     return s;
 }
 
@@ -3466,7 +3476,11 @@ async function _maybeOpenGpsWizard() {
     if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft → no aplica
     const st = await _gpsPermState();
     await _reportPerms(st);
-    if (!st.loc || !st.bat || !st.pm) _openGpsWizard(st);
+    // Reabre por lo VERIFICABLE (loc/bat por getter real) o por pm 'pending' (equipo mapeado, paso sin hacer).
+    // Si pm es 'na' (equipo no mapeado) NO reabre: la pantalla no existe, insistir es nagging inútil.
+    // REINSTALL baja loc/bat reales a false → reabre limpio. UPDATE deja loc/bat true → NO reabre, y no puede
+    // heredar verde-falso (loc/bat se leen en vivo; pm 'na' no cuenta como verde).
+    if (!st.loc || !st.bat || st.pmState === 'pending') _openGpsWizard(st);
 }
 
 function _openGpsWizard(st) { _renderGpsWizard(st); const m = document.getElementById('gps-wizard-modal'); if (m) m.classList.remove('hidden'); }
@@ -3484,7 +3498,9 @@ function _wizStep(n, title, desc, ok, btnLabel, onclick) {
 
 async function _renderGpsWizard(stIn) {
     const st = stIn || await _gpsPermState();
-    const allOk = st.loc && st.bat && st.pm;
+    // "Listo" = loc+bat (verificables). pm se muestra como aviso aparte y NO bloquea el verde: no es
+    // verificable, y el dato (26-28 jun) mostró que pm verde NO evitó los huecos del A03 de Fernando.
+    const allOk = st.loc && st.bat;
     const body = document.getElementById('gps-wizard-body');
     const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió: Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".</div>` : '';
     // Guía manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
