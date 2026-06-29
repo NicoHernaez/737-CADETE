@@ -286,16 +286,40 @@
         { p_order_id: order.id, p_lat: lat, p_lng: lng });
       if (rpcErr) { _showToast('Error guardando el pin: ' + rpcErr.message); return false; }
       // 2) edge geocode set_manual: override del cache por dirección (reuse futuro). Solo si (1) anduvo.
-      //    Si el edge falla, el pedido YA quedó corregido → avisamos pero no revertimos.
+      //    OJO: functions.invoke NO tira excepción ante error del edge → lo devuelve en { error }.
+      //    El try/catch solo atrapa throws de red; hay que chequear AMBOS o el fallo es silencioso.
+      //    (Bug histórico 28-jun: 3/3 correcciones quedaron en 'google', 0 'manual_pin' en todo el
+      //    cache, y la UI mentía "✅ corregido". El semáforo mentiroso en otra cara.)
       const addr = (order.delivery_address || '').trim();
+      let reuseSaved = false;
       if (addr.length > 2) {
+        let edgeErr = null;
         try {
-          await _db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat, lng } } });
+          const res = await _db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat, lng } } });
+          edgeErr = res?.error || null;
+          reuseSaved = !edgeErr && res?.data?.ok === true; // el edge devuelve { ok:true, mode:'set_manual' }
         } catch (e) {
-          console.warn('[pin] set_manual del edge falló (el pedido ya quedó corregido):', e?.message || e);
+          edgeErr = e;
+        }
+        if (!reuseSaved) {
+          // El pedido YA quedó corregido (RPC OK). Solo falló el REUSE-por-dirección → NO revertimos.
+          const detail = edgeErr?.message || edgeErr || 'respuesta inesperada del edge';
+          console.error('[pin] set_manual del edge NO persistió (pedido corregido; reuse NO):',
+            { order: order.order_number, address: addr, error: detail });
+          try { // log persistente para diagnóstico; nunca rompe el flujo de la corrección
+            await _db.from('gps_debug').insert({
+              driver_id: order.driver_id || null,
+              info: { event: 'pin_set_manual_failed', order_number: order.order_number, address: addr, error: String(detail) }
+            });
+          } catch (_) {}
         }
       }
-      _showToast(`✅ Destino de #${order.order_number} corregido`);
+      // Toast HONESTO: diferencia "pedido + reuse OK" de "pedido OK pero reuse falló" — no un ✅ plano que miente.
+      if (reuseSaved || addr.length <= 2) {
+        _showToast(`✅ Destino de #${order.order_number} corregido`);
+      } else {
+        _showToast(`✅ Destino de #${order.order_number} corregido (la dirección no se guardó para reuso — reintentá)`);
+      }
       _updateFleet(); // refresca el pin a la posición nueva + ruta/breadcrumb
       return true;
     } catch (e) {
