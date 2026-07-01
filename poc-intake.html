@@ -75,23 +75,27 @@
 
     <!-- PAGO -->
     <section class="card p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Pago</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Pago</h2>
+        <span id="cobroBadge" class="badge b-none">—</span>
+      </div>
 
       <!-- Estado del cobro: lo MÁS importante para el cadete, separado del método -->
       <div class="grid grid-cols-2 gap-2">
-        <button data-cobro="cobrado"  class="cobroBtn py-3 rounded-lg text-sm font-bold border">✓ YA PAGO</button>
+        <button data-cobro="pagado"   class="cobroBtn py-3 rounded-lg text-sm font-bold border">✓ YA PAGO</button>
         <button data-cobro="a_cobrar" class="cobroBtn py-3 rounded-lg text-sm font-bold border">💵 A COBRAR</button>
       </div>
-      <p class="text-[11px] text-gray-500">¿El cadete maneja plata o solo entrega? Es lo primero que ve.</p>
+      <p class="text-[11px] text-gray-500">¿El cadete maneja plata o solo entrega? El método lo sugiere, vos lo corregís. (Cuenta corriente = ninguno)</p>
 
       <!-- Método (independiente del estado) -->
       <label class="text-xs text-gray-400">Método</label>
       <select id="pago" class="w-full px-3 py-2 rounded-lg text-sm">
         <option value="">Método de pago…</option>
         <option value="efectivo">Efectivo</option>
-        <option value="transferencia">Transferencia (paga en el momento)</option>
+        <option value="transferencia">Transferencia</option>
         <option value="mp_app">MP (pagó desde la app online)</option>
         <option value="qr">QR (generado en el momento)</option>
+        <option value="cuenta_corriente">Cuenta Corriente</option>
       </select>
     </section>
 
@@ -184,24 +188,37 @@ document.getElementById('oAddr').addEventListener('keydown', e=>{ if(e.key==='En
 document.getElementById('useSaved').onclick = ()=>{ state.o.saved=true; document.getElementById('originInputs').classList.add('hidden'); geocode('o'); };
 document.getElementById('newOrigin').onclick = ()=>{ state.o.saved=false; document.getElementById('originInputs').classList.remove('hidden'); };
 
-// Estado del cobro (independiente del método). null hasta que se elija.
-let cobrado = null;
+// Estado del cobro: 'pagado' | 'a_cobrar' | 'ninguno' | null. Independiente del método.
+// El método AUTO-SUGIERE mientras el humano no toque; una vez que toca, manda el humano.
+let cobro = null;         // estado efectivo
+let cobroTouched = false; // el humano ya eligió a mano
+const OFF='cobroBtn py-3 rounded-lg text-sm font-bold border border-[#2b2b36] text-gray-400';
+const GREEN='cobroBtn py-3 rounded-lg text-sm font-bold border bg-emerald-600 border-emerald-500 text-white';
+const AMBER='cobroBtn py-3 rounded-lg text-sm font-bold border bg-amber-500 border-amber-400 text-black';
+
 function renderCobro(){
-  document.querySelectorAll('.cobroBtn').forEach(b=>{
-    const on = (b.dataset.cobro==='cobrado') === (cobrado===true) && cobrado!==null;
-    if(cobrado===true && b.dataset.cobro==='cobrado'){ b.className='cobroBtn py-3 rounded-lg text-sm font-bold border bg-emerald-600 border-emerald-500 text-white'; }
-    else if(cobrado===false && b.dataset.cobro==='a_cobrar'){ b.className='cobroBtn py-3 rounded-lg text-sm font-bold border bg-amber-500 border-amber-400 text-black'; }
-    else { b.className='cobroBtn py-3 rounded-lg text-sm font-bold border border-[#2b2b36] text-gray-400'; }
-  });
+  const bP=document.querySelector('[data-cobro="pagado"]'), bC=document.querySelector('[data-cobro="a_cobrar"]');
+  bP.className = cobro==='pagado' ? GREEN : OFF;
+  bC.className = cobro==='a_cobrar' ? AMBER : OFF;
+  const bad=document.getElementById('cobroBadge');
+  const cc = document.getElementById('pago').value==='cuenta_corriente';
+  if(cobro==='pagado'){ bad.className='badge b-door'; bad.textContent='✓ YA PAGO'; }
+  else if(cobro==='a_cobrar'){ bad.className='badge b-block'; bad.textContent='💵 A COBRAR'; }
+  else if(cobro==='ninguno' && cc){ bad.className='badge b-manual'; bad.textContent='🧾 CUENTA CORRIENTE'; }
+  else { bad.className='badge b-none'; bad.textContent='—'; }
 }
-document.querySelectorAll('.cobroBtn').forEach(b=> b.onclick=()=>{ cobrado = (b.dataset.cobro==='cobrado'); renderCobro(); });
-// auto-sugerencia: MP desde la app ya viene pago (overridable). Efectivo/QR default a cobrar.
+// tap: setea a mano. Tocar el ya-activo lo apaga (→ ninguno). Siempre gana el humano.
+document.querySelectorAll('.cobroBtn').forEach(b=> b.onclick=()=>{
+  cobro = (cobro===b.dataset.cobro) ? 'ninguno' : b.dataset.cobro;
+  cobroTouched = true; renderCobro();
+});
+// auto-sugerencia por método (solo si el humano no tocó): MP→pagado, CC→ninguno, resto→a_cobrar
 document.getElementById('pago').addEventListener('change', e=>{
-  if(cobrado===null){
-    if(e.target.value==='mp_app') cobrado=true;
-    else if(e.target.value) cobrado=false;
-    renderCobro();
+  if(!cobroTouched){
+    const v=e.target.value;
+    cobro = v==='mp_app' ? 'pagado' : v==='cuenta_corriente' ? 'ninguno' : v ? 'a_cobrar' : null;
   }
+  renderCobro();
 });
 renderCobro();
 
@@ -216,7 +233,12 @@ document.getElementById('generar').onclick = ()=>{
       comentario: document.getElementById('dNote').value || null },
     items: document.getElementById('items').value || null,
     pago_metodo: document.getElementById('pago').value || null,
-    cobrado: cobrado
+    cobrado: (function(){
+      if(cobro==='pagado') return 'pagado';
+      if(cobro==='a_cobrar') return 'a_cobrar';
+      if(cobro==='ninguno' && document.getElementById('pago').value==='cuenta_corriente') return 'cuenta_corriente';
+      return null;
+    })()
   };
   const box = document.getElementById('jsonOut');
   box.classList.remove('hidden');
