@@ -24,6 +24,22 @@
   let _currentPeriod = 'all';
   let _onProgress = null;
 
+  // Trae TODAS las filas paginando de a 1000 (PostgREST topa cada request en
+  // 1000; .limit(N>1000) no lo evita). buildQuery() devuelve una query nueva
+  // (con .order()) por llamada; se le encadena .range().
+  async function _fetchAllPaged(buildQuery, maxRows = 50000) {
+    const PAGE = 1000;
+    let all = [];
+    for (let offset = 0; offset < maxRows; offset += PAGE) {
+      const { data, error } = await buildQuery().range(offset, offset + PAGE - 1);
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      all = all.concat(data);
+      if (data.length < PAGE) break;
+    }
+    return all;
+  }
+
   function normalizeKey(addr) {
     return String(addr || '').trim().toLowerCase()
       .replace(/[.,;:#°\-]+/g, ' ')
@@ -64,27 +80,29 @@
 
     _onProgress({ phase: 'loading', text: 'Cargando pedidos...' });
 
-    // 1) Traer todos los pedidos delivery con dirección
-    let query = _db.from('orders')
-      .select('id, delivery_address, delivery_lat, delivery_lng, total, payment_method, created_at')
-      .eq('delivery_type', 'delivery')
-      .not('delivery_address', 'is', null)
-      .order('created_at', { ascending: false });
-
-    const now = new Date();
-    if (period === 'today') {
-      const start = new Date(now); start.setHours(0,0,0,0);
-      query = query.gte('created_at', start.toISOString());
-    } else if (period === 'week') {
-      const start = new Date(now); start.setDate(start.getDate() - 7);
-      query = query.gte('created_at', start.toISOString());
-    } else if (period === 'month') {
-      const start = new Date(now); start.setMonth(start.getMonth() - 1);
-      query = query.gte('created_at', start.toISOString());
-    }
-
-    const { data: orders, error } = await query;
-    if (error || !orders) {
+    // 1) Traer todos los pedidos delivery con dirección (paginado — 'all' >1000)
+    let orders;
+    try {
+      orders = await _fetchAllPaged(() => {
+        let query = _db.from('orders')
+          .select('id, delivery_address, delivery_lat, delivery_lng, total, payment_method, created_at')
+          .eq('delivery_type', 'delivery')
+          .not('delivery_address', 'is', null)
+          .order('created_at', { ascending: false }).order('id', { ascending: true });
+        const now = new Date();
+        if (period === 'today') {
+          const start = new Date(now); start.setHours(0,0,0,0);
+          query = query.gte('created_at', start.toISOString());
+        } else if (period === 'week') {
+          const start = new Date(now); start.setDate(start.getDate() - 7);
+          query = query.gte('created_at', start.toISOString());
+        } else if (period === 'month') {
+          const start = new Date(now); start.setMonth(start.getMonth() - 1);
+          query = query.gte('created_at', start.toISOString());
+        }
+        return query;
+      });
+    } catch (e) {
       _onProgress({ phase: 'error', text: 'Error cargando pedidos' });
       return;
     }

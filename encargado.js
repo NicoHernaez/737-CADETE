@@ -328,6 +328,23 @@
     }
   }
 
+  // Trae TODAS las filas paginando de a 1000 (PostgREST topa cada request en
+  // 1000; un .limit(N>1000) NO lo evita). buildQuery() devuelve una query NUEVA
+  // por llamada (filtros + .order() para paginación estable); se le encadena
+  // .range(). Acumula hasta agotar el rango o llegar a maxRows (tope seguridad).
+  async function _fetchAllPaged(buildQuery, maxRows = 50000) {
+    const PAGE = 1000;
+    let all = [];
+    for (let offset = 0; offset < maxRows; offset += PAGE) {
+      const { data, error } = await buildQuery().range(offset, offset + PAGE - 1);
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      all = all.concat(data);
+      if (data.length < PAGE) break; // última hoja
+    }
+    return all;
+  }
+
   async function _updateFleet() {
     if (!_map || _currentTab !== 'fleet') return;
 
@@ -348,7 +365,7 @@
         .not('delivered_at', 'is', null)
         .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
-      _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
+      _fetchAllPaged(() => _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true).order('address_key', { ascending: true })).then(data => ({ data })),
       _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
     ]);
 
@@ -749,25 +766,26 @@
   async function _loadHeatmapData(period) {
     document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
 
-    // 1) Pedidos con filtro de período
-    let query = _db.from('orders')
-      .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
-      .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
-      .order('created_at', { ascending: false });
+    // 1) Pedidos con filtro de período (paginado — 'all' puede pasar 1000)
+    const orders = await _fetchAllPaged(() => {
+      let query = _db.from('orders')
+        .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
+        .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
+        .order('created_at', { ascending: false }).order('id', { ascending: true });
+      const now = new Date();
+      if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
+      else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
+      else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
+      else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
+      // 'all' → sin filtro
+      return query;
+    });
 
-    const now = new Date();
-    if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
-    else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
-    else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
-    else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
-    // 'all' → sin filtro
-
-    const { data: orders } = await query;
-
-    // 2) Traer todo el geocode_cache (339+ puntos geocodeados)
-    const { data: allCache } = await _db.from('geocode_cache')
+    // 2) Traer todo el geocode_cache (paginado — >1000 puntos geocodeados)
+    const allCache = await _fetchAllPaged(() => _db.from('geocode_cache')
       .select('address_key, original_address, lat, lng, found')
-      .eq('found', true);
+      .eq('found', true)
+      .order('address_key', { ascending: true }));
     const cacheMap = {};
     (allCache || []).forEach(c => { cacheMap[c.address_key] = c; });
 
@@ -849,17 +867,19 @@
   async function _startBackgroundGeocoding() {
     if (_geocodingInProgress) return;
 
-    const { data: customers } = await _db.from('customers')
-      .select('address').not('address', 'is', null).neq('address', '');
+    const customers = await _fetchAllPaged(() => _db.from('customers')
+      .select('address').not('address', 'is', null).neq('address', '')
+      .order('address', { ascending: true }));
     if (!customers?.length) return;
 
     const uniqueAddrs = [...new Set(customers.map(c => c.address).filter(a => a && a.trim().length > 3))];
     const keys = uniqueAddrs.map(a => ({ addr: a, key: _normalizeKey(a) }));
 
-    // Check which ones are already cached
-    const allKeys = keys.map(k => k.key);
-    const { data: cached } = await _db.from('geocode_cache').select('address_key').in('address_key', allKeys);
-    const cachedSet = new Set((cached || []).map(c => c.address_key));
+    // Keys ya cacheadas (paginado; el .in con >1000 keys además reventaría el
+    // largo de la URL). Set para saber cuáles faltan geocodear.
+    const cachedRows = await _fetchAllPaged(() => _db.from('geocode_cache')
+      .select('address_key').order('address_key', { ascending: true }));
+    const cachedSet = new Set((cachedRows || []).map(c => c.address_key));
     const toDo = keys.filter(k => !cachedSet.has(k.key));
 
     if (!toDo.length) return;
@@ -978,41 +998,44 @@
     const payment = document.getElementById('intel-payment').value;
     const mapMode = document.getElementById('intel-mapmode').value;
 
-    let q = _db.from('orders')
-      .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
-      .eq('delivery_type', 'delivery')
-      .eq('status', 'delivered');
+    // Paginado (antes .limit(5000) que NO evita el cap de 1000): con período
+    // 'all'/'year'/'6meses' hay >1000 entregados → KPIs y rankings subcontaban.
+    let pedidos;
+    try {
+      pedidos = await _fetchAllPaged(() => {
+        let q = _db.from('orders')
+          .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
+          .eq('delivery_type', 'delivery')
+          .eq('status', 'delivered');
+        if (day) {
+          const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
+          const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
+          q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
+        } else if (period !== 'all') {
+          const now = new Date();
+          const s = new Date(now);
+          if (period === 'week') s.setDate(s.getDate()-7);
+          else if (period === 'month') s.setMonth(s.getMonth()-1);
+          else if (period === '6months') s.setMonth(s.getMonth()-6);
+          else if (period === 'year') s.setFullYear(s.getFullYear()-1);
+          q = q.gte('delivered_at', s.toISOString());
+        }
+        if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
+        if (cadete !== 'all') q = q.eq('driver_id', cadete);
+        if (payment !== 'all') {
+          if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+          else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+          else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+        }
+        return q.order('id', { ascending: true });
+      });
+    } catch (error) { console.error('[intel]', error); return; }
 
-    if (day) {
-      const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
-      const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
-      q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
-    } else if (period !== 'all') {
-      const now = new Date();
-      const s = new Date(now);
-      if (period === 'week') s.setDate(s.getDate()-7);
-      else if (period === 'month') s.setMonth(s.getMonth()-1);
-      else if (period === '6months') s.setMonth(s.getMonth()-6);
-      else if (period === 'year') s.setFullYear(s.getFullYear()-1);
-      q = q.gte('delivered_at', s.toISOString());
-    }
-    if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
-    if (cadete !== 'all') q = q.eq('driver_id', cadete);
-    if (payment !== 'all') {
-      if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
-      else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
-      else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
-    }
-    q = q.limit(5000);
-
-    const { data: orders, error } = await q;
-    if (error) { console.error('[intel]', error); return; }
-    let pedidos = orders || [];
-
-    // Suplir lat/lng faltantes desde geocode_cache
-    const { data: cache } = await _db.from('geocode_cache')
+    // Suplir lat/lng faltantes desde geocode_cache (paginado, >1000 puntos)
+    const cache = await _fetchAllPaged(() => _db.from('geocode_cache')
       .select('address_key, original_address, lat, lng, found')
-      .eq('found', true);
+      .eq('found', true)
+      .order('address_key', { ascending: true }));
     const cacheMap = {};
     (cache || []).forEach(c => { cacheMap[c.address_key] = c; });
     pedidos.forEach(o => {
@@ -1166,14 +1189,15 @@
   let _lucyAddrCache = null;
   async function _loadLucyAddressesAndRender() {
     if (!_lucyAddrCache) {
-      const { data, error } = await _db
-        .from('lucy_addresses')
-        .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
-        .eq('geocode_found', true)
-        .eq('in_gp_bbox', true)
-        .limit(2000);
-      if (error) { console.warn('[lucy_addresses]', error); return; }
-      _lucyAddrCache = data || [];
+      // Paginado (antes .limit(2000) que no evita el cap de 1000).
+      try {
+        _lucyAddrCache = await _fetchAllPaged(() => _db
+          .from('lucy_addresses')
+          .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
+          .eq('geocode_found', true)
+          .eq('in_gp_bbox', true)
+          .order('id', { ascending: true }));
+      } catch (error) { console.warn('[lucy_addresses]', error); return; }
     }
 
     // Agrupar por (lat,lng) round 5 para markers proporcionales
@@ -1581,36 +1605,44 @@
     const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
 
     if (view === 'cierres') {
-      let q = _db.from('delivery_settlements')
-        .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
-        .order('date', { ascending: false }).order('created_at', { ascending: false });
-      q = _histDateFilter(q, dayValue, range, 'date');
-      if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
-      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-      const { data: rows, error } = await q;
-      if (error) { console.error('[hist cierres]', error); return; }
+      let rows;
+      try {
+        rows = await _fetchAllPaged(() => {
+          let q = _db.from('delivery_settlements')
+            .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
+            .order('date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: true });
+          q = _histDateFilter(q, dayValue, range, 'date');
+          if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
+          if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+          return q;
+        });
+      } catch (error) { console.error('[hist cierres]', error); return; }
       const enriched = (rows || []).map(r => ({ ...r, cadete_name: nameMap.get(r.driver_id) || 'Desconocido' }));
       _histLastData = enriched;
       _histLastView = 'cierres';
       _renderCierresSummary(enriched);
       _renderCierresTable(enriched);
     } else {
-      // Por pedido: ordenes delivered con cadete + zona + método
-      let q = _db.from('orders')
-        .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
-        .eq('delivery_type', 'delivery').eq('status', 'delivered')
-        .not('driver_id', 'is', null)
-        .order('delivered_at', { ascending: false });
-      q = _histDateFilter(q, dayValue, range, 'delivered_at');
-      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-      if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
-      if (paymentFilter !== 'all') {
-        if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
-        else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
-        else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
-      }
-      const { data: rows, error } = await q;
-      if (error) { console.error('[hist pedidos]', error); return; }
+      // Por pedido: ordenes delivered con cadete + zona + método (paginado)
+      let rows;
+      try {
+        rows = await _fetchAllPaged(() => {
+          let q = _db.from('orders')
+            .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
+            .eq('delivery_type', 'delivery').eq('status', 'delivered')
+            .not('driver_id', 'is', null)
+            .order('delivered_at', { ascending: false }).order('id', { ascending: true });
+          q = _histDateFilter(q, dayValue, range, 'delivered_at');
+          if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+          if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
+          if (paymentFilter !== 'all') {
+            if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+            else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+            else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+          }
+          return q;
+        });
+      } catch (error) { console.error('[hist pedidos]', error); return; }
       let enriched = (rows || []).map(r => ({
         ...r,
         cadete_name: nameMap.get(r.driver_id) || 'Sin asignar',
