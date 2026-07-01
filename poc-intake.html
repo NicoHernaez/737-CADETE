@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>PoC · Intake mandado · Cadete OK</title>
+  <meta name="robots" content="noindex">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { background:#0a0a0f; color:#e5e7eb; -webkit-tap-highlight-color:transparent; }
+    .card { background:#15151d; border:1px solid #26262f; border-radius:14px; }
+    input,textarea,select { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; }
+    input:focus,textarea:focus,select:focus { outline:none; border-color:#dc2626; }
+    #map { height:230px; border-radius:12px; }
+    .pin-o{ background:#22c55e; } .pin-d{ background:#ef4444; }
+    .pindot{ width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.4); }
+    .badge{ font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600; }
+    .b-door{ background:#064e3b;color:#6ee7b7; } .b-block{ background:#4a2c05;color:#fbbf24; } .b-manual{ background:#1e3a5f;color:#93c5fd; } .b-none{ background:#4c0519;color:#fda4af; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-md mx-auto px-4 py-4 space-y-4">
+
+    <header class="flex items-center gap-2">
+      <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black">C</div>
+      <div>
+        <div class="font-bold leading-tight">Cadete OK · Pedir un cadete</div>
+        <div class="text-[11px] text-gray-500">PoC intake — no productivo</div>
+      </div>
+    </header>
+
+    <!-- ORIGEN -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center gap-2"><span class="pindot pin-o"></span><h2 class="font-semibold">Dónde se retira</h2></div>
+      <div id="savedOrigin" class="text-sm">
+        <button id="useSaved" class="w-full text-left px-3 py-2 rounded-lg bg-[#0f1a12] border border-emerald-800/60">
+          <div class="text-emerald-300 text-xs font-semibold">📌 Dirección guardada del negocio</div>
+          <div class="text-gray-200">Farmacia del Centro · 105 bis y 26</div>
+        </button>
+        <button id="newOrigin" class="mt-2 text-xs text-gray-400 underline">+ usar otra dirección de retiro</button>
+      </div>
+      <div id="originInputs" class="hidden space-y-2">
+        <input id="oAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Calle y altura del retiro (ej. 25 648)"/>
+        <button data-geo="o" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar retiro</button>
+      </div>
+      <div id="oResult" class="hidden text-xs"></div>
+      <textarea id="oNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario del retiro (ej. retirar en mostrador, preguntar por Ana)"></textarea>
+    </section>
+
+    <!-- DESTINO -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center gap-2"><span class="pindot pin-d"></span><h2 class="font-semibold">Dónde se entrega</h2></div>
+      <input id="dAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de entrega (ej. 14 e/13 y 15)"/>
+      <button data-geo="d" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar entrega</button>
+      <div id="dResult" class="hidden text-xs"></div>
+      <textarea id="dNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario de la entrega (ej. timbre 2, portería, llamar antes)"></textarea>
+    </section>
+
+    <!-- MAPA -->
+    <section class="card p-3 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Mapa</h2>
+        <span class="text-[11px] text-gray-500">arrastrá el pin si cayó en la cuadra y no en la puerta</span>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <!-- ITEMS / PAGO -->
+    <section class="card p-4 space-y-3">
+      <h2 class="font-semibold text-sm">Detalle (opcional)</h2>
+      <textarea id="items" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Qué se lleva (texto libre — ej. una caja de remedios / 2 docenas empanadas)"></textarea>
+      <select id="pago" class="w-full px-3 py-2 rounded-lg text-sm">
+        <option value="">Pago…</option>
+        <option value="efectivo">Efectivo</option>
+        <option value="transferencia">Transferencia</option>
+        <option value="cobra_en_destino">Cobra en destino (el que recibe)</option>
+        <option value="tarjeta">Tarjeta</option>
+        <option value="ya_pago">Ya está pago</option>
+      </select>
+    </section>
+
+    <button id="generar" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Generar pedido</button>
+
+    <section id="jsonOut" class="hidden card p-4">
+      <h2 class="font-semibold text-sm mb-2">📦 Pedido estructurado (listo para crear)</h2>
+      <pre class="text-[11px] whitespace-pre-wrap break-words text-emerald-200"></pre>
+    </section>
+
+    <p class="text-[11px] text-gray-600 pb-8 text-center">PoC · geocode real (7Tres7) · sin canal WhatsApp · sin multi-tenant · no crea pedidos</p>
+  </div>
+
+<script>
+const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+const LOCAL = [-35.6605, -63.7542];
+
+const state = {
+  o: { addr:'Farmacia del Centro · 105 bis y 26', geoAddr:'105 bis y 26', lat:null, lng:null, precision:null, formatted:null, saved:true },
+  d: { addr:'', geoAddr:'', lat:null, lng:null, precision:null, formatted:null }
+};
+
+const map = L.map('map', { zoomControl:true }).setView(LOCAL, 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OSM' }).addTo(map);
+const markers = {};
+function icon(kind){ return L.divIcon({ className:'', html:`<div class="pindot ${kind==='o'?'pin-o':'pin-d'}"></div>`, iconSize:[18,18], iconAnchor:[9,9] }); }
+
+function blockish(txt){ return /\be\/|entre|esq|esquina|\sy\s|\/\s?\d/i.test(txt||''); }
+
+function setMarker(kind, lat, lng){
+  if(markers[kind]){ markers[kind].setLatLng([lat,lng]); }
+  else {
+    markers[kind] = L.marker([lat,lng], { draggable:true, icon:icon(kind) }).addTo(map);
+    markers[kind].on('dragend', e=>{
+      const p = e.target.getLatLng();
+      state[kind].lat = +p.lat.toFixed(7); state[kind].lng = +p.lng.toFixed(7);
+      state[kind].precision = 'manual';
+      renderResult(kind);
+    });
+  }
+  const pts = Object.values(markers).map(m=>m.getLatLng());
+  if(pts.length===2){ map.fitBounds(L.latLngBounds(pts).pad(0.4)); }
+  else { map.setView([lat,lng], 16); }
+}
+
+function badge(p){
+  if(p==='door')  return '<span class="badge b-door">📍 Puerta</span>';
+  if(p==='block') return '<span class="badge b-block">≈ Cuadra — ajustá el pin</span>';
+  if(p==='manual')return '<span class="badge b-manual">✓ Ajustado a mano</span>';
+  return '<span class="badge b-none">✗ No encontrada — poné el pin a mano</span>';
+}
+function renderResult(kind){
+  const el = document.getElementById(kind==='o'?'oResult':'dResult');
+  const s = state[kind];
+  el.classList.remove('hidden');
+  el.innerHTML = `${badge(s.precision)} <span class="text-gray-400">${s.formatted||'—'}</span>
+    <span class="text-gray-600">· ${s.lat??'?'}, ${s.lng??'?'}</span>`;
+}
+
+async function geocode(kind){
+  const s = state[kind];
+  const raw = kind==='o' ? (s.saved ? s.geoAddr : document.getElementById('oAddr').value) : document.getElementById('dAddr').value;
+  const addr = (raw||'').trim();
+  if(addr.length<3){ alert('Escribí una dirección'); return; }
+  s.geoAddr = addr;
+  const el = document.getElementById(kind==='o'?'oResult':'dResult');
+  el.classList.remove('hidden'); el.innerHTML = '<span class="text-gray-500">Ubicando…</span>';
+  try{
+    const r = await fetch(SUPABASE_URL+'/functions/v1/geocode', {
+      method:'POST', headers:{ 'Authorization':'Bearer '+ANON, 'apikey':ANON, 'Content-Type':'application/json' },
+      body: JSON.stringify({ address: addr })
+    });
+    const g = await r.json();
+    if(g && g.found){
+      s.lat=g.lat; s.lng=g.lng; s.formatted=g.formatted_address;
+      s.precision = blockish(addr) ? 'block' : 'door';
+      setMarker(kind, g.lat, g.lng);
+    } else {
+      s.lat=LOCAL[0]; s.lng=LOCAL[1]; s.formatted='(sin resultado)'; s.precision='none';
+      setMarker(kind, LOCAL[0], LOCAL[1]);
+    }
+    renderResult(kind);
+  }catch(e){ el.innerHTML = '<span class="text-red-400">Error de red</span>'; }
+}
+
+document.querySelectorAll('.geoBtn').forEach(b=> b.onclick=()=>geocode(b.dataset.geo));
+document.getElementById('dAddr').addEventListener('keydown', e=>{ if(e.key==='Enter'){e.preventDefault();geocode('d');} });
+document.getElementById('oAddr').addEventListener('keydown', e=>{ if(e.key==='Enter'){e.preventDefault();geocode('o');} });
+
+document.getElementById('useSaved').onclick = ()=>{ state.o.saved=true; document.getElementById('originInputs').classList.add('hidden'); geocode('o'); };
+document.getElementById('newOrigin').onclick = ()=>{ state.o.saved=false; document.getElementById('originInputs').classList.remove('hidden'); };
+
+document.getElementById('generar').onclick = ()=>{
+  const out = {
+    tipo: 'mandado',
+    origen: { direccion: state.o.saved?state.o.addr:document.getElementById('oAddr').value, geo_query: state.o.geoAddr,
+      lat: state.o.lat, lng: state.o.lng, precision: state.o.precision, formatted: state.o.formatted,
+      comentario: document.getElementById('oNote').value || null },
+    destino:{ direccion: document.getElementById('dAddr').value, geo_query: state.d.geoAddr,
+      lat: state.d.lat, lng: state.d.lng, precision: state.d.precision, formatted: state.d.formatted,
+      comentario: document.getElementById('dNote').value || null },
+    items: document.getElementById('items').value || null,
+    pago: document.getElementById('pago').value || null
+  };
+  const box = document.getElementById('jsonOut');
+  box.classList.remove('hidden');
+  box.querySelector('pre').textContent = JSON.stringify(out, null, 2);
+  box.scrollIntoView({ behavior:'smooth' });
+};
+
+// arranque: ubicar la dirección guardada de origen
+geocode('o');
+</script>
+</body>
+</html>
