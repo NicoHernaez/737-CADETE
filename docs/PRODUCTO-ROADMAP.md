@@ -35,6 +35,36 @@
 - 🔴 Decisión: proveedor de canal (Meta Cloud API vs Twilio) + costo de conversaciones.
 - **PoC temprano (barato, sin canal ni D):** formulario dos puntas standalone + geocode contra 7Tres7 → valida el caso difícil (farmacia). → `poc-intake.html`. **Enganchó** (Nico lo probó). Métodos: efectivo / transferencia / MP-app / QR / **cuenta corriente**. Badge de estado con **3 valores** (`pagado` / `a_cobrar` / `cuenta_corriente`, o null) separado del método (info crítica para el cadete: ¿maneja plata o solo entrega? → conecta con el plus por manejo de plata, F6). **El método auto-sugiere el estado pero NUNCA lo fuerza** (MP→pagado, CC→ninguno, resto→a_cobrar; el humano corrige, ej. efectivo pagado en el local → método=efectivo + estado=pagado).
 
+#### Diseño-objetivo de Fase 3 — INTAKE DESDE LA APP (negocio logueado) · app-first
+> Diseño cerrado por Nico (jul-2026). **NO construido.** Se apoya en Fase 0 (multi-tenant): sin el
+> cimiento no hay negocio logueado ni aislamiento. Se documenta ahora, se construye cuando F0 esté.
+> Orden interno: **primero la entrada-app** (más barata, se apoya en F0), **WhatsApp como 2ª puerta después.**
+
+1. **Formulario ÚNICO, dos entradas (misma pieza reusada, NO dos formularios):**
+   - (a) desde la **app** con el negocio logueado · (b) desde **WhatsApp** vía bot→link.
+   - **La WhatsApp Business API la monta la PLATAFORMA una sola vez (número central).** El negocio
+     **nunca** toca API/token/config — manda un WhatsApp normal. Una API montada una vez sirve a
+     **todos** los negocios → escalable. (El miedo "cada negocio necesita API" es infundado: no es el diseño.)
+2. **Formulario ya validado (PoC `poc-intake.html`):** dos puntas (origen fijo + "nueva dirección" /
+   destino) + comentarios en ambas + precisión de pin ajustable (cuadra→puerta) + cobro de 3 estados
+   (ya pago / a cobrar / cuenta corriente; auto-sugerido por método, editable a mano).
+3. **Asignación (nuevo):** el negocio **ELIGE** a qué cadete manda el pedido, de su lista de cadetes
+   asociados (`cadete_business_terms`). Sin auto-asignación por ahora (comodidad futura posible).
+4. **Varios pedidos por cadete (nuevo):** el negocio puede mandar **más de un pedido** al mismo cadete
+   (una tanda). Se apoya en el **ruteo multi-pedido que YA existe** en el auto-entregado (retiros al
+   frente, entregas al final).
+5. **Borradores pendientes (nuevo, clave para el mundo real):** un pedido a medio crear se guarda
+   **automático** como pendiente → se puede terminar, editar o eliminar. Conecta con el paso de
+   **confirmación** (borrador → confirmado → sale al cadete). **El cadete nunca recibe un mandado a
+   medias.** Estado intermedio limpio (mismo espíritu notify_only: nada sale sin confirmar).
+6. **Panel de lista del negocio (nuevo):** el negocio logueado **VE todos sus pedidos** (estado, cadete
+   asignado) y abre cada uno al detalle (origen/destino/comentarios/cobro). Es el **panel del comercio**,
+   equivalente al del encargado pero del lado del negocio.
+
+**Dependencias:** todo esto **requiere Fase 0** (negocio logueado = multi-tenant + aislamiento). Reusa
+lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), el ruteo multi-pedido
+(tandas). La 2ª puerta (WhatsApp) suma Fase 2 (asociación identidad→merchant) + el canal.
+
 ### FASE 3+ — QR de cobro vía OAuth Mercado Pago (feature, NO monetización)
 - **Qué es:** el negocio conecta su **propia** cuenta de MP (botón "conectar con Mercado Pago", **OAuth una vez**) → la app genera QR de cobro **a nombre del negocio**. La plata va derecho **cliente→negocio**. La plataforma **NO** toma tajada, **NO** es intermediario, **NO** hay split. Cumple "cero API para el usuario" (da OK una vez, sin pegar tokens).
 - Es una **herramienta** para el negocio, no un modelo de ingresos.
