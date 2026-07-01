@@ -222,6 +222,25 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 1 jul 2026 — Fix cap-1000 en el panel del encargado (auditoría ecosistema)
+
+El panel del encargado **subcontaba en silencio**: PostgREST topa cada request en **1000 filas** y varias
+lecturas traían filas para agregarlas en el front sin paginar. Afectados (todos arreglados con helper
+**`_fetchAllPaged`** en `encargado.js` y `heatmap.js` — hojas de 1000 con `.range()` + `.order('id')`):
+- **tab Inteligencia** (el peor): KPIs + 7 rankings con período *todo/año/6 meses* → **3.351 entregados, veía 1.000**.
+  El `.limit(5000)` era **falsa protección** (no sube el cap).
+- **Histórico** (por pedido + cierres), **heatmap** ('all'), **mapa clientes Lucy** (`.limit(2000)`),
+  **`geocode_cache`** (2.036) en Fleet/heatmap/intel, y **background geocoding** de `customers`.
+- Fleet (pedidos de hoy) y breadcrumb GPS (`.limit(30/120`) ya estaban bien (acotados). El badge Vespa usa
+  `count:'exact',head:true` — es el patrón modelo a replicar.
+
+Bump **SW v97→v98** + build-id `2026-07-01-v98` (PWA → cadetes/encargado necesitan recargar; `/reset.html`
+si hace falta). Commit `c09b708`. Parte de la auditoría cap-1000 (Brigada/Caja también arreglados;
+Admin/Online/Mozo ok). Regla: toda lectura que sume/cuente/rankee en el front sobre tablas >1000 debe
+paginar con `.range()` o agregar server-side. Ver memoria `feedback_supabase_1000_row_cap`.
+
+> Nota: la cabecera "última actualización" venía en v91; el código real ya iba por v97 → ahora **v98**.
+
 ### Sesión 23 jun 2026 (cont.) — Cuenta del cadete "Plus" del mandado · FASE 0 (spec) + FASE 1 (backend DORMIDO)
 
 **Plus** = monto extra que el cadete suma a un mandado (manejo de dinero / tiempo / otro), MONTO A MANO
