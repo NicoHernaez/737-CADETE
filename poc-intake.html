@@ -67,17 +67,31 @@
       <div id="map"></div>
     </section>
 
-    <!-- ITEMS / PAGO -->
+    <!-- ITEMS -->
     <section class="card p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Detalle (opcional)</h2>
-      <textarea id="items" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Qué se lleva (texto libre — ej. una caja de remedios / 2 docenas empanadas)"></textarea>
+      <h2 class="font-semibold text-sm">Qué se lleva (opcional)</h2>
+      <textarea id="items" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Texto libre — ej. una caja de remedios / 2 docenas empanadas"></textarea>
+    </section>
+
+    <!-- PAGO -->
+    <section class="card p-4 space-y-3">
+      <h2 class="font-semibold text-sm">Pago</h2>
+
+      <!-- Estado del cobro: lo MÁS importante para el cadete, separado del método -->
+      <div class="grid grid-cols-2 gap-2">
+        <button data-cobro="cobrado"  class="cobroBtn py-3 rounded-lg text-sm font-bold border">✓ YA PAGO</button>
+        <button data-cobro="a_cobrar" class="cobroBtn py-3 rounded-lg text-sm font-bold border">💵 A COBRAR</button>
+      </div>
+      <p class="text-[11px] text-gray-500">¿El cadete maneja plata o solo entrega? Es lo primero que ve.</p>
+
+      <!-- Método (independiente del estado) -->
+      <label class="text-xs text-gray-400">Método</label>
       <select id="pago" class="w-full px-3 py-2 rounded-lg text-sm">
-        <option value="">Pago…</option>
+        <option value="">Método de pago…</option>
         <option value="efectivo">Efectivo</option>
-        <option value="transferencia">Transferencia</option>
-        <option value="cobra_en_destino">Cobra en destino (el que recibe)</option>
-        <option value="tarjeta">Tarjeta</option>
-        <option value="ya_pago">Ya está pago</option>
+        <option value="transferencia">Transferencia (paga en el momento)</option>
+        <option value="mp_app">MP (pagó desde la app online)</option>
+        <option value="qr">QR (generado en el momento)</option>
       </select>
     </section>
 
@@ -134,8 +148,7 @@ function renderResult(kind){
   const el = document.getElementById(kind==='o'?'oResult':'dResult');
   const s = state[kind];
   el.classList.remove('hidden');
-  el.innerHTML = `${badge(s.precision)} <span class="text-gray-400">${s.formatted||'—'}</span>
-    <span class="text-gray-600">· ${s.lat??'?'}, ${s.lng??'?'}</span>`;
+  el.innerHTML = `${badge(s.precision)} <span class="text-gray-400">${s.formatted||'—'}</span>`;
 }
 
 async function geocode(kind){
@@ -171,6 +184,27 @@ document.getElementById('oAddr').addEventListener('keydown', e=>{ if(e.key==='En
 document.getElementById('useSaved').onclick = ()=>{ state.o.saved=true; document.getElementById('originInputs').classList.add('hidden'); geocode('o'); };
 document.getElementById('newOrigin').onclick = ()=>{ state.o.saved=false; document.getElementById('originInputs').classList.remove('hidden'); };
 
+// Estado del cobro (independiente del método). null hasta que se elija.
+let cobrado = null;
+function renderCobro(){
+  document.querySelectorAll('.cobroBtn').forEach(b=>{
+    const on = (b.dataset.cobro==='cobrado') === (cobrado===true) && cobrado!==null;
+    if(cobrado===true && b.dataset.cobro==='cobrado'){ b.className='cobroBtn py-3 rounded-lg text-sm font-bold border bg-emerald-600 border-emerald-500 text-white'; }
+    else if(cobrado===false && b.dataset.cobro==='a_cobrar'){ b.className='cobroBtn py-3 rounded-lg text-sm font-bold border bg-amber-500 border-amber-400 text-black'; }
+    else { b.className='cobroBtn py-3 rounded-lg text-sm font-bold border border-[#2b2b36] text-gray-400'; }
+  });
+}
+document.querySelectorAll('.cobroBtn').forEach(b=> b.onclick=()=>{ cobrado = (b.dataset.cobro==='cobrado'); renderCobro(); });
+// auto-sugerencia: MP desde la app ya viene pago (overridable). Efectivo/QR default a cobrar.
+document.getElementById('pago').addEventListener('change', e=>{
+  if(cobrado===null){
+    if(e.target.value==='mp_app') cobrado=true;
+    else if(e.target.value) cobrado=false;
+    renderCobro();
+  }
+});
+renderCobro();
+
 document.getElementById('generar').onclick = ()=>{
   const out = {
     tipo: 'mandado',
@@ -181,7 +215,8 @@ document.getElementById('generar').onclick = ()=>{
       lat: state.d.lat, lng: state.d.lng, precision: state.d.precision, formatted: state.d.formatted,
       comentario: document.getElementById('dNote').value || null },
     items: document.getElementById('items').value || null,
-    pago: document.getElementById('pago').value || null
+    pago_metodo: document.getElementById('pago').value || null,
+    cobrado: cobrado
   };
   const box = document.getElementById('jsonOut');
   box.classList.remove('hidden');

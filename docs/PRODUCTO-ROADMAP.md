@@ -33,7 +33,12 @@
 - Existe: schema `whatsapp_messages`, `geocode` v10, distinción retiro/entrega en ruteo, patrón `onboard.html`.
 - Nuevo: número central único (Meta Cloud API, Nico 1 vez, invisible al usuario) · webhook · auto-reply con link al formulario · **formulario dos puntas** (origen fijo+"nueva dirección" / destino / comentarios en ambas / retiro-entrega) · **confirmación humana** (patrón notify_only).
 - 🔴 Decisión: proveedor de canal (Meta Cloud API vs Twilio) + costo de conversaciones.
-- **PoC temprano (barato, sin canal ni D):** formulario dos puntas standalone + geocode contra 7Tres7 → valida el caso difícil (farmacia). → `poc-intake.html`.
+- **PoC temprano (barato, sin canal ni D):** formulario dos puntas standalone + geocode contra 7Tres7 → valida el caso difícil (farmacia). → `poc-intake.html`. **Enganchó** (Nico lo probó). Métodos de pago: efectivo / transferencia / MP-app / QR. Badge **YA PAGO / A COBRAR** separado del método (info crítica para el cadete: ¿maneja plata o solo entrega? → conecta con el plus por manejo de plata, F6).
+
+### FASE 3+ — QR de cobro vía OAuth Mercado Pago (feature, NO monetización)
+- **Qué es:** el negocio conecta su **propia** cuenta de MP (botón "conectar con Mercado Pago", **OAuth una vez**) → la app genera QR de cobro **a nombre del negocio**. La plata va derecho **cliente→negocio**. La plataforma **NO** toma tajada, **NO** es intermediario, **NO** hay split. Cumple "cero API para el usuario" (da OK una vez, sin pegar tokens).
+- Es una **herramienta** para el negocio, no un modelo de ingresos.
+- **⛔ FUERA DE SCOPE (idea futura separada, NO hoy):** marketplace / split / comisión por transacción. Nico lo mencionó explícitamente como "algo a futuro que no está en mi cabeza ahora". No confundir con el QR-OAuth de arriba.
 
 ### FASE 4 — Intake por TEXTO LIBRE (LLM) · depende de F3 + catálogo/clientes de F0
 - Existe: patrón Claude-estructurado (vespa), `parseGpAddress`, geocode, PoC parser (ver `POC-PARSER-INTAKE.md`).
