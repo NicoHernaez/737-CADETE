@@ -101,6 +101,15 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 6. F5 (impresión/combo) — adelantar si la impresión es bloqueante comercial.
 7. F4 (LLM) y F6 (extras cadete) — evolución.
 
+## Patrón registrado (2026-07-02): la telemetría GPS como fuente de features de calidad de datos
+El evaluador del auto-entregado (clusters de llegada/parada + eventos would_deliver/dudoso + métrica v2)
+no es solo el motor de auto-marca: es **infraestructura de observación de la realidad física**. Primer
+consumidor más allá del auto-entregado: el **detector de pin sospechoso** (`docs/DETECTOR-PIN-SOSPECHOSO.md`,
+aprobado 2-jul) — la entrega real lejos del pin dispara corrección humana. Candidatos futuros del mismo
+patrón: validación de zonas por paradas reales, tiempos de entrega reales por zona, detección de
+direcciones duplicadas por cluster. Regla: estas features consumen la telemetría en read-only, nunca
+tocan el evaluador ni el notify_only.
+
 ## 5 decisiones de arquitectura ANTES de construir
 1. ✅ Resolución de tenant (F0) — **DECIDIDA 2026-07-02: A→D por etapas con gates** (ver Fase 0).
 2. APK multi-tenant vs white-label (F1).

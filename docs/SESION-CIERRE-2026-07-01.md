@@ -119,3 +119,8 @@ Orden estricto, una pieza a la vez, si algo da raro se frena la cadena:
 - **15:33** rutina cloud: dry-run cierre mediodía → commitea reporte.
 - **17:41 — REPORTE QUÍNTUPLE**: ingest-location + Caja + mig 87 + dry-run/cron (si COINCIDE → cron.schedule pre-autorizado) + shadow post-v99 vs línea base (69/69/1/5).
 - Tareas locales `4a18af3d` (09:37) y `9ce0ae6f` (17:41), session-only — si la sesión muere, este bloque es el runbook para re-ejecutar a mano.
+
+## Preview del gate (leído 2-jul mediodía) + detector aprobado
+
+- **🟢 Primera noche J7 (turno 1/2-jul), Manuel, 11 entregas: cobertura 8/11 = 73%** (vs 2-8 events/día históricos), **0 misfires** (arr_dist 5-48m en todos los would_deliver), 3 dudosos = una sola tanda de afueras con gate `S2_hueco_gps` (llegó igual: arr 14-40m — falsos negativos conservadores, no errores). Bonus verificados en producción: el pin corregido ex-#3485 rindió (`would_deliver ok` 47,7m) y la dirección editada con address_format (`av san martín 175`) geocodeó y el motor la agarró. **Si la semana sostiene esto, el 10-jul la graduación se conversa con números a favor.**
+- **Detector "pin sospechoso" APROBADO por Nico** (con umbral parametrizable en `business_config.pin_detector`, default 300m): spec completa en `docs/DETECTOR-PIN-SOSPECHOSO.md`. **NO se construye hasta que el quíntuple del 3-jul esté verde y auditado** — ahí Nico decide si arranca el mismo día.
