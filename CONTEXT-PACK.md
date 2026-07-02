@@ -1337,6 +1337,20 @@ queda al 100%.
 
 ---
 
+## Sesión 2026-07-02 — FASE 0 ETAPA 1 EJECUTADA (decisión de tenant + cimiento multi-tenant)
+
+**Fuente de verdad del detalle: `docs/SESION-CIERRE-2026-07-01.md` § ADDENDUM 2026-07-02** (incluye el runbook de la ventana 3-jul). Resumen ejecutivo:
+
+- **Decisión de tenant (Nico): A→D POR ETAPAS con gate explícito entre etapas** (roadmap §F0). Etapa 1 = business_id + backfill + RLS SHADOW (loguea, NO bloquea — filosofía notify_only).
+- **Migs 81-86 APLICADAS y verificadas**: `business_id` nullable+FK en 7 tablas (settlements/locations/print_jobs/dining_tables/dining_sections/printers + los 557 NULL de `vespa_corrections.merchant_id`) · backfill → `d162fbc2` (0 NULLs) · estampado fail-soft BEFORE INSERT (deriva de `staff.business_id` del driver / `orders.business_id`; singleton+WARNING solo layout) · **RLS shadow** (`rls_shadow_daily_counts` sin_claim masivo + `rls_shadow_violations` forense mismatch, view `v_rls_shadow_daily`, cleanup 30d) · **telemetría métrica Q2 v2** (mig 86: exit_dist = primer fix post-exit_at; la v1 estaba ROTA — muestreaba al momento del sweep) + cron re-armado hasta 10-jul.
+- **Headers `x-app` + `x-business-id`** (observabilidad shadow, claim de sesión SIN hardcodeo): **Cadete v99 EN PROD** · Caja en branch `f0/headers-caja` (repo 7Tres7-Caja) · edge ingest-location en branch `f0/ingest-location-headers` — ambos gated a la **ventana 3-jul 09-11 ART con dales dados** (cadena: ingest → Caja → mig 87, una pieza a la vez, freno ante rareza).
+- **Mig 87** (limpieza vespa: 850 origin + 96 ruido zones, backup+rollback) escrita, re-validada, gate bloqueante en verde — se aplica en la ventana.
+- **Cron mediodía**: el job viejo JAMÁS creó un cierre (ventana terminaba 12:00 ART, antes del almuerzo; borrado ~10-may). $998k diurnos sin cierre en 35d → **conciliación con Manuel RESUELTA por Nico en el mundo real, sin backfill**. Dry-run real 3-jul 15:33 vía rutina cloud `trig_01UvADB6dnWdkWPAG6PfiKX4` → si coincide, `cron.schedule` 15:30 ART pre-autorizado.
+- **Gates vivos**: graduación notify_only = **lectura telemetría v2 el 10-jul** (preview noche 1/2-jul, primera noche J7: **73% cobertura, 0 misfires** 🟢, dudosos = huecos GPS afueras) · licencia Transistorsoft = **applicationId sin decidir** (`com.cadeteok.app` vs `com.brigadaai.cadeteok`; actual `com.sietetres7.cadete` NO sirve para el APK único — no comprar antes de renombrar) · **detector pin sospechoso APROBADO, no construido** (`docs/DETECTOR-PIN-SOSPECHOSO.md`, umbral parametrizable en `business_config.pin_detector`, gate = quíntuple 3-jul verde) · pin real post-fix sigue abierto (lo del 1-jul fue editar-dirección con build v95 cacheada — falta drag real con v99).
+- Migs 79/80 **validadas con datos reales** (ediciones de Nico del 1-jul: address_format + coords_effect correctos). J7/cuenta única **CERRADO**.
+
+---
+
 **Fin del context pack.** Archivos canónicos para info más detallada:
 
 - `737-CADETE/CLAUDE.md` (instrucciones específicas del proyecto)
