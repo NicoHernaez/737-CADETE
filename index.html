@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-01-v98">
+    <meta name="build-id" content="2026-07-02-v99">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1075,7 +1075,26 @@
 // ─── Config ──────────────────────────────────────────────────
 const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// ── Etapa 1 multi-tenant (F0): headers de observabilidad para el RLS shadow ──
+// x-app identifica el cliente en v_rls_shadow_daily; x-business-id es el claim de
+// tenant de la SESIÓN (sale de staff.business_id en el login — NO hardcodeado acá).
+// Fetch dinámico: el header aparece apenas hay sesión, sin recrear el cliente.
+// Pre-login (lookup de staff por teléfono) va sin claim a propósito — todavía no hay tenant.
+// TODO etapa 2 (doble-login): el claim pasa al JWT de Supabase Auth y x-business-id muere.
+function _sessionBusinessId() {
+    try { return (typeof state !== 'undefined' && state?.session?.business_id) || null; } catch (_) { return null; }
+}
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: {
+        fetch: (url, options = {}) => {
+            const headers = new Headers(options.headers || {});
+            headers.set('x-app', 'cadete');
+            const bid = _sessionBusinessId();
+            if (bid) headers.set('x-business-id', bid);
+            return fetch(url, { ...options, headers });
+        }
+    }
+});
 
 const SESSION_KEY = '737cadete_session_v1';
 
@@ -1260,7 +1279,7 @@ btnNextPhone.addEventListener('click', async () => {
         const variants = phoneVariants(state.phoneDraft);
         const { data, error } = await db
             .from('staff')
-            .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee')
+            .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
             .in('phone', variants)
             .limit(1);
         if (error) throw error;
@@ -1293,7 +1312,7 @@ btnNextPhone.addEventListener('click', async () => {
 
         if (!isEncargadoRole && !staff.pin_hash) {
             // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
-            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
+            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
@@ -1423,7 +1442,7 @@ async function verifyPin() {
             showToast('PIN incorrecto', 'error');
             return;
         }
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY) };
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
         // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
         // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
         const _isEnc = ['encargado', 'encargada'].includes((staff.role || '').toLowerCase());
@@ -1508,8 +1527,12 @@ async function enterHome() {
         // .x-encargado-id y popula vespa_corrections.corrected_by con el UUID del
         // encargado. Asi distinguimos cambios manuales del operador vs cambios
         // automaticos (cron, edge functions) que dejan corrected_by=NULL.
+        // Etapa 1 multi-tenant: + x-app / x-business-id (observabilidad RLS shadow).
+        // El encargado nunca persiste sesión → s.business_id viene fresco del login.
+        const _encHeaders = { 'x-encargado-id': s.id, 'x-app': 'encargado' };
+        if (s.business_id) _encHeaders['x-business-id'] = s.business_id;
         const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            global: { headers: { 'x-encargado-id': s.id } }
+            global: { headers: _encHeaders }
         });
         const ok = await EncargadoModule.init({ db: dbEncargado, session: s });
         if (ok) {
@@ -3882,7 +3905,7 @@ function _waitForDeferredScripts() {
         if (!saved?.id) return;
         await _waitForDeferredScripts();
         const { data, error } = await db
-            .from('staff').select('id, name, phone, is_active, role, trip_fee')
+            .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             localStorage.removeItem(SESSION_KEY); return;
@@ -3893,7 +3916,7 @@ function _waitForDeferredScripts() {
         if (['encargado', 'encargada'].includes((data.role || '').toLowerCase())) {
             localStorage.removeItem(SESSION_KEY); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY) };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
