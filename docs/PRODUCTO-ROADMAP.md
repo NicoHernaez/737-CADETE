@@ -17,7 +17,13 @@
 ### FASE 0 — Cimiento multi-tenant (D) · bloquea todo lo vendible
 - Existe: puente `fn_singleton_business_id`, `business_id` en 4 tablas, `cadete_business_terms`, `insert_merchant`.
 - Falta: `business_id` en las 5 tablas que faltan · **RLS de aislamiento (0 hoy)** · estampado REAL del merchant en Caja/Online/Mozo (reemplazar singleton) · apps merchant-aware.
-- 🔴 Decisión: modelo de resolución de tenant (login→claim `business_id`; ¿subdominio o dominio único?).
+- ✅ **DECISIÓN TOMADA (Nico, 2026-07-02): resolución de tenant = A→D POR ETAPAS.**
+  - **Destino = D**: Supabase Auth + JWT con `business_id`/membership vía `cadete_business_terms`, RLS con `auth.jwt()`.
+  - **Camino por etapas, con GATE EXPLÍCITO de Nico entre cada una:**
+    1. `business_id` + backfill en las tablas faltantes + **RLS en modo SHADOW** (loguea violaciones, NO bloquea — misma filosofía que notify_only).
+    2. **Doble-login transitorio** en Cadete/Online (phone-login → identidad autenticada, sin lockouts).
+    3. RLS **enforcing**.
+  - Nada pasa de etapa sin dale explícito. La etapa 1 arrancó con auditoría (2026-07-02), no con código.
 
 ### FASE 1 — Confiabilidad por dispositivo (A+B) · paralelo a F0
 - Existe: plugin Transistorsoft, web-en-vivo + version-checker, wizard v95.
@@ -94,7 +100,7 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 7. F4 (LLM) y F6 (extras cadete) — evolución.
 
 ## 5 decisiones de arquitectura ANTES de construir
-1. Resolución de tenant (F0).
+1. ✅ Resolución de tenant (F0) — **DECIDIDA 2026-07-02: A→D por etapas con gates** (ver Fase 0).
 2. APK multi-tenant vs white-label (F1).
 3. Proveedor de canal WA + número central + costo (F3).
 4. Camino de impresión (F5).
