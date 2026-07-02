@@ -109,3 +109,13 @@ Objetivo: que `v_rls_shadow_daily` pase de `(sin header x-app)`/`sin_claim` a ap
    - Edge functions que escriben (`ingest-location`, `auto-close-shifts`, `vespa-ask`): setean los headers en su `createClient` service-role (`x-app: edge:<nombre>`).
 3. **Orden sugerido:** Cadete+encargado primero (repo más ágil, mata el grueso del volumen `delivery_locations`) → Caja/Mozo/Admin → Online → print-server (pendrive) → edges.
 4. **Regla:** el header es **observabilidad**, no seguridad (client-asserted). La frontera real llega con el JWT de etapa 2/3. No confundir las dos cosas.
+
+## VENTANA 3-JUL 09:00-11:00 ART — cadena con dales dados (2-jul noche)
+
+Orden estricto, una pieza a la vez, si algo da raro se frena la cadena:
+1. **09:37 — ingest-location**: merge `f0/ingest-location-headers` + deploy edge (verify_jwt=false) + smoke + rollback pre-autorizado ante 4xx.
+2. **Merge Caja** `f0/headers-caja` → main (dale dado; NO de noche — Caja es la registradora viva). Verificación completa de contadores recién con tráfico del mediodía.
+3. **Mig 87** con GATE BLOQUEANTE re-corrido en la ventana: desglose del delete set (referencia 2-jul noche: 96 filas, todas zones, cero coords_effect, las 3 address_format del 1-jul intactas — VERDE). Si el gate no da verde → ajustar WHERE, commit, diff al reporte.
+- **15:33** rutina cloud: dry-run cierre mediodía → commitea reporte.
+- **17:41 — REPORTE QUÍNTUPLE**: ingest-location + Caja + mig 87 + dry-run/cron (si COINCIDE → cron.schedule pre-autorizado) + shadow post-v99 vs línea base (69/69/1/5).
+- Tareas locales `4a18af3d` (09:37) y `9ce0ae6f` (17:41), session-only — si la sesión muere, este bloque es el runbook para re-ejecutar a mano.
