@@ -12,14 +12,25 @@
 --     entregas buenas a dudoso, no automatiza nada aunque el misfire sea 0.
 --
 -- ⚠️ ADVERTENCIA QUE ATA LOS DOS FRENTES (GPS background ↔ telemetría):
---   La calidad de esta semana depende de GPS SANO en repartos reales. Si los cadetes están en APK
---   vieja o con background mudo, would_deliver se loguea pobre y la data del día 7 viene ENSUCIADA
---   por el frente GPS (pregunta 2), NO por la feature. Con GPS intermitente NO se puede separar
---   "feature conservadora" de "GPS malo".
---   → Acción ideal esta misma semana (FÍSICA, de Nico — NO por software): poner a Manuel o Fernando
---     en la build CONFIRMADA (v88+, clean install, whitelisting reconfirmado) para que la corrida de
---     calle de pregunta 2 corra EN PARALELO y alimente telemetría sana. Mata dos pájaros: cierra
---     pregunta 2 y le da GPS limpio al auto-entregado.
+--   La calidad de esta semana depende de que el cadete tenga la app ABIERTA y posteando GPS. Las
+--   updates de la web entran solas al reabrir (la app carga Vercel en vivo — NO requiere reinstalar).
+--   Si el GPS está MUDO (app cerrada / permisos de background sin dar / equipo no soportado tipo TCL),
+--   would_deliver se loguea pobre y la data viene ENSUCIADA por el frente GPS (pregunta 2), NO por la
+--   feature. Eso NO se arregla por software acá: es uso/permisos en la calle.
+--
+-- 🔴 VERSIONES DE LA MÉTRICA Q2 (exit_dist_m) — LEER ANTES DE INTERPRETAR:
+--   · v1 (hasta mig 85 incl., snapshots 25-jun → 1-jul): exit_dist_m = delivery_events.dist_to_dest_m
+--     = distancia AL MOMENTO DEL SWEEP (cada 2 min), NO al exit real. ROTA para outliers: #3403 dio
+--     3542m cuando el track prueba entrega a 6m del pin; #3387 dio 762m por un gap de GPS de 2 min.
+--     LAS LECTURAS HISTÓRICAS SON v1 → los "outliers graves" de esa era NO son evidencia de misfire.
+--   · v2 (mig 86, 2-jul): exit_dist_m = distancia del PRIMER fix del driver posterior al exit_at
+--     (cap +10 min; sin fix → NULL honesto). El crudo v1 queda como exit_dist_event_m_v1. Cada fila
+--     lleva metrica='v2'. Q2/Q3/Q5 filtran eventos >= 2026-07-02 12:00 UTC (antes eran acumulativas).
+--
+-- 🎯 GATE (dale de Nico 2026-07-02): SEMANA LIMPIA 2026-07-03 → 2026-07-10
+--   (métrica v2 + Manuel fijo en J7 + headers x-app/claim). El cron nightly vuelve a escribir hasta
+--   el 10-jul 07:00 UTC. LECTURA EL 10-JUL → se re-abre la conversación de graduación del
+--   notify_only con datos confiables. Hasta entonces notify_only SIGUE ON.
 -- =====================================================================================
 
 -- ── Q1 · VOLUMEN: would_deliver por día ──────────────────────────────────────────────
