@@ -29,6 +29,8 @@
 - Existe: plugin Transistorsoft, web-en-vivo + version-checker, wizard v95.
 - Falta: licencia Transistorsoft + build release + **re-test OEM-kill** (A03/TCL) · Play Store + piso Android/WebView.
 - 🔴 Decisión: ¿un APK multi-tenant o white-label por comercio? (licencia $399/bundle + distribución).
+- 🔴 **Decisión applicationId (2-jul, EN CURSO — Nico):** `com.cadeteok.app` (standalone, implica comprar cadeteok.com ~USD 10/año) vs `com.brigadaai.cadeteok` (ecosistema, dominio ya propio). El actual `com.sietetres7.cadete` NO sirve para el APK único del SaaS: ata licencia + Play Store al primer tenant para siempre.
+- ⛔ **GATE F1: LA LICENCIA TRANSISTORSOFT NO SE COMPRA hasta que el applicationId esté DECIDIDO y RENOMBRADO** (la licencia queda atada al id; debug sigue gratis mientras tanto — no hay plata quemada). El rename son 2 líneas (`capacitor.config.ts` appId + `build.gradle` applicationId; el namespace puede quedar) + rebuild + redistribución sideload (app nueva: re-login por teléfono + re-permisos con el wizard).
 
 ### FASE 2 — Asociación + alta bidireccional · depende de F0
 - Existe: `cadete_business_terms`, `register_interested_courier` (lead), `insert_merchant`.
