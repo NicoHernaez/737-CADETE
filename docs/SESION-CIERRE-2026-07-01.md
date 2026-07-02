@@ -66,3 +66,46 @@
 
 ---
 *Sesión: pin fix + Vespa vía 2 (mig 79/80) + auditoría escalabilidad + roadmap producto + PoC intake. Todo commiteado y pusheado a `NicoHernaez/737-CADETE` main. Nada roto, nada a medias — pero varias cosas sin verificar end-to-end (§3).*
+
+---
+
+# ADDENDUM 2026-07-02 — FASE 0 ETAPA 1 EJECUTADA
+
+## Decisión + tandas (todas aplicadas y verificadas en Supabase)
+
+- **Decisión de tenant (Nico): A→D POR ETAPAS** con gate explícito entre etapas. Registrada en `docs/PRODUCTO-ROADMAP.md` §Fase 0 (commit `699bff3`). Etapas: (1) business_id + backfill + RLS SHADOW · (2) doble-login Cadete/Online · (3) RLS enforcing.
+- **TANDA 1 ✅** — migs **81** (business_id en settlements/dining_tables/**dining_sections/printers**), **82** (delivery_locations/print_jobs) y **83** (backfill → `d162fbc2` + los 557 NULL de `vespa_corrections.merchant_id`). Verificado: **0 NULLs** en las 7 tablas.
+- **TANDA 2 ✅** — mig **84** estampado fail-soft: settlements/locations derivan de `staff.business_id` del driver · print_jobs de `orders.business_id` · layout (tables/sections/printers) singleton+WARNING · vespa de la entidad con fallback singleton. **8 smokes OK** (DO-block + rollback = cero residuo, sin side effects en print-server/Vespa/panel), camino degradado probado sin bloqueo. Trigger verificado EN VIVO: 13 puntos GPS nuevos entraron ya estampados.
+- **TANDA 3 ✅** — mig **85 v2** RLS shadow con señales separadas por volumen: `sin_claim` → UPSERT contador en `rls_shadow_daily_counts` (sin fila cruda) · `mismatch` → forense completo en `rls_shadow_violations`. Smoke doble ruta OK. `v_rls_shadow_daily` une ambas y **ya mide tráfico real** (GPS de Manuel + sync staff, `(sin header x-app)`/`sin_claim` — exactamente lo esperado en etapa 1). Cleanup 30d en pg_cron (`rls-shadow-cleanup`).
+
+## Cron mediodía (diagnóstico 2-jul + acción pendiente)
+
+- El job viejo (jobid 1, 12:00 ART) corrió 5→10-may y **nunca creó un cierre**: su ventana `[06:00→12:00 ART]` terminaba ANTES del almuerzo. Borrado ~10-11 may (sin registro de quién). Los 11 cierres mediodía existentes son todos manuales (Manuel/Nico, ~14:45 ART).
+- **Impacto 35 días: 37 entregas diurnas sin cierre = $998.100** ($572.000 efectivo — todo Manuel, 19 días). Detalle día por día entregado a Nico 2-jul. **Backfill histórico: NO se hace salvo que salga de la charla Nico↔Manuel.**
+- **Dry-run real programado: 3-jul ~15:33 ART** (cron local de sesión, tarea `49a7a494`). Si coincide con lo esperado → `cron.schedule('auto-close-mediodia','30 18 * * *')` **pre-autorizado sin otro dale**. Si no coincide → freno y diff. ⚠️ El cron es session-only: si la sesión se cierra antes, re-armar mañana.
+
+## Pendientes que siguen abiertos
+
+- 🔴 Pin real post-fix `eb0fe34`: **0 eventos de pin desde el 28-jun** — sigue sin validación end-to-end desde la UI.
+- ✅ J7/cuenta única: CERRADO 2-jul (ver §3 arriba).
+- Telemetría auto-entregado día 7: leída 2-jul. Criterio literal ("0 outliers graves Q2") **NO se cumple** — 3 outliers con exit_dist grave (#3403 3.5km, #3485 1.6km, #3387 762m) + Q5: 2 dudosos que eran entregas buenas. `notify_only` sigue ON; graduación = conversación aparte con interpretación de esos casos (mayoría parecen "cadete marca tarde" + direcciones mal geocodeadas, no misfires del motor).
+
+## PRÓXIMO PASO ETAPA 1 — header `x-app` + claim en frontends (DISEÑO, cero código aún)
+
+Objetivo: que `v_rls_shadow_daily` pase de `(sin header x-app)`/`sin_claim` a apps identificadas con claim sano. **Gate a etapa 2 = contadores `sin_claim` en cero (o explicados) durante 1 semana.**
+
+1. **Qué agrega cada cliente** al `createClient` (2 headers, cambio de ~3 líneas por app):
+   ```js
+   global: { headers: { 'x-app': '<nombre>', 'x-business-id': BUSINESS_ID } }
+   ```
+   En etapa 1 `BUSINESS_ID` es constante (`d162fbc2…`, único tenant). En etapa 2 sale del login (JWT claim y el header muere).
+2. **Inventario de puntos de cambio** (del mapa de escritores auditado 2-jul):
+   - Caja `index.html`: cliente `db` global + `dbAdmin` (`x-app: caja`).
+   - Online (`7tres7-app`): cliente global (`x-app: online`).
+   - Mozo `index.html`: cliente global (`x-app: mozo`).
+   - Admin `index.html`: cliente global (`x-app: admin`).
+   - Cadete `index.html` + `geofence.js` (recibe db) (`x-app: cadete`) · `encargado.js` `db`+`dbEncargado` (`x-app: encargado`).
+   - print-server `server.js` + print-app `supabase-listener.js` (`x-app: print-server`) — deploy físico pendrive, va con la próxima versión del print-server.
+   - Edge functions que escriben (`ingest-location`, `auto-close-shifts`, `vespa-ask`): setean los headers en su `createClient` service-role (`x-app: edge:<nombre>`).
+3. **Orden sugerido:** Cadete+encargado primero (repo más ágil, mata el grueso del volumen `delivery_locations`) → Caja/Mozo/Admin → Online → print-server (pendrive) → edges.
+4. **Regla:** el header es **observabilidad**, no seguridad (client-asserted). La frontera real llega con el JWT de etapa 2/3. No confundir las dos cosas.
