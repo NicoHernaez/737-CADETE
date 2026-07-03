@@ -205,6 +205,27 @@ con `Access-Control-Request-Headers`) y si el edge no lista esos headers en su
   radio de impacto es la lista de llamadores, no el archivo tocado. (v99 tocó el cliente y nadie
   miró los 4 edges que lo reciben: geocode, routes-eta, snap-to-road, vespa-resolve.)
 
+### REGLA 5 — En Windows, TODO write/redirección de archivo especifica UTF-8 explícito + verificación de acentos en el diff
+
+**3 jul 2026 (mojibake en producción: "EnvÃ­os", "FÃ³rmula" en todo el panel, build v100).**
+
+PowerShell 5.1 es una trampa de encoding doble: `Get-Content -Raw` SIN `-Encoding` lee un archivo
+UTF-8 **sin BOM** asumiendo Windows-1252 (cada byte de una secuencia multibyte se vuelve un carácter
+suelto), y `Set-Content -Encoding utf8` re-escribe ESO como UTF-8 → mojibake horneado en el archivo
+("í" → "Ã­"). Un reemplazo de una línea reescribió los 4.000+ renglones de `index.html` corrompiendo
+los 319 que tenían acentos/emojis. La pista que se ignoró: **el diff mostró el archivo entero
+cambiado para un cambio de 1 línea** — eso SIEMPRE es encoding o line-endings, frenar ahí.
+
+- **Regla:** todo write/redirección de archivo en Windows especifica UTF-8 explícito. En PowerShell:
+  `-Encoding utf8NoBOM` (PS 7) o evitar PowerShell para editar archivos con no-ASCII (PS 5.1 no
+  tiene utf8-sin-BOM nativo — su `utf8` mete BOM). **Preferir siempre las herramientas Edit/Write
+  del agente**, que preservan encoding. Los here-strings/`Out-File` para contenido nuevo: `-Encoding utf8`.
+- **Verificación post-write obligatoria antes de commitear:** `git diff --stat` (¿cambió el archivo
+  entero para un cambio chico? → frenar) + grep de `Ã` en el archivo tocado (0 esperado) + ojo a
+  acentos/emojis en el diff.
+- Mismo modo de falla, variante shell: el `$500` comido en un mensaje de commit con comillas dobles
+  (3-jul). Montos y caracteres especiales en argumentos → comillas simples o here-string.
+
 ## Fixes registrados
 
 ### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)
