@@ -106,6 +106,8 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 ### FASE 6 — Extras del cadete · depende de F2 + parte cadete
 - Existe: `cadete_plus` + modos manual/auto/cobro_directo (backend dormido, mig 69/70).
 - Retomar al atacar la experiencia del cadete.
+- La UI del editor de zonas v2 reserva el recuadro "Extras" (placeholder) desde el día uno — se
+  activa en esta fase. Ver `SPEC-EDITOR-ZONAS-V2.md` §3.
 
 ## Orden recomendado (desbloqueo / costo de validar / riesgo)
 1. F0 núcleo (D) — desbloquea todo.
