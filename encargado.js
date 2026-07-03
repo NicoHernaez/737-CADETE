@@ -125,9 +125,10 @@
     const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
       maxZoom: 19
     });
-    // Claro (CartoDB Positron): base limpia para el editor v2 — los anillos de colores y los
-    // precios flotantes contrastan fuerte. Tema por mapa: Fleet/Intel siguen con su base.
-    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    // Claro (CartoDB Voyager): base limpia para el editor v2 — los anillos y precios contrastan
+    // fuerte Y se ven las manzanas/nombres de calles (Positron era demasiado pálido, feedback
+    // Nico 3-jul). Tema por mapa: Fleet/Intel siguen con su base.
+    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       maxZoom: 19
     });
     gmaps.addTo(_map);
@@ -2387,10 +2388,12 @@
   function _z2Redraw() {
     _z2ClearLayers();
     // Grandes atrás, chicos adelante. Precio flotando en el borde norte de cada anillo.
+    // fillOpacity bajo (0.02): con 5 anillos apilados, 0.07 acumulaba en el centro y tapaba
+    // las cuadras del mapa claro. El color lo llevan el trazo, el precio y el handle.
     const sorted = _z2.rings.slice().sort((a, b) => b.radius - a.radius);
     sorted.forEach(r => {
       const circle = L.circle(LOCAL_7TRES7, {
-        radius: r.radius, color: r.color, weight: 2.5, fillColor: r.color, fillOpacity: 0.07,
+        radius: r.radius, color: r.color, weight: 2.5, fillColor: r.color, fillOpacity: 0.02,
       }).addTo(_map);
       _z2Layers.push(circle);
       const labelLat = LOCAL_7TRES7[0] + (r.radius / 111320);
