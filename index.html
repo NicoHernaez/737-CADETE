@@ -810,6 +810,7 @@
                     <button data-edit-mode="mapa" class="heatmap-period-btn active">📐 Mapa</button>
                     <button data-edit-mode="zonas" class="heatmap-period-btn">⭕ Zonas</button>
                     <button data-edit-mode="barrios" class="heatmap-period-btn">🏘️ Barrios</button>
+                    <button data-edit-mode="zonas2" class="heatmap-period-btn">✨ Zonas V2</button>
                     <span class="flex-1"></span>
                     <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-24 h-1 accent-blue-500 self-center">
                 </div>
@@ -862,6 +863,51 @@
                 <div id="enc-mode-barrios" class="hidden enc-zone-panel">
                     <div class="text-xs text-slate-400 mb-2">Dibujá barrios con polígonos o rectángulos. Usá las herramientas de la izquierda del mapa.</div>
                     <div id="enc-barrio-list" class="space-y-1 max-h-32 overflow-y-auto"></div>
+                </div>
+
+                <!-- Mode 4: Zonas V2 (la FÓRMULA genera los anillos) — spec docs/SPEC-EDITOR-ZONAS-V2.md.
+                     Branch f0/editor-zonas-v2: convive con el editor Zonas actual, NO reemplaza nada. -->
+                <div id="enc-mode-zonas2" class="hidden enc-zone-panel">
+                    <div class="flex items-center gap-2 mb-2 flex-wrap">
+                        <span id="z2-mode-badge" class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">ƒ Fórmula</span>
+                        <button id="z2-back-to-formula" class="hidden text-xs px-2 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30">↺ Volver a fórmula</button>
+                        <span class="text-xs text-slate-500">Los anillos se dibujan solos con la fórmula. Arrastrá el puntito blanco del borde para agrandar/achicar (pasa a manual). El centro es siempre el local — no se pide.</span>
+                        <span class="flex-1"></span>
+                        <span class="text-xs text-slate-500" title="Costo de plataforma por envío — transparencia de costos">Cadete OK: <span class="text-slate-300 font-semibold">$500/envío</span></span>
+                        <button id="z2-save" disabled class="text-xs px-4 py-1.5 rounded font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed">💾 Guardar cambios</button>
+                    </div>
+                    <div id="z2-formula-fields" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
+                        <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
+                            <span class="text-[10px] uppercase tracking-wide text-slate-500 block">Precio base</span>
+                            <div class="flex items-baseline gap-1"><span class="text-slate-400 text-sm">$</span>
+                            <input type="number" id="z2-base" value="3500" min="0" step="100" class="input-dark w-full bg-transparent border-0 p-0 text-lg font-bold text-white focus:ring-0"></div>
+                        </label>
+                        <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
+                            <span class="text-[10px] uppercase tracking-wide text-slate-500 block">Hasta</span>
+                            <div class="flex items-baseline gap-1">
+                            <input type="number" id="z2-reach" value="1000" min="200" step="100" class="input-dark w-full bg-transparent border-0 p-0 text-lg font-bold text-white focus:ring-0"><span class="text-slate-400 text-sm">m</span></div>
+                        </label>
+                        <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
+                            <span class="text-[10px] uppercase tracking-wide text-slate-500 block">Sube cada</span>
+                            <div class="flex items-baseline gap-1">
+                            <input type="number" id="z2-step" value="500" min="100" step="50" class="input-dark w-full bg-transparent border-0 p-0 text-lg font-bold text-white focus:ring-0"><span class="text-slate-400 text-sm">m</span></div>
+                        </label>
+                        <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
+                            <span class="text-[10px] uppercase tracking-wide text-slate-500 block">De a</span>
+                            <div class="flex items-baseline gap-1"><span class="text-slate-400 text-sm">+$</span>
+                            <input type="number" id="z2-inc" value="500" min="0" step="100" class="input-dark w-full bg-transparent border-0 p-0 text-lg font-bold text-white focus:ring-0"></div>
+                        </label>
+                    </div>
+                    <div class="flex gap-2 items-start">
+                        <div id="z2-ring-list" class="flex-1 space-y-1 max-h-32 overflow-y-auto"></div>
+                        <div class="w-44 shrink-0 space-y-1.5">
+                            <button id="z2-add-ring" class="w-full text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">+ Anillo</button>
+                            <div class="p-2 rounded-lg bg-white/[0.03] border border-white/5 opacity-40 cursor-not-allowed select-none" title="Se activa con la Fase 6 del roadmap">
+                                <div class="text-xs text-slate-400 font-semibold">🧰 Extras — próximamente</div>
+                                <div class="text-[10px] text-slate-600 leading-tight mt-0.5">mandados · espera · manejo de efectivo</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 

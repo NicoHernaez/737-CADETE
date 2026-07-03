@@ -32,6 +32,7 @@
   // Layers
   let _planoOverlay = null;
   let _planoBounds = null;
+  let _baseLayers = null;   // bases de tiles del control (zonas2 conmuta a 'Claro' y restaura)
   let _fleetMarkers = {};
   let _fleetDestMarkers = []; // destination markers (orders)
   let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
@@ -124,8 +125,15 @@
     const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
       maxZoom: 19
     });
+    // Claro (CartoDB Voyager): base limpia para el editor v2 — los anillos y precios contrastan
+    // fuerte Y se ven las manzanas/nombres de calles (Positron era demasiado pálido, feedback
+    // Nico 3-jul). Tema por mapa: Fleet/Intel siguen con su base.
+    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19
+    });
     gmaps.addTo(_map);
-    L.control.layers({ 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark }, null, { position: 'topright' }).addTo(_map);
+    _baseLayers = { 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark, 'Claro': positron };
+    L.control.layers(_baseLayers, null, { position: 'topright' }).addTo(_map);
 
     // Pin del local 7Tres7
     const localIcon = L.divIcon({
@@ -167,6 +175,9 @@
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
+    _z2ClearLayers();
+    // Al salir del tab Editor, restaurar la base de tiles si zonas2 la cambió a Claro
+    if (_mapModeCleanup) { _mapModeCleanup(); _mapModeCleanup = null; }
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
@@ -1852,10 +1863,12 @@
     document.getElementById('enc-mode-mapa').classList.add('hidden');
     document.getElementById('enc-mode-zonas').classList.add('hidden');
     document.getElementById('enc-mode-barrios').classList.add('hidden');
+    document.getElementById('enc-mode-zonas2')?.classList.add('hidden');
 
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
+    _z2ClearLayers();
     if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
@@ -1865,6 +1878,7 @@
     if (mode === 'mapa') _initMapMode();
     else if (mode === 'zonas') _initZonasMode();
     else if (mode === 'barrios') _initBarriosMode();
+    else if (mode === 'zonas2') _initZonas2Mode();
   }
 
   // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
@@ -2191,6 +2205,338 @@
     await _db.from('delivery_zones').delete().eq('id', id);
     await _loadZones();
     if (_currentEditMode) _switchEditMode(_currentEditMode);
+  }
+
+  // ─── Mode 4: ZONAS V2 (la FÓRMULA genera los anillos) ──────
+  // Spec: docs/SPEC-EDITOR-ZONAS-V2.md · branch f0/editor-zonas-v2 (NO mergear sin dale).
+  // 4 números → 4-5 anillos en vivo. Editar un anillo suelto rompe la fórmula → manual
+  // (la config actual de 7Tres7, Zona 0 con ajuste negativo, carga tal cual en manual).
+  // Guarda sobre delivery_zones existente (update/insert; sobrantes se DESACTIVAN, no se
+  // borran). El precio por anillo = base + surcharge; la fórmula se recuerda en localStorage.
+  const Z2_LS_KEY = 'cadete_z2_formula_v1';
+  const Z2_DEFAULTS = { base: 3500, reach: 1000, step: 500, inc: 500, count: 5 };
+  let _z2 = null;          // { base, reach, step, inc, count, mode:'formula'|'manual', rings:[{name,radius,price,color,id?}], dirty }
+  let _z2Layers = [];      // circles + price labels propios (se limpian en cada redraw / switch)
+
+  function _z2LoadFormulaLS() {
+    try { const s = JSON.parse(localStorage.getItem(Z2_LS_KEY)); if (s && s.base > 0) return s; } catch (_) {}
+    return null;
+  }
+
+  // Fit: ¿las zonas existentes SON una fórmula? (paso de radio constante, incremento de
+  // precio constante y primer recargo 0). Si no → modo manual con los anillos tal cual.
+  function _z2FitFormula(circles) {
+    if (circles.length < 2) return null;
+    const dr = circles[1].polygon.radius - circles[0].polygon.radius;
+    const di = (circles[1].surcharge || 0) - (circles[0].surcharge || 0);
+    if ((circles[0].surcharge || 0) !== 0 || dr <= 0) return null;
+    for (let i = 1; i < circles.length; i++) {
+      if (circles[i].polygon.radius - circles[i - 1].polygon.radius !== dr) return null;
+      if (((circles[i].surcharge || 0) - (circles[i - 1].surcharge || 0)) !== di) return null;
+    }
+    return { reach: circles[0].polygon.radius, step: dr, inc: di, count: circles.length };
+  }
+
+  function _initZonas2Mode() {
+    // SIN plano-gp.png acá (decisión 3-jul): la capa histórica de Pico es decorativa (cero
+    // referencias funcionales) y ensucia la lectura de los anillos. Vive en Mapa/Zonas/Barrios.
+    // Base CLARA (Positron) mientras dure el sub-modo; al salir se restaura la anterior.
+    if (_baseLayers) {
+      const claro = _baseLayers['Claro'];
+      const prev = Object.values(_baseLayers).find(l => l !== claro && _map.hasLayer(l)) || null;
+      if (prev) _map.removeLayer(prev);
+      if (!_map.hasLayer(claro)) claro.addTo(_map);
+      _mapModeCleanup = () => {
+        if (prev && _map.hasLayer(claro)) { _map.removeLayer(claro); prev.addTo(_map); }
+      };
+    }
+    const ls = _z2LoadFormulaLS();
+    const base = ls?.base ?? Z2_DEFAULTS.base;
+    const circles = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+
+    if (!circles.length) {
+      _z2 = { ...Z2_DEFAULTS, ...(ls || {}), mode: 'formula', rings: [], dirty: false };
+      _z2GenRings();
+    } else {
+      const fit = _z2FitFormula(circles);
+      if (fit) {
+        _z2 = { base, ...fit, mode: 'formula', rings: [], dirty: false };
+        _z2GenRings(circles); // conserva nombres/colores/ids existentes por índice
+      } else {
+        // Caso 7Tres7 actual: no es fórmula → manual, carga TAL CUAL (nada se rompe)
+        _z2 = {
+          base, reach: Z2_DEFAULTS.reach, step: Z2_DEFAULTS.step, inc: Z2_DEFAULTS.inc,
+          count: circles.length, mode: 'manual', dirty: false,
+          rings: circles.map(z => ({ name: z.name, radius: z.polygon.radius, price: base + (z.surcharge || 0), color: z.color || '#3b82f6', id: z.id })),
+        };
+      }
+    }
+    _z2BindUI();
+    _z2Redraw();
+    _z2RenderList();
+    _z2SyncUI();
+  }
+
+  function _z2GenRings(existing) {
+    const ex = existing || _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    _z2.rings = [];
+    for (let i = 0; i < _z2.count; i++) {
+      _z2.rings.push({
+        name: ex[i]?.name || (i === 0 ? 'Base' : 'Zona ' + i),
+        radius: _z2.reach + i * _z2.step,
+        price: _z2.base + i * _z2.inc,
+        color: ex[i]?.color || COLOR_OPTIONS[Math.min(i, COLOR_OPTIONS.length - 1)],
+        id: ex[i]?.id,
+      });
+    }
+  }
+
+  function _z2BindUI() {
+    const bind = (id, key, min) => {
+      const el = document.getElementById(id);
+      el.value = _z2[key];
+      el.oninput = () => {
+        const v = parseInt(el.value, 10);
+        if (!Number.isFinite(v) || v < min) return;
+        _z2[key] = v;
+        if (_z2.mode === 'formula') _z2GenRings();
+        // manual: el base no toca los precios absolutos de los anillos — solo re-referencia el recargo al guardar
+        _z2SetDirty();
+        _z2Redraw(); _z2RenderList();
+      };
+    };
+    bind('z2-base', 'base', 0);
+    bind('z2-reach', 'reach', 200);
+    bind('z2-step', 'step', 100);
+    bind('z2-inc', 'inc', 0);
+
+    document.getElementById('z2-add-ring').onclick = () => {
+      if (_z2.mode === 'formula') { _z2.count++; _z2GenRings(); }
+      else {
+        const last = _z2.rings[_z2.rings.length - 1];
+        _z2.rings.push({
+          name: 'Zona ' + _z2.rings.length,
+          radius: (last?.radius || _z2.reach) + _z2.step,
+          price: (last?.price || _z2.base) + _z2.inc,
+          color: COLOR_OPTIONS[Math.min(_z2.rings.length, COLOR_OPTIONS.length - 1)],
+        });
+      }
+      _z2SetDirty(); _z2Redraw(); _z2RenderList();
+    };
+
+    document.getElementById('z2-back-to-formula').onclick = () => {
+      if (!confirm('Volver a fórmula regenera TODOS los anillos con los 4 números de arriba. ¿Seguimos?')) return;
+      _z2.mode = 'formula';
+      _z2GenRings();
+      _z2SetDirty(); _z2Redraw(); _z2RenderList(); _z2SyncUI();
+    };
+
+    document.getElementById('z2-save').onclick = _z2Save;
+  }
+
+  function _z2SyncUI() {
+    const badge = document.getElementById('z2-mode-badge');
+    const back = document.getElementById('z2-back-to-formula');
+    const formula = _z2.mode === 'formula';
+    badge.textContent = formula ? 'ƒ Fórmula' : '✋ Manual';
+    badge.className = 'text-xs px-2 py-0.5 rounded-full font-semibold ' +
+      (formula ? 'bg-blue-500/20 text-blue-300' : 'bg-amber-500/20 text-amber-300');
+    back.classList.toggle('hidden', formula);
+    // En manual los 3 campos geométricos de la fórmula quedan apagados (el base sigue vivo:
+    // es la referencia del recargo al guardar y del precio mostrado)
+    ['z2-reach', 'z2-step', 'z2-inc'].forEach(id => {
+      const el = document.getElementById(id);
+      el.disabled = !formula;
+      el.closest('label').style.opacity = formula ? '' : '0.35';
+    });
+    document.getElementById('z2-save').disabled = !_z2.dirty;
+  }
+
+  function _z2SetDirty() {
+    _z2.dirty = true;
+    document.getElementById('z2-save').disabled = false;
+  }
+
+  // Editar un anillo suelto (número O drag del borde) pasa a manual AUTOMÁTICO con aviso
+  // visual (badge ✋ + toast) — sin confirm: "↺ Volver a fórmula" es la vuelta atrás.
+  function _z2ToManual() {
+    if (_z2.mode === 'manual') return true;
+    _z2.mode = 'manual';
+    _z2SyncUI();
+    _showToast('✋ Modo manual — la fórmula quedó rota (↺ Volver a fórmula la regenera)');
+    return true;
+  }
+
+  // REGLA DE SANIDAD: los anillos no se cruzan. Límites del anillo i contra sus vecinos
+  // por orden actual (paso mínimo 50 m entre bordes).
+  function _z2RadiusBounds(i) {
+    const prev = _z2.rings[i - 1];
+    const next = _z2.rings[i + 1];
+    return {
+      min: prev ? prev.radius + 50 : 100,
+      max: next ? next.radius - 50 : 20000,
+    };
+  }
+
+  function _z2ClearLayers() {
+    _z2Layers.forEach(l => { try { _map.removeLayer(l); } catch (_) {} });
+    _z2Layers = [];
+  }
+
+  function _z2Redraw() {
+    _z2ClearLayers();
+    // Grandes atrás, chicos adelante. Precio flotando en el borde norte de cada anillo.
+    // fillOpacity bajo (0.02): con 5 anillos apilados, 0.07 acumulaba en el centro y tapaba
+    // las cuadras del mapa claro. El color lo llevan el trazo, el precio y el handle.
+    const sorted = _z2.rings.slice().sort((a, b) => b.radius - a.radius);
+    sorted.forEach(r => {
+      const circle = L.circle(LOCAL_7TRES7, {
+        radius: r.radius, color: r.color, weight: 2.5, fillColor: r.color, fillOpacity: 0.02,
+      }).addTo(_map);
+      _z2Layers.push(circle);
+      const labelLat = LOCAL_7TRES7[0] + (r.radius / 111320);
+      const label = L.marker([labelLat, LOCAL_7TRES7[1]], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="transform:translate(-50%,-50%);background:${r.color}e6;color:#fff;font:700 11px/1 system-ui;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)">$${r.price.toLocaleString('es-AR')}</div>`,
+          iconSize: null,
+        }),
+      }).addTo(_map);
+      _z2Layers.push(label);
+
+      // Handle arrastrable en el borde este — AGRANDA/ACHICA el anillo (el centro queda
+      // clavado en el local, nunca se pide). Bidireccional: el drag actualiza el número de
+      // la lista EN VIVO y editar el número redibuja el círculo. Reglas: paso de 50 m ·
+      // clamp anti-cruce contra los anillos vecinos (feedback visual al tocar el tope:
+      // borde punteado + handle rojo) · soltar = edición individual → manual automático.
+      // Hit area 34px (uso con dedo desde el celular), punto visible 16px.
+      const mPerDegLng = 111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180);
+      const ringIdx = _z2.rings.indexOf(r);
+      const handle = L.marker([LOCAL_7TRES7[0], LOCAL_7TRES7[1] + r.radius / mPerDegLng], {
+        draggable: true,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="transform:translate(-50%,-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:ew-resize" title="Arrastrá para agrandar/achicar ${_esc(r.name)}"><div data-z2dot="${ringIdx}" style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid ${r.color};box-shadow:0 1px 4px rgba(0,0,0,.6)"></div></div>`,
+          iconSize: null,
+        }),
+      }).addTo(_map);
+      handle.on('drag', () => {
+        const p = handle.getLatLng();
+        const raw = Math.round(_map.distance(L.latLng(LOCAL_7TRES7[0], LOCAL_7TRES7[1]), p) / 50) * 50;
+        const b = _z2RadiusBounds(ringIdx);
+        const radius = Math.min(b.max, Math.max(b.min, raw));
+        const clamped = raw !== radius;
+        handle._z2LiveRadius = radius;
+        circle.setRadius(radius);
+        circle.setStyle({ dashArray: clamped ? '4 6' : null, weight: clamped ? 3.5 : 2.5 });
+        const dot = document.querySelector(`[data-z2dot="${ringIdx}"]`);
+        if (dot) dot.style.borderColor = clamped ? '#ef4444' : r.color;
+        label.setLatLng([LOCAL_7TRES7[0] + radius / 111320, LOCAL_7TRES7[1]]);
+        // Sync en vivo con el campo numérico de la lista (bidireccional de verdad)
+        const field = document.querySelector(`[data-z2r="${ringIdx}"]`);
+        if (field) field.textContent = 'hasta ' + radius.toLocaleString('es-AR') + ' m';
+      });
+      handle.on('dragend', () => {
+        const radius = handle._z2LiveRadius;
+        if (!radius || radius === r.radius) { _z2Redraw(); _z2RenderList(); return; }
+        _z2ToManual(); // edición individual → manual automático (aviso visual, sin confirm)
+        r.radius = radius;
+        _z2SetDirty(); _z2Redraw(); _z2RenderList();
+      });
+      _z2Layers.push(handle);
+    });
+  }
+
+  function _z2RenderList() {
+    const el = document.getElementById('z2-ring-list');
+    if (!el) return;
+    el.innerHTML = _z2.rings.map((r, i) => `
+      <div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${r.color}12;border-left:3px solid ${r.color}">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-3 h-3 rounded-full shrink-0" style="background:${r.color}"></div>
+          <span class="text-sm text-slate-200 truncate">${_esc(r.name)}</span>
+          <button data-z2r="${i}" onclick="EncargadoModule._z2EditRing(${i},'radius')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros (pasa a manual)">hasta ${r.radius.toLocaleString('es-AR')} m</button>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="EncargadoModule._z2EditRing(${i},'price')" class="text-sm font-semibold px-1.5 py-0.5 rounded hover:bg-white/10" style="color:${r.color}" title="Editar precio (rompe la fórmula)">$${r.price.toLocaleString('es-AR')}</button>
+          <button onclick="EncargadoModule._z2DeleteRing(${i})" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Quitar anillo">×</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function _z2EditRing(i, field) {
+    const r = _z2.rings[i];
+    if (!r) return;
+    if (field === 'radius') {
+      const v = parseInt(prompt(`Metros de "${r.name}" (radio desde el local):`, r.radius) ?? '', 10);
+      if (!v || v < 100 || v > 20000) return;
+      const b = _z2RadiusBounds(i);
+      if (v < b.min || v > b.max) {
+        alert(`Los anillos no se pueden cruzar: "${r.name}" tiene que quedar entre ${b.min.toLocaleString('es-AR')} y ${b.max.toLocaleString('es-AR')} m.`);
+        return;
+      }
+      _z2ToManual();
+      r.radius = v;
+    } else {
+      const v = parseInt(prompt(`Precio de envío en "${r.name}" ($):`, r.price) ?? '', 10);
+      if (!Number.isFinite(v) || v < 0) return;
+      _z2ToManual();
+      r.price = v;
+    }
+    _z2SetDirty(); _z2Redraw(); _z2RenderList();
+  }
+
+  function _z2DeleteRing(i) {
+    const r = _z2.rings[i];
+    if (!r) return;
+    if (_z2.mode === 'formula') {
+      if (i !== _z2.rings.length - 1) { if (!_z2ToManual()) return; }
+      else if (_z2.count > 1) { _z2.count--; _z2GenRings(); _z2SetDirty(); _z2Redraw(); _z2RenderList(); return; }
+      else return; // no dejar el editor sin anillos
+    }
+    _z2.rings.splice(i, 1);
+    _z2SetDirty(); _z2Redraw(); _z2RenderList();
+  }
+
+  async function _z2Save() {
+    if (!_z2?.dirty) return;
+    const rings = _z2.rings.slice().sort((a, b) => a.radius - b.radius);
+    if (!rings.length) { alert('No podés guardar sin anillos.'); return; }
+    const existing = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    const toDeactivate = existing.length - rings.length;
+    const resumen = rings.map(r => `· ${r.name}: hasta ${r.radius}m → $${r.price.toLocaleString('es-AR')} (recargo ${r.price - _z2.base >= 0 ? '+' : ''}$${(r.price - _z2.base).toLocaleString('es-AR')})`).join('\n');
+    if (!confirm(`Guardar ${rings.length} anillos sobre delivery_zones:\n${resumen}\n${toDeactivate > 0 ? `\n⚠️ ${toDeactivate} zona(s) sobrante(s) se DESACTIVAN (no se borran).` : ''}\n¿Confirmás?`)) return;
+
+    const ops = [];
+    rings.forEach((r, i) => {
+      const surcharge = r.price - _z2.base;
+      if (existing[i]) {
+        ops.push(_db.from('delivery_zones').update({
+          name: r.name, surcharge, color: r.color,
+          polygon: { ...existing[i].polygon, radius: r.radius }, is_active: true, sort_order: i + 1,
+        }).eq('id', existing[i].id));
+      } else {
+        ops.push(_db.from('delivery_zones').insert({
+          name: r.name, surcharge, color: r.color,
+          polygon: { type: 'circle', center: LOCAL_7TRES7, radius: r.radius }, is_active: true, sort_order: i + 1,
+        }));
+      }
+    });
+    for (let i = rings.length; i < existing.length; i++) {
+      ops.push(_db.from('delivery_zones').update({ is_active: false }).eq('id', existing[i].id));
+    }
+    const results = await Promise.all(ops);
+    const bad = results.find(r => r.error);
+    if (bad) { alert('Error guardando: ' + bad.error.message); return; }
+    try { localStorage.setItem(Z2_LS_KEY, JSON.stringify({ base: _z2.base, reach: _z2.reach, step: _z2.step, inc: _z2.inc, count: _z2.count, mode: _z2.mode })); } catch (_) {}
+    await _loadZones();
+    _showToast('✅ Zonas guardadas (' + rings.length + ' anillos)');
+    _z2ClearLayers();
+    _initZonas2Mode(); // recarga fresco desde DB → dirty=false, botón apagado
   }
 
   // ─── Mode 3: BARRIOS (polygons/rectangles) ─────────────────
@@ -3614,5 +3960,6 @@
   }
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
+    _z2EditRing, _z2DeleteRing,
     _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
 })(window);
