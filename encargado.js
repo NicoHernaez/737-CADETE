@@ -1844,7 +1844,9 @@
   // ═════════════════════════════════════════════════════════════
   function _initEditorTab() {
     document.getElementById('enc-editor-panel').classList.remove('hidden');
-    _showPlano();
+    // OJO: acá NO se agrega el plano — era un double-add muerto (el _switchEditMode('mapa')
+    // de abajo lo agrega vía _initMapMode a su opacidad). Ese add huérfano era la capa que
+    // el v2 "heredaba" (bug 3-jul: el plano viejo de Pico visible sobre los tiles del v2).
 
     document.querySelectorAll('[data-edit-mode]').forEach(btn => {
       btn.onclick = () => _switchEditMode(btn.dataset.editMode);
@@ -1869,6 +1871,10 @@
     _drawnItems.clearLayers();
     _clearEditorLayers();
     _z2ClearLayers();
+    // El plano se remueve SIEMPRE al cambiar de sub-modo: cada modo que lo necesita lo
+    // re-agrega en su init (Mapa 0.5 / Zonas 0.15 / Barrios 0.25). Sin esto, un modo sin
+    // plano (Zonas V2) hereda el overlay del modo anterior — la clase de bug del 3-jul.
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
     if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
@@ -2241,7 +2247,10 @@
   function _initZonas2Mode() {
     // SIN plano-gp.png acá (decisión 3-jul): la capa histórica de Pico es decorativa (cero
     // referencias funcionales) y ensucia la lectura de los anillos. Vive en Mapa/Zonas/Barrios.
-    // Base CLARA (Positron) mientras dure el sub-modo; al salir se restaura la anterior.
+    // REMOCIÓN DEFENSIVA además de la del _switchEditMode: garantiza v2 100% limpio de
+    // overlays fijos por CUALQUIER camino de entrada (ej. el re-init post-guardado).
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    // Base CLARA (Voyager) mientras dure el sub-modo; al salir se restaura la anterior.
     if (_baseLayers) {
       const claro = _baseLayers['Claro'];
       const prev = Object.values(_baseLayers).find(l => l !== claro && _map.hasLayer(l)) || null;
