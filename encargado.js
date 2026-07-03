@@ -16,8 +16,7 @@
   const COLOR_OPTIONS = ['#22c55e','#3b82f6','#f59e0b','#ef4444','#a78bfa','#ec4899','#06b6d4','#84cc16'];
   const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
   const DEFAULT_BOUNDS = [[-35.6895, -63.7905], [-35.6220, -63.7155]];
-  const NUDGE = 0.0003; // ~33m per click
-  const SCALE = 0.0005; // scale step
+  // NUDGE/SCALE eliminadas 3-jul junto con el sub-modo Mapa (alineación del plano)
 
   let _map = null;
   let _db = null;
@@ -1844,15 +1843,14 @@
   // ═════════════════════════════════════════════════════════════
   function _initEditorTab() {
     document.getElementById('enc-editor-panel').classList.remove('hidden');
-    // OJO: acá NO se agrega el plano — era un double-add muerto (el _switchEditMode('mapa')
-    // de abajo lo agrega vía _initMapMode a su opacidad). Ese add huérfano era la capa que
-    // el v2 "heredaba" (bug 3-jul: el plano viejo de Pico visible sobre los tiles del v2).
+    // OJO: acá NO se agrega el plano (el add huérfano del tab era la capa que el v2
+    // "heredaba" — bug 3-jul). Cada sub-modo agrega lo suyo en su init.
 
     document.querySelectorAll('[data-edit-mode]').forEach(btn => {
       btn.onclick = () => _switchEditMode(btn.dataset.editMode);
     });
 
-    _switchEditMode('mapa');
+    _switchEditMode('zonas2'); // default: el editor nuevo (el sub-modo Mapa se eliminó 3-jul)
   }
 
   function _switchEditMode(mode) {
@@ -1862,7 +1860,6 @@
     _currentEditMode = mode;
     document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
 
-    document.getElementById('enc-mode-mapa').classList.add('hidden');
     document.getElementById('enc-mode-zonas').classList.add('hidden');
     document.getElementById('enc-mode-barrios').classList.add('hidden');
     document.getElementById('enc-mode-zonas2')?.classList.add('hidden');
@@ -1881,22 +1878,19 @@
 
     document.getElementById('enc-mode-' + mode).classList.remove('hidden');
 
-    if (mode === 'mapa') _initMapMode();
-    else if (mode === 'zonas') _initZonasMode();
+    if (mode === 'zonas') _initZonasMode();
     else if (mode === 'barrios') _initBarriosMode();
     else if (mode === 'zonas2') _initZonas2Mode();
   }
 
-  // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
-  let _dragging = false;
-  let _dragStart = null;
-  let _boundsBeforeDrag = null;
-
-  function _initMapMode() {
-    _showPlano(0.5);
-    _renderOverlayControls();
-    _enableOverlayDrag();
-  }
+  // ─── Plano histórico de Pico (plano-gp.png) ─────────────────
+  // Decisión Nico 3-jul: el sub-modo "Mapa" (que existía SOLO para alinear el plano) se
+  // ELIMINÓ con toda su infraestructura (drag/scale/save de bounds) — capa muerta que vive
+  // en el código es la que reaparece en el próximo refactor. El plano queda ÚNICAMENTE como
+  // guía de dibujo en Barrios, con los bounds que hayan quedado guardados (o los default).
+  // Además el plano está CORRIDO respecto de los tiles reales (evidencia: dos rotondas
+  // desplazadas) → NO usarlo nunca como referencia de posición, solo como guía difusa.
+  let _mapModeCleanup = null; // usado por Zonas V2 para restaurar la base de tiles al salir
 
   function _showPlano(opacity) {
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); }
@@ -1911,100 +1905,6 @@
     }
   }
 
-  function _enableOverlayDrag() {
-    // Disable map dragging in mapa mode — drag moves the overlay instead
-    _map.dragging.disable();
-
-    const container = _map.getContainer();
-    container.style.cursor = 'grab';
-
-    const onMouseDown = (e) => {
-      if (_currentEditMode !== 'mapa') return;
-      _dragging = true;
-      _dragStart = { x: e.clientX, y: e.clientY };
-      _boundsBeforeDrag = [_planoBounds[0].slice(), _planoBounds[1].slice()];
-      container.style.cursor = 'grabbing';
-      e.preventDefault();
-    };
-    const onMouseMove = (e) => {
-      if (!_dragging || !_dragStart) return;
-      const dx = e.clientX - _dragStart.x;
-      const dy = e.clientY - _dragStart.y;
-
-      // Convert pixel delta to lat/lng delta using map projection
-      const center = _map.getCenter();
-      const zoom = _map.getZoom();
-      const p1 = _map.project(center, zoom);
-      const p2 = L.point(p1.x + dx, p1.y + dy);
-      const ll2 = _map.unproject(p2, zoom);
-      const dLat = -(ll2.lat - center.lat); // inverted because y-axis
-      const dLng = ll2.lng - center.lng;
-
-      _planoBounds[0][0] = _boundsBeforeDrag[0][0] + dLat;
-      _planoBounds[0][1] = _boundsBeforeDrag[0][1] + dLng;
-      _planoBounds[1][0] = _boundsBeforeDrag[1][0] + dLat;
-      _planoBounds[1][1] = _boundsBeforeDrag[1][1] + dLng;
-      _refreshPlano();
-    };
-    const onMouseUp = () => {
-      if (!_dragging) return;
-      _dragging = false;
-      _dragStart = null;
-      _boundsBeforeDrag = null;
-      container.style.cursor = 'grab';
-    };
-
-    container.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-
-    // Store cleanup for when switching modes
-    _mapModeCleanup = () => {
-      container.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-      container.style.cursor = '';
-      _map.dragging.enable();
-      _dragging = false;
-    };
-  }
-
-  let _mapModeCleanup = null;
-
-  function _renderOverlayControls() {
-    document.getElementById('btn-plano-bigger').onclick = () => _scalePlano(SCALE);
-    document.getElementById('btn-plano-smaller').onclick = () => _scalePlano(-SCALE);
-    document.getElementById('btn-plano-reset').onclick = () => {
-      _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
-      _savePlanoBounds();
-      _refreshPlano();
-    };
-    document.getElementById('btn-plano-save').onclick = () => {
-      _savePlanoBounds();
-      _showToast('Posición guardada');
-    };
-  }
-
-  function _scalePlano(delta) {
-    // Scale from center
-    const cLat = (_planoBounds[0][0] + _planoBounds[1][0]) / 2;
-    const cLng = (_planoBounds[0][1] + _planoBounds[1][1]) / 2;
-    const hLat = (_planoBounds[1][0] - _planoBounds[0][0]) / 2;
-    const hLng = (_planoBounds[1][1] - _planoBounds[0][1]) / 2;
-    const factor = delta > 0 ? 1.03 : 0.97;
-    _planoBounds[0][0] = cLat - hLat * factor;
-    _planoBounds[0][1] = cLng - hLng * factor;
-    _planoBounds[1][0] = cLat + hLat * factor;
-    _planoBounds[1][1] = cLng + hLng * factor;
-    _refreshPlano();
-  }
-
-  function _refreshPlano() {
-    if (_planoOverlay) _map.removeLayer(_planoOverlay);
-    const opacity = (document.getElementById('enc-plano-opacity')?.value || 35) / 100;
-    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, { opacity, interactive: false }).addTo(_map);
-  }
-
   function _loadPlanoBounds() {
     try {
       const saved = JSON.parse(localStorage.getItem(PLANO_BOUNDS_KEY));
@@ -2012,15 +1912,11 @@
     } catch(_) {}
     return [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
   }
-  function _savePlanoBounds() {
-    localStorage.setItem(PLANO_BOUNDS_KEY, JSON.stringify(_planoBounds));
-  }
-
   // ─── Mode 2: ZONAS (anillos concéntricos desde el local) ───
   let _ringPreview = null;
 
   function _initZonasMode() {
-    _showPlano(0.15);
+    // sin plano acá (3-jul): queda solo en Barrios
     _renderZoneRings();
     _renderZoneList();
 
@@ -2369,11 +2265,14 @@
       (formula ? 'bg-blue-500/20 text-blue-300' : 'bg-amber-500/20 text-amber-300');
     back.classList.toggle('hidden', formula);
     // En manual los 3 campos geométricos de la fórmula quedan apagados (el base sigue vivo:
-    // es la referencia del recargo al guardar y del precio mostrado)
+    // es la referencia del recargo al guardar y del precio mostrado). El tooltip explica POR QUÉ
+    // están apagados — a Nico le costó descubrirlo (3-jul), al cliente futuro le costaría más.
     ['z2-reach', 'z2-step', 'z2-inc'].forEach(id => {
       const el = document.getElementById(id);
       el.disabled = !formula;
-      el.closest('label').style.opacity = formula ? '' : '0.35';
+      const lbl = el.closest('label');
+      lbl.style.opacity = formula ? '' : '0.35';
+      lbl.title = formula ? '' : 'Estás en Manual — ↺ Volver a fórmula para usar estos campos';
     });
     document.getElementById('z2-save').disabled = !_z2.dirty;
   }

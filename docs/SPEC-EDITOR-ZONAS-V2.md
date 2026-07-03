@@ -64,6 +64,22 @@ el mismo tipo de filas. (Si hace falta recordar la fórmula, columna/JSON aparte
 - **Dependencias: Leaflet + Google Places** (mismas del onboarding; Places con fallback como en
   `onboard.html` — browser key pendiente de Nico).
 
+## 6.b Retiro del editor viejo (decisión Nico 3-jul, en dos tiempos)
+
+- ✅ **Sub-modo "Mapa": ELIMINADO 3-jul (v105)** con toda su infraestructura (drag/scale/save de
+  bounds del plano). Existía solo para alinear `plano-gp.png`; sin plano en v2/Zonas, quedaba
+  huérfano. El plano vive ÚNICAMENTE como guía de dibujo en Barrios (y está corrido respecto de
+  los tiles reales — no usarlo jamás como referencia de posición). Default del tab Editor: Zonas V2.
+- ⏳ **Sub-modo "Zonas" (v1): se retira DESPUÉS del primer guardado real verificado del v2.**
+  CHECKLIST del gate (correr cuando Nico haga un cambio chico real con v2):
+  1. Nico guarda un cambio real chico desde el v2 (avisar antes o después).
+  2. Verificar `delivery_zones`: update correcto (radio/surcharge esperados), **recargo = precio −
+     base**, **centros preservados** (ninguna fila cambió de center), sort_order coherente.
+  3. Probar `match_zone_by_coords` con 2-3 coords de la franja afectada → zonifica según lo guardado.
+  4. Si todo coincide → retirar v1 (botón + panel + funciones `_initZonasMode`/`_renderZoneRings`/
+     `_renderZoneList`/`_editZone*`/`_saveZone`/`_deleteZone`) en el commit siguiente — eliminar,
+     no ocultar.
+
 ## 6. Relación con lo existente
 
 - `onboard.html` P3: 5 anillos concéntricos con handles + surcharge + quién paga → es el ancestro

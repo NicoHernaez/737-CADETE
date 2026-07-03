@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-03-v104">
+    <meta name="build-id" content="2026-07-03-v105">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -825,25 +825,13 @@
             <div id="enc-editor-panel" class="hidden">
                 <!-- Sub-mode tabs -->
                 <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06)">
-                    <button data-edit-mode="mapa" class="heatmap-period-btn active">📐 Mapa</button>
+                    <!-- Sub-modo "Mapa" eliminado 3-jul (existía solo para alinear el plano;
+                         el plano quedó únicamente como guía en Barrios). Default: Zonas V2. -->
+                    <button data-edit-mode="zonas2" class="heatmap-period-btn active">✨ Zonas V2</button>
                     <button data-edit-mode="zonas" class="heatmap-period-btn">⭕ Zonas</button>
                     <button data-edit-mode="barrios" class="heatmap-period-btn">🏘️ Barrios</button>
-                    <button data-edit-mode="zonas2" class="heatmap-period-btn">✨ Zonas V2</button>
                     <span class="flex-1"></span>
                     <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-24 h-1 accent-blue-500 self-center">
-                </div>
-
-                <!-- Mode 1: Mapa (ajustar overlay) -->
-                <div id="enc-mode-mapa" class="hidden enc-zone-panel">
-                    <div class="flex items-center justify-between">
-                        <div class="text-xs text-slate-400">Arrastrá el plano con el mouse hasta que coincida. Scroll para zoom.</div>
-                        <div class="flex items-center gap-2">
-                            <button id="btn-plano-bigger" class="enc-nudge-btn" title="Agrandar">+</button>
-                            <button id="btn-plano-smaller" class="enc-nudge-btn" title="Achicar">−</button>
-                            <button id="btn-plano-reset" class="text-xs px-2 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Reset</button>
-                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Fijar</button>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- Mode 2: Zonas (anillos desde el local) -->
