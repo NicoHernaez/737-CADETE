@@ -86,7 +86,8 @@
 
 ## Pendientes que siguen abiertos
 
-- 🟡 Pin real post-fix `eb0fe34` — **VALIDACIÓN CORRIDA 3-jul (pines reales de Nico, noche 2/3-jul): PARCIAL, pendiente NO cerrado.** Nico movió pines en 4 pedidos (#3574, #3586 ×2, #3587 ×2, #3591 = 6 drags). Resultado por pata de la cadena:
+- ✅ **PIN CERRADO 3-jul ~12:20 ART** — fix CORS deployado (geocode v11 / routes-eta v7 / snap-to-road v7 / vespa-resolve v4, commit `f85bba6`) + **recupero**: las 4 direcciones de anoche empujadas al cache vía set_manual con sus coords finales → `geocode_cache` con **6 filas `manual_pin`** (4 nuevas + 2 backfill) · **protección verificada** (force_refresh geocodea en la respuesta pero NO pisa el cache; lookup posterior devuelve el pin) · **validación browser-real** desde `737-cadete.vercel.app` con los 3 headers custom: geocode 200 manual_pin cached (¡variante de escritura colapsada por la capa GP a la misma clave!) · set_manual 200 ok (la llamada que falló 6/6 anoche) · routes-eta 200 google · snap-to-road 200 google (breadcrumb snapea por 1ª vez desde mayo) · vespa-resolve 400 legible sin gastar Claude. Cadena pin 4/4: RPC ✅ (anoche) + Vespa/merchant_id ✅ (anoche) + cache manual_pin ✅ + camino browser ✅. El toast "✅ Destino corregido" es determinístico sobre `ok:true` del edge → queda confirmado de facto con el próximo drag real de Nico. Historial de la validación parcial de anoche debajo. ↓
+  - (histórico 3-jul mañana) **VALIDACIÓN CORRIDA 3-jul (pines reales de Nico, noche 2/3-jul): PARCIAL.** Nico movió pines en 4 pedidos (#3574, #3586 ×2, #3587 ×2, #3591 = 6 drags). Resultado por pata de la cadena:
   - ✅ RPC `correct_delivery_pin`: 6/6 — coords (y zona en #3586) corregidas en `orders`. El pin de #3586 rindió al instante: entrega confirmada 6 min después con `would_deliver` a **6,8 m** del pin nuevo.
   - ✅ Vespa: 6/6 filas `skill_type='geocode'` en `vespa_corrections`, `origin=human`, `manual_pin=true`, `corrected_by`=Nico y **`merchant_id` estampado (mig 84 validada en vivo)**.
   - ✅ Toast honesto + log: 6/6 eventos `pin_set_manual_failed` en `gps_debug` — el fix `eb0fe34` hizo exactamente lo diseñado: mostró el fallo en vez de mentir ✅.
@@ -114,6 +115,17 @@ Objetivo: que `v_rls_shadow_daily` pase de `(sin header x-app)`/`sin_claim` a ap
    - Edge functions que escriben (`ingest-location`, `auto-close-shifts`, `vespa-ask`): setean los headers en su `createClient` service-role (`x-app: edge:<nombre>`).
 3. **Orden sugerido:** Cadete+encargado primero (repo más ágil, mata el grueso del volumen `delivery_locations`) → Caja/Mozo/Admin → Online → print-server (pendrive) → edges.
 4. **Regla:** el header es **observabilidad**, no seguridad (client-asserted). La frontera real llega con el JWT de etapa 2/3. No confundir las dos cosas.
+
+## ⚠️ VENTANA 3-JUL: LA CADENA NO CORRIÓ (verificado 11:10 ART)
+
+Verificación post-ventana (3-jul 11:10 ART): **0 de 3 piezas ejecutadas** — ingest-location sigue en
+v2 del 20-jun sin headers · Caja `main` sigue en `25fe6ee` (branch `f0/headers-caja` sin mergear) ·
+mig 87 sin aplicar (origin NULL = 850, sin tabla backup). Las tareas locales `4a18af3d`/`9ce0ae6f`
+eran session-only de la sesión del 2-jul → esa sesión murió. La rutina cloud del dry-run 15:33
+(`trig_01UvADB6dnWdkWPAG6PfiKX4`) es independiente y debería disparar igual. **El runbook de abajo
+queda vigente para re-ejecutar a mano con dale de Nico en una nueva ventana.** Nota: con el fix CORS
+de los 4 edges YA deployado (3-jul mediodía), el merge de Caja perdió su mina latente (sus llamadas
+a geocode/routes-eta con headers ya no romperían).
 
 ## VENTANA 3-JUL 09:00-11:00 ART — cadena con dales dados (2-jul noche)
 
