@@ -1860,7 +1860,6 @@
     _currentEditMode = mode;
     document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
 
-    document.getElementById('enc-mode-zonas').classList.add('hidden');
     document.getElementById('enc-mode-barrios').classList.add('hidden');
     document.getElementById('enc-mode-zonas2')?.classList.add('hidden');
 
@@ -1872,14 +1871,12 @@
     // re-agrega en su init (Mapa 0.5 / Zonas 0.15 / Barrios 0.25). Sin esto, un modo sin
     // plano (Zonas V2) hereda el overlay del modo anterior — la clase de bug del 3-jul.
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
-    if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
 
     document.getElementById('enc-mode-' + mode).classList.remove('hidden');
 
-    if (mode === 'zonas') _initZonasMode();
-    else if (mode === 'barrios') _initBarriosMode();
+    if (mode === 'barrios') _initBarriosMode();
     else if (mode === 'zonas2') _initZonas2Mode();
   }
 
@@ -1912,184 +1909,11 @@
     } catch(_) {}
     return [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
   }
-  // ─── Mode 2: ZONAS (anillos concéntricos desde el local) ───
-  let _ringPreview = null;
-
-  function _initZonasMode() {
-    // sin plano acá (3-jul): queda solo en Barrios
-    _renderZoneRings();
-    _renderZoneList();
-
-    // Preview ring while adjusting slider
-    const slider = document.getElementById('zone-ring-radius');
-    const radiusLabel = document.getElementById('zone-ring-radius-label');
-    if (slider) {
-      slider.oninput = () => {
-        const r = parseInt(slider.value, 10);
-        radiusLabel.textContent = r + 'm';
-        if (_ringPreview) _map.removeLayer(_ringPreview);
-        _ringPreview = L.circle(LOCAL_7TRES7, {
-          radius: r, color: '#ffffff', fillColor: '#ffffff',
-          fillOpacity: 0.05, weight: 2, dashArray: '8 4'
-        }).addTo(_map);
-      };
-    }
-
-    document.getElementById('btn-add-ring').onclick = () => {
-      const form = document.getElementById('enc-zone-form');
-      form.classList.remove('hidden');
-      const radius = parseInt(slider.value, 10);
-      document.getElementById('zone-form-radius').textContent = radius + 'm';
-      document.getElementById('zone-form-name').value = '';
-      document.getElementById('zone-form-surcharge').value = '0';
-
-      // Auto-suggest name based on ring count
-      const existingRings = _zones.filter(z => z.polygon?.type === 'circle').length;
-      if (existingRings === 0) document.getElementById('zone-form-name').value = 'Centro';
-      else document.getElementById('zone-form-name').value = 'Zona ' + existingRings;
-
-      // Color picker
-      const colorIdx = Math.min(existingRings, COLOR_OPTIONS.length - 1);
-      const colorContainer = document.getElementById('zone-form-colors');
-      colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
-        `<button class="w-6 h-6 rounded-full border-2 ${i === colorIdx ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
-      ).join('');
-      let selectedColor = COLOR_OPTIONS[colorIdx];
-      if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
-      colorContainer.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
-          colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
-          btn.style.borderColor = 'white';
-          selectedColor = btn.dataset.color;
-          if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
-        };
-      });
-
-      document.getElementById('zone-form-save').onclick = async () => {
-        const name = document.getElementById('zone-form-name').value.trim();
-        if (!name) { _showToast('Poné un nombre'); return; }
-        const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
-        form.classList.add('hidden');
-        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
-        await _saveZone({
-          name, surcharge, color: selectedColor,
-          polygon: { type: 'circle', center: LOCAL_7TRES7, radius }
-        });
-      };
-      document.getElementById('zone-form-cancel').onclick = () => {
-        form.classList.add('hidden');
-        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
-      };
-    };
-  }
-
-  function _renderZoneRings() {
-    // Sort by radius ascending so they stack correctly (biggest behind)
-    const rings = _zones.filter(z => z.polygon?.type === 'circle').sort((a, b) =>
-      (b.polygon.radius || 0) - (a.polygon.radius || 0)
-    );
-    rings.forEach(z => {
-      const circle = L.circle(LOCAL_7TRES7, {
-        radius: z.polygon.radius,
-        color: z.color || '#3b82f6',
-        weight: 2.5,
-        fillColor: z.color || '#3b82f6',
-        fillOpacity: 0.08,
-      }).addTo(_map);
-      circle.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
-      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>Recargo: +$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: circle, zone: z });
-    });
-  }
-
-  function _renderZoneCircles() {
-    _zones.filter(z => z.polygon && z.polygon.type === 'circle').forEach(z => {
-      const circle = L.circle(z.polygon.center, {
-        radius: z.polygon.radius,
-        color: z.color || '#3b82f6',
-        weight: 2,
-        fillColor: z.color || '#3b82f6',
-        fillOpacity: 0.08,
-        dashArray: '6 4'
-      }).addTo(_map);
-      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: circle, zone: z });
-    });
-    // Also render polygon-type zones (legacy)
-    _zones.filter(z => z.polygon && Array.isArray(z.polygon)).forEach(z => {
-      const poly = L.polygon(z.polygon, {
-        color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.08, dashArray: '6 4'
-      }).addTo(_map);
-      poly.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: poly, zone: z });
-    });
-  }
-
-  function _renderZoneList() {
-    const el = document.getElementById('enc-zone-list');
-    if (!el) return;
-    if (!_zones.length) {
-      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — agregá la primera</div>';
-      return;
-    }
-    // Solo mostrar zonas con círculo (no barrios). Fijas: solo editar precio.
-    const circleZones = _zones.filter(z => z.polygon?.type === 'circle')
-      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
-    if (!circleZones.length) {
-      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — usá el slider y "+ Anillo"</div>';
-      return;
-    }
-    el.innerHTML = circleZones.map(z => {
-      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-3 h-3 rounded-full shrink-0" style="background:${z.color}"></div>
-          <span class="text-sm text-slate-200 truncate">${_esc(z.name)}</span>
-          <button onclick="EncargadoModule._editZoneRadius('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros">${z.polygon.radius}m</button>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
-          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$</button>
-          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Eliminar">×</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  async function _editZoneRadius(id) {
-    const z = _zones.find(z => z.id === id);
-    if (!z || !z.polygon || z.polygon.type !== 'circle') return;
-    const input = prompt(`Metros de "${z.name}" (radio desde el local):`, z.polygon.radius);
-    if (input === null) return;
-    const r = parseInt(input, 10);
-    if (!r || r < 100 || r > 20000) { alert('Ingresá un número entre 100 y 20000'); return; }
-    const newPolygon = { ...z.polygon, radius: r };
-    const { error } = await _db.from('delivery_zones').update({ polygon: newPolygon }).eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    await _loadZones();
-    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
-    _showToast(`${z.name}: ${r}m`);
-  }
-
-  async function _saveZone(data) {
-    const { error } = await _db.from('delivery_zones').insert({
-      name: data.name, surcharge: data.surcharge, color: data.color,
-      polygon: data.polygon, is_active: true, sort_order: _zones.length + 1
-    });
-    if (error) { alert('Error: ' + error.message); return; }
-    await _loadZones();
-    _switchEditMode('zonas');
-  }
-
-  async function _editZonePrice(id) {
-    const z = _zones.find(z => z.id === id);
-    if (!z) return;
-    const surcharge = prompt(`Nuevo recargo para "${z.name}" ($):`, z.surcharge);
-    if (surcharge === null) return;
-    await _db.from('delivery_zones').update({ surcharge: parseInt(surcharge, 10) || 0 }).eq('id', id);
-    await _loadZones();
-    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
-    _showToast(`Precio de ${z.name} actualizado`);
-  }
+  // ─── Zonas v1: RETIRADO 3-jul (gate del primer guardado real del v2 en VERDE) ───
+  // Se eliminaron (no ocultaron): _initZonasMode, _renderZoneRings, _renderZoneList,
+  // _editZoneRadius, _editZonePrice, _saveZone, _ringPreview, y _renderZoneCircles (que ya
+  // estaba muerto sin llamadores). _editZone y _deleteZone QUEDAN: los usa Barrios.
+  // El editor de anillos es Zonas V2 (abajo).
 
   async function _editZone(id) {
     const z = _zones.find(z => z.id === id);
@@ -3923,7 +3747,7 @@
     window.showToast?.('Cadete reactivado', 'success'); await _renderCadetesTab();
   }
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone,
     _z2InputPreview, _z2InputCommit, _z2DeleteRing,
     _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
 })(window);

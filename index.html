@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-03-v105">
+    <meta name="build-id" content="2026-07-03-v106">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -828,42 +828,13 @@
                     <!-- Sub-modo "Mapa" eliminado 3-jul (existía solo para alinear el plano;
                          el plano quedó únicamente como guía en Barrios). Default: Zonas V2. -->
                     <button data-edit-mode="zonas2" class="heatmap-period-btn active">✨ Zonas V2</button>
-                    <button data-edit-mode="zonas" class="heatmap-period-btn">⭕ Zonas</button>
                     <button data-edit-mode="barrios" class="heatmap-period-btn">🏘️ Barrios</button>
                     <span class="flex-1"></span>
                     <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-24 h-1 accent-blue-500 self-center">
                 </div>
 
-                <!-- Mode 2: Zonas (anillos desde el local) -->
-                <div id="enc-mode-zonas" class="hidden enc-zone-panel">
-                    <div class="text-xs text-slate-400 mb-2">Anillos concéntricos desde 🏪 737 Resto. Cada zona es la franja entre dos radios.</div>
-                    <div class="flex items-center gap-3 mb-2">
-                        <label class="text-xs text-slate-500 shrink-0">Radio:</label>
-                        <input type="range" id="zone-ring-radius" min="200" max="5000" value="800" step="50" class="flex-1 h-1.5 accent-blue-500">
-                        <span id="zone-ring-radius-label" class="text-xs text-slate-300 font-mono w-12 text-right">800m</span>
-                        <button id="btn-add-ring" class="text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold shrink-0">+ Anillo</button>
-                    </div>
-                    <div id="enc-zone-list" class="space-y-1 max-h-28 overflow-y-auto"></div>
-                    <!-- Inline form after drawing a circle -->
-                    <div id="enc-zone-form" class="hidden mt-2 p-3 rounded-lg bg-white/5 border border-white/10 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs text-slate-400">Nueva zona · <span id="zone-form-radius">—</span></span>
-                        </div>
-                        <input type="text" id="zone-form-name" placeholder="Nombre (ej: Centro, Zona Norte)" class="input-dark w-full px-3 py-1.5 rounded text-sm">
-                        <div class="flex items-center gap-2">
-                            <label class="text-xs text-slate-500 shrink-0">Recargo $</label>
-                            <input type="number" id="zone-form-surcharge" value="0" min="0" step="100" class="input-dark w-24 px-2 py-1.5 rounded text-sm">
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <label class="text-xs text-slate-500 shrink-0">Color</label>
-                            <div id="zone-form-colors" class="flex gap-1.5"></div>
-                        </div>
-                        <div class="flex gap-2 pt-1">
-                            <button id="zone-form-cancel" class="btn-ghost flex-1 py-1.5 rounded text-xs">Cancelar</button>
-                            <button id="zone-form-save" class="btn-glow-green flex-1 py-1.5 rounded text-xs font-semibold">Guardar zona</button>
-                        </div>
-                    </div>
-                </div>
+                <!-- Zonas v1: RETIRADO 3-jul (gate del primer guardado real del v2 en verde).
+                     El editor de anillos es Zonas V2. -->
 
                 <!-- Mode 3: Barrios (polígonos/rectángulos) -->
                 <div id="enc-mode-barrios" class="hidden enc-zone-panel">
