@@ -28,6 +28,14 @@
 ### FASE 1 — Confiabilidad por dispositivo (A+B) · paralelo a F0
 - Existe: plugin Transistorsoft, web-en-vivo + version-checker, wizard v95.
 - Falta: licencia Transistorsoft + build release + **re-test OEM-kill** (A03/TCL) · Play Store + piso Android/WebView.
+- 📱 **iOS NO tiene motor nativo hoy (hallazgo 2/3-jul, Nico en su iPhone):** probó la cuenta suplente
+  en iPhone (iOS 18.7) y el GPS de background muere. Confirmado en `gps_debug`: la sesión corrió como
+  **PWA web** (`isNativeApp:false`, `hasCapacitor:false`, UA Safari) — Safari mata `watchPosition` en
+  background, igual que el problema Android pre-Transistorsoft. **NO es OEM-kill: es PWA sin motor
+  nativo — distinto problema, distinta solución.** Solución = **build iOS con Capacitor** (frente
+  futuro de F1): la licencia Transistorsoft ya cubre iOS+Android; suma Apple Developer USD 99/año +
+  build en Mac + distribución App Store (iOS no permite sideload como Android). Hasta entonces, un
+  cadete con iPhone solo trackea con la app abierta en pantalla.
 - 🔴 Decisión: ¿un APK multi-tenant o white-label por comercio? (licencia $399/bundle + distribución).
 - 🔴 **Decisión applicationId (2-jul, EN CURSO — Nico):** `com.cadeteok.app` (standalone, implica comprar cadeteok.com ~USD 10/año) vs `com.brigadaai.cadeteok` (ecosistema, dominio ya propio). El actual `com.sietetres7.cadete` NO sirve para el APK único del SaaS: ata licencia + Play Store al primer tenant para siempre.
 - ⛔ **GATE F1: LA LICENCIA TRANSISTORSOFT NO SE COMPRA hasta que el applicationId esté DECIDIDO y RENOMBRADO** (la licencia queda atada al id; debug sigue gratis mientras tanto — no hay plata quemada). El rename son 2 líneas (`capacitor.config.ts` appId + `build.gradle` applicationId; el namespace puede quedar) + rebuild + redistribución sideload (app nueva: re-login por teléfono + re-permisos con el wizard).
