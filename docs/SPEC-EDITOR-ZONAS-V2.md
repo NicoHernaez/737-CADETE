@@ -21,6 +21,10 @@ El operador NO dibuja zonas una por una. Define 4 números y el mapa se dibuja s
 Con esos valores el mapa genera **4-5 anillos concéntricos automáticamente** (base + pasos). Cambiar
 cualquier campo redibuja al instante.
 
+**Línea de costo visible en el sidebar, junto al desglose por zona:** `Cadete OK: $500/envío`.
+Transparencia de costos como argumento de venta — el operador ve en la misma pantalla lo que cobra
+por zona y lo que le cuesta la plataforma (ver `PRODUCTO-ROADMAP.md` §Modelo comercial).
+
 - **"+ Anillo"**: botón para extender la cobertura más allá de los anillos generados (agrega un paso
   más con la misma fórmula).
 - **Modo avanzado (power-user, NO default):** editar un anillo individual (radio o monto) **rompe la

@@ -50,6 +50,14 @@ El que vive del reparto sirviendo a varios negocios, sin relación de dependenci
   visión "marketplace") es la etapa final del roadmap: primero la herramienta tiene que ser
   imprescindible para los dos lados.
 
+## ¿Cómo gana plata? (hipótesis de pricing, a validar con los primeros clientes)
+
+Prueba gratis con fecha clara, y después **$500 por entrega, sin abono mensual** (con un techo
+mensual para que el costo sea predecible). **El cadete no paga nunca** — es quien trae negocios
+nuevos, cobrarle mataría el círculo. El consumidor final jamás ve a Cadete OK: se le cobra al
+negocio, la relación con su cliente no se toca. Y una regla fija: **nunca comisión porcentual**
+sobre la venta — el precio bajo y predecible es exactamente lo que las apps grandes no ofrecen.
+
 ## El blanco comercial (en orden)
 
 1. **Negocios con flota propia del interior** — farmacias, rotiserías, verdulerías, corralones que

@@ -109,6 +109,22 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 - La UI del editor de zonas v2 reserva el recuadro "Extras" (placeholder) desde el día uno — se
   activa en esta fase. Ver `SPEC-EDITOR-ZONAS-V2.md` §3.
 
+## Modelo comercial (registrado 3-jul-2026 — HIPÓTESIS a validar con los primeros 2-3 clientes)
+
+- **Trial gratis con fecha visible** (el negocio sabe desde el día uno cuándo termina).
+- **$500 por entrega, sin mensualidad**, con **techo mensual a definir** (cap que vuelve el costo
+  predecible para el negocio de volumen).
+- **El cadete NO paga NUNCA** — regla permanente, no promoción de lanzamiento. El cadete es el motor
+  de adquisición (ver tesis del 1-pager): cobrarle mataría el círculo.
+- **Marketplace (Sprint 10+): se cobra al negocio** (~$800-1.000 por entrega conseguida vía
+  marketplace, hipótesis) — el cadete sigue gratis también ahí.
+- **Comandamiento: el consumidor final JAMÁS ve a Cadete OK** — ni marca, ni fee, ni línea en el
+  ticket. Cadete OK le cobra al negocio; la relación negocio↔cliente no se toca.
+- **Principio anti-tentación: el precio bajo ES el foso.** Crecimiento por volumen + suite (Caja/
+  Online/impresión), **nunca comisión porcentual** sobre el ticket — la comisión % es el modelo de
+  las apps grandes que este producto viene a NO ser, y subirla después destruye la confianza que lo
+  diferencia.
+
 ## Orden recomendado (desbloqueo / costo de validar / riesgo)
 1. F0 núcleo (D) — desbloquea todo.
 2. F1 (A/B) en paralelo — no depende de D; baja riesgo GPS + habilita Play Store.
