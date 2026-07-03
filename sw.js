@@ -1,4 +1,4 @@
-const CACHE = '737-cadete-v99';
+﻿const CACHE = '737-cadete-v100';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/manifest.json',
@@ -31,10 +31,10 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('supabase.co')) return;
 
   // Map tiles (Google, OSM, Carto): cache-first, network fallback.
-  // Auto-cachean a medida que el cadete mira zonas + pre-cache proactivo (botón
+  // Auto-cachean a medida que el cadete mira zonas + pre-cache proactivo (botÃ³n
   // "Descargar mapa GP"). FIX v54: los tiles de Google llegan como respuestas
-  // OPACAS (no-cors, ok=false). Antes el `if (response.ok)` NO las cacheaba → el
-  // mapa offline no funcionaba. Ahora también cacheamos opacas (type==='opaque').
+  // OPACAS (no-cors, ok=false). Antes el `if (response.ok)` NO las cacheaba â†’ el
+  // mapa offline no funcionaba. Ahora tambiÃ©n cacheamos opacas (type==='opaque').
   if (url.hostname.includes('mt1.google.com') ||
       url.hostname.includes('mt0.google.com') ||
       url.hostname.includes('tile.openstreetmap.org') ||

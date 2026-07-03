@@ -1,17 +1,17 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-02-v99">
+    <meta name="build-id" content="2026-07-03-v100">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Cadete OK">
     <link rel="manifest" href="/manifest.json">
-    <!-- Brand Cadete OK — pin rojo con check (assets/brand/) -->
+    <!-- Brand Cadete OK â€” pin rojo con check (assets/brand/) -->
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/logo-icon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/brand/logo-icon-192.png">
     <link rel="apple-touch-icon" sizes="192x192" href="/assets/brand/logo-icon-192.png">
@@ -83,8 +83,8 @@
         select.input-dark option { background-color: #16161e; color: #f1f5f9; }
         /* Date input dark */
         input[type="date"].input-dark { color-scheme: dark; }
-        /* Sprint 5: animación suave al actualizar posición del cadete (cada 8s).
-           transition en transform — Leaflet usa transform: translate3d() para mover markers. */
+        /* Sprint 5: animaciÃ³n suave al actualizar posiciÃ³n del cadete (cada 8s).
+           transition en transform â€” Leaflet usa transform: translate3d() para mover markers. */
         .enc-cadete-marker { transition: transform 0.6s linear; }
         /* Intel: ranking buttons */
         .intel-rank-btn {
@@ -146,9 +146,9 @@
         @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
         /* Highlight de order marker cuando se selecciona desde panel encargado */
-        /* C4 fix (2026-06-03): NO usar transform en el raíz del marker — Leaflet lo usa
-           para posicionar (translate3d). Pisarlo con scale hacía DESAPARECER el ícono.
-           La escala va en el hijo (el contenido del divIcon); el glow/z-index en el raíz. */
+        /* C4 fix (2026-06-03): NO usar transform en el raÃ­z del marker â€” Leaflet lo usa
+           para posicionar (translate3d). Pisarlo con scale hacÃ­a DESAPARECER el Ã­cono.
+           La escala va en el hijo (el contenido del divIcon); el glow/z-index en el raÃ­z. */
         .enc-order-focused { z-index: 9999 !important; filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); animation: encOrderFocus 1.2s ease-in-out infinite; }
         .enc-order-focused > div { transform: scale(1.45); transform-origin: center bottom; transition: transform 0.15s ease; }
         @keyframes encOrderFocus { 0%,100% { filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 22px #facc15); } 50% { filter: drop-shadow(0 0 18px #fde047) drop-shadow(0 0 34px #facc15); } }
@@ -259,7 +259,7 @@
             background: rgba(59,130,246,0.15); border-color: rgba(59,130,246,0.4);
             color: #60a5fa;
         }
-        /* Encargado layout — responsive */
+        /* Encargado layout â€” responsive */
         .enc-layout {
             display: flex; height: 100vh; height: 100dvh; overflow: hidden;
         }
@@ -379,9 +379,9 @@
 </head>
 <body>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      LOGIN SCREEN
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="screen-login" class="screen active">
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
@@ -393,13 +393,13 @@
             <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
                 <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
             </div>
-            <p class="text-sm text-slate-400 mt-1">Ingresá para ver tus pedidos</p>
+            <p class="text-sm text-slate-400 mt-1">IngresÃ¡ para ver tus pedidos</p>
         </div>
 
         <div class="glass-card w-full max-w-sm p-6 space-y-5" id="login-card">
 
             <div id="step-phone">
-                <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Teléfono</label>
+                <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">TelÃ©fono</label>
                 <input
                     id="input-phone"
                     type="tel"
@@ -414,15 +414,15 @@
                 <button id="btn-next-phone" class="btn-glow-blue w-full py-3 rounded-lg font-semibold mt-5">
                     Continuar
                 </button>
-                <!-- Onboarding self-service (SB3): link discreto, anchor puro a página separada. NO toca el login. -->
-                <a href="/onboard.html" class="block text-center text-xs text-slate-500 hover:text-white mt-4">¿Tenés un local? <span class="underline">Registralo</span></a>
+                <!-- Onboarding self-service (SB3): link discreto, anchor puro a pÃ¡gina separada. NO toca el login. -->
+                <a href="/onboard.html" class="block text-center text-xs text-slate-500 hover:text-white mt-4">Â¿TenÃ©s un local? <span class="underline">Registralo</span></a>
             </div>
 
             <div id="step-pin" class="hidden">
                 <div class="flex items-center gap-2 mb-1">
-                    <button id="btn-back-phone" class="text-slate-400 hover:text-white text-sm">← Cambiar teléfono</button>
+                    <button id="btn-back-phone" class="text-slate-400 hover:text-white text-sm">â† Cambiar telÃ©fono</button>
                 </div>
-                <p class="text-sm text-slate-300 mb-4" id="pin-greeting">Ingresá tu PIN de 4 dígitos</p>
+                <p class="text-sm text-slate-300 mb-4" id="pin-greeting">IngresÃ¡ tu PIN de 4 dÃ­gitos</p>
 
                 <div id="pin-dots" class="flex justify-center gap-4 py-4 mb-2">
                     <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
@@ -440,13 +440,13 @@
                     <button class="keypad-btn" data-digit="9">9</button>
                     <div></div>
                     <button class="keypad-btn" data-digit="0">0</button>
-                    <button class="keypad-btn backspace" data-action="back">⌫</button>
+                    <button class="keypad-btn backspace" data-action="back">âŒ«</button>
                 </div>
-                <button id="btn-forgot-pin" class="hidden w-full text-center text-xs text-slate-400 hover:text-white mt-4 underline">¿Olvidaste tu PIN?</button>
+                <button id="btn-forgot-pin" class="hidden w-full text-center text-xs text-slate-400 hover:text-white mt-4 underline">Â¿Olvidaste tu PIN?</button>
             </div>
 
             <div id="step-forgot" class="hidden">
-                <button id="btn-forgot-back" class="text-slate-400 hover:text-white text-sm mb-3">← Volver</button>
+                <button id="btn-forgot-back" class="text-slate-400 hover:text-white text-sm mb-3">â† Volver</button>
                 <p class="text-sm text-slate-300 mb-3">Te enviamos un link a tu email para resetear el PIN.</p>
                 <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Email</label>
                 <input id="input-forgot-email" type="email" autocomplete="email" placeholder="tu@email.com" class="input-dark w-full px-4 py-3 rounded-lg">
@@ -455,10 +455,10 @@
             </div>
 
             <div id="step-reset" class="hidden">
-                <p class="text-sm text-slate-300 mb-1" id="reset-greeting">Elegí tu nuevo PIN</p>
+                <p class="text-sm text-slate-300 mb-1" id="reset-greeting">ElegÃ­ tu nuevo PIN</p>
                 <p id="reset-error" class="text-xs text-red-400 mb-2 hidden"></p>
                 <div id="reset-form">
-                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-2">Nuevo PIN (4 dígitos)</label>
+                    <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-2">Nuevo PIN (4 dÃ­gitos)</label>
                     <input id="input-reset-pin" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
                     <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2 mt-3">Confirmar PIN</label>
                     <input id="input-reset-pin2" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
@@ -469,14 +469,14 @@
         </div>
 
         <p class="text-xs text-slate-600 mt-8 text-center max-w-xs">
-            Si no tenés acceso, pedíle al encargado que te dé de alta en el panel de Admin.
+            Si no tenÃ©s acceso, pedÃ­le al encargado que te dÃ© de alta en el panel de Admin.
         </p>
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      HOME SCREEN
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="screen-home" class="screen">
     <header class="glass px-4 py-3 flex items-center justify-between sticky top-0 z-10" style="padding-top: calc(0.75rem + env(safe-area-inset-top)); padding-left: calc(1rem + env(safe-area-inset-left)); padding-right: calc(1rem + env(safe-area-inset-right));">
         <div class="flex items-center gap-2 min-w-0">
@@ -484,7 +484,7 @@
             <div style="background:white;border-radius:8px;padding:4px 8px;display:flex;align-items:center;flex-shrink:0">
                 <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:24px;width:auto;display:block">
             </div>
-            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-base font-bold flex-shrink-0" id="home-avatar">–</div>
+            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-base font-bold flex-shrink-0" id="home-avatar">â€“</div>
             <div class="min-w-0">
                 <div class="font-semibold leading-tight truncate" id="home-name">Cadete</div>
                 <div class="text-xs text-slate-400 flex items-center gap-1.5">
@@ -497,37 +497,37 @@
             <!-- Indicador GPS: verde=activo, rojo=inactivo. Tap para reactivar. -->
             <button id="gps-status-dot" onclick="startBackgroundTracking()" title="GPS activo"
                 style="width:10px;height:10px;border-radius:50%;background:#22c55e;border:none;padding:0;cursor:pointer;flex-shrink:0;box-shadow:0 0 6px #22c55e88"
-                title="GPS activo — tocá si se pone rojo"></button>
+                title="GPS activo â€” tocÃ¡ si se pone rojo"></button>
             <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
-            <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" title="Cerrar sesión">Salir</button>
+            <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" title="Cerrar sesiÃ³n">Salir</button>
         </div>
     </header>
 
     <main class="flex-1 p-4 space-y-4 max-w-xl mx-auto w-full">
 
-        <!-- Geofence banner (se muestra cuando está adentro) -->
+        <!-- Geofence banner (se muestra cuando estÃ¡ adentro) -->
         <div id="geo-banner" class="hidden">
             <div class="geo-banner">
                 <div class="geo-pulse"></div>
                 <div class="flex-1">
-                    <div class="text-sm font-semibold text-emerald-300">Estás en la zona de entrega</div>
-                    <div class="text-xs text-emerald-300/70" id="geo-banner-sub">Se confirmará automáticamente al alejarte</div>
+                    <div class="text-sm font-semibold text-emerald-300">EstÃ¡s en la zona de entrega</div>
+                    <div class="text-xs text-emerald-300/70" id="geo-banner-sub">Se confirmarÃ¡ automÃ¡ticamente al alejarte</div>
                 </div>
             </div>
         </div>
 
-        <!-- GPS impreciso (ubicación aproximada en vez de precisa) -->
+        <!-- GPS impreciso (ubicaciÃ³n aproximada en vez de precisa) -->
         <div id="gps-coarse-banner" class="hidden">
             <div class="geo-banner" style="background:rgba(245,158,11,0.12);border-color:#f59e0b">
                 <div class="flex-1">
-                    <div class="text-sm font-semibold text-amber-300">⚠️ Ubicación imprecisa</div>
-                    <div class="text-xs text-amber-200/80">Tu GPS está en modo aproximado. El auto-entregado y la moto en vivo no funcionan así. Activá <b>Ubicación precisa</b>.</div>
+                    <div class="text-sm font-semibold text-amber-300">âš ï¸ UbicaciÃ³n imprecisa</div>
+                    <div class="text-xs text-amber-200/80">Tu GPS estÃ¡ en modo aproximado. El auto-entregado y la moto en vivo no funcionan asÃ­. ActivÃ¡ <b>UbicaciÃ³n precisa</b>.</div>
                 </div>
                 <button onclick="openLocationSettings()" class="bg-amber-500 text-black text-xs font-bold px-3 py-2 rounded-lg whitespace-nowrap">Ajustes</button>
             </div>
         </div>
 
-        <!-- Sección ENTREGAS (sin aceptar/rechazar — cadete solo entrega) -->
+        <!-- SecciÃ³n ENTREGAS (sin aceptar/rechazar â€” cadete solo entrega) -->
         <section id="section-deliveries">
             <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1 flex items-center justify-between">
                 <span>Tus entregas</span>
@@ -536,11 +536,11 @@
             <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state — Cadete OK mascot con gradiente integrado (aspect 2:3) -->
+        <!-- Empty state â€” Cadete OK mascot con gradiente integrado (aspect 2:3) -->
         <div id="empty-state" class="glass-card p-6 text-center">
             <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:210px;object-fit:contain;margin:0 auto 0.5rem;display:block">
             <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
-            <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
+            <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">PonetÃ© online para empezar a recibir entregas.</div>
         </div>
 
         <!-- Mapa fleet (solo encargado) -->
@@ -554,11 +554,11 @@
         <!-- Mapa de calor pedidos (solo encargado) -->
         <section id="section-heatmap" class="hidden space-y-3">
             <div class="flex items-center justify-between px-1">
-                <h2 class="text-xs uppercase tracking-wider text-slate-400">Dónde piden</h2>
-                <span class="text-xs text-slate-500" id="heatmap-status">—</span>
+                <h2 class="text-xs uppercase tracking-wider text-slate-400">DÃ³nde piden</h2>
+                <span class="text-xs text-slate-500" id="heatmap-status">â€”</span>
             </div>
 
-            <!-- Filtros período -->
+            <!-- Filtros perÃ­odo -->
             <div class="flex gap-1.5">
                 <button class="heatmap-period-btn active" data-period="all">Todo</button>
                 <button class="heatmap-period-btn" data-period="month">Mes</button>
@@ -571,25 +571,25 @@
                 <div id="heatmap-container" style="height:350px;width:100%;background:#1a1a2e"></div>
             </div>
 
-            <!-- Stats rápidos -->
+            <!-- Stats rÃ¡pidos -->
             <div class="grid grid-cols-3 gap-2 text-center" id="heatmap-stats">
                 <div class="glass-card p-3">
                     <div class="text-xs text-slate-500">Pedidos</div>
-                    <div class="text-lg font-bold" id="hm-stat-orders">—</div>
+                    <div class="text-lg font-bold" id="hm-stat-orders">â€”</div>
                 </div>
                 <div class="glass-card p-3">
                     <div class="text-xs text-slate-500">Direcciones</div>
-                    <div class="text-lg font-bold" id="hm-stat-addresses">—</div>
+                    <div class="text-lg font-bold" id="hm-stat-addresses">â€”</div>
                 </div>
                 <div class="glass-card p-3">
                     <div class="text-xs text-slate-500">Repiten</div>
-                    <div class="text-lg font-bold text-amber-400" id="hm-stat-repeat">—</div>
+                    <div class="text-lg font-bold text-amber-400" id="hm-stat-repeat">â€”</div>
                 </div>
             </div>
 
             <!-- Precios por zona -->
             <div class="glass-card p-4">
-                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Precio envío por zona</h3>
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Precio envÃ­o por zona</h3>
                 <div id="heatmap-zone-prices" class="space-y-1.5"></div>
             </div>
 
@@ -601,12 +601,12 @@
 
             <!-- Top 10 direcciones -->
             <div class="glass-card p-4">
-                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Top 10 — Direcciones que más piden</h3>
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Top 10 â€” Direcciones que mÃ¡s piden</h3>
                 <div id="heatmap-top-zones" class="space-y-2"></div>
             </div>
         </section>
 
-        <!-- Sección MI CIERRE (cadete individual) -->
+        <!-- SecciÃ³n MI CIERRE (cadete individual) -->
         <section id="section-my-settlement" class="glass-card p-4 space-y-3">
             <h2 class="text-xs uppercase tracking-wider text-slate-400 flex items-center justify-between">
                 <span id="settlement-title">Mi turno hoy</span>
@@ -615,26 +615,26 @@
 
             <!-- Tabs de turno -->
             <div class="flex gap-1 bg-black/30 p-1 rounded-lg" id="shift-tabs">
-                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">☀️ Mediodía <span class="opacity-60 text-[10px]">10-16</span></button>
-                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">🌙 Noche <span class="opacity-60 text-[10px]">18-02</span></button>
-                <button data-shift="all" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">📅 Todo</button>
+                <button data-shift="mediodia" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">â˜€ï¸ MediodÃ­a <span class="opacity-60 text-[10px]">10-16</span></button>
+                <button data-shift="noche" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">ðŸŒ™ Noche <span class="opacity-60 text-[10px]">18-02</span></button>
+                <button data-shift="all" class="shift-tab flex-1 py-2 rounded text-xs font-semibold">ðŸ“… Todo</button>
             </div>
 
             <!-- Stats resumen -->
             <div class="grid grid-cols-4 gap-1 text-center">
                 <div><div class="text-xs text-slate-500">Entregas</div><div class="text-xl font-bold mt-0.5" id="stat-deliveries">0</div></div>
-                <div><div class="text-xs text-slate-500">💵 Efect.</div><div class="text-xl font-bold mt-0.5" style="color:#22c55e" id="stat-cash">$0</div></div>
-                <div><div class="text-xs text-slate-500">🔵 MP</div><div class="text-xl font-bold mt-0.5" style="color:#38bdf8" id="stat-mp">$0</div></div>
-                <div><div class="text-xs text-slate-500">🟣 Transf.</div><div class="text-xl font-bold mt-0.5" style="color:#a78bfa" id="stat-transfer">$0</div></div>
+                <div><div class="text-xs text-slate-500">ðŸ’µ Efect.</div><div class="text-xl font-bold mt-0.5" style="color:#22c55e" id="stat-cash">$0</div></div>
+                <div><div class="text-xs text-slate-500">ðŸ”µ MP</div><div class="text-xl font-bold mt-0.5" style="color:#38bdf8" id="stat-mp">$0</div></div>
+                <div><div class="text-xs text-slate-500">ðŸŸ£ Transf.</div><div class="text-xl font-bold mt-0.5" style="color:#a78bfa" id="stat-transfer">$0</div></div>
             </div>
 
             <!-- Detalle por forma de pago -->
             <div id="payment-breakdown" class="space-y-1 text-sm"></div>
 
-            <!-- Rendición -->
+            <!-- RendiciÃ³n -->
             <div id="settlement-calc" class="border-t border-white/10 pt-3 space-y-1.5 text-sm">
                 <div class="flex justify-between"><span class="text-slate-400">Efectivo cobrado</span><span class="font-semibold text-emerald-400" id="calc-cash">$0</span></div>
-                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">3.500</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> Ã— $<span id="calc-base">3.500</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
                 <div class="flex justify-between" id="calc-zones-row"><span class="text-slate-400">Bonus zonas</span><span class="font-semibold text-red-400" id="calc-zones">-$0</span></div>
                 <div class="flex justify-between border-t border-white/10 pt-2">
                     <span class="font-bold" id="calc-balance-label">Cuadrado</span>
@@ -643,22 +643,22 @@
                 <p class="text-xs text-slate-500" id="calc-balance-note"></p>
             </div>
 
-            <!-- Botón cierre -->
+            <!-- BotÃ³n cierre -->
             <button id="btn-close-settlement" class="btn-glow-amber w-full py-3 rounded-lg font-semibold mt-2 hidden">
                 Cerrar turno
             </button>
-            <!-- Sprint 2.2: Mis cierres (últimos 30 días) -->
+            <!-- Sprint 2.2: Mis cierres (Ãºltimos 30 dÃ­as) -->
             <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
-                📋 Mis cierres (30 días)
+                ðŸ“‹ Mis cierres (30 dÃ­as)
             </button>
             <!-- Sprint 5 v2: descargar mapa de GP para navegar offline (tocar en WiFi antes de salir) -->
             <button id="btn-download-map" onclick="downloadGpMapTiles()" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm">
-                📥 Descargar mapa de GP (offline)
+                ðŸ“¥ Descargar mapa de GP (offline)
             </button>
             <p id="map-download-progress" class="text-[11px] text-slate-400 text-center mt-1 hidden"></p>
         </section>
 
-        <!-- Sección TODOS LOS CADETES (solo Encargado) -->
+        <!-- SecciÃ³n TODOS LOS CADETES (solo Encargado) -->
         <section id="section-all-cadetes" class="hidden space-y-3">
             <h2 class="text-xs uppercase tracking-wider text-slate-400 px-1">Todos los cadetes</h2>
             <div id="all-cadetes-container" class="space-y-2"></div>
@@ -676,45 +676,45 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
-        <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
-        <div>Cadete OK · deploy 7Tres7</div>
+        <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">ðŸ’¬ Ayudanos a mejorar</button>
+        <div>Cadete OK Â· deploy 7Tres7</div>
     </footer>
 </div>
 
 <!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up).
      Importante: el style inline NO incluye display porque overridea a Tailwind .hidden.
-     Regla CSS específica al final del <style> del head pone display:flex cuando no está hidden. -->
-<!-- Sprint 2.2: Modal Mis cierres (últimos 30 días) -->
+     Regla CSS especÃ­fica al final del <style> del head pone display:flex cuando no estÃ¡ hidden. -->
+<!-- Sprint 2.2: Modal Mis cierres (Ãºltimos 30 dÃ­as) -->
 <div id="modal-mis-cierres" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(4px);z-index:1000;align-items:center;justify-content:center;padding:1rem">
     <div class="glass-card max-w-md w-full" style="max-height:85vh;display:flex;flex-direction:column">
         <header class="flex items-center justify-between p-4 border-b border-white/10">
-            <h3 class="font-bold text-sm">📋 Mis cierres · últimos 30 días</h3>
-            <button id="btn-mis-cierres-close" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            <h3 class="font-bold text-sm">ðŸ“‹ Mis cierres Â· Ãºltimos 30 dÃ­as</h3>
+            <button id="btn-mis-cierres-close" class="text-slate-400 hover:text-white text-2xl leading-none">Ã—</button>
         </header>
         <div id="mis-cierres-tabs" class="flex gap-1 p-3 border-b border-white/10">
-            <button data-mc-shift="all"      class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-600 text-white">📅 Todo</button>
-            <button data-mc-shift="mediodia" class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">☀️ Mediodía</button>
-            <button data-mc-shift="noche"    class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">🌙 Noche</button>
+            <button data-mc-shift="all"      class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-600 text-white">ðŸ“… Todo</button>
+            <button data-mc-shift="mediodia" class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">â˜€ï¸ MediodÃ­a</button>
+            <button data-mc-shift="noche"    class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">ðŸŒ™ Noche</button>
         </div>
         <div id="mis-cierres-body" class="overflow-y-auto p-3 space-y-2" style="flex:1"></div>
     </div>
 </div>
 <style>#modal-mis-cierres:not(.hidden){display:flex}#modal-mis-cierres.hidden{display:none}</style>
 
-<!-- Wizard de permisos GPS (camino A): se abre solo tras login si falta algún permiso del background. -->
+<!-- Wizard de permisos GPS (camino A): se abre solo tras login si falta algÃºn permiso del background. -->
 <div id="gps-wizard-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(4px);z-index:1100;align-items:center;justify-content:center;padding:1rem">
     <div style="max-width:420px;width:100%;background:#13131a;border:1px solid rgba(255,255,255,0.1);border-radius:1.25rem;padding:1.25rem;max-height:90vh;overflow:auto">
         <div class="text-center mb-1">
-            <div style="font-size:1.75rem">🛰️</div>
-            <h2 class="font-bold text-lg mt-1">Activá el GPS (1 vez)</h2>
-            <p class="text-xs text-white/60 mt-1">3 toques para que tus entregas se registren solas, aunque guardes el teléfono en el bolsillo.</p>
+            <div style="font-size:1.75rem">ðŸ›°ï¸</div>
+            <h2 class="font-bold text-lg mt-1">ActivÃ¡ el GPS (1 vez)</h2>
+            <p class="text-xs text-white/60 mt-1">3 toques para que tus entregas se registren solas, aunque guardes el telÃ©fono en el bolsillo.</p>
         </div>
         <div id="gps-wizard-body" class="divide-y divide-white/10"></div>
         <div id="gps-wizard-pending" class="mt-2">
             <button onclick="_closeGpsWizard()" class="w-full py-2 rounded-lg text-xs text-white/50 hover:text-white/80">Ahora no</button>
         </div>
         <div id="gps-wizard-done" class="hidden mt-3 text-center">
-            <div class="text-emerald-300 text-sm font-semibold">✅ ¡Listo! El GPS ya quedó configurado.</div>
+            <div class="text-emerald-300 text-sm font-semibold">âœ… Â¡Listo! El GPS ya quedÃ³ configurado.</div>
             <button onclick="_closeGpsWizard()" class="mt-3 w-full py-2.5 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Cerrar</button>
         </div>
     </div>
@@ -726,57 +726,57 @@
         <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center">
             <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain">
         </div>
-        <h3 class="text-xl font-bold text-white mb-1">¡Turno cerrado!</h3>
-        <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">Rendición guardada correctamente</p>
+        <h3 class="text-xl font-bold text-white mb-1">Â¡Turno cerrado!</h3>
+        <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">RendiciÃ³n guardada correctamente</p>
         <button onclick="document.getElementById('shift-success-modal').classList.add('hidden')" class="w-full py-3 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30">
             Cerrar
         </button>
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      SCREEN ENCARGADO (desktop 80/20, solo 2302515656)
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="screen-encargado" class="screen">
     <div class="enc-layout">
-        <!-- LEFT 80% — Map -->
+        <!-- LEFT 80% â€” Map -->
         <div class="enc-map-panel">
             <div class="enc-tabs">
                 <!-- Brand: wordmark Cadete OK en pill blanco al inicio de la barra de tabs del admin -->
                 <div style="background:white;border-radius:6px;padding:3px 8px;display:flex;align-items:center;flex-shrink:0;margin-right:8px;align-self:center">
                     <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:20px;width:auto;display:block">
                 </div>
-                <button data-enc-tab="fleet" class="enc-tab active">🛵 Envíos</button>
-                <button data-enc-tab="intel" class="enc-tab">🧠 Inteligencia</button>
-                <button data-enc-tab="historico" class="enc-tab">📊 Histórico</button>
-                <button data-enc-tab="editor" class="enc-tab">✏️ Editor</button>
-                <button data-enc-tab="cadetes" class="enc-tab">👥 Cadetes</button>
-                <button data-enc-tab="vespa" class="enc-tab" style="position:relative">🐝 Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
+                <button data-enc-tab="fleet" class="enc-tab active">ðŸ›µ EnvÃ­os</button>
+                <button data-enc-tab="intel" class="enc-tab">ðŸ§  Inteligencia</button>
+                <button data-enc-tab="historico" class="enc-tab">ðŸ“Š HistÃ³rico</button>
+                <button data-enc-tab="editor" class="enc-tab">âœï¸ Editor</button>
+                <button data-enc-tab="cadetes" class="enc-tab">ðŸ‘¥ Cadetes</button>
+                <button data-enc-tab="vespa" class="enc-tab" style="position:relative">ðŸ Vespa<span id="vespa-badge" class="hidden" style="position:absolute;top:-4px;right:-4px;background:#ef4444;color:white;font-size:9px;font-weight:bold;border-radius:9999px;min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px">0</span></button>
                 <span class="flex-1"></span>
                 <span id="enc-heatmap-status" class="text-xs text-slate-500 self-center mr-2"></span>
-                <button onclick="openFeedbackModal('panel_encargado')" class="text-xs text-amber-300/80 hover:text-amber-200 px-2 py-1 rounded bg-amber-500/10 mr-2">💬 Mejorar</button>
+                <button onclick="openFeedbackModal('panel_encargado')" class="text-xs text-amber-300/80 hover:text-amber-200 px-2 py-1 rounded bg-amber-500/10 mr-2">ðŸ’¬ Mejorar</button>
                 <button id="enc-logout" class="text-xs text-slate-500 hover:text-white px-2 py-1 rounded bg-white/5">Salir</button>
             </div>
 
             <!-- Heatmap period filters (legacy, oculto cuando Inteligencia activo) -->
             <div id="enc-heatmap-filters" class="hidden enc-sub-tabs">
                 <button data-enc-period="all" class="heatmap-period-btn active">Todo</button>
-                <button data-enc-period="year" class="heatmap-period-btn">1 año</button>
+                <button data-enc-period="year" class="heatmap-period-btn">1 aÃ±o</button>
                 <button data-enc-period="6months" class="heatmap-period-btn">6 meses</button>
                 <button data-enc-period="month" class="heatmap-period-btn">Mes</button>
                 <button data-enc-period="week" class="heatmap-period-btn">Semana</button>
             </div>
 
-            <!-- Inteligencia: filtros + variante de mapa (item análisis BI) -->
+            <!-- Inteligencia: filtros + variante de mapa (item anÃ¡lisis BI) -->
             <div id="enc-intel-filters" class="hidden enc-sub-tabs" style="flex-wrap:wrap;gap:0.4rem;padding:0.5rem">
                 <select id="intel-period" class="input-dark px-2 py-1 rounded text-xs">
                     <option value="all">Todo</option>
-                    <option value="year">1 año</option>
+                    <option value="year">1 aÃ±o</option>
                     <option value="6months">6 meses</option>
                     <option value="month" selected>Mes</option>
                     <option value="week">Semana</option>
                 </select>
-                <input type="date" id="intel-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual">
+                <input type="date" id="intel-day" class="input-dark px-2 py-1 rounded text-xs" title="DÃ­a puntual">
                 <select id="intel-zone" class="input-dark px-2 py-1 rounded text-xs">
                     <option value="all">Todas las zonas</option>
                 </select>
@@ -794,23 +794,23 @@
                 </select>
                 <span class="flex-1"></span>
                 <select id="intel-mapmode" class="input-dark px-2 py-1 rounded text-xs" title="Modo del mapa">
-                    <option value="heatmap" selected>🔥 Heatmap pedidos</option>
-                    <option value="barrio">🏘️ Por barrio</option>
-                    <option value="zona">🎯 Por zona</option>
-                    <option value="hora">🕐 Por hora</option>
-                    <option value="clientes">📍 Mapa de clientes (Lucy)</option>
+                    <option value="heatmap" selected>ðŸ”¥ Heatmap pedidos</option>
+                    <option value="barrio">ðŸ˜ï¸ Por barrio</option>
+                    <option value="zona">ðŸŽ¯ Por zona</option>
+                    <option value="hora">ðŸ• Por hora</option>
+                    <option value="clientes">ðŸ“ Mapa de clientes (Lucy)</option>
                 </select>
-                <button id="intel-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
+                <button id="intel-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">â¬‡ CSV</button>
             </div>
 
             <!-- Editor panel (3 sub-modes) -->
             <div id="enc-editor-panel" class="hidden">
                 <!-- Sub-mode tabs -->
                 <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06)">
-                    <button data-edit-mode="mapa" class="heatmap-period-btn active">📐 Mapa</button>
-                    <button data-edit-mode="zonas" class="heatmap-period-btn">⭕ Zonas</button>
-                    <button data-edit-mode="barrios" class="heatmap-period-btn">🏘️ Barrios</button>
-                    <button data-edit-mode="zonas2" class="heatmap-period-btn">✨ Zonas V2</button>
+                    <button data-edit-mode="mapa" class="heatmap-period-btn active">ðŸ“ Mapa</button>
+                    <button data-edit-mode="zonas" class="heatmap-period-btn">â­• Zonas</button>
+                    <button data-edit-mode="barrios" class="heatmap-period-btn">ðŸ˜ï¸ Barrios</button>
+                    <button data-edit-mode="zonas2" class="heatmap-period-btn">âœ¨ Zonas V2</button>
                     <span class="flex-1"></span>
                     <input type="range" id="enc-plano-opacity" min="0" max="100" value="35" class="w-24 h-1 accent-blue-500 self-center">
                 </div>
@@ -818,19 +818,19 @@
                 <!-- Mode 1: Mapa (ajustar overlay) -->
                 <div id="enc-mode-mapa" class="hidden enc-zone-panel">
                     <div class="flex items-center justify-between">
-                        <div class="text-xs text-slate-400">Arrastrá el plano con el mouse hasta que coincida. Scroll para zoom.</div>
+                        <div class="text-xs text-slate-400">ArrastrÃ¡ el plano con el mouse hasta que coincida. Scroll para zoom.</div>
                         <div class="flex items-center gap-2">
                             <button id="btn-plano-bigger" class="enc-nudge-btn" title="Agrandar">+</button>
-                            <button id="btn-plano-smaller" class="enc-nudge-btn" title="Achicar">−</button>
+                            <button id="btn-plano-smaller" class="enc-nudge-btn" title="Achicar">âˆ’</button>
                             <button id="btn-plano-reset" class="text-xs px-2 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Reset</button>
-                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">✓ Fijar</button>
+                            <button id="btn-plano-save" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">âœ“ Fijar</button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Mode 2: Zonas (anillos desde el local) -->
                 <div id="enc-mode-zonas" class="hidden enc-zone-panel">
-                    <div class="text-xs text-slate-400 mb-2">Anillos concéntricos desde 🏪 737 Resto. Cada zona es la franja entre dos radios.</div>
+                    <div class="text-xs text-slate-400 mb-2">Anillos concÃ©ntricos desde ðŸª 737 Resto. Cada zona es la franja entre dos radios.</div>
                     <div class="flex items-center gap-3 mb-2">
                         <label class="text-xs text-slate-500 shrink-0">Radio:</label>
                         <input type="range" id="zone-ring-radius" min="200" max="5000" value="800" step="50" class="flex-1 h-1.5 accent-blue-500">
@@ -841,7 +841,7 @@
                     <!-- Inline form after drawing a circle -->
                     <div id="enc-zone-form" class="hidden mt-2 p-3 rounded-lg bg-white/5 border border-white/10 space-y-2">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs text-slate-400">Nueva zona · <span id="zone-form-radius">—</span></span>
+                            <span class="text-xs text-slate-400">Nueva zona Â· <span id="zone-form-radius">â€”</span></span>
                         </div>
                         <input type="text" id="zone-form-name" placeholder="Nombre (ej: Centro, Zona Norte)" class="input-dark w-full px-3 py-1.5 rounded text-sm">
                         <div class="flex items-center gap-2">
@@ -859,22 +859,22 @@
                     </div>
                 </div>
 
-                <!-- Mode 3: Barrios (polígonos/rectángulos) -->
+                <!-- Mode 3: Barrios (polÃ­gonos/rectÃ¡ngulos) -->
                 <div id="enc-mode-barrios" class="hidden enc-zone-panel">
-                    <div class="text-xs text-slate-400 mb-2">Dibujá barrios con polígonos o rectángulos. Usá las herramientas de la izquierda del mapa.</div>
+                    <div class="text-xs text-slate-400 mb-2">DibujÃ¡ barrios con polÃ­gonos o rectÃ¡ngulos. UsÃ¡ las herramientas de la izquierda del mapa.</div>
                     <div id="enc-barrio-list" class="space-y-1 max-h-32 overflow-y-auto"></div>
                 </div>
 
-                <!-- Mode 4: Zonas V2 (la FÓRMULA genera los anillos) — spec docs/SPEC-EDITOR-ZONAS-V2.md.
+                <!-- Mode 4: Zonas V2 (la FÃ“RMULA genera los anillos) â€” spec docs/SPEC-EDITOR-ZONAS-V2.md.
                      Branch f0/editor-zonas-v2: convive con el editor Zonas actual, NO reemplaza nada. -->
                 <div id="enc-mode-zonas2" class="hidden enc-zone-panel">
                     <div class="flex items-center gap-2 mb-2 flex-wrap">
-                        <span id="z2-mode-badge" class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">ƒ Fórmula</span>
-                        <button id="z2-back-to-formula" class="hidden text-xs px-2 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30">↺ Volver a fórmula</button>
-                        <span class="text-xs text-slate-500">En <b>Fórmula</b> mandan los 4 campos de arriba; en <b>Manual</b> editás cada anillo abajo (tipeando el número o arrastrando el puntito del borde). El centro es siempre el local.</span>
+                        <span id="z2-mode-badge" class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">Æ’ FÃ³rmula</span>
+                        <button id="z2-back-to-formula" class="hidden text-xs px-2 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30">â†º Volver a fÃ³rmula</button>
+                        <span class="text-xs text-slate-500">En <b>FÃ³rmula</b> mandan los 4 campos de arriba; en <b>Manual</b> editÃ¡s cada anillo abajo (tipeando el nÃºmero o arrastrando el puntito del borde). El centro es siempre el local.</span>
                         <span class="flex-1"></span>
-                        <span class="text-xs text-slate-500" title="Costo de plataforma por envío — transparencia de costos">Cadete OK: <span class="text-slate-300 font-semibold">$500/envío</span></span>
-                        <button id="z2-save" disabled class="text-xs px-4 py-1.5 rounded font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed">💾 Guardar cambios</button>
+                        <span class="text-xs text-slate-500" title="Costo de plataforma por envÃ­o â€” transparencia de costos">Cadete OK: <span class="text-slate-300 font-semibold">$500/envÃ­o</span></span>
+                        <button id="z2-save" disabled class="text-xs px-4 py-1.5 rounded font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed">ðŸ’¾ Guardar cambios</button>
                     </div>
                     <div id="z2-formula-fields" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
                         <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
@@ -903,8 +903,8 @@
                         <div class="w-44 shrink-0 space-y-1.5">
                             <button id="z2-add-ring" class="w-full text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">+ Anillo</button>
                             <div class="p-2 rounded-lg bg-white/[0.03] border border-white/5 opacity-40 cursor-not-allowed select-none" title="Se activa con la Fase 6 del roadmap">
-                                <div class="text-xs text-slate-400 font-semibold">🧰 Extras — próximamente</div>
-                                <div class="text-[10px] text-slate-600 leading-tight mt-0.5">mandados · espera · manejo de efectivo</div>
+                                <div class="text-xs text-slate-400 font-semibold">ðŸ§° Extras â€” prÃ³ximamente</div>
+                                <div class="text-[10px] text-slate-600 leading-tight mt-0.5">mandados Â· espera Â· manejo de efectivo</div>
                             </div>
                         </div>
                     </div>
@@ -920,7 +920,7 @@
                     <button data-intel-rank="barrios" class="intel-rank-btn active">Barrios</button>
                     <button data-intel-rank="zonas" class="intel-rank-btn">Zonas</button>
                     <button data-intel-rank="horas" class="intel-rank-btn">Horas</button>
-                    <button data-intel-rank="dias" class="intel-rank-btn">Días</button>
+                    <button data-intel-rank="dias" class="intel-rank-btn">DÃ­as</button>
                     <button data-intel-rank="cadetes" class="intel-rank-btn">Cadetes</button>
                     <button data-intel-rank="clientes" class="intel-rank-btn">Clientes</button>
                     <button data-intel-rank="pagos" class="intel-rank-btn">Pagos</button>
@@ -928,31 +928,31 @@
                 <div id="intel-rank-content"></div>
             </div>
 
-            <!-- Histórico de cierres (item 4 backlog 5may): tab reemplaza el mapa cuando activo -->
+            <!-- HistÃ³rico de cierres (item 4 backlog 5may): tab reemplaza el mapa cuando activo -->
             <div id="enc-historico-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
                 <div class="flex items-center gap-2 mb-3 flex-wrap">
-                    <h3 class="text-base font-bold text-white">📊 Histórico</h3>
+                    <h3 class="text-base font-bold text-white">ðŸ“Š HistÃ³rico</h3>
                     <span class="flex-1"></span>
                     <select id="hist-view" class="input-dark px-2 py-1 rounded text-xs" title="Modo de vista">
                         <option value="cierres" selected>Por cierre (resumen)</option>
                         <option value="pedidos">Por pedido (detalle)</option>
                     </select>
                     <select id="hist-range" class="input-dark px-2 py-1 rounded text-xs">
-                        <option value="7">Últimos 7 días</option>
-                        <option value="30" selected>Últimos 30 días</option>
-                        <option value="90">Últimos 90 días</option>
+                        <option value="7">Ãšltimos 7 dÃ­as</option>
+                        <option value="30" selected>Ãšltimos 30 dÃ­as</option>
+                        <option value="90">Ãšltimos 90 dÃ­as</option>
                         <option value="all">Todo</option>
                     </select>
-                    <input type="date" id="hist-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual (override del rango)">
+                    <input type="date" id="hist-day" class="input-dark px-2 py-1 rounded text-xs" title="DÃ­a puntual (override del rango)">
                     <select id="hist-shift" class="input-dark px-2 py-1 rounded text-xs">
                         <option value="all">Todos los turnos</option>
-                        <option value="mediodia">Solo mediodía</option>
+                        <option value="mediodia">Solo mediodÃ­a</option>
                         <option value="noche">Solo noche</option>
                     </select>
                     <select id="hist-cadete" class="input-dark px-2 py-1 rounded text-xs">
                         <option value="all">Todos los cadetes</option>
                     </select>
-                    <select id="hist-payment" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por método de pago (solo Por pedido)">
+                    <select id="hist-payment" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por mÃ©todo de pago (solo Por pedido)">
                         <option value="all">Todos los pagos</option>
                         <option value="cash">Efectivo</option>
                         <option value="mp">MercadoPago</option>
@@ -961,7 +961,7 @@
                     <select id="hist-zone" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por zona (solo Por pedido)">
                         <option value="all">Todas las zonas</option>
                     </select>
-                    <button id="hist-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
+                    <button id="hist-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">â¬‡ CSV</button>
                 </div>
                 <div id="hist-summary" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3"></div>
                 <div id="hist-table-wrap" class="rounded-lg overflow-hidden border border-white/10"></div>
@@ -972,17 +972,17 @@
         <div id="enc-cadetes-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400"></div>
         <div id="enc-vespa-panel" class="hidden" style="position:absolute;inset:48px 0 0 0;background:#0a0a0f;overflow-y:auto;padding:1rem;z-index:400">
             <div class="flex items-center gap-2 mb-3 flex-wrap">
-                <h3 class="text-base font-bold text-white">🐝 Vespa</h3>
-                <span class="text-xs text-slate-500">— agente inteligente para zonas y direcciones</span>
+                <h3 class="text-base font-bold text-white">ðŸ Vespa</h3>
+                <span class="text-xs text-slate-500">â€” agente inteligente para zonas y direcciones</span>
                 <span class="flex-1"></span>
-                <button id="vespa-refresh" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">🔄 Refrescar</button>
+                <button id="vespa-refresh" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">ðŸ”„ Refrescar</button>
             </div>
             <div class="enc-sub-tabs" style="border-bottom:1px solid rgba(255,255,255,0.06);margin-bottom:1rem">
-                <button data-vespa-tab="mandamientos" class="heatmap-period-btn active">⚡ Mandamientos</button>
-                <button data-vespa-tab="lecciones" class="heatmap-period-btn">📚 Lecciones</button>
-                <button data-vespa-tab="correcciones" class="heatmap-period-btn">🔧 Correcciones</button>
-                <button data-vespa-tab="preguntas" class="heatmap-period-btn">❓ Preguntas</button>
-                <button data-vespa-tab="sugerencias" class="heatmap-period-btn">🐝 Sugerencias</button>
+                <button data-vespa-tab="mandamientos" class="heatmap-period-btn active">âš¡ Mandamientos</button>
+                <button data-vespa-tab="lecciones" class="heatmap-period-btn">ðŸ“š Lecciones</button>
+                <button data-vespa-tab="correcciones" class="heatmap-period-btn">ðŸ”§ Correcciones</button>
+                <button data-vespa-tab="preguntas" class="heatmap-period-btn">â“ Preguntas</button>
+                <button data-vespa-tab="sugerencias" class="heatmap-period-btn">ðŸ Sugerencias</button>
             </div>
             <div id="vespa-mandamientos-content"></div>
             <div id="vespa-lecciones-content" class="hidden"></div>
@@ -1008,9 +1008,9 @@
             </div>
         </div>
 
-        <!-- RIGHT 20% — Sidebar (C4: ancho ajustable con el handle de la izquierda) -->
+        <!-- RIGHT 20% â€” Sidebar (C4: ancho ajustable con el handle de la izquierda) -->
         <div class="enc-sidebar">
-            <div class="enc-sidebar-resizer" id="enc-sidebar-resizer" title="Arrastrá para ensanchar/afinar"></div>
+            <div class="enc-sidebar-resizer" id="enc-sidebar-resizer" title="ArrastrÃ¡ para ensanchar/afinar"></div>
             <div class="enc-sidebar-section">
                 <h3 class="enc-sidebar-title">Cadetes</h3>
                 <div id="enc-sidebar-cadetes" class="space-y-0.5"></div>
@@ -1029,22 +1029,22 @@
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      MODAL PROBLEMA
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="modal-problem" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
         <div class="flex items-center justify-between">
             <h3 class="text-lg font-bold">Reportar problema</h3>
-            <button id="btn-close-problem" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            <button id="btn-close-problem" class="text-slate-400 hover:text-white text-2xl leading-none">Ã—</button>
         </div>
-        <p class="text-sm text-slate-400" id="problem-order-label">—</p>
+        <p class="text-sm text-slate-400" id="problem-order-label">â€”</p>
 
         <div id="problem-options" class="space-y-2"></div>
 
         <div id="problem-notes-wrap" class="hidden">
             <label class="block text-xs uppercase tracking-wider text-slate-400 mb-2">Nota (requerida)</label>
-            <textarea id="problem-notes" rows="3" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="Contanos qué pasó..."></textarea>
+            <textarea id="problem-notes" rows="3" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="Contanos quÃ© pasÃ³..."></textarea>
         </div>
 
         <div class="flex gap-2 pt-2">
@@ -1054,18 +1054,18 @@
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      MODAL FEEDBACK "Ayudanos a mejorar" (cadete + encargado)
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="modal-feedback" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
         <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold">💬 Ayudanos a mejorar</h3>
-            <button onclick="closeFeedbackModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            <h3 class="text-lg font-bold">ðŸ’¬ Ayudanos a mejorar</h3>
+            <button onclick="closeFeedbackModal()" class="text-slate-400 hover:text-white text-2xl leading-none">Ã—</button>
         </div>
-        <p class="text-sm text-slate-400">Críticas, sugerencias, lo que no te gusta o lo que falta. Lo leemos todo.</p>
-        <textarea id="feedback-text" rows="4" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="Escribí acá..."></textarea>
-        <div id="feedback-thanks" class="hidden text-center text-emerald-300 text-sm py-2">¡Gracias! Lo recibimos 🙌</div>
+        <p class="text-sm text-slate-400">CrÃ­ticas, sugerencias, lo que no te gusta o lo que falta. Lo leemos todo.</p>
+        <textarea id="feedback-text" rows="4" class="input-dark w-full px-3 py-2 rounded-lg resize-none" placeholder="EscribÃ­ acÃ¡..."></textarea>
+        <div id="feedback-thanks" class="hidden text-center text-emerald-300 text-sm py-2">Â¡Gracias! Lo recibimos ðŸ™Œ</div>
         <div class="flex gap-2 pt-1">
             <button onclick="closeFeedbackModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cerrar</button>
             <button id="btn-submit-feedback" onclick="submitFeedback()" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Enviar</button>
@@ -1073,25 +1073,25 @@
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      MODAL ZONA (se muestra al confirmar entrega)
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="modal-zone" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
-        <h3 class="text-lg font-bold">¿En qué zona entregaste?</h3>
-        <p class="text-sm text-slate-400" id="zone-order-label">—</p>
+        <h3 class="text-lg font-bold">Â¿En quÃ© zona entregaste?</h3>
+        <p class="text-sm text-slate-400" id="zone-order-label">â€”</p>
         <div id="zone-options" class="space-y-2"></div>
         <button id="btn-skip-zone" class="btn-ghost w-full py-2.5 rounded-lg text-sm text-slate-400">Saltar (sin zona)</button>
     </div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      MODAL EDITAR PEDIDO (reasignar / cancelar / pickup)
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div id="modal-edit-order" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
-        <h3 class="text-lg font-bold">¿Qué hacés con este pedido?</h3>
-        <p class="text-sm text-slate-400" id="edit-order-label">—</p>
+        <h3 class="text-lg font-bold">Â¿QuÃ© hacÃ©s con este pedido?</h3>
+        <p class="text-sm text-slate-400" id="edit-order-label">â€”</p>
 
         <div>
             <div class="text-xs uppercase tracking-wider text-slate-500 mb-2">Pasar a otro cadete</div>
@@ -1099,8 +1099,8 @@
         </div>
 
         <div class="border-t border-white/10 pt-3 space-y-2">
-            <button id="btn-edit-pickup" class="btn-ghost w-full py-2.5 rounded-lg text-sm">🏃 Lo vinieron a buscar al local</button>
-            <button id="btn-edit-cancel" class="btn-ghost w-full py-2.5 rounded-lg text-sm" style="color:#fca5a5">🚫 Cancelar pedido</button>
+            <button id="btn-edit-pickup" class="btn-ghost w-full py-2.5 rounded-lg text-sm">ðŸƒ Lo vinieron a buscar al local</button>
+            <button id="btn-edit-cancel" class="btn-ghost w-full py-2.5 rounded-lg text-sm" style="color:#fca5a5">ðŸš« Cancelar pedido</button>
             <button id="btn-edit-close" class="btn-ghost w-full py-2 rounded-lg text-sm text-slate-400">Cerrar</button>
         </div>
     </div>
@@ -1114,18 +1114,18 @@
     <div class="text-emerald-300 font-semibold text-lg">Entregado</div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      SCRIPT
-     ═══════════════════════════════════════════════════════════ -->
+     â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <script>
-// ─── Config ──────────────────────────────────────────────────
+// â”€â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
-// ── Etapa 1 multi-tenant (F0): headers de observabilidad para el RLS shadow ──
+// â”€â”€ Etapa 1 multi-tenant (F0): headers de observabilidad para el RLS shadow â”€â”€
 // x-app identifica el cliente en v_rls_shadow_daily; x-business-id es el claim de
-// tenant de la SESIÓN (sale de staff.business_id en el login — NO hardcodeado acá).
-// Fetch dinámico: el header aparece apenas hay sesión, sin recrear el cliente.
-// Pre-login (lookup de staff por teléfono) va sin claim a propósito — todavía no hay tenant.
+// tenant de la SESIÃ“N (sale de staff.business_id en el login â€” NO hardcodeado acÃ¡).
+// Fetch dinÃ¡mico: el header aparece apenas hay sesiÃ³n, sin recrear el cliente.
+// Pre-login (lookup de staff por telÃ©fono) va sin claim a propÃ³sito â€” todavÃ­a no hay tenant.
 // TODO etapa 2 (doble-login): el claim pasa al JWT de Supabase Auth y x-business-id muere.
 function _sessionBusinessId() {
     try { return (typeof state !== 'undefined' && state?.session?.business_id) || null; } catch (_) { return null; }
@@ -1149,32 +1149,32 @@ const SESSION_KEY = '737cadete_session_v1';
 const BASE_PAY_PER_DELIVERY = 3500;
 
 const PROBLEM_TYPES = [
-    { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
-    { id: 'rechazo',               label: '🚫 Me rechazó el pedido',     needsNote: true  },
-    { id: 'direccion_incorrecta',  label: '📍 Dirección incorrecta',     needsNote: true  },
-    { id: 'no_atiende_telefono',   label: '📵 No atiende el teléfono',   needsNote: false },
-    { id: 'otro',                  label: '✏️ Otro motivo',              needsNote: true  }
+    { id: 'no_estaba',             label: 'ðŸ˜• No habÃ­a nadie',           needsNote: false },
+    { id: 'rechazo',               label: 'ðŸš« Me rechazÃ³ el pedido',     needsNote: true  },
+    { id: 'direccion_incorrecta',  label: 'ðŸ“ DirecciÃ³n incorrecta',     needsNote: true  },
+    { id: 'no_atiende_telefono',   label: 'ðŸ“µ No atiende el telÃ©fono',   needsNote: false },
+    { id: 'otro',                  label: 'âœï¸ Otro motivo',              needsNote: true  }
 ];
 
-// ─── State ───────────────────────────────────────────────────
+// â”€â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let state = {
     phoneDraft: '',
     pinDraft: '',
     staffCandidate: null,
     session: null,               // { id, name, phone }
     driverStatus: 'offline',
-    orders: [],                  // pedidos de hoy asignados a mí
+    orders: [],                  // pedidos de hoy asignados a mÃ­
     realtimeChannel: null,
     geofence: null,              // GeofenceService instance
-    geofenceOrderId: null,       // order cuyo geofence está activo
+    geofenceOrderId: null,       // order cuyo geofence estÃ¡ activo
     geocodeFailed: new Set(),    // orderIds que ya fallaron geocoding (no reintentar en loop)
     bgWatchId: null,             // watchPosition ID for continuous background tracking
     problem: { orderId: null, type: null },
     zones: [],                   // delivery_zones from DB
     allCadetes: [],              // para vista encargado
-    pendingDeliveryOrderId: null, // order esperando selección de zona
-    lastKnownPosition: null,      // { lat, lng, at } — fallback para detectar zona si geocoder falla
-    shiftView: null              // 'mediodia' | 'noche' — turno seleccionado en cierre
+    pendingDeliveryOrderId: null, // order esperando selecciÃ³n de zona
+    lastKnownPosition: null,      // { lat, lng, at } â€” fallback para detectar zona si geocoder falla
+    shiftView: null              // 'mediodia' | 'noche' â€” turno seleccionado en cierre
 };
 
 // Turno mediodia: 10:00 a 16:00 hora local. Turno noche: 18:00 a 02:00 (cruza medianoche).
@@ -1199,12 +1199,12 @@ function _currentShift() {
 }
 
 // C1 (2026-06-03): fecha operativa del cierre, calculada en ART (no UTC).
-// Bug: el INSERT manual a delivery_settlements NO mandaba `date` → Postgres usaba
-// CURRENT_DATE en UTC. Un cierre a las 00:xx ART (03:xx UTC) caía en el día
-// SIGUIENTE → la noche se partía en dos fechas ("el turno cierra a las 00hs").
-// El día operativo arranca a las 6 AM: si cerramos antes de las 6 (madrugada de
-// la noche), la fecha operativa es la del día anterior. Coincide con el cron
-// auto-close-shifts (que ya lo hacía bien: noche → ayer).
+// Bug: el INSERT manual a delivery_settlements NO mandaba `date` â†’ Postgres usaba
+// CURRENT_DATE en UTC. Un cierre a las 00:xx ART (03:xx UTC) caÃ­a en el dÃ­a
+// SIGUIENTE â†’ la noche se partÃ­a en dos fechas ("el turno cierra a las 00hs").
+// El dÃ­a operativo arranca a las 6 AM: si cerramos antes de las 6 (madrugada de
+// la noche), la fecha operativa es la del dÃ­a anterior. Coincide con el cron
+// auto-close-shifts (que ya lo hacÃ­a bien: noche â†’ ayer).
 function _operationalDateART() {
     const fmt = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'America/Argentina/Buenos_Aires',
@@ -1221,7 +1221,7 @@ function _operationalDateART() {
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-// ─── Utils ───────────────────────────────────────────────────
+// â”€â”€â”€ Utils â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function hashPin(pin) {
     const data = new TextEncoder().encode(String(pin));
     const hashBuf = await crypto.subtle.digest('SHA-256', data);
@@ -1257,7 +1257,7 @@ function showScreen(id) {
 function parseNotesNameAndPhone(notes) {
     if (!notes || typeof notes !== 'string') return { name: null, phone: null };
     const nameMatch = notes.match(/Nombre:\s*([^|\n]+)/i);
-    const phoneMatch = notes.match(/Tel(?:[eé]fono)?:\s*([^\s|\n]+)/i);
+    const phoneMatch = notes.match(/Tel(?:[eÃ©]fono)?:\s*([^\s|\n]+)/i);
     return {
         name: nameMatch ? nameMatch[1].trim() : null,
         phone: phoneMatch ? phoneMatch[1].trim() : null
@@ -1276,7 +1276,7 @@ function getCustomerPhone(order) {
 function formatAgo(iso) {
     if (!iso) return '';
     const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
-    if (mins < 1) return 'recién';
+    if (mins < 1) return 'reciÃ©n';
     if (mins < 60) return `hace ${mins} min`;
     const hrs = Math.floor(mins / 60);
     return `hace ${hrs} h`;
@@ -1290,16 +1290,16 @@ function formatMoney(n) {
 function formatPaymentMethod(m) {
     const map = {
         cash: 'efectivo', efectivo: 'efectivo',
-        debito: 'débito', credito: 'crédito',
+        debito: 'dÃ©bito', credito: 'crÃ©dito',
         mercadopago: 'MercadoPago', qr: 'QR',
         prepaga: 'prepaga', transfer: 'transferencia', transferencia: 'transferencia'
     };
-    return map[m] || m || '—';
+    return map[m] || m || 'â€”';
 }
 
 function vibrateSoft() { if (navigator.vibrate) { try { navigator.vibrate([60, 40, 60]); } catch(_){} } }
 
-// ─── Login flow ──────────────────────────────────────────────
+// â”€â”€â”€ Login flow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const inputPhone = document.getElementById('input-phone');
 const btnNextPhone = document.getElementById('btn-next-phone');
 const stepPhone = document.getElementById('step-phone');
@@ -1320,7 +1320,7 @@ btnNextPhone.disabled = true;
 btnNextPhone.addEventListener('click', async () => {
     if (state.phoneDraft.length < 8) return;
     btnNextPhone.disabled = true;
-    btnNextPhone.textContent = 'Buscando…';
+    btnNextPhone.textContent = 'Buscandoâ€¦';
     try {
         const variants = phoneVariants(state.phoneDraft);
         const { data, error } = await db
@@ -1330,12 +1330,12 @@ btnNextPhone.addEventListener('click', async () => {
             .limit(1);
         if (error) throw error;
         if (!data || !data.length) {
-            showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
+            showToast('No encontramos ese telÃ©fono. PedÃ­le al encargado que te dÃ© de alta.', 'error', 4000);
             return;
         }
         const staff = data[0];
-        if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-        // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
+        if (staff.is_active === false) { showToast('Tu usuario estÃ¡ desactivado.', 'error'); return; }
+        // Comparacion case-insensitive â€” la DB tiene roles en minuscula ('encargado',
         // 'cadete') y los chequeos previos asumian capitalizacion exacta.
         const allowedRoles = ['cadete', 'encargado', 'encargada'];
         const staffRoleLower = (staff.role || '').toLowerCase();
@@ -1345,36 +1345,36 @@ btnNextPhone.addEventListener('click', async () => {
 
         state.staffCandidate = staff;
 
-        // Sprint 6.1: política de PIN por rol.
+        // Sprint 6.1: polÃ­tica de PIN por rol.
         //  - Encargado/a: SIEMPRE pide PIN (accede a audit, settlements, datos sensibles).
-        //    Sin pin_hash configurado → bloquear (no login directo).
-        //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activó.
+        //    Sin pin_hash configurado â†’ bloquear (no login directo).
+        //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activÃ³.
         const isEncargadoRole = ['encargado', 'encargada'].includes(staffRoleLower);
 
         if (isEncargadoRole && !staff.pin_hash) {
-            showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
+            showToast('PIN no configurado para tu usuario. ContactÃ¡ a soporte.', 'error', 4500);
             return;
         }
 
         if (!isEncargadoRole && !staff.pin_hash) {
-            // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
+            // Cadete sin PIN â†’ login directo (persistimos sesiÃ³n, sin fricciÃ³n)
             state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
         }
 
-        // Resto → pedir PIN (cadete con PIN activado, o cualquier encargado/a)
+        // Resto â†’ pedir PIN (cadete con PIN activado, o cualquier encargado/a)
         state.pinDraft = '';
         renderPinDots();
-        pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
+        pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresÃ¡ tu PIN`;
         stepPhone.classList.add('hidden');
         stepPin.classList.remove('hidden');
-        // Sprint 6.1: link "¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
+        // Sprint 6.1: link "Â¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
         document.getElementById('btn-forgot-pin')?.classList.toggle('hidden', !isEncargadoRole);
     } catch (err) {
         console.error('[login] phone lookup', err);
-        showToast('Error de conexión. Probá de nuevo.', 'error');
+        showToast('Error de conexiÃ³n. ProbÃ¡ de nuevo.', 'error');
     } finally {
         btnNextPhone.disabled = false;
         btnNextPhone.textContent = 'Continuar';
@@ -1390,7 +1390,7 @@ document.getElementById('btn-back-phone').addEventListener('click', () => {
     inputPhone.focus();
 });
 
-// ─── Sprint 6.1: recuperación de PIN por email (solo encargados) ───────────────
+// â”€â”€â”€ Sprint 6.1: recuperaciÃ³n de PIN por email (solo encargados) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 (function initPinRecovery() {
     const stepForgot = document.getElementById('step-forgot');
     const stepReset = document.getElementById('step-reset');
@@ -1412,11 +1412,11 @@ document.getElementById('btn-back-phone').addEventListener('click', () => {
         const email = (document.getElementById('input-forgot-email').value || '').trim();
         const msg = document.getElementById('forgot-msg');
         const btn = document.getElementById('btn-forgot-send');
-        btn.disabled = true; btn.textContent = 'Enviando…';
+        btn.disabled = true; btn.textContent = 'Enviandoâ€¦';
         // Backend hoy NO manda email real (// TODO Resend); igual graba el token.
         try { await db.functions.invoke('pin-recovery-request', { body: { email } }); } catch (_) {}
-        // Mensaje genérico SIEMPRE (no revela si el email existe).
-        msg.textContent = 'Si tu email está registrado, te enviamos un link para resetear el PIN.';
+        // Mensaje genÃ©rico SIEMPRE (no revela si el email existe).
+        msg.textContent = 'Si tu email estÃ¡ registrado, te enviamos un link para resetear el PIN.';
         msg.classList.remove('hidden');
         btn.textContent = 'Enviado';
     });
@@ -1434,21 +1434,21 @@ document.getElementById('btn-back-phone').addEventListener('click', () => {
             const p2 = (document.getElementById('input-reset-pin2').value || '').trim();
             const errEl = document.getElementById('reset-error');
             const show = (t) => { errEl.textContent = t; errEl.classList.remove('hidden'); };
-            if (!/^\d{4}$/.test(p1)) return show('El PIN debe ser de 4 dígitos.');
+            if (!/^\d{4}$/.test(p1)) return show('El PIN debe ser de 4 dÃ­gitos.');
             if (p1 !== p2) return show('Los PIN no coinciden.');
             errEl.classList.add('hidden');
-            const btn = document.getElementById('btn-reset-save'); btn.disabled = true; btn.textContent = 'Guardando…';
+            const btn = document.getElementById('btn-reset-save'); btn.disabled = true; btn.textContent = 'Guardandoâ€¦';
             let resp;
             try { resp = await db.functions.invoke('pin-recovery-complete', { body: { token, new_pin: p1 } }); }
             catch (e) { resp = { error: e }; }
             const data = resp && resp.data;
             if ((resp && resp.error) || (data && data.error)) {
-                show((data && data.error) ? data.error : 'Link inválido o expirado.');
+                show((data && data.error) ? data.error : 'Link invÃ¡lido o expirado.');
                 btn.disabled = false; btn.textContent = 'Guardar PIN';
                 return;
             }
             document.getElementById('reset-form').classList.add('hidden');
-            document.getElementById('reset-greeting').textContent = 'PIN actualizado. Ya podés ingresar normalmente.';
+            document.getElementById('reset-greeting').textContent = 'PIN actualizado. Ya podÃ©s ingresar normalmente.';
             document.getElementById('btn-reset-tologin').classList.remove('hidden');
         });
     }
@@ -1464,9 +1464,9 @@ document.querySelectorAll('.keypad-btn').forEach(btn => {
         const digit = btn.dataset.digit;
         const action = btn.dataset.action;
         if (action === 'back') { state.pinDraft = state.pinDraft.slice(0, -1); renderPinDots(); return; }
-        // Sprint 6.1 fix: verifyPin se dispara SOLO cuando este dígito completa los 4 reales.
+        // Sprint 6.1 fix: verifyPin se dispara SOLO cuando este dÃ­gito completa los 4 reales.
         // Antes se re-disparaba al tocar cualquier tecla con el PIN viejo ya en 4 (lingering por
-        // bfcache al reabrir pestaña) → "entraba solo validando el PIN anterior".
+        // bfcache al reabrir pestaÃ±a) â†’ "entraba solo validando el PIN anterior".
         if (digit && state.pinDraft.length < 4) {
             state.pinDraft += digit;
             renderPinDots();
@@ -1489,13 +1489,13 @@ async function verifyPin() {
             return;
         }
         state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
-        // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
+        // Sprint 6.1: solo persistimos sesiÃ³n de CADETES. Encargados re-autentican con PIN
         // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
         const _isEnc = ['encargado', 'encargada'].includes((staff.role || '').toLowerCase());
         if (_isEnc) localStorage.removeItem(SESSION_KEY);
         else localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
         // Sprint 6.1 fix: limpiar el PIN tras login exitoso para que no quede cargado en memoria
-        // (bfcache) y no se revalide solo al reabrir la pestaña.
+        // (bfcache) y no se revalide solo al reabrir la pestaÃ±a.
         state.pinDraft = '';
         renderPinDots();
         await enterHome();
@@ -1505,14 +1505,14 @@ async function verifyPin() {
     }
 }
 
-// ─── Sprint 6.1: email-capture forzado (encargados sin email) ──────────────
+// â”€â”€â”€ Sprint 6.1: email-capture forzado (encargados sin email) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function _showEmailCapture() {
     let o = document.getElementById('email-capture-overlay');
     if (!o) { o = document.createElement('div'); o.id = 'email-capture-overlay'; o.style.cssText = 'position:fixed;inset:0;background:#0a0a0f;z-index:3000;display:flex;align-items:center;justify-content:center;padding:1.5rem'; document.body.appendChild(o); }
     o.innerHTML = `<div style="max-width:360px;width:100%;background:#16161e;border:1px solid #262633;border-radius:1rem;padding:1.5rem;text-align:center">
         <img src="/assets/brand/logo-icon-128.png" alt="" style="width:48px;height:48px;margin:0 auto .75rem;display:block">
-        <h2 style="font-weight:700;font-size:1.05rem;margin-bottom:.4rem">Activá tu cuenta</h2>
-        <p style="color:#9ca3af;font-size:.85rem;margin-bottom:1rem">Necesitamos tu email para poder recuperar tu PIN si alguna vez lo olvidás.</p>
+        <h2 style="font-weight:700;font-size:1.05rem;margin-bottom:.4rem">ActivÃ¡ tu cuenta</h2>
+        <p style="color:#9ca3af;font-size:.85rem;margin-bottom:1rem">Necesitamos tu email para poder recuperar tu PIN si alguna vez lo olvidÃ¡s.</p>
         <input id="ec-email" type="email" autocomplete="email" placeholder="tu@email.com" style="width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.6rem;padding:.7rem .8rem;color:#e5e7eb;text-align:center">
         <p id="ec-err" style="color:#ef4444;font-size:.78rem;min-height:1rem;margin:.4rem 0"></p>
         <button id="ec-save" style="width:100%;padding:.75rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar y entrar</button>
@@ -1523,11 +1523,11 @@ function _showEmailCapture() {
         const email = (emailIn.value || '').trim().toLowerCase();
         const err = document.getElementById('ec-err');
         const btn = document.getElementById('ec-save');
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Ingresá un email válido.'; return; }
-        btn.disabled = true; btn.textContent = 'Guardando…';
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'IngresÃ¡ un email vÃ¡lido.'; return; }
+        btn.disabled = true; btn.textContent = 'Guardandoâ€¦';
         try {
             const { data: dup } = await db.from('staff').select('id').neq('id', state.session.id).ilike('email', email).maybeSingle();
-            if (dup) { err.textContent = 'Ese email ya está en uso por otro usuario.'; btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
+            if (dup) { err.textContent = 'Ese email ya estÃ¡ en uso por otro usuario.'; btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
             const { error } = await db.from('staff').update({ email }).eq('id', state.session.id);
             if (error) throw error;
         } catch (e) { err.textContent = 'Error: ' + (e?.message || e); btn.disabled = false; btn.textContent = 'Guardar y entrar'; return; }
@@ -1537,7 +1537,7 @@ function _showEmailCapture() {
     });
 }
 
-// ─── Home / orders ───────────────────────────────────────────
+// â”€â”€â”€ Home / orders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function enterHome() {
     const s = state.session;
     // Sprint 6.1: email-capture forzado para encargados sin email (necesario para recovery de PIN).
@@ -1554,9 +1554,9 @@ async function enterHome() {
     document.getElementById('home-name').textContent = s.name || 'Cadete';
     document.getElementById('home-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
     const isEncargado = ['encargado', 'encargada'].includes((s.role || '').toLowerCase());
-    document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del día' : 'Mi turno hoy';
+    document.getElementById('settlement-title').textContent = isEncargado ? 'Resumen del dÃ­a' : 'Mi turno hoy';
     document.getElementById('settlement-date').textContent = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
-    // Sprint 2.2: botón "Mis cierres" solo para rol cadete (encargado usa panel)
+    // Sprint 2.2: botÃ³n "Mis cierres" solo para rol cadete (encargado usa panel)
     const isCadete = ['cadete', 'Cadete'].includes(s.role || '');
     document.getElementById('btn-mis-cierres').classList.toggle('hidden', !isCadete);
     initGeofence();
@@ -1566,7 +1566,7 @@ async function enterHome() {
     await loadCadetes();
     await loadDriverStatus();
 
-    // Encargado desktop → panel dedicado
+    // Encargado desktop â†’ panel dedicado
     if (window.EncargadoModule && EncargadoModule.isEncargado(s)) {
         // Sprint 4 Vespa: cliente dedicado con header x-encargado-id. El trigger
         // fn_vespa_capture_corrections (Migration 46) lo lee como request.header
@@ -1574,7 +1574,7 @@ async function enterHome() {
         // encargado. Asi distinguimos cambios manuales del operador vs cambios
         // automaticos (cron, edge functions) que dejan corrected_by=NULL.
         // Etapa 1 multi-tenant: + x-app / x-business-id (observabilidad RLS shadow).
-        // El encargado nunca persiste sesión → s.business_id viene fresco del login.
+        // El encargado nunca persiste sesiÃ³n â†’ s.business_id viene fresco del login.
         const _encHeaders = { 'x-encargado-id': s.id, 'x-app': 'encargado' };
         if (s.business_id) _encHeaders['x-business-id'] = s.business_id;
         const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -1635,7 +1635,7 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
     btn.disabled = false;
     if (error) { showToast('No se pudo actualizar el estado', 'error'); return; }
     applyStatusUI(next);
-    showToast(next === 'online' ? 'Estás online — te van a llegar pedidos' : 'Estás offline', 'success');
+    showToast(next === 'online' ? 'EstÃ¡s online â€” te van a llegar pedidos' : 'EstÃ¡s offline', 'success');
 });
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
@@ -1660,7 +1660,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     showScreen('screen-login');
 });
 
-// ─── Offline support ────────────────────────────────────────
+// â”€â”€â”€ Offline support â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ORDERS_CACHE_KEY = 'cadete_orders_cache';
 const SYNC_QUEUE_KEY = 'cadete_sync_queue';
 let _isOnline = navigator.onLine;
@@ -1717,9 +1717,9 @@ window.addEventListener('offline', () => { _isOnline = false; _showOfflineBanner
 
 // El evento 'online' del WebView no es confiable: a veces no salta al volver
 // la red. Reforzamos el vaciado de la cola de entregas pendientes con:
-//  - un timer cada 25s (no hace nada si la cola está vacía)
+//  - un timer cada 25s (no hace nada si la cola estÃ¡ vacÃ­a)
 //  - cuando la app vuelve al primer plano (visibilitychange)
-// Así una entrega marcada sin red termina llegando a la base (y a Caja) sí o sí.
+// AsÃ­ una entrega marcada sin red termina llegando a la base (y a Caja) sÃ­ o sÃ­.
 setInterval(() => { _flushSyncQueue().catch(() => {}); }, 25000);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') _flushSyncQueue().catch(() => {});
@@ -1731,7 +1731,7 @@ function _showOfflineBanner() {
         b = document.createElement('div');
         b.id = 'offline-banner';
         b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:250;background:#ef4444;color:white;text-align:center;padding:calc(4px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) 4px calc(4px + env(safe-area-inset-left));font-size:12px;font-weight:600';
-        b.textContent = 'SIN CONEXIÓN — modo offline';
+        b.textContent = 'SIN CONEXIÃ“N â€” modo offline';
         document.body.appendChild(b);
     }
     b.style.display = 'block';
@@ -1741,12 +1741,12 @@ function _hideOfflineBanner() {
     if (b) b.style.display = 'none';
 }
 
-// ─── Loader de pedidos ──────────────────────────────────────
-// Sprint 5.6 (2026-06-09): inicio del DÍA OPERATIVO en ART (6 AM), no medianoche calendario.
+// â”€â”€â”€ Loader de pedidos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Sprint 5.6 (2026-06-09): inicio del DÃA OPERATIVO en ART (6 AM), no medianoche calendario.
 // Bug "el turno noche se cierra a las 00hs": loadOrders filtraba created_at >= medianoche local,
-// así a las 00:00 ART los pedidos de la noche (19:00–23:59) desaparecían de la lista del cadete.
-// La convención del ecosistema (y el fix C1 / _operationalDateART) es día operativo desde las
-// 6 AM. Si ahora es antes de las 6 AM ART, el día operativo arrancó AYER a las 6 AM.
+// asÃ­ a las 00:00 ART los pedidos de la noche (19:00â€“23:59) desaparecÃ­an de la lista del cadete.
+// La convenciÃ³n del ecosistema (y el fix C1 / _operationalDateART) es dÃ­a operativo desde las
+// 6 AM. Si ahora es antes de las 6 AM ART, el dÃ­a operativo arrancÃ³ AYER a las 6 AM.
 function startOfOperationalDayART() {
     const fmt = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'America/Argentina/Buenos_Aires',
@@ -1756,19 +1756,19 @@ function startOfOperationalDayART() {
     const y = parseInt(parts.year, 10), m = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
     const h = parseInt(parts.hour, 10);
     let base = new Date(Date.UTC(y, m - 1, d));
-    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000); // antes de las 6 AM → ayer
+    if (h < 6) base = new Date(base.getTime() - 24 * 3600 * 1000); // antes de las 6 AM â†’ ayer
     const yy = base.getUTCFullYear();
     const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
     const dd = String(base.getUTCDate()).padStart(2, '0');
-    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString(); // 06:00 ART (UTC-3 todo el año)
+    return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString(); // 06:00 ART (UTC-3 todo el aÃ±o)
 }
 
 async function loadOrders() {
     const { id, name } = state.session;
-    // Red de seguridad: si quedó alguna entrega encolada (se marcó entregado
+    // Red de seguridad: si quedÃ³ alguna entrega encolada (se marcÃ³ entregado
     // sin red), intentar mandarla a la base antes de recargar. Sin esto, un
-    // pedido entregado en el cadete podía quedar "delivering" en Caja para
-    // siempre porque la cola sólo se vaciaba en el evento 'online' (poco
+    // pedido entregado en el cadete podÃ­a quedar "delivering" en Caja para
+    // siempre porque la cola sÃ³lo se vaciaba en el evento 'online' (poco
     // confiable en el WebView de Android). No bloqueante.
     _flushSyncQueue().catch(() => {});
     try {
@@ -1793,7 +1793,7 @@ async function loadOrders() {
         if (cached) {
             state.orders = cached;
             renderOrders();
-            showToast('Usando pedidos cacheados (sin conexión)', 'info');
+            showToast('Usando pedidos cacheados (sin conexiÃ³n)', 'info');
         } else {
             showToast('No se pudieron cargar los pedidos', 'error');
         }
@@ -1807,24 +1807,24 @@ function subscribeRealtime() {
             const newRow = payload.new || null;
             const oldRow = payload.old || null;
             // CAD-01: matchesMe contempla AMBOS lados del cambio. Antes solo
-            // miraba payload.new — si Caja reasignaba un pedido de cadete A → B,
-            // A nunca se enteraba (newRow.driver_id ya era B → matchesMe false)
-            // y el pedido seguía en su lista. Ahora si OLD me incluía o NEW me
+            // miraba payload.new â€” si Caja reasignaba un pedido de cadete A â†’ B,
+            // A nunca se enteraba (newRow.driver_id ya era B â†’ matchesMe false)
+            // y el pedido seguÃ­a en su lista. Ahora si OLD me incluÃ­a o NEW me
             // incluye, refetch.
             const myId = state.session.id;
             const myName = state.session.name;
             const matchedNew = newRow && (newRow.driver_id === myId || newRow.assigned_to === myName);
             const matchedOld = oldRow && (oldRow.driver_id === myId || oldRow.assigned_to === myName);
-            // El encargado no es dueño de pedidos (driver_id != Nico) pero igual necesita
-            // ver en vivo la reasignación entre cadetes en la PC del local. Antes el handler
-            // retornaba acá y la lista de cards quedaba vieja hasta el próximo F5.
+            // El encargado no es dueÃ±o de pedidos (driver_id != Nico) pero igual necesita
+            // ver en vivo la reasignaciÃ³n entre cadetes en la PC del local. Antes el handler
+            // retornaba acÃ¡ y la lista de cards quedaba vieja hasta el prÃ³ximo F5.
             const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
             if (isEncargado && typeof loadAllCadetes === 'function') {
                 loadAllCadetes();
             }
             if (!matchedNew && !matchedOld) return;
-            // FASE 3: detectar AUTO-MARCA del server (el pedido pasó a delivered y NO lo marcó el cadete
-            // a mano) → mostrar "Deshacer (5min)". Capturar el estado previo ANTES del refetch.
+            // FASE 3: detectar AUTO-MARCA del server (el pedido pasÃ³ a delivered y NO lo marcÃ³ el cadete
+            // a mano) â†’ mostrar "Deshacer (5min)". Capturar el estado previo ANTES del refetch.
             const _tgtId = (newRow || {}).id;
             const _prev = _tgtId ? state.orders.find(o => o.id === _tgtId) : null;
             const _wasNotDelivered = _prev && !_prev.delivered_at;
@@ -1833,15 +1833,15 @@ function subscribeRealtime() {
             // Refetch para simplicidad + consistencia
             loadOrders().then(() => {
                 if (_justAutoDelivered) _showAutoUndoBar(newRow);
-                // Detectar nueva asignación: antes no era mío, ahora sí
+                // Detectar nueva asignaciÃ³n: antes no era mÃ­o, ahora sÃ­
                 const justAssigned = !matchedOld && matchedNew;
-                // Detectar des-asignación: era mío, ya no
+                // Detectar des-asignaciÃ³n: era mÃ­o, ya no
                 const justUnassigned = matchedOld && !matchedNew;
-                // Detectar cambio de payment_method en pedido mío (CAD-01)
+                // Detectar cambio de payment_method en pedido mÃ­o (CAD-01)
                 const paymentChanged = matchedNew && newRow && oldRow &&
                     newRow.payment_method !== oldRow.payment_method;
                 if (payload.eventType === 'INSERT' || justAssigned) {
-                    showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
+                    showToast('ðŸ›µ TenÃ©s un pedido nuevo', 'info', 3500);
                     if (navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
                     setTimeout(() => {
                         const el = document.querySelector(`[data-order-id="${(newRow||{}).id}"]`);
@@ -1850,7 +1850,7 @@ function subscribeRealtime() {
                 } else if (justUnassigned) {
                     showToast('Un pedido fue reasignado a otro cadete', 'info', 3000);
                 } else if (paymentChanged) {
-                    showToast('Caja cambió la forma de pago de un pedido', 'info', 3000);
+                    showToast('Caja cambiÃ³ la forma de pago de un pedido', 'info', 3000);
                 }
             });
         })
@@ -1859,7 +1859,7 @@ function subscribeRealtime() {
 
 // CAD-01: polling backup cada 30s. Si Realtime se cae (TIMED_OUT, websocket
 // muerto, red intermitente del cadete), igual nos enteramos de los cambios.
-// Mismo patrón que el print-server v3.4.
+// Mismo patrÃ³n que el print-server v3.4.
 let _ordersPollingTimer = null;
 function startOrdersPolling() {
     if (_ordersPollingTimer) return;
@@ -1873,8 +1873,8 @@ function stopOrdersPolling() {
     if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
 
-// ─── Render ─────────────────────────────────────────────────
-// ─── Timer en vivo ───────────────────────────────────────────
+// â”€â”€â”€ Render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€â”€ Timer en vivo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let _timerInterval = null;
 function startLiveTimers() {
     stopLiveTimers();
@@ -1891,24 +1891,24 @@ function startLiveTimers() {
 }
 function stopLiveTimers() { if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; } }
 
-// Momento en que el pedido entró a la cola del cadete. Para una tanda (batch),
-// dispatch_orders_batch setea el MISMO delivering_at a todos sus pedidos → es la
-// "firma" de la tanda. Si todavía no se despachó (confirmed/preparing) o es un
+// Momento en que el pedido entrÃ³ a la cola del cadete. Para una tanda (batch),
+// dispatch_orders_batch setea el MISMO delivering_at a todos sus pedidos â†’ es la
+// "firma" de la tanda. Si todavÃ­a no se despachÃ³ (confirmed/preparing) o es un
 // suelto sin delivering_at, caemos a created_at.
 function _dispatchBatchKey(o) {
     return new Date(o.delivering_at || o.created_at).getTime();
 }
 
 function renderOrders() {
-    // Orden de la lista del cadete = orden de RECORRIDO, no por número de pedido.
+    // Orden de la lista del cadete = orden de RECORRIDO, no por nÃºmero de pedido.
     // Sprint 6.x (2026-06-14): el delivery_order que arma Caja se REINICIA en 1 por cada
     // tanda (dispatch_orders_batch numera 1..N por batch, no mira lo que el cadete ya tiene).
-    // Si ordenábamos sólo por delivery_order, dos tandas activas se intercalaban (1,1,2,2,3…)
-    // y los sueltos (delivery_order NULL) caían todos al final por hora. Fix: clave compuesta
-    //   1) momento de despacho de la tanda (delivering_at común por batch)
-    //   2) delivery_order dentro de la tanda (el recorrido que fijó Caja)
-    //   3) created_at como último desempate
-    // → cola CONTINUA: la tanda despachada primero arriba, cada tanda en su orden de reparto.
+    // Si ordenÃ¡bamos sÃ³lo por delivery_order, dos tandas activas se intercalaban (1,1,2,2,3â€¦)
+    // y los sueltos (delivery_order NULL) caÃ­an todos al final por hora. Fix: clave compuesta
+    //   1) momento de despacho de la tanda (delivering_at comÃºn por batch)
+    //   2) delivery_order dentro de la tanda (el recorrido que fijÃ³ Caja)
+    //   3) created_at como Ãºltimo desempate
+    // â†’ cola CONTINUA: la tanda despachada primero arriba, cada tanda en su orden de reparto.
     const undelivered = state.orders.filter(o => !o.delivered_at)
         .sort((a, b) =>
             (_dispatchBatchKey(a) - _dispatchBatchKey(b))
@@ -1922,9 +1922,9 @@ function renderOrders() {
     if (undelivered.length) {
         document.getElementById('section-deliveries').classList.remove('hidden');
         countEl.textContent = undelivered.length;
-        // Sprint 4: botón "Ordenar viajes" cuando hay 2+ pendientes
+        // Sprint 4: botÃ³n "Ordenar viajes" cuando hay 2+ pendientes
         const orderBtn = undelivered.length >= 2
-            ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">📍 Ordenar viajes (${undelivered.length})</button>`
+            ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">ðŸ“ Ordenar viajes (${undelivered.length})</button>`
             : '';
         container.innerHTML = orderBtn + undelivered.map(o => renderDeliveryCard(o)).join('');
         undelivered.forEach(o => wireDeliveryCard(o));
@@ -1940,8 +1940,8 @@ function renderOrders() {
     document.getElementById('empty-state').classList.toggle('hidden', !!undelivered.length);
     if (!undelivered.length) {
         document.getElementById('empty-state-sub').textContent = state.driverStatus === 'online'
-            ? 'Esperando que Caja te asigne pedidos…'
-            : 'Poneté online para empezar a recibir entregas.';
+            ? 'Esperando que Caja te asigne pedidosâ€¦'
+            : 'PonetÃ© online para empezar a recibir entregas.';
     }
 
     // Settlement / cierre
@@ -1965,7 +1965,7 @@ function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 }
 
-// ─── Sprint 4: Ordenar viajes con Routes API ────────────────
+// â”€â”€â”€ Sprint 4: Ordenar viajes con Routes API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const _LOCAL_LAT_RT = -35.6606454;
 const _LOCAL_LNG_RT = -63.7539181;
 
@@ -1988,13 +1988,13 @@ async function openRouteOrderModal() {
         if (lat && lng) ordersWithCoords.push({ ...o, _lat: Number(lat), _lng: Number(lng) });
     }
     if (ordersWithCoords.length < 2) {
-        showRouteModal({ error: 'Faltan direcciones geocodeadas para 2+ pedidos. Usá "Navegar" individualmente.' });
+        showRouteModal({ error: 'Faltan direcciones geocodeadas para 2+ pedidos. UsÃ¡ "Navegar" individualmente.' });
         return;
     }
 
-    // C3 (2026-06-03): si el encargado/Caja fijó un orden manual (delivery_order),
-    // RESPETARLO — antes "Ordenar viajes" siempre re-optimizaba con Google (optimize=true)
-    // y pisaba la posición que se seteaba desde Caja ("no toma la modificación"). Ahora,
+    // C3 (2026-06-03): si el encargado/Caja fijÃ³ un orden manual (delivery_order),
+    // RESPETARLO â€” antes "Ordenar viajes" siempre re-optimizaba con Google (optimize=true)
+    // y pisaba la posiciÃ³n que se seteaba desde Caja ("no toma la modificaciÃ³n"). Ahora,
     // si 2+ pedidos tienen delivery_order, ordenamos por ese campo y NO re-optimizamos.
     const hasManualOrder = ordersWithCoords.filter(o => typeof o.delivery_order === 'number' && o.delivery_order > 0).length >= 2;
     if (hasManualOrder) {
@@ -2018,7 +2018,7 @@ async function openRouteOrderModal() {
         return;
     }
 
-    // Reordenar según optimizedOrder (si Google optimizó). El último destination
+    // Reordenar segÃºn optimizedOrder (si Google optimizÃ³). El Ãºltimo destination
     // siempre se mantiene al final; los intermediates se reordenan.
     let ordered = ordersWithCoords;
     if (!hasManualOrder && Array.isArray(data.optimizedOrder) && data.optimizedOrder.length && data.optimizedOrder[0] !== -1) {
@@ -2056,11 +2056,11 @@ function showRouteModal({ loading, error, stops, totalDuration, totalDistance, s
     const body = document.getElementById('route-modal-body');
 
     if (loading) {
-        body.innerHTML = '<div class="text-center text-slate-400 py-8">🧮 Calculando ruta óptima...</div>';
+        body.innerHTML = '<div class="text-center text-slate-400 py-8">ðŸ§® Calculando ruta Ã³ptima...</div>';
         return;
     }
     if (error) {
-        body.innerHTML = `<div class="text-center text-red-400 py-8">⚠ ${escHtml(error)}</div><button onclick="document.getElementById('route-order-modal').remove()" class="w-full mt-3 py-2 rounded bg-white/10 text-slate-300">Cerrar</button>`;
+        body.innerHTML = `<div class="text-center text-red-400 py-8">âš  ${escHtml(error)}</div><button onclick="document.getElementById('route-order-modal').remove()" class="w-full mt-3 py-2 rounded bg-white/10 text-slate-300">Cerrar</button>`;
         return;
     }
 
@@ -2071,14 +2071,14 @@ function showRouteModal({ loading, error, stops, totalDuration, totalDistance, s
         : '';
     const stopsHtml = stops.map((s, i) => {
         const o = s.order;
-        const cust = (o.customer_notes?.match(/Nombre:\s*([^|]+)/)?.[1]?.trim()) || o.customers?.name || '—';
+        const cust = (o.customer_notes?.match(/Nombre:\s*([^|]+)/)?.[1]?.trim()) || o.customers?.name || 'â€”';
         const minLeg = Math.ceil((s.leg?.durationSec || 0) / 60);
         return `
             <div class="flex items-center gap-3 p-3 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:0.5rem">
                 <div style="width:32px;height:32px;border-radius:50%;background:#3b82f6;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0">${i+1}</div>
                 <div class="flex-1 min-w-0">
-                    <div class="text-sm font-semibold text-white">#${o.order_number} · ${escHtml(cust)}</div>
-                    <div class="text-xs text-slate-400 truncate">${escHtml(o.delivery_address || '—')}</div>
+                    <div class="text-sm font-semibold text-white">#${o.order_number} Â· ${escHtml(cust)}</div>
+                    <div class="text-xs text-slate-400 truncate">${escHtml(o.delivery_address || 'â€”')}</div>
                 </div>
                 <div class="text-right text-xs flex-shrink-0">
                     <div class="text-amber-300 font-semibold">+${minLeg} min</div>
@@ -2094,12 +2094,12 @@ function showRouteModal({ loading, error, stops, totalDuration, totalDistance, s
 
     body.innerHTML = `
         <div class="flex items-center justify-between mb-3">
-            <h3 class="text-lg font-bold text-white">📍 Orden óptimo</h3>
+            <h3 class="text-lg font-bold text-white">ðŸ“ Orden Ã³ptimo</h3>
             <button onclick="document.getElementById('route-order-modal').remove()" class="text-slate-400 hover:text-white text-2xl leading-none px-2">&times;</button>
         </div>
-        <div class="text-xs text-slate-400 mb-3">Ruta total: <span class="text-white font-semibold">${totalMin} min · ${totalKm} km</span>${sourceBadge}</div>
+        <div class="text-xs text-slate-400 mb-3">Ruta total: <span class="text-white font-semibold">${totalMin} min Â· ${totalKm} km</span>${sourceBadge}</div>
         ${stopsHtml}
-        <a href="${mapsUrl}" target="_blank" class="block w-full mt-4 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">🗺️ Abrir ruta en Google Maps</a>
+        <a href="${mapsUrl}" target="_blank" class="block w-full mt-4 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">ðŸ—ºï¸ Abrir ruta en Google Maps</a>
     `;
 }
 window.openRouteOrderModal = openRouteOrderModal;
@@ -2110,37 +2110,37 @@ function renderItemsList(items) {
         const qty = it.quantity || 1;
         const name = it.label || it.name || it.productId || '?';
         return `<div class="flex justify-between text-xs text-slate-300/80">
-            <span>${qty}× ${escHtml(name)}</span>
+            <span>${qty}Ã— ${escHtml(name)}</span>
             ${it.price ? `<span class="text-slate-500">${formatMoney(it.price * qty)}</span>` : ''}
         </div>`;
     });
-    if (items.length > 12) lines.push(`<div class="text-xs text-slate-500">+${items.length - 12} más</div>`);
+    if (items.length > 12) lines.push(`<div class="text-xs text-slate-500">+${items.length - 12} mÃ¡s</div>`);
     return `<details class="mt-2"><summary class="text-xs text-slate-400 cursor-pointer hover:text-slate-300">Ver items (${items.length})</summary><div class="mt-1.5 space-y-0.5 pl-1">${lines.join('')}</div></details>`;
 }
 
 function renderDeliveryCard(o) {
     const name = escHtml(getCustomerName(o));
     const phone = getCustomerPhone(o);
-    const addr = escHtml(o.delivery_address || 'Sin dirección');
+    const addr = escHtml(o.delivery_address || 'Sin direcciÃ³n');
     // Hints para el cadete: prioridad delivery_notes (especifico de este pedido)
     // sobre customers.address_notes (historico). Si ambos coinciden mostrar uno.
     const orderNotes = (o.delivery_notes || '').trim();
     const histNotes = (o.customers?.address_notes || '').trim();
     let deliveryHint = '';
     if (orderNotes && histNotes && orderNotes !== histNotes) {
-        deliveryHint = orderNotes + ' · ' + histNotes;
+        deliveryHint = orderNotes + ' Â· ' + histNotes;
     } else {
         deliveryHint = orderNotes || histNotes;
     }
     const hintHtml = deliveryHint
-        ? `<div class="text-xs text-cyan-300 mb-1.5 leading-snug">💡 ${escHtml(deliveryHint)}</div>`
+        ? `<div class="text-xs text-cyan-300 mb-1.5 leading-snug">ðŸ’¡ ${escHtml(deliveryHint)}</div>`
         : '';
-    // Aviso direccional: "norte"/"oeste"/etc. en GP indican bloque físico distinto.
+    // Aviso direccional: "norte"/"oeste"/etc. en GP indican bloque fÃ­sico distinto.
     // El geocodificador puede ignorar ese calificador y pintar el lugar equivocado.
     const rawAddr = o.delivery_address || '';
     const dirMatch = rawAddr.match(/\b(norte|sur|este|oeste)\b/i);
     const dirWarningHtml = dirMatch
-        ? `<div class="text-xs text-amber-400 mb-1.5 leading-snug">⚠️ Dirección con "<strong>${dirMatch[1].toLowerCase()}</strong>" — verificar pin con el cliente</div>`
+        ? `<div class="text-xs text-amber-400 mb-1.5 leading-snug">âš ï¸ DirecciÃ³n con "<strong>${dirMatch[1].toLowerCase()}</strong>" â€” verificar pin con el cliente</div>`
         : '';
     const payStyle = getPayStyle(o.payment_method);
     const total = formatMoney(o.total);
@@ -2149,8 +2149,8 @@ function renderDeliveryCard(o) {
 
     const phoneBtns = phone ? `
         <div class="flex gap-2 mb-3">
-            <a href="tel:${encodeURIComponent(phone)}" class="btn-glow-green flex-1 py-2.5 rounded-lg font-semibold text-center text-sm">📞 Llamar ${escHtml(phone)}</a>
-            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">💬</a>
+            <a href="tel:${encodeURIComponent(phone)}" class="btn-glow-green flex-1 py-2.5 rounded-lg font-semibold text-center text-sm">ðŸ“ž Llamar ${escHtml(phone)}</a>
+            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">ðŸ’¬</a>
         </div>` : '';
 
     return `
@@ -2158,7 +2158,7 @@ function renderDeliveryCard(o) {
         <div class="flex items-start justify-between gap-2 mb-1.5">
             <div>
                 <div class="text-xs text-amber-300/70 uppercase tracking-wider flex items-center gap-2">
-                    #${o.order_number || '—'}
+                    #${o.order_number || 'â€”'}
                     <span class="font-mono font-bold text-amber-200" data-timer-from="${timerFrom}">0:00</span>
                 </div>
                 <div class="font-bold text-lg leading-tight mt-0.5">${name}</div>
@@ -2168,18 +2168,18 @@ function renderDeliveryCard(o) {
                 <div class="text-xs font-medium" style="color:${payStyle.color}">${payStyle.icon} ${payStyle.label}</div>
             </div>
         </div>
-        <div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>
+        <div class="text-sm text-slate-200 mb-1">ðŸ“ ${addr}</div>
         ${dirWarningHtml}${hintHtml}
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
         ${phoneBtns}
         <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
-            <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
-            <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
+            <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">ðŸ—ºï¸ Navegar</button>
+            <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">âœ… Entregado</button>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2">
-            <button data-act="problem" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">⚠️ Problema</button>
-            <button data-act="edit" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">✏️ Editar pedido</button>
+            <button data-act="problem" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">âš ï¸ Problema</button>
+            <button data-act="edit" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">âœï¸ Editar pedido</button>
         </div>
       </div>
     `;
@@ -2226,7 +2226,7 @@ async function _initMinimap(o) {
     // Destination pin
     const destIcon = L.divIcon({
         className: '',
-        html: '<div style="background:#ef4444;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:12px">📍</div>',
+        html: '<div style="background:#ef4444;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:12px">ðŸ“</div>',
         iconSize: [24, 24], iconAnchor: [12, 12]
     });
     L.marker(destCoords, { icon: destIcon }).addTo(map);
@@ -2234,7 +2234,7 @@ async function _initMinimap(o) {
     // Local pin
     const localIcon = L.divIcon({
         className: '',
-        html: '<div style="background:#3b82f6;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:10px">🏪</div>',
+        html: '<div style="background:#3b82f6;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:10px">ðŸª</div>',
         iconSize: [20, 20], iconAnchor: [10, 10]
     });
     L.marker(LOCAL_7TRES7_CARD, { icon: localIcon }).addTo(map);
@@ -2247,10 +2247,10 @@ async function _initMinimap(o) {
     setTimeout(() => map.invalidateSize(), 100);
 }
 
-// ─── Actions ─────────────────────────────────────────────────
+// â”€â”€â”€ Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function openNavigation(order) {
     const addr = (order.delivery_address || '').trim();
-    if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
+    if (!addr) { showToast('Este pedido no tiene direcciÃ³n', 'error'); return; }
     const query = `${addr}, General Pico, La Pampa, Argentina`;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile) {
@@ -2287,7 +2287,7 @@ async function triggerDelivery(orderId) {
         source = 'order-coords';
     }
 
-    // 2) Sino, intentar geocodear la dirección
+    // 2) Sino, intentar geocodear la direcciÃ³n
     if (!detectedZoneId) {
         const addr = (order.delivery_address || '').trim();
         if (addr && state.zones.length && window.geocodeAddress) {
@@ -2303,7 +2303,7 @@ async function triggerDelivery(orderId) {
         }
     }
 
-    // 3) Fallback final: posición GPS actual del cadete (está físicamente en el destino)
+    // 3) Fallback final: posiciÃ³n GPS actual del cadete (estÃ¡ fÃ­sicamente en el destino)
     if (!detectedZoneId && state.lastKnownPosition) {
         const ageMs = Date.now() - (state.lastKnownPosition.at || 0);
         if (ageMs < 10 * 60 * 1000) {
@@ -2316,14 +2316,14 @@ async function triggerDelivery(orderId) {
 
     console.info('[zone-detect]', { orderId, source, zoneId: detectedZoneId, lat: deliveryLat, lng: deliveryLng });
 
-    // Toast visible al cadete con la zona detectada (o aviso si no se detectó)
+    // Toast visible al cadete con la zona detectada (o aviso si no se detectÃ³)
     const zone = detectedZoneId ? state.zones.find(z => z.id === detectedZoneId) : null;
     if (zone) {
         const recargo = Number(zone.surcharge || 0);
         const label = recargo > 0 ? `${zone.name} (+$${recargo})` : zone.name;
-        showToast(`Entregado · ${label}`, 'success', 2500);
+        showToast(`Entregado Â· ${label}`, 'success', 2500);
     } else {
-        showToast('Entregado · sin zona (avisar al encargado)', 'warning', 3500);
+        showToast('Entregado Â· sin zona (avisar al encargado)', 'warning', 3500);
     }
 
     confirmDeliveryFinal(orderId, detectedZoneId, null, null, deliveryLat, deliveryLng);
@@ -2345,14 +2345,14 @@ function _detectZone(lat, lng) {
         const dist = haversine(lat, lng, cLat, cLng);
         if (dist <= z.polygon.radius) return z.id;
     }
-    // Outside all zones → use the largest zone (furthest delivery)
+    // Outside all zones â†’ use the largest zone (furthest delivery)
     if (circleZones.length) return circleZones[circleZones.length - 1].id;
     return null;
 }
 
 // Resuelve la zona efectiva de una orden:
-// 1) Si tiene delivery_zone_id en BD → usar esa
-// 2) Sino, si tiene lat/lng → detectar al vuelo (y guardar en BD en background)
+// 1) Si tiene delivery_zone_id en BD â†’ usar esa
+// 2) Sino, si tiene lat/lng â†’ detectar al vuelo (y guardar en BD en background)
 function _zoneForOrder(o) {
     if (o.delivery_zone_id) {
         return state.zones.find(z => z.id === o.delivery_zone_id) || null;
@@ -2410,7 +2410,7 @@ async function confirmDelivery(orderId, problemType = null, problemNotes = null)
 
 async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, problemNotes = null, deliveryLat = null, deliveryLng = null) {
     // FASE 3: marcamos esta entrega como MANUAL para que el realtime no la confunda con una auto-marca
-    // del server (no mostrar el "Deshacer" cuando el propio cadete tocó Entregado).
+    // del server (no mostrar el "Deshacer" cuando el propio cadete tocÃ³ Entregado).
     (state._manualDeliveredIds = state._manualDeliveredIds || new Set()).add(orderId);
     const update = {
         status: 'delivered',
@@ -2430,7 +2430,7 @@ async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, 
         // Offline: queue for sync
         _addToSyncQueue({ type: 'delivery', orderId, update });
         syncFailed = true;
-        showToast('Guardado offline — se sincronizará al volver la red', 'info', 3000);
+        showToast('Guardado offline â€” se sincronizarÃ¡ al volver la red', 'info', 3000);
         // Mark locally as delivered
         const o = state.orders.find(o => o.id === orderId);
         if (o) { o.delivered_at = update.delivered_at; o.status = 'delivered'; }
@@ -2468,7 +2468,7 @@ function showCheckOverlay() {
     setTimeout(() => overlay.classList.add('hidden'), 1100);
 }
 
-// ─── FASE 3: feedback de auto-marca (Deshacer 5min + tira hasta cierre de turno) ─────────────
+// â”€â”€â”€ FASE 3: feedback de auto-marca (Deshacer 5min + tira hasta cierre de turno) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Barra "Deshacer" que aparece cuando el SERVER auto-marca un pedido (detectado por realtime).
 function _showAutoUndoBar(order) {
     if (!order) return;
@@ -2480,7 +2480,7 @@ function _showAutoUndoBar(order) {
         document.body.appendChild(bar);
     }
     if (bar._timer) clearTimeout(bar._timer);
-    bar.innerHTML = `<div style="flex:1;font-size:13px;color:#d1fae5">✅ Marcamos <strong>#${order.order_number || '—'}</strong> como entregado.</div>
+    bar.innerHTML = `<div style="flex:1;font-size:13px;color:#d1fae5">âœ… Marcamos <strong>#${order.order_number || 'â€”'}</strong> como entregado.</div>
         <button id="auto-undo-btn" style="background:#10b981;color:#04231a;font-weight:700;font-size:13px;border:none;border-radius:8px;padding:8px 12px">Deshacer</button>`;
     bar.querySelector('#auto-undo-btn').onclick = () => _undoAutoDeliver(order.id);
     bar.style.display = 'flex';
@@ -2488,7 +2488,7 @@ function _showAutoUndoBar(order) {
     bar._timer = setTimeout(() => { bar.style.display = 'none'; }, 5 * 60 * 1000); // ventana 5 min
 }
 
-// Revierte la auto-marca vía RPC server-side (revierte + descuenta + BLOQUEA re-marca).
+// Revierte la auto-marca vÃ­a RPC server-side (revierte + descuenta + BLOQUEA re-marca).
 async function _undoAutoDeliver(orderId) {
     try {
         const { error } = await db.rpc('autodeliver_undo', { p_order_id: orderId });
@@ -2501,7 +2501,7 @@ async function _undoAutoDeliver(orderId) {
     }
 }
 
-// Tira de "auto-entregados hoy" con Deshacer/Problema — ventana hasta cierre de turno (guardrail 3).
+// Tira de "auto-entregados hoy" con Deshacer/Problema â€” ventana hasta cierre de turno (guardrail 3).
 async function _renderAutoStrip() {
     if (!state.session?.id) return;
     const host = document.getElementById('deliveries-container');
@@ -2526,13 +2526,13 @@ async function _renderAutoStrip() {
         host.parentNode.insertBefore(strip, host);
     }
     if (!autoOrders.length) { strip.innerHTML = ''; return; }
-    strip.innerHTML = `<div class="text-xs text-emerald-300/70 uppercase tracking-wider mb-1.5">✅ Auto-entregados hoy</div>` +
+    strip.innerHTML = `<div class="text-xs text-emerald-300/70 uppercase tracking-wider mb-1.5">âœ… Auto-entregados hoy</div>` +
         autoOrders.map(o => `
         <div class="flex items-center gap-2 py-2 px-3 mb-1.5 rounded-lg" style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25)">
             <span class="text-[10px] px-1.5 py-0.5 rounded font-bold" style="background:#10b98133;color:#6ee7b7">auto</span>
-            <span class="text-sm flex-1 min-w-0 truncate">#${o.order_number || '—'} · ${escHtml(getCustomerName(o))}</span>
-            <button data-undo="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">↩️ Deshacer</button>
-            <button data-prob="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">⚠️</button>
+            <span class="text-sm flex-1 min-w-0 truncate">#${o.order_number || 'â€”'} Â· ${escHtml(getCustomerName(o))}</span>
+            <button data-undo="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">â†©ï¸ Deshacer</button>
+            <button data-prob="${o.id}" class="btn-ghost px-2.5 py-1 rounded text-xs">âš ï¸</button>
         </div>`).join('');
     strip.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => _undoAutoDeliver(b.dataset.undo)));
     strip.querySelectorAll('[data-prob]').forEach(b => {
@@ -2541,11 +2541,11 @@ async function _renderAutoStrip() {
     });
 }
 
-// ─── Zones ───────────────────────────────────────────────────
+// â”€â”€â”€ Zones â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function loadZones() {
-    // CAD-02: orden primario por surcharge ascendente (la zona más chica/cercana
+    // CAD-02: orden primario por surcharge ascendente (la zona mÃ¡s chica/cercana
     // siempre va primera, sin importar el sort_order manual). Antes varias zonas
-    // tenían el mismo sort_order y el orden era arbitrario → el cadete veía la
+    // tenÃ­an el mismo sort_order y el orden era arbitrario â†’ el cadete veÃ­a la
     // lista con "Zona 3" antes que "Zona 0". sort_order como secondary tie-break.
     const { data, error } = await db.from('delivery_zones')
         .select('*')
@@ -2555,11 +2555,11 @@ async function loadZones() {
     if (error) { console.warn('[zones] load error:', error.message); state.zones = []; return; }
     state.zones = data || [];
     if (state.zones.length === 0) {
-        console.warn('[zones] DB devolvió 0 zonas activas');
+        console.warn('[zones] DB devolviÃ³ 0 zonas activas');
     }
 }
 
-// ─── Cadetes (para reasignar) ────────────────────────────────
+// â”€â”€â”€ Cadetes (para reasignar) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function loadCadetes() {
     const { data } = await db.from('staff')
         .select('id, name, driver_status')
@@ -2569,15 +2569,15 @@ async function loadCadetes() {
     state.cadetes = data || [];
 }
 
-// ─── Editar pedido (reasignar / cancelar / pickup) ───────────
+// â”€â”€â”€ Editar pedido (reasignar / cancelar / pickup) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function openEditOrderModal(orderId) {
     const o = state.orders.find(x => x.id === orderId);
     if (!o) return;
     state._editingOrderId = orderId;
     document.getElementById('edit-order-label').textContent =
-        `#${o.order_number || '—'} · ${getCustomerName(o)}`;
+        `#${o.order_number || 'â€”'} Â· ${getCustomerName(o)}`;
 
-    // Lista de otros cadetes (excluir al que está logueado)
+    // Lista de otros cadetes (excluir al que estÃ¡ logueado)
     const others = state.cadetes.filter(c => c.id !== state.session.id);
     const list = document.getElementById('edit-order-cadetes');
     if (others.length === 0) {
@@ -2603,7 +2603,7 @@ function closeEditOrderModal() {
 }
 
 async function reassignOrder(orderId, newDriverId, newDriverName) {
-    if (!confirm(`¿Pasar este pedido a ${newDriverName}?`)) return;
+    if (!confirm(`Â¿Pasar este pedido a ${newDriverName}?`)) return;
     try {
         const { error } = await db.from('orders').update({
             driver_id: newDriverId,
@@ -2619,7 +2619,7 @@ async function reassignOrder(orderId, newDriverId, newDriverName) {
 }
 
 async function cancelOrderFromCadete(orderId) {
-    if (!confirm('¿Cancelar este pedido? El cliente no lo va a recibir.')) return;
+    if (!confirm('Â¿Cancelar este pedido? El cliente no lo va a recibir.')) return;
     try {
         const { error } = await db.from('orders').update({
             status: 'cancelled',
@@ -2635,7 +2635,7 @@ async function cancelOrderFromCadete(orderId) {
 }
 
 async function markAsPickup(orderId) {
-    if (!confirm('¿Marcar como retirado en el local? Se quita de tu lista.')) return;
+    if (!confirm('Â¿Marcar como retirado en el local? Se quita de tu lista.')) return;
     try {
         const { error } = await db.from('orders').update({
             delivery_type: 'pickup',
@@ -2653,18 +2653,18 @@ async function markAsPickup(orderId) {
     }
 }
 
-// ─── Settlement / Cierre ─────────────────────────────────────
-// Tres categorías de pago con colores
+// â”€â”€â”€ Settlement / Cierre â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tres categorÃ­as de pago con colores
 const PAY_CATEGORIES = {
-    efectivo:      { match: m => m === 'cash' || m === 'efectivo',                             label: 'Efectivo',      icon: '💵', color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  border: 'rgba(34,197,94,0.35)'  },
-    mercadopago:   { match: m => m === 'mercadopago' || m === 'qr',                            label: 'MercadoPago',   icon: '🔵', color: '#38bdf8', bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.35)' },
-    transferencia: { match: m => m === 'transfer' || m === 'transferencia',                     label: 'Transferencia', icon: '🟣', color: '#a78bfa', bg: 'rgba(167,139,250,0.12)',border: 'rgba(167,139,250,0.35)'},
+    efectivo:      { match: m => m === 'cash' || m === 'efectivo',                             label: 'Efectivo',      icon: 'ðŸ’µ', color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  border: 'rgba(34,197,94,0.35)'  },
+    mercadopago:   { match: m => m === 'mercadopago' || m === 'qr',                            label: 'MercadoPago',   icon: 'ðŸ”µ', color: '#38bdf8', bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.35)' },
+    transferencia: { match: m => m === 'transfer' || m === 'transferencia',                     label: 'Transferencia', icon: 'ðŸŸ£', color: '#a78bfa', bg: 'rgba(167,139,250,0.12)',border: 'rgba(167,139,250,0.35)'},
 };
 function getPayCategory(method) {
     for (const [key, cat] of Object.entries(PAY_CATEGORIES)) {
         if (cat.match(method)) return key;
     }
-    return 'efectivo'; // fallback: debito/credito/prepaga → efectivo (es cash que rinde)
+    return 'efectivo'; // fallback: debito/credito/prepaga â†’ efectivo (es cash que rinde)
 }
 function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
 function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.efectivo; }
@@ -2684,9 +2684,9 @@ function renderSettlement(deliveredOrders) {
         const sk = btn.dataset.shift;
         btn.classList.toggle('active', sk === state.shiftView);
         const labelMap = {
-            mediodia: `☀️ Mediodía <span class="opacity-60 text-[10px]">(${counts.mediodia})</span>`,
-            noche:    `🌙 Noche <span class="opacity-60 text-[10px]">(${counts.noche})</span>`,
-            all:      `📅 Todo <span class="opacity-60 text-[10px]">(${counts.all})</span>`
+            mediodia: `â˜€ï¸ MediodÃ­a <span class="opacity-60 text-[10px]">(${counts.mediodia})</span>`,
+            noche:    `ðŸŒ™ Noche <span class="opacity-60 text-[10px]">(${counts.noche})</span>`,
+            all:      `ðŸ“… Todo <span class="opacity-60 text-[10px]">(${counts.all})</span>`
         };
         btn.innerHTML = labelMap[sk];
     });
@@ -2696,7 +2696,7 @@ function renderSettlement(deliveredOrders) {
         : allDelivered.filter(o => _shiftForOrder(o) === state.shiftView);
     const count = delivered.length;
 
-    // Agrupar en 3 categorías
+    // Agrupar en 3 categorÃ­as
     const totals = { efectivo: { count: 0, total: 0 }, mercadopago: { count: 0, total: 0 }, transferencia: { count: 0, total: 0 } };
     delivered.forEach(o => {
         const cat = getPayCategory(o.payment_method);
@@ -2721,7 +2721,7 @@ function renderSettlement(deliveredOrders) {
         </div>`;
     }).join('');
 
-    // Cálculo rendición (solo efectivo entra en la rendición)
+    // CÃ¡lculo rendiciÃ³n (solo efectivo entra en la rendiciÃ³n)
     const cashTotal = totals.efectivo.total;
     const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
     const basePay = count * myTripFee;
@@ -2776,14 +2776,14 @@ function renderSettlement(deliveredOrders) {
         document.getElementById('history-count').textContent = `(${delivered.length})`;
         historyContainer.innerHTML = delivered.map(o => {
             const pay = getPayStyle(o.payment_method);
-            const problem = o.delivery_problem_type ? ' ⚠️' : '';
+            const problem = o.delivery_problem_type ? ' âš ï¸' : '';
             const zone = _zoneForOrder(o);
             const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';
             const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
             return `<div class="flex items-center justify-between text-sm py-1.5 px-2.5 rounded-lg" style="background:${pay.bg};border-left:3px solid ${pay.border}">
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-slate-500">${time}</span>
-                    <span style="color:${pay.color}">#${o.order_number || '—'}</span>
+                    <span style="color:${pay.color}">#${o.order_number || 'â€”'}</span>
                     <span class="text-slate-200">${escHtml(getCustomerName(o))}${problem}</span>
                     ${zoneBadge}
                 </div>
@@ -2815,29 +2815,29 @@ document.getElementById('modal-edit-order').addEventListener('click', (e) => {
     if (e.target.id === 'modal-edit-order') closeEditOrderModal();
 });
 
-// ─── Cierre de turno ─────────────────────────────────────────
+// â”€â”€â”€ Cierre de turno â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let _settlementInFlight = false;
 document.getElementById('btn-close-settlement').addEventListener('click', async () => {
-    if (_settlementInFlight) return; // anti doble-tap: evita 2 cierres en ráfaga
+    if (_settlementInFlight) return; // anti doble-tap: evita 2 cierres en rÃ¡faga
     const all = state.orders.filter(o => o.delivered_at);
     const delivered = state.shiftView === 'all' ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
     if (!delivered.length) return;
-    const turnoLabel = state.shiftView === 'mediodia' ? 'mediodía' : (state.shiftView === 'noche' ? 'noche' : 'todo el día');
-    if (!confirm(`¿Cerrar turno (${turnoLabel}) y registrar esta rendición?`)) return;
+    const turnoLabel = state.shiftView === 'mediodia' ? 'mediodÃ­a' : (state.shiftView === 'noche' ? 'noche' : 'todo el dÃ­a');
+    if (!confirm(`Â¿Cerrar turno (${turnoLabel}) y registrar esta rendiciÃ³n?`)) return;
 
-    // Sprint 2.1 Pieza A: shift explícito al INSERT.
-    // Mapeo explícito (no clever) — facilita lectura y agregar valores futuros
-    // sin caer en NULL silencioso por ramas implícitas.
+    // Sprint 2.1 Pieza A: shift explÃ­cito al INSERT.
+    // Mapeo explÃ­cito (no clever) â€” facilita lectura y agregar valores futuros
+    // sin caer en NULL silencioso por ramas implÃ­citas.
     const shiftValue =
         state.shiftView === 'mediodia' ? 'mediodia' :
         state.shiftView === 'noche'    ? 'noche' :
-        null;  // 'all' → NULL después del guard
+        null;  // 'all' â†’ NULL despuÃ©s del guard
 
     if (shiftValue === null) {
         const ok = confirm(
-            'Estás cerrando como TODO EL DÍA sin clasificar turno.\n\n' +
+            'EstÃ¡s cerrando como TODO EL DÃA sin clasificar turno.\n\n' +
             'Vespa no va a poder aprender de este cierre.\n\n' +
-            '¿Confirmás? Cancelá si querés cerrar mediodía/noche por separado.'
+            'Â¿ConfirmÃ¡s? CancelÃ¡ si querÃ©s cerrar mediodÃ­a/noche por separado.'
         );
         if (!ok) return;
     }
@@ -2861,7 +2861,7 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
 
     const opDate = _operationalDateART();
 
-    // Anti-duplicado: si ya existe un cierre de este turno/día operativo para este
+    // Anti-duplicado: si ya existe un cierre de este turno/dÃ­a operativo para este
     // cadete, no insertar otro (causa de los settlements repetidos en la base).
     if (shiftValue) {
         const { data: dup } = await db.from('delivery_settlements')
@@ -2898,24 +2898,24 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     _settlementInFlight = false;
     btnClose.disabled = false;
     if (error) { showToast('No se pudo guardar el cierre', 'error'); console.error(error); return; }
-    // Brand: modal de éxito con mascot-helmet (reemplaza el toast efímero)
+    // Brand: modal de Ã©xito con mascot-helmet (reemplaza el toast efÃ­mero)
     const modal = document.getElementById('shift-success-modal');
     const detail = document.getElementById('shift-success-detail');
     if (modal && detail) {
-        detail.textContent = `${delivered.length} entrega${delivered.length === 1 ? '' : 's'} · Balance ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`;
+        detail.textContent = `${delivered.length} entrega${delivered.length === 1 ? '' : 's'} Â· Balance ${balance >= 0 ? '+' : '-'}$${Math.abs(balance).toLocaleString('es-AR')}`;
         modal.classList.remove('hidden');
     } else {
-        showToast('Turno cerrado y rendición guardada', 'success', 3000);
+        showToast('Turno cerrado y rendiciÃ³n guardada', 'success', 3000);
     }
     document.getElementById('btn-close-settlement').classList.add('hidden');
 });
 
-// ─── Mis cierres (Sprint 2.2) ────────────────────────────────
+// â”€â”€â”€ Mis cierres (Sprint 2.2) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let _misCierresShift = 'all';
 
 async function loadMisCierres() {
     const body = document.getElementById('mis-cierres-body');
-    body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Cargando…</div>';
+    body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Cargandoâ€¦</div>';
     const desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     let q = db.from('delivery_settlements')
         .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses')
@@ -2930,8 +2930,8 @@ async function loadMisCierres() {
     if (!data?.length) { body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Sin cierres en este filtro.</div>'; return; }
     body.innerHTML = data.map(s => {
         const fecha = new Date(s.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: 'short' });
-        const shiftBadge = s.shift === 'mediodia' ? '<span class="text-amber-400 text-xs">☀️ mediodía</span>'
-                         : s.shift === 'noche'    ? '<span class="text-indigo-400 text-xs">🌙 noche</span>'
+        const shiftBadge = s.shift === 'mediodia' ? '<span class="text-amber-400 text-xs">â˜€ï¸ mediodÃ­a</span>'
+                         : s.shift === 'noche'    ? '<span class="text-indigo-400 text-xs">ðŸŒ™ noche</span>'
                          : '<span class="text-slate-500 text-xs">sin clasificar</span>';
         const bal = Number(s.balance) || 0;
         const balLabel = bal > 0 ? 'Debe al local' : bal < 0 ? 'El local te debe' : 'Cuadrado';
@@ -2947,7 +2947,7 @@ async function loadMisCierres() {
           </div>
           <div class="flex justify-between items-center text-xs text-slate-400">
             <span>${s.total_deliveries} entrega${s.total_deliveries === 1 ? '' : 's'}</span>
-            <span style="font-size:10px">💵$${cash} · 💳$${transf} · 📱$${mp}</span>
+            <span style="font-size:10px">ðŸ’µ$${cash} Â· ðŸ’³$${transf} Â· ðŸ“±$${mp}</span>
           </div>
           <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
             <span class="text-xs ${balColor}">${balLabel}</span>
@@ -2980,7 +2980,7 @@ document.querySelectorAll('#mis-cierres-tabs .mc-tab').forEach(btn => {
     });
 });
 
-// ─── Vista Encargado (todos los cadetes) ─────────────────────
+// â”€â”€â”€ Vista Encargado (todos los cadetes) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function loadAllCadetes() {
     const section = document.getElementById('section-all-cadetes');
     const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
@@ -3008,7 +3008,7 @@ async function loadAllCadetes() {
         const delivered = myOrders.filter(o => o.delivered_at);
         const active = myOrders.filter(o => !o.delivered_at);
 
-        // 3 categorías de pago
+        // 3 categorÃ­as de pago
         const totC = { efectivo: 0, mercadopago: 0, transferencia: 0 };
         delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
         const cashTotal = totC.efectivo;
@@ -3044,11 +3044,11 @@ async function loadAllCadetes() {
                     <div class="text-xs text-slate-500">entregas</div>
                 </div>
             </div>
-            ${active.length ? `<div class="text-xs text-amber-400 mb-2">🛵 ${active.length} pedido${active.length > 1 ? 's' : ''} en curso</div>` : ''}
+            ${active.length ? `<div class="text-xs text-amber-400 mb-2">ðŸ›µ ${active.length} pedido${active.length > 1 ? 's' : ''} en curso</div>` : ''}
             <div class="grid grid-cols-3 gap-1 text-xs mb-2">
-                <span style="color:#22c55e">💵 ${formatMoney(totC.efectivo)}</span>
-                <span style="color:#38bdf8">🔵 ${formatMoney(totC.mercadopago)}</span>
-                <span style="color:#a78bfa">🟣 ${formatMoney(totC.transferencia)}</span>
+                <span style="color:#22c55e">ðŸ’µ ${formatMoney(totC.efectivo)}</span>
+                <span style="color:#38bdf8">ðŸ”µ ${formatMoney(totC.mercadopago)}</span>
+                <span style="color:#a78bfa">ðŸŸ£ ${formatMoney(totC.transferencia)}</span>
             </div>
             <div class="flex items-center justify-between text-sm border-t border-white/10 pt-2">
                 <span class="text-slate-400">Balance</span>
@@ -3058,7 +3058,7 @@ async function loadAllCadetes() {
     }).join('');
 }
 
-// ─── Fleet Map (Encargado) ────────────────────────────────────
+// â”€â”€â”€ Fleet Map (Encargado) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let _fleetMap = null;
 let _fleetMarkers = {};
 let _fleetInterval = null;
@@ -3117,7 +3117,7 @@ async function updateFleetMarkers() {
         });
 
         const ago = c.last_location_at ? formatAgo(c.last_location_at) : 'sin dato';
-        const popup = `<div style="color:#111;font-size:13px"><b>${escHtml(c.name)}</b><br>${statusLabel} · ${ago}</div>`;
+        const popup = `<div style="color:#111;font-size:13px"><b>${escHtml(c.name)}</b><br>${statusLabel} Â· ${ago}</div>`;
 
         if (_fleetMarkers[c.id]) {
             _fleetMarkers[c.id].setLatLng([c.last_location_lat, c.last_location_lng]);
@@ -3135,7 +3135,7 @@ async function updateFleetMarkers() {
     }
 }
 
-// ─── Heatmap (Encargado) ──────────────────────────────────────
+// â”€â”€â”€ Heatmap (Encargado) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function initHeatmap() {
     const isEncargado = ['encargado', 'encargada'].includes((state.session?.role || '').toLowerCase());
     if (!isEncargado || !window.HeatmapModule) return;
@@ -3161,7 +3161,7 @@ function initHeatmap() {
     // Render zone pricing
     const pricesEl = document.getElementById('heatmap-zone-prices');
     if (pricesEl && state.zones.length) {
-        const deliveryBase = 3500; // precio base envío al cliente (ajustable)
+        const deliveryBase = 3500; // precio base envÃ­o al cliente (ajustable)
         pricesEl.innerHTML = state.zones.map(z => {
             const totalPrice = deliveryBase + z.surcharge;
             const colors = { Centro: '#22c55e', 'Zona 1': '#3b82f6', 'Zona 2': '#f59e0b', 'Zona 3': '#ef4444' };
@@ -3191,10 +3191,10 @@ function updateHeatmapStats() {
     document.getElementById('hm-stat-repeat').textContent = s.repeatCustomers;
 }
 
-// ─── Modal Problema ──────────────────────────────────────────
+// â”€â”€â”€ Modal Problema â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function openProblemModal(order) {
     state.problem = { orderId: order.id, type: null };
-    document.getElementById('problem-order-label').textContent = `#${order.order_number || '—'} · ${getCustomerName(order)}`;
+    document.getElementById('problem-order-label').textContent = `#${order.order_number || 'â€”'} Â· ${getCustomerName(order)}`;
     const container = document.getElementById('problem-options');
     container.innerHTML = PROBLEM_TYPES.map(p =>
         `<button class="problem-option" data-problem-id="${p.id}" data-needs-note="${p.needsNote}">
@@ -3245,7 +3245,7 @@ document.getElementById('btn-submit-problem').addEventListener('click', async ()
     showToast('Problema reportado', 'info');
 });
 
-// ─── Geofence integration ───────────────────────────────────
+// â”€â”€â”€ Geofence integration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function initGeofence() {
     if (!window.GeofenceService) return;
     state.geofence = new window.GeofenceService({
@@ -3255,7 +3255,7 @@ function initGeofence() {
     });
 }
 
-// ─── Continuous background GPS tracking ─────────────────────
+// â”€â”€â”€ Continuous background GPS tracking â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Runs from login regardless of active orders so Encargado always
 // sees the cadete on the Fleet map. Uses watchPosition + keepalive
 // fallback (getCurrentPosition every 20s) for when browser throttles.
@@ -3275,7 +3275,7 @@ async function _requestWakeLock() {
             // Auto-reactivar si sigue logueado (el sistema puede liberar el lock)
             if (state.session?.id) setTimeout(_requestWakeLock, 3000);
         });
-        console.info('[wake-lock] pantalla activa — GPS no se throttlea');
+        console.info('[wake-lock] pantalla activa â€” GPS no se throttlea');
         _updateGpsIndicator();
     } catch (e) {
         console.warn('[wake-lock] no disponible:', e.message);
@@ -3295,31 +3295,31 @@ function _updateGpsIndicator() {
     const stale = (Date.now() - _bgLastSavedAt) > 30000;
     const wakeLockOk = _wakeLock && !_wakeLock.released;
     el.title = stale
-        ? '⚠️ GPS inactivo — tocá para reactivar'
-        : wakeLockOk ? '✅ GPS activo (pantalla bloqueada: OK)' : '📡 GPS activo';
+        ? 'âš ï¸ GPS inactivo â€” tocÃ¡ para reactivar'
+        : wakeLockOk ? 'âœ… GPS activo (pantalla bloqueada: OK)' : 'ðŸ“¡ GPS activo';
     el.style.background = stale ? '#ef4444' : '#22c55e';
 }
 
-// ─── Sprint 5 (Capacitor): GPS nativo en background ─────────
+// â”€â”€â”€ Sprint 5 (Capacitor): GPS nativo en background â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Detecta si corre dentro del APK Capacitor.
 function _isNativeApp() {
     return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 }
 
 // En el APK nativo usamos @capacitor-community/background-geolocation: un servicio
-// en PRIMER PLANO (notificación persistente) que mantiene el GPS vivo aunque el
-// celular tenga la pantalla bloqueada o la app en background — que es justo lo que
-// el watchPosition del navegador NO logra (causa raíz de C2 auto-entrega y C5 moto
-// en vivo). Un solo watcher alimenta tanto el guardado de posición (staff.last_location)
+// en PRIMER PLANO (notificaciÃ³n persistente) que mantiene el GPS vivo aunque el
+// celular tenga la pantalla bloqueada o la app en background â€” que es justo lo que
+// el watchPosition del navegador NO logra (causa raÃ­z de C2 auto-entrega y C5 moto
+// en vivo). Un solo watcher alimenta tanto el guardado de posiciÃ³n (staff.last_location)
 // como el geofence activo.
 function _startNativeTracking() {
     try {
-        // Sprint 5.8 — motor Transistorsoft (@transistorsoft/capacitor-background-geolocation v9).
-        // Diferencia FUNDAMENTAL con el plugin anterior: el POST de cada ubicación lo hace el
+        // Sprint 5.8 â€” motor Transistorsoft (@transistorsoft/capacitor-background-geolocation v9).
+        // Diferencia FUNDAMENTAL con el plugin anterior: el POST de cada ubicaciÃ³n lo hace el
         // SERVICIO NATIVO directo a Supabase (autoSync), NO un callback JS. Por eso sobrevive a que
-        // MIUI/Xiaomi congele la WebView con la pantalla bloqueada — que era la causa raíz de que
+        // MIUI/Xiaomi congele la WebView con la pantalla bloqueada â€” que era la causa raÃ­z de que
         // el auto-entregado no disparara y la moto no se viera en vivo (las posiciones llegaban en
-        // ráfagas solo al tocar el teléfono). Registrado como Capacitor.Plugins.BackgroundGeolocation.
+        // rÃ¡fagas solo al tocar el telÃ©fono). Registrado como Capacitor.Plugins.BackgroundGeolocation.
         const cap = window.Capacitor || {};
         const BgGeo = cap.Plugins && cap.Plugins.BackgroundGeolocation;
         _gpsDebug('native_plugin_lookup', {
@@ -3330,12 +3330,12 @@ function _startNativeTracking() {
         });
         if (!BgGeo) throw new Error('BackgroundGeolocation (transistorsoft) no disponible en el bridge');
         // Rollout seguro: si el APK es el VIEJO (plugin community, expone addWatcher pero no
-        // ready()), no rompemos — caemos al tracking web foreground hasta que instale el APK nuevo.
-        if (typeof BgGeo.ready !== 'function') throw new Error('APK viejo sin Transistorsoft.ready → fallback web');
+        // ready()), no rompemos â€” caemos al tracking web foreground hasta que instale el APK nuevo.
+        if (typeof BgGeo.ready !== 'function') throw new Error('APK viejo sin Transistorsoft.ready â†’ fallback web');
         state._nativeBgGeo = BgGeo;
         const driverId = state.session.id;
 
-        // Config: el servicio nativo postea cada fix a PostgREST → inserta en delivery_locations.
+        // Config: el servicio nativo postea cada fix a PostgREST â†’ inserta en delivery_locations.
         // Un trigger en DB propaga ese punto a staff.last_location (marcador en vivo). Headers con
         // anon key (los cadetes NO tienen JWT de Auth; RLS permite anon INSERT). El template arma
         // la fila exacta: driver_id literal + columnas reales de la tabla (sin business_id ni
@@ -3344,31 +3344,31 @@ function _startNativeTracking() {
             reset: true,
             desiredAccuracy: -1,            // DESIRED_ACCURACY_HIGH
             // MODO "SIEMPRE ACTIVO" (elegido por Nico, 2026-06-19). El cadete debe quedar
-            // VERDE y bien ubicado aunque esté PARADO o con la pantalla apagada, mientras no
-            // cierre sesión. Por default Transistorsoft se DUERME al detectar "quieto" (ahorro
-            // de batería) → deja de postear → el pin queda viejo/amarillo y "en cualquier lado".
+            // VERDE y bien ubicado aunque estÃ© PARADO o con la pantalla apagada, mientras no
+            // cierre sesiÃ³n. Por default Transistorsoft se DUERME al detectar "quieto" (ahorro
+            // de baterÃ­a) â†’ deja de postear â†’ el pin queda viejo/amarillo y "en cualquier lado".
             // Con esto el motor NO se duerme y postea por TIEMPO (nativo, sobrevive al freeze de
-            // la WebView en MIUI/Android). Trade-off ACEPTADO explícitamente: más batería.
+            // la WebView en MIUI/Android). Trade-off ACEPTADO explÃ­citamente: mÃ¡s baterÃ­a.
             disableStopDetection: true,     // no apagar el GPS al quedarse quieto
-            distanceFilter: 0,              // 0 = modo por TIEMPO (no por distancia) → postea parado
+            distanceFilter: 0,              // 0 = modo por TIEMPO (no por distancia) â†’ postea parado
             locationUpdateInterval: 30000,  // ~30s entre posteos quieto (verde: umbral del panel 120s)
-            fastestLocationUpdateInterval: 10000, // hasta cada 10s en movimiento → recorrido más fluido
+            fastestLocationUpdateInterval: 10000, // hasta cada 10s en movimiento â†’ recorrido mÃ¡s fluido
             stopTimeout: 5,
             // Heartbeat de respaldo (belt-and-suspenders): si el modo por tiempo no dispara,
             // fuerza un fix cada 60s. Con disableStopDetection esto queda redundante pero no molesta.
             heartbeatInterval: 60,
-            // "está un rato y se le sale la app" (Manuel): la UI/WebView se cierra o la mata
-            // Android (RAM baja / MIUI), y con stopOnTerminate:true el motor moría con ella →
+            // "estÃ¡ un rato y se le sale la app" (Manuel): la UI/WebView se cierra o la mata
+            // Android (RAM baja / MIUI), y con stopOnTerminate:true el motor morÃ­a con ella â†’
             // hueco de tracking hasta reabrir (explica los gaps de 20+ min en el timeline).
             // Con stopOnTerminate:false el SERVICIO nativo sigue posteando aunque se cierre la
             // app (el POST es nativo, no necesita la WebView). startOnBoot:true lo revive tras
-            // reiniciar el teléfono. Para de trackear solo en el logout (llama BgGeo.stop()).
+            // reiniciar el telÃ©fono. Para de trackear solo en el logout (llama BgGeo.stop()).
             stopOnTerminate: false,         // seguir trackeando aunque se cierre/crashee la app
-            startOnBoot: true,              // revivir el servicio tras reiniciar el teléfono
-            // NOTA: el FG service en Transistorsoft Android es AUTOMÁTICO durante el tracking
+            startOnBoot: true,              // revivir el servicio tras reiniciar el telÃ©fono
+            // NOTA: el FG service en Transistorsoft Android es AUTOMÃTICO durante el tracking
             // (no hay key `foregroundService` en el plugin v9.1.1); el tipo 'location' lo
             // declara el manifest (FOREGROUND_SERVICE_LOCATION + foregroundServiceType mergeado
-            // por el plugin). La notificación de abajo es la del FG service. La continuidad
+            // por el plugin). La notificaciÃ³n de abajo es la del FG service. La continuidad
             // parado/pantalla apagada la gobiernan disableStopDetection + distanceFilter:0 +
             // locationUpdateInterval + heartbeatInterval (ya seteados), no un toggle de FG service.
             notification: {
@@ -3376,27 +3376,27 @@ function _startNativeTracking() {
                 text: 'Registrando tus entregas en tiempo real'
             },
             backgroundPermissionRationale: {
-                title: 'Permití la ubicación "todo el tiempo"',
-                message: 'Para registrar tus entregas con la pantalla bloqueada, cambiá el permiso de ubicación a "Permitir siempre".',
+                title: 'PermitÃ­ la ubicaciÃ³n "todo el tiempo"',
+                message: 'Para registrar tus entregas con la pantalla bloqueada, cambiÃ¡ el permiso de ubicaciÃ³n a "Permitir siempre".',
                 positiveAction: 'Cambiar a "Permitir siempre"'
             },
-            // HTTP nativo → EDGE FUNCTION ingest-location (NO PostgREST directo).
-            // Por qué la edge function y no el template custom + PostgREST:
+            // HTTP nativo â†’ EDGE FUNCTION ingest-location (NO PostgREST directo).
+            // Por quÃ© la edge function y no el template custom + PostgREST:
             //  (1) rootProperty: el plugin v9.1.1 ignora el `rootProperty:'.'` flat (la clave
-            //      flat real es `httpRootProperty`/anidar `http:{}`) → envolvía el body en
-            //      {"location":{...}} → PGRST204 "no existe columna location" → 0 puntos. La
-            //      edge function desenvuelve `body.location ?? body` → inmune a eso y a futuros AAR.
+            //      flat real es `httpRootProperty`/anidar `http:{}`) â†’ envolvÃ­a el body en
+            //      {"location":{...}} â†’ PGRST204 "no existe columna location" â†’ 0 puntos. La
+            //      edge function desenvuelve `body.location ?? body` â†’ inmune a eso y a futuros AAR.
             //  (2) accuracy/speed/heading: el template custom `<%= campo %>` se rompe (JSON
-            //      inválido PGRST102) cuando un device no trae el campo. En vez de eso mandamos
+            //      invÃ¡lido PGRST102) cuando un device no trae el campo. En vez de eso mandamos
             //      el BODY RICO por default del plugin (`params:{driver_id}` al root + el objeto
-            //      `location.coords` que SIEMPRE trae accuracy/speed/heading como números válidos),
+            //      `location.coords` que SIEMPRE trae accuracy/speed/heading como nÃºmeros vÃ¡lidos),
             //      y la edge function los extrae y persiste (resuelve backlog #3 sin reintroducir
             //      el 400). Sin locationTemplate ni rootProperty: el default rico fluye solo.
             //  (3) Auth: la function NO chequea el anon key (el gateway de Functions gestiona ese
-            //      header y es público igual); la protección real es que el driver_id debe ser un
+            //      header y es pÃºblico igual); la protecciÃ³n real es que el driver_id debe ser un
             //      cadete ACTIVO en staff. Deuda: token por cadete antes de multi-tenant.
             url: SUPABASE_URL + '/functions/v1/ingest-location',
-            params: { driver_id: driverId },   // se mergea al root del body → body.driver_id
+            params: { driver_id: driverId },   // se mergea al root del body â†’ body.driver_id
             headers: {
                 apikey: SUPABASE_ANON_KEY,
                 Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
@@ -3409,7 +3409,7 @@ function _startNativeTracking() {
             maxRecordsToPersist: 200
         };
 
-        // Listeners SOLO útiles en foreground (la WebView muere en background, ahí trabajan el
+        // Listeners SOLO Ãºtiles en foreground (la WebView muere en background, ahÃ­ trabajan el
         // POST nativo + la geocerca server-side). Se agregan una sola vez. Best-effort.
         if (!state._nativeListenersAdded) {
             state._nativeListenersAdded = true;
@@ -3420,15 +3420,15 @@ function _startNativeTracking() {
                     if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: c.accuracy, engine: 'transistorsoft' }); }
                     state.lastKnownPosition = { lat: c.latitude, lng: c.longitude, at: Date.now() };
                     const pos = { coords: { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading } };
-                    if (state.geofence && state.geofence.isActive()) {   // auto-entrega instantánea con app abierta
+                    if (state.geofence && state.geofence.isActive()) {   // auto-entrega instantÃ¡nea con app abierta
                         try { state.geofence._onPosition(pos); } catch (_) {}
                     }
                 });
-                // Telemetría del POST nativo durante el trial: status 201 = fila insertada en Supabase.
+                // TelemetrÃ­a del POST nativo durante el trial: status 201 = fila insertada en Supabase.
                 BgGeo.addListener('http', (res) => { _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) }); });
-                // Heartbeat: aun detenido, forzamos un fix → autoSync lo postea a
-                // delivery_locations → el marcador no se enfría a amarillo en el panel.
-                // persist:true graba la ubicación (dispara el POST nativo + el listener 'location').
+                // Heartbeat: aun detenido, forzamos un fix â†’ autoSync lo postea a
+                // delivery_locations â†’ el marcador no se enfrÃ­a a amarillo en el panel.
+                // persist:true graba la ubicaciÃ³n (dispara el POST nativo + el listener 'location').
                 BgGeo.addListener('heartbeat', () => {
                     try { BgGeo.getCurrentPosition({ samples: 1, persist: true, timeout: 20 }); } catch (_) {}
                 });
@@ -3436,10 +3436,10 @@ function _startNativeTracking() {
         }
 
         // IMPORTANTE: el plugin nativo de Transistorsoft lee la config con
-        // call.getObject("options") → hay que envolverla en { options: cfg }.
+        // call.getObject("options") â†’ hay que envolverla en { options: cfg }.
         // Llamar BgGeo.ready(cfg) plano hace que el nativo reciba options=null y
         // crashee el proceso con NullPointerException en BackgroundGeolocationPlugin.ready
-        // (línea 132) → "la app me saca al abrir". El wrapper oficial @transistorsoft
+        // (lÃ­nea 132) â†’ "la app me saca al abrir". El wrapper oficial @transistorsoft
         // (dist/index.js) hace exactamente NativeModule.ready({ options: config }).
         BgGeo.ready({ options: cfg }).then((st) => {
             _gpsDebug('native_ready', { enabled: !!(st && st.enabled) });
@@ -3465,8 +3465,8 @@ function _startNativeTracking() {
     }
 }
 
-// DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por qué el GPS
-// nativo no arranca en el teléfono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
+// DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por quÃ© el GPS
+// nativo no arranca en el telÃ©fono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
 async function _gpsDebug(ev, extra) {
     try {
         const cap = window.Capacitor;
@@ -3486,28 +3486,28 @@ async function _gpsDebug(ev, extra) {
     } catch (_) {}
 }
 
-// ─── WIZARD DE PERMISOS GPS (camino A) ──────────────────────────────────────────────────────
-// Guía al cadete a otorgar los 3 permisos que Android exige para que el GPS sobreviva en
-// background: ubicación "Permitir siempre" + batería sin restricción + sacar la app de la
-// "suspensión profunda" del fabricante (Samsung/Xiaomi = el OEM-kill). Usa la API DeviceSettings
-// de Transistorsoft (ya en el APK): abre la pantalla EXACTA según la marca, el cadete da un toque.
-// Escalable: se construye una vez, sirve igual para 3 o 5.000 cadetes; nadie toca teléfonos a mano.
-// El estado se reporta a gps_debug → el panel encargado lo muestra como semáforo por cadete.
-// _v2 (v90): invalida los flags ✅ FALSOS de _v1 — antes el botón anti-suspensión NO abría nada
+// â”€â”€â”€ WIZARD DE PERMISOS GPS (camino A) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// GuÃ­a al cadete a otorgar los 3 permisos que Android exige para que el GPS sobreviva en
+// background: ubicaciÃ³n "Permitir siempre" + baterÃ­a sin restricciÃ³n + sacar la app de la
+// "suspensiÃ³n profunda" del fabricante (Samsung/Xiaomi = el OEM-kill). Usa la API DeviceSettings
+// de Transistorsoft (ya en el APK): abre la pantalla EXACTA segÃºn la marca, el cadete da un toque.
+// Escalable: se construye una vez, sirve igual para 3 o 5.000 cadetes; nadie toca telÃ©fonos a mano.
+// El estado se reporta a gps_debug â†’ el panel encargado lo muestra como semÃ¡foro por cadete.
+// _v2 (v90): invalida los flags âœ… FALSOS de _v1 â€” antes el botÃ³n anti-suspensiÃ³n NO abrÃ­a nada
 // (bug requestSettings) pero el flag se seteaba igual. Con _v2 cada cadete arranca en pm=false y
-// recién se pone true tras el showSettings que SÍ abre la pantalla (acción real, no flag mentiroso).
+// reciÃ©n se pone true tras el showSettings que SÃ abre la pantalla (acciÃ³n real, no flag mentiroso).
 const GPS_PM_SEEN_KEY = 'cadete_gps_pm_seen_v2';
-// ⚠️ NO BUMPEAR ESTA KEY NUNCA MÁS: un bump (v1→v2, 21-jun) resetea el wizard a TODO cadete ya
-// configurado (heredan pm=false) — fue el "verde-falso reaparece" del v94 de Manuel. La honestidad
-// del pm ahora vive en el tri-estado de _gpsPermState (blocked gana sobre seen), no en la versión de la key.
-// v91 — WIZARD HONESTO: si el wizard NO pudo ABRIR la pantalla de power-manager (equipos fuera del
-// mapeo de Transistorsoft: TCL/Hisense/ZTE/etc → wizard_pm_intent_failed), guardamos ese hecho. Antes
-// el flag pm se marcaba verde IGUAL = verde MENTIROSO (causa raíz del TCL T506A de Manuel, 21-jun: el
-// semáforo cantaba 🛡️ pero el deep-sleep nunca se desactivó → el GPS murió en ruta). Ahora pm solo se
-// pone verde si la pantalla ABRIÓ de verdad; si el intent falla, queda ⚠️ + guía manual + el panel ve
-// el motivo y el modelo. Vale a escala: cualquier comercio con cadetes en teléfonos baratos lo necesita.
+// âš ï¸ NO BUMPEAR ESTA KEY NUNCA MÃS: un bump (v1â†’v2, 21-jun) resetea el wizard a TODO cadete ya
+// configurado (heredan pm=false) â€” fue el "verde-falso reaparece" del v94 de Manuel. La honestidad
+// del pm ahora vive en el tri-estado de _gpsPermState (blocked gana sobre seen), no en la versiÃ³n de la key.
+// v91 â€” WIZARD HONESTO: si el wizard NO pudo ABRIR la pantalla de power-manager (equipos fuera del
+// mapeo de Transistorsoft: TCL/Hisense/ZTE/etc â†’ wizard_pm_intent_failed), guardamos ese hecho. Antes
+// el flag pm se marcaba verde IGUAL = verde MENTIROSO (causa raÃ­z del TCL T506A de Manuel, 21-jun: el
+// semÃ¡foro cantaba ðŸ›¡ï¸ pero el deep-sleep nunca se desactivÃ³ â†’ el GPS muriÃ³ en ruta). Ahora pm solo se
+// pone verde si la pantalla ABRIÃ“ de verdad; si el intent falla, queda âš ï¸ + guÃ­a manual + el panel ve
+// el motivo y el modelo. Vale a escala: cualquier comercio con cadetes en telÃ©fonos baratos lo necesita.
 const GPS_PM_BLOCKED_KEY = 'cadete_gps_pm_blocked_v1';
-const _wizFallback = { bat: false, pm: false };   // si un intent del wizard no abre → guía manual en el render
+const _wizFallback = { bat: false, pm: false };   // si un intent del wizard no abre â†’ guÃ­a manual en el render
 function _gpsBg() { const cap = window.Capacitor || {}; return (cap.Plugins && cap.Plugins.BackgroundGeolocation) || null; }
 function _deviceModel() { const m = (navigator.userAgent || '').match(/Android [\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/); return m ? m[1].trim() : null; }
 
@@ -3515,10 +3515,10 @@ async function _gpsPermState() {
     const seen = localStorage.getItem(GPS_PM_SEEN_KEY) === '1';
     const blocked = localStorage.getItem(GPS_PM_BLOCKED_KEY) === '1';
     // pm NO es verificable por API (no hay getter del deep-sleep). Tri-estado HONESTO:
-    //   'na'      = equipo no mapeado (el intent del power-manager falló) → no se puede más por software (TCL/Hisense/ZTE…)
-    //   'seen'    = la pantalla del fabricante ABRIÓ (lo máximo verificable en equipos mapeados)
-    //   'pending' = equipo mapeado, paso aún no hecho
-    // 'blocked' GANA sobre 'seen' → nunca heredar un verde-falso viejo (caso TCL T506A, 21-25 jun).
+    //   'na'      = equipo no mapeado (el intent del power-manager fallÃ³) â†’ no se puede mÃ¡s por software (TCL/Hisense/ZTEâ€¦)
+    //   'seen'    = la pantalla del fabricante ABRIÃ“ (lo mÃ¡ximo verificable en equipos mapeados)
+    //   'pending' = equipo mapeado, paso aÃºn no hecho
+    // 'blocked' GANA sobre 'seen' â†’ nunca heredar un verde-falso viejo (caso TCL T506A, 21-25 jun).
     const pmState = blocked ? 'na' : (seen ? 'seen' : 'pending');
     const out = { loc: false, bat: false, pm: (seen && !blocked), pmBlocked: blocked, pmState, model: _deviceModel() };
     const Bg = _gpsBg();
@@ -3528,8 +3528,8 @@ async function _gpsPermState() {
     return out;
 }
 
-// Reporta el estado de permisos a gps_debug (lo lee el semáforo del panel encargado). Incluye model +
-// pm_blocked → el panel muestra "este equipo (modelo X) necesita config manual" cuando el wizard no
+// Reporta el estado de permisos a gps_debug (lo lee el semÃ¡foro del panel encargado). Incluye model +
+// pm_blocked â†’ el panel muestra "este equipo (modelo X) necesita config manual" cuando el wizard no
 // pudo abrir la pantalla. Verde honesto, nunca mentiroso.
 async function _reportPerms(st) {
     const s = st || await _gpsPermState();
@@ -3537,17 +3537,17 @@ async function _reportPerms(st) {
     return s;
 }
 
-// Llamado tras el login del cadete. Reporta SIEMPRE el estado (para el semáforo del panel) y, si
-// falta algún permiso, abre el asistente solo (decisión de Nico: se abre solo la 1ra vez).
+// Llamado tras el login del cadete. Reporta SIEMPRE el estado (para el semÃ¡foro del panel) y, si
+// falta algÃºn permiso, abre el asistente solo (decisiÃ³n de Nico: se abre solo la 1ra vez).
 async function _maybeOpenGpsWizard() {
     if (!_isNativeApp()) return;
     const Bg = _gpsBg();
-    if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft → no aplica
+    if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft â†’ no aplica
     const st = await _gpsPermState();
     await _reportPerms(st);
     // Reabre por lo VERIFICABLE (loc/bat por getter real) o por pm 'pending' (equipo mapeado, paso sin hacer).
-    // Si pm es 'na' (equipo no mapeado) NO reabre: la pantalla no existe, insistir es nagging inútil.
-    // REINSTALL baja loc/bat reales a false → reabre limpio. UPDATE deja loc/bat true → NO reabre, y no puede
+    // Si pm es 'na' (equipo no mapeado) NO reabre: la pantalla no existe, insistir es nagging inÃºtil.
+    // REINSTALL baja loc/bat reales a false â†’ reabre limpio. UPDATE deja loc/bat true â†’ NO reabre, y no puede
     // heredar verde-falso (loc/bat se leen en vivo; pm 'na' no cuenta como verde).
     if (!st.loc || !st.bat || st.pmState === 'pending') _openGpsWizard(st);
 }
@@ -3557,7 +3557,7 @@ function _closeGpsWizard() { const m = document.getElementById('gps-wizard-modal
 
 function _wizStep(n, title, desc, ok, btnLabel, onclick) {
     return `<div class="flex gap-3 items-start py-3 ${ok ? 'opacity-50' : ''}">
-        <div class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${ok ? 'bg-emerald-500/30 text-emerald-300' : 'bg-amber-500/30 text-amber-200'}">${ok ? '✓' : n}</div>
+        <div class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${ok ? 'bg-emerald-500/30 text-emerald-300' : 'bg-amber-500/30 text-amber-200'}">${ok ? 'âœ“' : n}</div>
         <div class="flex-1 min-w-0">
             <div class="font-semibold text-sm">${title}</div>
             <div class="text-xs text-white/60 mt-0.5">${desc}</div>
@@ -3568,16 +3568,16 @@ function _wizStep(n, title, desc, ok, btnLabel, onclick) {
 async function _renderGpsWizard(stIn) {
     const st = stIn || await _gpsPermState();
     // "Listo" = loc+bat (verificables). pm se muestra como aviso aparte y NO bloquea el verde: no es
-    // verificable, y el dato (26-28 jun) mostró que pm verde NO evitó los huecos del A03 de Fernando.
+    // verificable, y el dato (26-28 jun) mostrÃ³ que pm verde NO evitÃ³ los huecos del A03 de Fernando.
     const allOk = st.loc && st.bat;
     const body = document.getElementById('gps-wizard-body');
-    const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió: Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".</div>` : '';
-    // Guía manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
-    const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">⚠️ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: Ajustes → Aplicaciones → Cadete OK → Batería → desactivá "suspensión profunda" / "optimización" y permití "Ejecutar en segundo plano".</div>` : '';
+    const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abriÃ³: Ajustes â†’ Aplicaciones â†’ Cadete OK â†’ BaterÃ­a â†’ "Sin restricciones".</div>` : '';
+    // GuÃ­a manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
+    const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">âš ï¸ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: Ajustes â†’ Aplicaciones â†’ Cadete OK â†’ BaterÃ­a â†’ desactivÃ¡ "suspensiÃ³n profunda" / "optimizaciÃ³n" y permitÃ­ "Ejecutar en segundo plano".</div>` : '';
     if (body) body.innerHTML =
-        _wizStep(1, 'Ubicación "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
-        _wizStep(2, 'Batería sin restricciones', 'Para que el teléfono no apague la app en segundo plano.', st.bat, 'Quitar restricción', '_wizBattery()') + fbBat +
-        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu teléfono suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()') + fbPm;
+        _wizStep(1, 'UbicaciÃ³n "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
+        _wizStep(2, 'BaterÃ­a sin restricciones', 'Para que el telÃ©fono no apague la app en segundo plano.', st.bat, 'Quitar restricciÃ³n', '_wizBattery()') + fbBat +
+        _wizStep(3, 'Sacar de "suspensiÃ³n profunda"', 'Tu telÃ©fono suspende la app solo â€” hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()') + fbPm;
     const done = document.getElementById('gps-wizard-done'), pend = document.getElementById('gps-wizard-pending');
     if (done) done.classList.toggle('hidden', !allOk);
     if (pend) pend.classList.toggle('hidden', allOk);
@@ -3586,19 +3586,19 @@ async function _renderGpsWizard(stIn) {
 
 async function _wizLocation() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestPermission(); } catch (_) {} } await _renderGpsWizard(); await _reportPerms(); }
 
-// FIX v90: el botón no abría nada porque requestSettings() solo DEVUELVE un request (info del
-// device), NO abre la pantalla. La que abre es showSettings(). Patrón oficial Transistorsoft:
-// requestSettings(action) → showSettings(action). (Misma lección que rootProperty: confirmar la API,
-// no asumir que el método hace lo que el nombre sugiere.) try/catch con rastro a gps_debug + fallback.
+// FIX v90: el botÃ³n no abrÃ­a nada porque requestSettings() solo DEVUELVE un request (info del
+// device), NO abre la pantalla. La que abre es showSettings(). PatrÃ³n oficial Transistorsoft:
+// requestSettings(action) â†’ showSettings(action). (Misma lecciÃ³n que rootProperty: confirmar la API,
+// no asumir que el mÃ©todo hace lo que el nombre sugiere.) try/catch con rastro a gps_debug + fallback.
 async function _wizBattery() {
     const Bg = _gpsBg();
     if (Bg) {
         try {
             await Bg.requestSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' });  // info (no abre)
-            await Bg.showSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' });      // ESTO abre el diálogo del sistema
+            await Bg.showSettings({ action: 'IGNORE_BATTERY_OPTIMIZATIONS' });      // ESTO abre el diÃ¡logo del sistema
         } catch (e) {
             _gpsDebug('wizard_battery_intent_failed', { error: String((e && e.message) || e), model: _deviceModel() });
-            _wizFallback.bat = true;   // si el intent no abre → mostramos guía manual en el render
+            _wizFallback.bat = true;   // si el intent no abre â†’ mostramos guÃ­a manual en el render
         }
     }
     await _renderGpsWizard();
@@ -3617,10 +3617,10 @@ async function _wizPowerManager() {
             _wizFallback.pm = true;
         }
     }
-    // HONESTO (v91): solo marcamos "visto" si la pantalla ABRIÓ de verdad (no hay API para leer el
-    // deep-sleep → "visto" es lo máximo verificable). Si el intent FALLÓ (no-op silencioso en equipos
-    // fuera del mapeo: TCL/Hisense/ZTE…), NO mentimos el semáforo: pm queda ⚠️ + guía manual, y el panel
-    // encargado muestra "equipo X necesita config manual". Era la causa raíz del verde falso del TCL T506A.
+    // HONESTO (v91): solo marcamos "visto" si la pantalla ABRIÃ“ de verdad (no hay API para leer el
+    // deep-sleep â†’ "visto" es lo mÃ¡ximo verificable). Si el intent FALLÃ“ (no-op silencioso en equipos
+    // fuera del mapeo: TCL/Hisense/ZTEâ€¦), NO mentimos el semÃ¡foro: pm queda âš ï¸ + guÃ­a manual, y el panel
+    // encargado muestra "equipo X necesita config manual". Era la causa raÃ­z del verde falso del TCL T506A.
     if (opened) { localStorage.setItem(GPS_PM_SEEN_KEY, '1'); localStorage.removeItem(GPS_PM_BLOCKED_KEY); }
     else { localStorage.setItem(GPS_PM_BLOCKED_KEY, '1'); }
     await _renderGpsWizard();
@@ -3631,7 +3631,7 @@ function startBackgroundTracking() {
     stopBackgroundTracking();
     if (!state.session?.id) return;
     _gpsDebug('start');
-    // Sprint 5: APK nativo → GPS en background nativo. Web → watchPosition (como antes).
+    // Sprint 5: APK nativo â†’ GPS en background nativo. Web â†’ watchPosition (como antes).
     if (_isNativeApp()) { _startNativeTracking(); return; }
     _startWebTracking();
 }
@@ -3667,9 +3667,9 @@ function _startWebTracking() {
 }
 
 function stopBackgroundTracking() {
-    // Cancelar el timer de fallback nativo→web si estaba pendiente.
+    // Cancelar el timer de fallback nativoâ†’web si estaba pendiente.
     if (state._nativeFallbackTimer) { clearTimeout(state._nativeFallbackTimer); state._nativeFallbackTimer = null; }
-    // Sprint 5.8: parar el motor nativo Transistorsoft si está activo (APK).
+    // Sprint 5.8: parar el motor nativo Transistorsoft si estÃ¡ activo (APK).
     if (state._nativeBgGeo && typeof state._nativeBgGeo.stop === 'function') {
         try { state._nativeBgGeo.stop(); } catch(_){}
     }
@@ -3684,10 +3684,10 @@ function stopBackgroundTracking() {
     _releaseWakeLock();
 }
 
-// ─── Sprint 5 v2: mapa offline de General Pico ──────────────
+// â”€â”€â”€ Sprint 5 v2: mapa offline de General Pico â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Pre-cachea los tiles de Google de la zona de GP en el TILE_CACHE del SW para que
-// el cadete navegue con poca señal / sin datos. El SW (cache-first, fix v54 cachea
-// respuestas opacas) los sirve. El cadete toca el botón UNA vez en WiFi antes de salir.
+// el cadete navegue con poca seÃ±al / sin datos. El SW (cache-first, fix v54 cachea
+// respuestas opacas) los sirve. El cadete toca el botÃ³n UNA vez en WiFi antes de salir.
 // z13-16 (~900 tiles, ~12MB) cubre la zona de reparto a nivel calle. La nav turn-by-turn
 // real la hace Google Maps externo; este mapa es el contexto in-app (mini-mapas + Fleet).
 function _lngToTileX(lng, z) { return Math.floor((lng + 180) / 360 * Math.pow(2, z)); }
@@ -3712,7 +3712,7 @@ async function downloadGpMapTiles() {
                 urls.push(`https://mt1.google.com/vt/lyrs=m&x=${x}&y=${y}&z=${z}`);
     }
     const total = urls.length;
-    if (prog) { prog.classList.remove('hidden'); prog.textContent = `Descargando mapa… 0/${total}`; }
+    if (prog) { prog.classList.remove('hidden'); prog.textContent = `Descargando mapaâ€¦ 0/${total}`; }
     if (btn) { btn.disabled = true; }
     let cache = null;
     try { cache = await caches.open('737-cadete-tiles'); } catch (_) {}
@@ -3726,20 +3726,20 @@ async function downloadGpMapTiles() {
             } catch (_) { failed++; }
             done++;
         }));
-        if (prog) prog.textContent = `Descargando mapa… ${done}/${total}`;
+        if (prog) prog.textContent = `Descargando mapaâ€¦ ${done}/${total}`;
     }
     if (btn) { btn.disabled = false; btn._downloading = false; }
     if (prog) prog.textContent = (failed > total * 0.3)
-        ? `⚠️ Mapa parcial (${total - failed}/${total}). Reintentá con mejor señal.`
-        : `✅ Mapa de GP listo (${total - failed} tiles). Ya funciona con poca señal.`;
+        ? `âš ï¸ Mapa parcial (${total - failed}/${total}). ReintentÃ¡ con mejor seÃ±al.`
+        : `âœ… Mapa de GP listo (${total - failed} tiles). Ya funciona con poca seÃ±al.`;
 }
 window.downloadGpMapTiles = downloadGpMapTiles;
 
-// Detección de "ubicación aproximada": cuando el cadete concede permiso de
-// ubicación COARSE (no PRECISE — toggle de Android 12+) o el teléfono no logra
+// DetecciÃ³n de "ubicaciÃ³n aproximada": cuando el cadete concede permiso de
+// ubicaciÃ³n COARSE (no PRECISE â€” toggle de Android 12+) o el telÃ©fono no logra
 // fix satelital, el accuracy llega en cientos/miles de metros. Con eso el
-// geofence (≤50m) nunca confirma y el pin no se mueve. Avisamos al cadete con un
-// botón directo a los ajustes. Usamos un contador para no asustar por un único
+// geofence (â‰¤50m) nunca confirma y el pin no se mueve. Avisamos al cadete con un
+// botÃ³n directo a los ajustes. Usamos un contador para no asustar por un Ãºnico
 // fix malo mientras el GPS calienta.
 const GPS_COARSE_THRESHOLD_M = 150;
 let _coarseStreak = 0;
@@ -3755,31 +3755,31 @@ function _checkGpsPrecision(accuracy) {
     }
 }
 
-// Abre los ajustes de la app (donde está el toggle de Ubicación precisa).
-// En el APK usa el plugin nativo; en web no hay deep-link, mostramos guía.
+// Abre los ajustes de la app (donde estÃ¡ el toggle de UbicaciÃ³n precisa).
+// En el APK usa el plugin nativo; en web no hay deep-link, mostramos guÃ­a.
 function openLocationSettings() {
     if (_isNativeApp() && state._nativeBgGeo && state._nativeBgGeo.openSettings) {
         try { state._nativeBgGeo.openSettings(); return; } catch (_) {}
     }
-    showToast('Ajustes → Apps → 7Tres7 Cadete → Permisos → Ubicación → "Permitir siempre" + "Usar ubicación precisa"', 'info', 7000);
+    showToast('Ajustes â†’ Apps â†’ 7Tres7 Cadete â†’ Permisos â†’ UbicaciÃ³n â†’ "Permitir siempre" + "Usar ubicaciÃ³n precisa"', 'info', 7000);
 }
 
-// ─── Red de seguridad: confirmar entregas al volver al local ──────────────
+// â”€â”€â”€ Red de seguridad: confirmar entregas al volver al local â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // El GPS casa-por-casa no es confiable (se cae a coarse, se corta con la
-// pantalla bloqueada), así que el auto-entregado por geofence falla seguido.
-// Lo único 100% confiable es que el GPS da preciso EN EL LOCAL. Cuando el
+// pantalla bloqueada), asÃ­ que el auto-entregado por geofence falla seguido.
+// Lo Ãºnico 100% confiable es que el GPS da preciso EN EL LOCAL. Cuando el
 // cadete vuelve al local con entregas sin marcar, le ofrecemos marcarlas
 // todas de un toque. NO depende de tener GPS durante el viaje.
 const RTB_RADIUS_M = 90;     // "estoy en el local"
 const RTB_AWAY_M = 250;      // "me fui del local" (no disparar antes de salir)
-const RTB_MAX_ACC_M = 100;   // sólo confiar si el fix es razonablemente preciso
+const RTB_MAX_ACC_M = 100;   // sÃ³lo confiar si el fix es razonablemente preciso
 function _checkReturnToBase(lat, lng, accuracy) {
     if (accuracy == null || accuracy > RTB_MAX_ACC_M) return;
     if (!window.__geofenceHaversine) return;
     const pend = (state.orders || []).filter(o => !o.delivered_at &&
         (o.status === 'delivering' || o.accepted_at || o.picked_up_at));
-    // Detectar que el cadete "salió a repartir" SIN depender del GPS del viaje
-    // (que se muere). Dos señales: (a) GPS lejos del local, o (b) hay un pedido
+    // Detectar que el cadete "saliÃ³ a repartir" SIN depender del GPS del viaje
+    // (que se muere). Dos seÃ±ales: (a) GPS lejos del local, o (b) hay un pedido
     // en reparto desde hace >3 min (ya se fue hace rato aunque no haya track).
     const d = window.__geofenceHaversine(lat, lng, _LOCAL_LAT_RT, _LOCAL_LNG_RT);
     const someOld = pend.some(o => {
@@ -3787,7 +3787,7 @@ function _checkReturnToBase(lat, lng, accuracy) {
         return t && (Date.now() - new Date(t).getTime()) > 3 * 60 * 1000;
     });
     if (d > RTB_AWAY_M || someOld) state._wasAwayFromBase = true;
-    // De vuelta en el local con entregas sin marcar → ofrecer marcarlas
+    // De vuelta en el local con entregas sin marcar â†’ ofrecer marcarlas
     if (d <= RTB_RADIUS_M && state._wasAwayFromBase && pend.length) {
         state._wasAwayFromBase = false;
         _showReturnToBaseBanner(pend);
@@ -3801,17 +3801,17 @@ function _showReturnToBaseBanner(orders) {
     b.id = 'rtb-banner';
     b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:60;background:#0f172a;border:2px solid #22c55e;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,0.55)';
     b.innerHTML = `
-      <div style="font-size:14px;font-weight:800;color:#4ade80;margin-bottom:2px">Volviste al local 🛵</div>
-      <div style="font-size:13px;color:#e2e8f0;margin-bottom:10px">Tenés <b>${n}</b> ${n === 1 ? 'entrega sin marcar' : 'entregas sin marcar'}. ¿Las entregaste?</div>
+      <div style="font-size:14px;font-weight:800;color:#4ade80;margin-bottom:2px">Volviste al local ðŸ›µ</div>
+      <div style="font-size:13px;color:#e2e8f0;margin-bottom:10px">TenÃ©s <b>${n}</b> ${n === 1 ? 'entrega sin marcar' : 'entregas sin marcar'}. Â¿Las entregaste?</div>
       <div style="display:flex;gap:8px">
-        <button id="rtb-confirm" style="flex:1;background:#22c55e;color:#04220f;font-weight:800;font-size:14px;padding:11px;border-radius:10px;border:none">Sí, marcar ${n} entregada${n === 1 ? '' : 's'}</button>
+        <button id="rtb-confirm" style="flex:1;background:#22c55e;color:#04220f;font-weight:800;font-size:14px;padding:11px;border-radius:10px;border:none">SÃ­, marcar ${n} entregada${n === 1 ? '' : 's'}</button>
         <button id="rtb-dismiss" style="background:transparent;color:#94a3b8;font-size:13px;padding:11px 14px;border-radius:10px;border:1px solid #334155">Ahora no</button>
       </div>`;
     document.body.appendChild(b);
     document.getElementById('rtb-dismiss').onclick = () => b.remove();
     document.getElementById('rtb-confirm').onclick = async () => {
         const btn = document.getElementById('rtb-confirm');
-        if (btn) { btn.disabled = true; btn.textContent = 'Marcando…'; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Marcandoâ€¦'; }
         for (const o of orders) {
             const zoneId = (o.delivery_lat && o.delivery_lng)
                 ? _detectZone(o.delivery_lat, o.delivery_lng)
@@ -3821,7 +3821,7 @@ function _showReturnToBaseBanner(orders) {
             } catch (_) {}
         }
         b.remove();
-        showToast(n === 1 ? 'Entrega marcada ✅' : `${n} entregas marcadas ✅`, 'success');
+        showToast(n === 1 ? 'Entrega marcada âœ…' : `${n} entregas marcadas âœ…`, 'success');
     };
 }
 
@@ -3862,10 +3862,10 @@ async function startGeofenceForOrder(order) {
     }
     state.geofenceOrderId = order.id;
     const ok = state.geofence.start(coords.lat, coords.lng, order.id, (oid) => {
-        // FASE 3 (migración 65): el auto-marca ahora es SERVER-SIDE y autoritativo (trigger sobre
-        // delivery_locations + criterio GPS-sano). El cliente YA NO confirma — confirmar acá duplicaría
+        // FASE 3 (migraciÃ³n 65): el auto-marca ahora es SERVER-SIDE y autoritativo (trigger sobre
+        // delivery_locations + criterio GPS-sano). El cliente YA NO confirma â€” confirmar acÃ¡ duplicarÃ­a
         // la marca y el conteo de entregas. El server marca con el punto de salida real; el cadete ve
-        // el "Deshacer (5min)" vía realtime. Acá solo limpiamos el banner de feedback.
+        // el "Deshacer (5min)" vÃ­a realtime. AcÃ¡ solo limpiamos el banner de feedback.
         hideGeoBanner();
     });
     if (!ok) { state.geofenceOrderId = null; }
@@ -3879,7 +3879,7 @@ function showGeoBanner(sub) {
 function hideGeoBanner() { document.getElementById('geo-banner').classList.add('hidden'); }
 
 document.addEventListener('geofence:enter', (e) => {
-    showGeoBanner('Se confirmará automáticamente al alejarte');
+    showGeoBanner('Se confirmarÃ¡ automÃ¡ticamente al alejarte');
 });
 document.addEventListener('geofence:exit-drift', () => {
     hideGeoBanner();
@@ -3889,13 +3889,13 @@ document.addEventListener('geofence:exit-delivered', () => {
 });
 document.addEventListener('geofence:error', (e) => {
     if (e.detail?.code === 1) {
-        showToast('Permiso de GPS denegado — usá el botón manual', 'info', 3500);
+        showToast('Permiso de GPS denegado â€” usÃ¡ el botÃ³n manual', 'info', 3500);
     }
 });
 
-// ─── Feedback "Ayudanos a mejorar" ───────────────────────────
+// â”€â”€â”€ Feedback "Ayudanos a mejorar" â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Texto simple del usuario; el sistema adjunta solo el contexto (staff_id+role+pantalla+build+business)
-// vía RPC submit_feedback. Sin notificaciones (Nico lee la tabla cuando quiere).
+// vÃ­a RPC submit_feedback. Sin notificaciones (Nico lee la tabla cuando quiere).
 let _feedbackContext = 'app_cadete';
 function openFeedbackModal(context) {
     _feedbackContext = context || 'app_cadete';
@@ -3923,12 +3923,12 @@ async function submitFeedback() {
         if (ta) ta.value = '';
         setTimeout(closeFeedbackModal, 1400);
     } catch (e) {
-        showToast('No se pudo enviar, probá de nuevo', 'error');
+        showToast('No se pudo enviar, probÃ¡ de nuevo', 'error');
         if (btn) { btn.disabled = false; btn.textContent = 'Enviar'; }
     }
 }
 
-// ─── Session persist ─────────────────────────────────────────
+// â”€â”€â”€ Session persist â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Wait for deferred scripts (encargado.js etc) before restoring session
 function _waitForDeferredScripts() {
     if (window.EncargadoModule) return Promise.resolve();
@@ -3937,7 +3937,7 @@ function _waitForDeferredScripts() {
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', resolve, { once: true });
         } else {
-            // Already loaded — small delay just in case
+            // Already loaded â€” small delay just in case
             setTimeout(resolve, 50);
         }
     });
@@ -3956,9 +3956,9 @@ function _waitForDeferredScripts() {
         if (error || !data || data.is_active === false) {
             localStorage.removeItem(SESSION_KEY); return;
         }
-        // Sprint 6.1: NUNCA auto-restaurar sesión de encargado/a — deben re-autenticar con
+        // Sprint 6.1: NUNCA auto-restaurar sesiÃ³n de encargado/a â€” deben re-autenticar con
         // PIN en cada apertura del browser (fix del bug "entra con cache"). Solo los cadetes
-        // mantienen sesión persistida (sin datos sensibles, sin fricción).
+        // mantienen sesiÃ³n persistida (sin datos sensibles, sin fricciÃ³n).
         if (['encargado', 'encargada'].includes((data.role || '').toLowerCase())) {
             localStorage.removeItem(SESSION_KEY); return;
         }
@@ -3970,7 +3970,7 @@ function _waitForDeferredScripts() {
     }
 })();
 
-// ─── Service worker ──────────────────────────────────────────
+// â”€â”€â”€ Service worker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Auto-reload cuando entra un SW nuevo (skipWaiting + claim ya estan en sw.js)
 // Sin esto, el cadete con la PWA abierta sigue corriendo el JS viejo aunque
 // el SW se haya actualizado. Resultado: BASE_PAY hardcoded, sin zonas, etc.
@@ -3982,20 +3982,20 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (_swReloaded) return;
         _swReloaded = true;
-        console.log('[sw] nuevo controlador activo — recargando para tomar la version nueva');
+        console.log('[sw] nuevo controlador activo â€” recargando para tomar la version nueva');
         window.location.reload();
     });
 }
 
-// ─── VERSION-CHECKER (bache #2: que un deploy LLEGUE sin reinstalar ni reabrir del todo) ──────────
-// El SW es network-first + auto-reload en controllerchange, PERO solo re-chequea sw.js en navegación.
-// Si el cadete deja la PWA abierta horas (típico en la moto), nunca se entera de un deploy nuevo y
+// â”€â”€â”€ VERSION-CHECKER (bache #2: que un deploy LLEGUE sin reinstalar ni reabrir del todo) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// El SW es network-first + auto-reload en controllerchange, PERO solo re-chequea sw.js en navegaciÃ³n.
+// Si el cadete deja la PWA abierta horas (tÃ­pico en la moto), nunca se entera de un deploy nuevo y
 // sigue corriendo el JS viejo (el wizard, fixes, etc. no le llegan). Esto fuerza el re-chequeo al
 // volver a foreground + cada 5 min: compara el build cargado vs el de sw.js (no-store) y, si difiere,
-// fuerza el update del SW (su `activate` BORRA el cache viejo) → controllerchange → recarga. Con red
-// de seguridad: si en 6s no recargó, invalida el cache + desregistra el SW a mano y recarga.
-// NOTA chicken-and-egg: un teléfono TRABADO en una versión SIN este checker necesita entrar 1 vez por
-// /reset.html para tomarlo; de ahí en más se mantiene solo.
+// fuerza el update del SW (su `activate` BORRA el cache viejo) â†’ controllerchange â†’ recarga. Con red
+// de seguridad: si en 6s no recargÃ³, invalida el cache + desregistra el SW a mano y recarga.
+// NOTA chicken-and-egg: un telÃ©fono TRABADO en una versiÃ³n SIN este checker necesita entrar 1 vez por
+// /reset.html para tomarlo; de ahÃ­ en mÃ¡s se mantiene solo.
 const _vcLoadedBuild = (document.querySelector('meta[name="build-id"]')?.content || '').match(/v\d+/)?.[0] || '';
 let _vcBusy = false;
 async function _checkAppVersion() {
@@ -4006,9 +4006,9 @@ async function _checkAppVersion() {
         const remote = ((await res.text()).match(/737-cadete-(v\d+)/) || [])[1] || '';
         if (!remote || remote === _vcLoadedBuild) return;
         _vcBusy = true;
-        console.log('[version-checker] nueva versión', remote, 'vs', _vcLoadedBuild, '— actualizando');
+        console.log('[version-checker] nueva versiÃ³n', remote, 'vs', _vcLoadedBuild, 'â€” actualizando');
         try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
-        setTimeout(async () => {   // red de seguridad si el update no disparó controllerchange
+        setTimeout(async () => {   // red de seguridad si el update no disparÃ³ controllerchange
             try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (_) {}
             try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (_) {}
             location.reload();
@@ -4021,12 +4021,12 @@ if ('serviceWorker' in navigator) {
     setTimeout(_checkAppVersion, 8000);
 }
 
-// ─── PWA install banner (Cadete OK) ───────────────────────────
-// Mismo patrón que 7Tres7-Online. Se muestra después de 3s en
-// Android/Chrome (beforeinstallprompt) y después de 5s en iOS Safari
-// (instrucciones manuales). No se muestra si el cadete ya instaló
-// la PWA (display-mode: standalone) o si descartó el banner hace
-// menos de 7 días.
+// â”€â”€â”€ PWA install banner (Cadete OK) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Mismo patrÃ³n que 7Tres7-Online. Se muestra despuÃ©s de 3s en
+// Android/Chrome (beforeinstallprompt) y despuÃ©s de 5s en iOS Safari
+// (instrucciones manuales). No se muestra si el cadete ya instalÃ³
+// la PWA (display-mode: standalone) o si descartÃ³ el banner hace
+// menos de 7 dÃ­as.
 (function() {
   let deferredPrompt = null;
 
@@ -4051,12 +4051,12 @@ if ('serviceWorker' in navigator) {
       <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
         <img src="/assets/brand/logo-icon-128.png" alt="Cadete OK" style="width:48px;height:48px;flex-shrink:0">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;color:#1a1a2e;font-size:15px">Instalá Cadete OK</div>
-          <div style="color:#666;font-size:13px">Más rápido, sin abrir el navegador</div>
+          <div style="font-weight:700;color:#1a1a2e;font-size:15px">InstalÃ¡ Cadete OK</div>
+          <div style="color:#666;font-size:13px">MÃ¡s rÃ¡pido, sin abrir el navegador</div>
         </div>
         <div style="display:flex;gap:8px;flex-shrink:0">
           <button id="pwa-close-btn" style="background:none;border:1px solid #ddd;color:#999;font-size:13px;cursor:pointer;padding:8px 12px;border-radius:8px">No</button>
-          <button id="pwa-install-btn" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">Sí!</button>
+          <button id="pwa-install-btn" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">SÃ­!</button>
         </div>
       </div>
     `;
@@ -4064,7 +4064,7 @@ if ('serviceWorker' in navigator) {
 
     document.getElementById('pwa-install-btn').addEventListener('click', async function() {
       if (!deferredPrompt) {
-        alert('No se pudo iniciar la instalación. Intentá desde el menú del navegador: tres puntitos → "Agregar a pantalla de inicio"');
+        alert('No se pudo iniciar la instalaciÃ³n. IntentÃ¡ desde el menÃº del navegador: tres puntitos â†’ "Agregar a pantalla de inicio"');
         return;
       }
       try {
@@ -4075,7 +4075,7 @@ if ('serviceWorker' in navigator) {
         banner.remove();
       } catch (err) {
         console.error('[pwa] error', err);
-        alert('Error al instalar: ' + err.message + '. Probá desde el menú del navegador.');
+        alert('Error al instalar: ' + err.message + '. ProbÃ¡ desde el menÃº del navegador.');
       }
     });
     document.getElementById('pwa-close-btn').addEventListener('click', function() {
@@ -4084,7 +4084,7 @@ if ('serviceWorker' in navigator) {
     });
   }
 
-  // iOS Safari: no soporta beforeinstallprompt — mostrar instrucción manual
+  // iOS Safari: no soporta beforeinstallprompt â€” mostrar instrucciÃ³n manual
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches
                     || window.navigator.standalone === true;
@@ -4098,8 +4098,8 @@ if ('serviceWorker' in navigator) {
         banner.innerHTML = `
           <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;text-align:center;">
             <img src="/assets/brand/logo-icon-128.png" alt="" style="width:56px;height:56px;margin:0 auto 6px;display:block">
-            <div style="font-weight:700;color:#1a1a2e;font-size:16px;margin-bottom:8px">Instalá Cadete OK en tu iPhone</div>
-            <div style="color:#666;font-size:13px;line-height:1.5">Tocá <strong>Compartir</strong> <span style="display:inline-block;background:#f0f0f0;border-radius:4px;padding:1px 6px;font-size:12px">⬆️</span> abajo y después <strong>"Agregar a inicio"</strong><br><span style="color:#dc2626;font-size:12px">Queda como app, GPS y pedidos más rápido</span></div>
+            <div style="font-weight:700;color:#1a1a2e;font-size:16px;margin-bottom:8px">InstalÃ¡ Cadete OK en tu iPhone</div>
+            <div style="color:#666;font-size:13px;line-height:1.5">TocÃ¡ <strong>Compartir</strong> <span style="display:inline-block;background:#f0f0f0;border-radius:4px;padding:1px 6px;font-size:12px">â¬†ï¸</span> abajo y despuÃ©s <strong>"Agregar a inicio"</strong><br><span style="color:#dc2626;font-size:12px">Queda como app, GPS y pedidos mÃ¡s rÃ¡pido</span></div>
             <button onclick="localStorage.setItem('cadete-pwa-dismissed-ios',Date.now().toString());document.getElementById('pwa-ios-banner').remove()" style="background:none;border:none;color:#999;font-size:13px;margin-top:10px;cursor:pointer">No, gracias</button>
           </div>
         `;
@@ -4111,8 +4111,8 @@ if ('serviceWorker' in navigator) {
 </script>
 
 <!-- C4 (2026-06-03): sidebar del panel Fleet ensanchable. Drag del handle izquierdo
-     ajusta --enc-sidebar-w y persiste en localStorage. Delegación en document para
-     funcionar aunque el sidebar monte después. -->
+     ajusta --enc-sidebar-w y persiste en localStorage. DelegaciÃ³n en document para
+     funcionar aunque el sidebar monte despuÃ©s. -->
 <script>
 (function () {
   try {
@@ -4130,7 +4130,7 @@ if ('serviceWorker' in navigator) {
     const startW = sb.getBoundingClientRect().width;
     const maxW = window.innerWidth * 0.65;
     function onMove(ev) {
-      // El sidebar está a la derecha (border-left): arrastrar a la izquierda lo ensancha.
+      // El sidebar estÃ¡ a la derecha (border-left): arrastrar a la izquierda lo ensancha.
       let w = startW + (startX - ev.clientX);
       w = Math.max(180, Math.min(maxW, w));
       document.documentElement.style.setProperty('--enc-sidebar-w', w + 'px');
