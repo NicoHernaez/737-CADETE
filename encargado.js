@@ -2338,12 +2338,25 @@
     document.getElementById('z2-save').disabled = false;
   }
 
+  // Editar un anillo suelto (número O drag del borde) pasa a manual AUTOMÁTICO con aviso
+  // visual (badge ✋ + toast) — sin confirm: "↺ Volver a fórmula" es la vuelta atrás.
   function _z2ToManual() {
     if (_z2.mode === 'manual') return true;
-    if (!confirm('Editar un anillo suelto rompe la fórmula y pasa a MANUAL. ¿Seguimos?')) return false;
     _z2.mode = 'manual';
     _z2SyncUI();
+    _showToast('✋ Modo manual — la fórmula quedó rota (↺ Volver a fórmula la regenera)');
     return true;
+  }
+
+  // REGLA DE SANIDAD: los anillos no se cruzan. Límites del anillo i contra sus vecinos
+  // por orden actual (paso mínimo 50 m entre bordes).
+  function _z2RadiusBounds(i) {
+    const prev = _z2.rings[i - 1];
+    const next = _z2.rings[i + 1];
+    return {
+      min: prev ? prev.radius + 50 : 100,
+      max: next ? next.radius - 50 : 20000,
+    };
   }
 
   function _z2ClearLayers() {
@@ -2370,6 +2383,47 @@
         }),
       }).addTo(_map);
       _z2Layers.push(label);
+
+      // Handle arrastrable en el borde este — AGRANDA/ACHICA el anillo (el centro queda
+      // clavado en el local, nunca se pide). Bidireccional: el drag actualiza el número de
+      // la lista EN VIVO y editar el número redibuja el círculo. Reglas: paso de 50 m ·
+      // clamp anti-cruce contra los anillos vecinos (feedback visual al tocar el tope:
+      // borde punteado + handle rojo) · soltar = edición individual → manual automático.
+      // Hit area 34px (uso con dedo desde el celular), punto visible 16px.
+      const mPerDegLng = 111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180);
+      const ringIdx = _z2.rings.indexOf(r);
+      const handle = L.marker([LOCAL_7TRES7[0], LOCAL_7TRES7[1] + r.radius / mPerDegLng], {
+        draggable: true,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="transform:translate(-50%,-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:ew-resize" title="Arrastrá para agrandar/achicar ${_esc(r.name)}"><div data-z2dot="${ringIdx}" style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid ${r.color};box-shadow:0 1px 4px rgba(0,0,0,.6)"></div></div>`,
+          iconSize: null,
+        }),
+      }).addTo(_map);
+      handle.on('drag', () => {
+        const p = handle.getLatLng();
+        const raw = Math.round(_map.distance(L.latLng(LOCAL_7TRES7[0], LOCAL_7TRES7[1]), p) / 50) * 50;
+        const b = _z2RadiusBounds(ringIdx);
+        const radius = Math.min(b.max, Math.max(b.min, raw));
+        const clamped = raw !== radius;
+        handle._z2LiveRadius = radius;
+        circle.setRadius(radius);
+        circle.setStyle({ dashArray: clamped ? '4 6' : null, weight: clamped ? 3.5 : 2.5 });
+        const dot = document.querySelector(`[data-z2dot="${ringIdx}"]`);
+        if (dot) dot.style.borderColor = clamped ? '#ef4444' : r.color;
+        label.setLatLng([LOCAL_7TRES7[0] + radius / 111320, LOCAL_7TRES7[1]]);
+        // Sync en vivo con el campo numérico de la lista (bidireccional de verdad)
+        const field = document.querySelector(`[data-z2r="${ringIdx}"]`);
+        if (field) field.textContent = 'hasta ' + radius.toLocaleString('es-AR') + ' m';
+      });
+      handle.on('dragend', () => {
+        const radius = handle._z2LiveRadius;
+        if (!radius || radius === r.radius) { _z2Redraw(); _z2RenderList(); return; }
+        _z2ToManual(); // edición individual → manual automático (aviso visual, sin confirm)
+        r.radius = radius;
+        _z2SetDirty(); _z2Redraw(); _z2RenderList();
+      });
+      _z2Layers.push(handle);
     });
   }
 
@@ -2381,7 +2435,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${r.color}"></div>
           <span class="text-sm text-slate-200 truncate">${_esc(r.name)}</span>
-          <button onclick="EncargadoModule._z2EditRing(${i},'radius')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros (rompe la fórmula)">hasta ${r.radius.toLocaleString('es-AR')} m</button>
+          <button data-z2r="${i}" onclick="EncargadoModule._z2EditRing(${i},'radius')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros (pasa a manual)">hasta ${r.radius.toLocaleString('es-AR')} m</button>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button onclick="EncargadoModule._z2EditRing(${i},'price')" class="text-sm font-semibold px-1.5 py-0.5 rounded hover:bg-white/10" style="color:${r.color}" title="Editar precio (rompe la fórmula)">$${r.price.toLocaleString('es-AR')}</button>
@@ -2393,17 +2447,22 @@
   function _z2EditRing(i, field) {
     const r = _z2.rings[i];
     if (!r) return;
-    if (!_z2ToManual()) return;
     if (field === 'radius') {
       const v = parseInt(prompt(`Metros de "${r.name}" (radio desde el local):`, r.radius) ?? '', 10);
       if (!v || v < 100 || v > 20000) return;
+      const b = _z2RadiusBounds(i);
+      if (v < b.min || v > b.max) {
+        alert(`Los anillos no se pueden cruzar: "${r.name}" tiene que quedar entre ${b.min.toLocaleString('es-AR')} y ${b.max.toLocaleString('es-AR')} m.`);
+        return;
+      }
+      _z2ToManual();
       r.radius = v;
     } else {
       const v = parseInt(prompt(`Precio de envío en "${r.name}" ($):`, r.price) ?? '', 10);
       if (!Number.isFinite(v) || v < 0) return;
+      _z2ToManual();
       r.price = v;
     }
-    _z2.rings.sort((a, b) => a.radius - b.radius);
     _z2SetDirty(); _z2Redraw(); _z2RenderList();
   }
 
