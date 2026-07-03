@@ -31,6 +31,16 @@
 --   (métrica v2 + Manuel fijo en J7 + headers x-app/claim). El cron nightly vuelve a escribir hasta
 --   el 10-jul 07:00 UTC. LECTURA EL 10-JUL → se re-abre la conversación de graduación del
 --   notify_only con datos confiables. Hasta entonces notify_only SIGUE ON.
+--
+-- 📋 INSUMO PARA EL GATE DEL 10-JUL — observación de campo de Nico (noche 2/3-jul):
+--   Los casos BLOQUEADOS de las afueras esa noche (#3570 dudoso S2_hueco_gps y #3573
+--   aviso no_arrival) LLEGARON BIEN al pin según observación visual directa de Nico.
+--   Refuerza la lectura de la telemetría: son FALSOS NEGATIVOS CONSERVADORES (el motor
+--   se abstiene por salud GPS), no ceguera del motor — arr_dist 31,2m en #3570.
+--   Candidatos a RECALIBRACIÓN el 10-jul, con la semana completa de datos v2:
+--     · max_gap_s: el umbral 180s bloqueó #3570 por 7 segundos de exceso (gap 187s).
+--     · el caso no_arrival en zonas de señal débil (afueras).
+--   ⛔ NO tocar umbrales hasta el gate — la semana limpia se mide con la config actual.
 -- =====================================================================================
 
 -- ── Q1 · VOLUMEN: would_deliver por día ──────────────────────────────────────────────

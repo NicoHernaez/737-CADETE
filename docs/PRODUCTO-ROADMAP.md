@@ -37,8 +37,15 @@
   build en Mac + distribución App Store (iOS no permite sideload como Android). Hasta entonces, un
   cadete con iPhone solo trackea con la app abierta en pantalla.
 - 🔴 Decisión: ¿un APK multi-tenant o white-label por comercio? (licencia $399/bundle + distribución).
-- 🔴 **Decisión applicationId (2-jul, EN CURSO — Nico):** `com.cadeteok.app` (standalone, implica comprar cadeteok.com ~USD 10/año) vs `com.brigadaai.cadeteok` (ecosistema, dominio ya propio). El actual `com.sietetres7.cadete` NO sirve para el APK único del SaaS: ata licencia + Play Store al primer tenant para siempre.
-- ⛔ **GATE F1: LA LICENCIA TRANSISTORSOFT NO SE COMPRA hasta que el applicationId esté DECIDIDO y RENOMBRADO** (la licencia queda atada al id; debug sigue gratis mientras tanto — no hay plata quemada). El rename son 2 líneas (`capacitor.config.ts` appId + `build.gradle` applicationId; el namespace puede quedar) + rebuild + redistribución sideload (app nueva: re-login por teléfono + re-permisos con el wizard).
+- ✅ **Decisión applicationId (DECIDIDA por Nico, 3-jul-2026): `com.cadeteok.app`** — el dominio
+  `cadeteok.com` ya es suyo (registrado por 3 años). Descartado `com.brigadaai.cadeteok`. El actual
+  `com.sietetres7.cadete` NO sirve para el APK único del SaaS: ata licencia + Play Store al primer tenant.
+  - **Ejecución del rename: en la PRÓXIMA redistribución natural del APK** (no urgente, sin fecha) —
+    2 líneas (`capacitor.config.ts` appId + `build.gradle` applicationId; el namespace puede quedar)
+    + rebuild + redistribución sideload, **coordinado con aviso a los cadetes** (app nueva: reinstalar
+    + re-login por teléfono + re-permisos con el wizard).
+- ⛔ **GATE F1 (sigue): LA LICENCIA TRANSISTORSOFT SE COMPRA POST-RENAME, cuando Nico decida — sin
+  fecha** (la licencia queda atada al id; debug sigue gratis mientras tanto — no hay plata quemada).
 
 ### FASE 2 — Asociación + alta bidireccional · depende de F0
 - Existe: `cadete_business_terms`, `register_interested_courier` (lead), `insert_merchant`.
