@@ -2217,6 +2217,7 @@
   const Z2_DEFAULTS = { base: 3500, reach: 1000, step: 500, inc: 500, count: 5 };
   let _z2 = null;          // { base, reach, step, inc, count, mode:'formula'|'manual', rings:[{name,radius,price,color,id?}], dirty }
   let _z2Layers = [];      // circles + price labels propios (se limpian en cada redraw / switch)
+  let _z2ByIdx = {};       // ringIdx → {circle,label,handle} para el preview en vivo de los inputs
 
   function _z2LoadFormulaLS() {
     try { const s = JSON.parse(localStorage.getItem(Z2_LS_KEY)); if (s && s.base > 0) return s; } catch (_) {}
@@ -2383,6 +2384,7 @@
   function _z2ClearLayers() {
     _z2Layers.forEach(l => { try { _map.removeLayer(l); } catch (_) {} });
     _z2Layers = [];
+    _z2ByIdx = {};
   }
 
   function _z2Redraw() {
@@ -2435,9 +2437,9 @@
         const dot = document.querySelector(`[data-z2dot="${ringIdx}"]`);
         if (dot) dot.style.borderColor = clamped ? '#ef4444' : r.color;
         label.setLatLng([LOCAL_7TRES7[0] + radius / 111320, LOCAL_7TRES7[1]]);
-        // Sync en vivo con el campo numérico de la lista (bidireccional de verdad)
-        const field = document.querySelector(`[data-z2r="${ringIdx}"]`);
-        if (field) field.textContent = 'hasta ' + radius.toLocaleString('es-AR') + ' m';
+        // Sync en vivo con el input numérico de la fila (bidireccional de verdad)
+        const field = document.querySelector(`input[data-z2r="${ringIdx}"]`);
+        if (field) field.value = radius;
       });
       handle.on('dragend', () => {
         const radius = handle._z2LiveRadius;
@@ -2447,42 +2449,82 @@
         _z2SetDirty(); _z2Redraw(); _z2RenderList();
       });
       _z2Layers.push(handle);
+      _z2ByIdx[ringIdx] = { circle, label, handle };
     });
   }
 
+  // Filas con INPUTS NUMÉRICOS de verdad (no prompt(): el PWA/celular los bloquea — reporte
+  // de Nico 3-jul "no puedo modificar"). Tipeás y el círculo se redibuja al instante con las
+  // mismas reglas del drag: anti-cruce contra vecinos + paso de 50 m. Editar acá en modo
+  // fórmula pasa a manual automático (misma regla que el drag).
   function _z2RenderList() {
     const el = document.getElementById('z2-ring-list');
     if (!el) return;
+    const inputCls = 'input-dark rounded px-1.5 py-0.5 text-sm font-semibold text-right';
     el.innerHTML = _z2.rings.map((r, i) => `
-      <div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${r.color}12;border-left:3px solid ${r.color}">
+      <div class="flex items-center justify-between py-1 px-2 rounded gap-2" style="background:${r.color}12;border-left:3px solid ${r.color}">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${r.color}"></div>
           <span class="text-sm text-slate-200 truncate">${_esc(r.name)}</span>
-          <button data-z2r="${i}" onclick="EncargadoModule._z2EditRing(${i},'radius')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros (pasa a manual)">hasta ${r.radius.toLocaleString('es-AR')} m</button>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button onclick="EncargadoModule._z2EditRing(${i},'price')" class="text-sm font-semibold px-1.5 py-0.5 rounded hover:bg-white/10" style="color:${r.color}" title="Editar precio (rompe la fórmula)">$${r.price.toLocaleString('es-AR')}</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-[10px] text-slate-500">hasta</span>
+          <input type="number" inputmode="numeric" data-z2r="${i}" value="${r.radius}" min="100" max="20000" step="50"
+            oninput="EncargadoModule._z2InputPreview(${i},'radius',this)" onchange="EncargadoModule._z2InputCommit(${i},'radius',this)"
+            class="${inputCls} w-[4.5rem]" title="Metros desde el local (Enter para aplicar; pasa a manual)">
+          <span class="text-[10px] text-slate-500">m ·</span>
+          <span class="text-sm" style="color:${r.color}">$</span>
+          <input type="number" inputmode="numeric" data-z2p="${i}" value="${r.price}" min="0" step="100"
+            oninput="EncargadoModule._z2InputPreview(${i},'price',this)" onchange="EncargadoModule._z2InputCommit(${i},'price',this)"
+            class="${inputCls} w-[4.5rem]" style="color:${r.color}" title="Precio de envío en esta zona (Enter para aplicar; pasa a manual)">
           <button onclick="EncargadoModule._z2DeleteRing(${i})" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Quitar anillo">×</button>
         </div>
       </div>`).join('');
   }
 
-  function _z2EditRing(i, field) {
+  // Preview EN VIVO mientras tipeás: mueve el círculo/etiqueta sin commitear ni re-renderizar
+  // la lista (para no perder el foco del input). Radio fuera de límites → borde rojo (anti-cruce).
+  function _z2InputPreview(i, field, el) {
+    const r = _z2.rings[i]; const ly = _z2ByIdx[i];
+    const v = parseInt(el.value, 10);
+    if (!r || !ly || !Number.isFinite(v)) return;
+    if (field === 'radius') {
+      const b = _z2RadiusBounds(i);
+      const clamped = v < b.min || v > b.max;
+      el.style.borderColor = clamped ? '#ef4444' : '';
+      el.title = clamped ? `Anti-cruce: entre ${b.min} y ${b.max} m` : '';
+      const shown = Math.min(b.max, Math.max(b.min, v));
+      ly.circle.setRadius(shown);
+      ly.circle.setStyle({ dashArray: clamped ? '4 6' : null });
+      ly.label.setLatLng([LOCAL_7TRES7[0] + shown / 111320, LOCAL_7TRES7[1]]);
+      const mPerDegLng = 111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180);
+      ly.handle.setLatLng([LOCAL_7TRES7[0], LOCAL_7TRES7[1] + shown / mPerDegLng]);
+    } else {
+      if (v < 0) return;
+      ly.label.setIcon(L.divIcon({
+        className: '',
+        html: `<div style="transform:translate(-50%,-50%);background:${r.color}e6;color:#fff;font:700 11px/1 system-ui;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)">$${v.toLocaleString('es-AR')}</div>`,
+        iconSize: null,
+      }));
+    }
+  }
+
+  // Commit al confirmar (Enter/blur): redondeo a 50 m + clamp anti-cruce + manual automático.
+  function _z2InputCommit(i, field, el) {
     const r = _z2.rings[i];
     if (!r) return;
+    let v = parseInt(el.value, 10);
     if (field === 'radius') {
-      const v = parseInt(prompt(`Metros de "${r.name}" (radio desde el local):`, r.radius) ?? '', 10);
-      if (!v || v < 100 || v > 20000) return;
+      if (!Number.isFinite(v)) { el.value = r.radius; _z2Redraw(); return; }
       const b = _z2RadiusBounds(i);
-      if (v < b.min || v > b.max) {
-        alert(`Los anillos no se pueden cruzar: "${r.name}" tiene que quedar entre ${b.min.toLocaleString('es-AR')} y ${b.max.toLocaleString('es-AR')} m.`);
-        return;
-      }
+      v = Math.min(b.max, Math.max(b.min, Math.round(v / 50) * 50));
+      el.value = v;
+      if (v === r.radius) { _z2Redraw(); return; }
       _z2ToManual();
       r.radius = v;
     } else {
-      const v = parseInt(prompt(`Precio de envío en "${r.name}" ($):`, r.price) ?? '', 10);
-      if (!Number.isFinite(v) || v < 0) return;
+      if (!Number.isFinite(v) || v < 0) { el.value = r.price; _z2Redraw(); return; }
+      if (v === r.price) return;
       _z2ToManual();
       r.price = v;
     }
@@ -3960,6 +4002,6 @@
   }
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
-    _z2EditRing, _z2DeleteRing,
+    _z2InputPreview, _z2InputCommit, _z2DeleteRing,
     _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
 })(window);
