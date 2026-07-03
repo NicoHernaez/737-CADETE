@@ -127,6 +127,17 @@ queda vigente para re-ejecutar a mano con dale de Nico en una nueva ventana.** N
 de los 4 edges YA deployado (3-jul mediodía), el merge de Caja perdió su mina latente (sus llamadas
 a geocode/routes-eta con headers ya no romperían).
 
+**RE-EJECUCIÓN PARTIDA POR RIESGO (decisión Nico 3-jul mediodía):**
+- ✅ **MIG 87 APLICADA 3-jul ~12:45 ART** (pieza sin riesgo de servicio — no toca GPS/Caja). Gate
+  re-corrido VERDE con drift esperado: delete set **97** (era 96, +1 del 2/3-jul misma mecánica),
+  solo `zones`, 0 `coords_effect`, 4 `address_format` intactas, origin NULL 850 exacto (288/562).
+  Verificación: sin_origin 0 · backup `_mig87_zones_noise_backup` 97 · restante 0 · total 894→797 ·
+  marker backfill en 756 (94 backfilleadas cayeron en el delete: 756+94=850 ✓) · **shadow 0 hits**
+  (paso 0 del claim funcionó). Rollback documentado en la mig.
+- ⏳ **SÁBADO 4-JUL 09-11 ART (en vivo):** las dos piezas de riesgo — (1) ingest-location:
+  merge `f0/ingest-location-headers` + deploy + smoke + verificación con tráfico real de Manuel →
+  (2) merge Caja `f0/headers-caja` + canario + F5 de Nico en las PCs. Freno entre piezas.
+
 ## VENTANA 3-JUL 09:00-11:00 ART — cadena con dales dados (2-jul noche)
 
 Orden estricto, una pieza a la vez, si algo da raro se frena la cadena:

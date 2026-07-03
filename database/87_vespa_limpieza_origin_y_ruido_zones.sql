@@ -2,8 +2,15 @@
 -- Migration 87 — Limpieza vespa_corrections: origin histórico + ruido zones
 -- ============================================================
 -- Diseñada sesión 1-jul, RE-VALIDADA 2026-07-02 noche contra la DB
--- post-migraciones 81-86. NO APLICADA — dale de Nico en ventana 3-jul
--- 09:00-11:00 ART.
+-- post-migraciones 81-86. ✅ APLICADA 2026-07-03 ~12:45 ART (dale de Nico,
+-- pieza separada de la cadena — la ventana original no corrió).
+-- GATE re-corrido al aplicar: delete set 97 (era 96; +1 del 2/3-jul misma
+-- mecánica) · solo zones · 0 coords_effect · 4 address_format intactas ·
+-- origin NULL 850 (288 human/562 auto) exacto. 3 filas del delete set con
+-- origin='human' = paso mecánico post-edición humana (la edición real vive
+-- en su propia fila, no se borra). Verificación post: sin_origin 0 · backup
+-- 97 · restante 0 · total 894→797 · backfill marker en 756 (los otros 94
+-- se backfillearon y luego cayeron en el delete: 756+94=850 ✓). Shadow: 0 hits.
 --
 -- RE-VALIDACIÓN (los conteos CAMBIARON desde el diseño):
 --   · context.origin NULL: 850 filas (diseño decía ~838; +12 = correcciones
