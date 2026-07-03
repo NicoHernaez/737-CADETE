@@ -188,6 +188,28 @@ Se re-ejecutó TODO el 3-jul por la tarde, partido por riesgo, con dales de Nico
 **Pendiente de la noche:** lectura de contadores `sin_claim` de Caja (orders/print_jobs/customers)
 con el tráfico real del servicio post-F5 — deben quedar planchados. Timer armado.
 
+---
+
+# ADDENDUM 2026-07-03 (cont.) — 🏆 PRIMERA DETECCIÓN REAL DEL SHADOW SYSTEM + MIG 88
+
+**Hito de la etapa 1 multi-tenant: el canario cazó su primer gap real.** Los 8 mismatches de
+`rls_shadow_violations` (noche 2/3-jul, cascada de los pines de Nico vía el trigger de stats del
+cliente) llevaron a la auditoría: **los 2.927 `customers` tenían `business_id` NULL** — la columna
+existía pero quedó FUERA del scope del backfill 83 (cubrió las otras 7 tablas) y del estampado 84.
+**Ninguna auditoría manual lo había visto — lo detectó el shadow en su primera semana midiendo.**
+Es exactamente el caso de uso por el que se construyó (filosofía notify_only aplicada a RLS).
+
+**MIG 88 aplicada (dale de Nico, 3-jul noche):** (a) backfill idempotente 2.927 → `d162fbc2` con
+`session_replication_role='replica'` (sin tormenta de `customer_events`/retención/updated_at —
+patrón que el propio CONTEXT-PACK reservaba para backfills de customers) · (b) estampado fail-soft
+`trg_stamp_business_id` BEFORE INSERT (1º claim de la request — jwt/header, misma extracción que el
+shadow —, 2º singleton+WARNING; el shadow es AFTER → siempre ve la fila estampada) · (c) verificado:
+**0 NULLs / 2.927**, trigger instalado, smokes con y sin claim OK (single-tenant: ambos caminos
+convergen — la distinción se vuelve observable recién con el 2º merchant) y **simulación del
+canario: el customer que flageó anoche, actualizado con claim → 0 violaciones nuevas.** Sin la (b),
+los NULL se re-acumulaban con cada cliente nuevo y el backfill era maquillaje — verificado ANTES de
+aplicar que nada más estampaba customers.
+
 Verificación post-ventana (3-jul 11:10 ART): **0 de 3 piezas ejecutadas** — ingest-location sigue en
 v2 del 20-jun sin headers · Caja `main` sigue en `25fe6ee` (branch `f0/headers-caja` sin mergear) ·
 mig 87 sin aplicar (origin NULL = 850, sin tabla backup). Las tareas locales `4a18af3d`/`9ce0ae6f`
