@@ -2277,6 +2277,20 @@
     _z2Redraw();
     _z2RenderList();
     _z2SyncUI();
+
+    // Encuadre: en desktop el panel es sidebar izquierda (380px, CSS @media) → los anillos se
+    // centran en el área visible a la derecha (paddingTopLeft compensa la columna). Mobile: normal.
+    try {
+      const maxR = Math.max(..._z2.rings.map(r => r.radius), 500);
+      const dLat = maxR / 111320;
+      const dLng = maxR / (111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180));
+      const bounds = L.latLngBounds(
+        [LOCAL_7TRES7[0] - dLat, LOCAL_7TRES7[1] - dLng],
+        [LOCAL_7TRES7[0] + dLat, LOCAL_7TRES7[1] + dLng]);
+      const desktop = window.innerWidth >= 768;
+      _map.fitBounds(bounds, { paddingTopLeft: desktop ? [400, 20] : [20, 20], paddingBottomRight: [20, 20] });
+      setTimeout(() => _map && _map.invalidateSize(), 150);
+    } catch (_) {}
   }
 
   function _z2GenRings(existing) {

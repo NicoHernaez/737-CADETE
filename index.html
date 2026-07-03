@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-03-v101">
+    <meta name="build-id" content="2026-07-03-v102">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -374,6 +374,22 @@
             padding: 1px 5px !important;
             border-radius: 4px !important;
             box-shadow: none !important;
+        }
+
+        /* Editor Zonas V2: en desktop es SIDEBAR izquierda fija (spec) — la página entera entra
+           sin scroll; si la lista de anillos excede el alto, scrollea ELLA (overflow interno).
+           En mobile (<768px) se apila vertical como panel normal. El :not(.hidden) es clave:
+           sin él, display:flex le ganaría al .hidden de Tailwind y quedaría siempre visible. */
+        @media (min-width: 768px) {
+            #enc-mode-zonas2:not(.hidden) {
+                position: absolute; left: 0; top: 90px; bottom: 0; width: 380px; z-index: 450;
+                background: rgba(10,10,15,0.97); border-right: 1px solid rgba(255,255,255,0.1);
+                display: flex; flex-direction: column; gap: .5rem;
+                overflow: hidden; padding: .75rem;
+            }
+            #enc-mode-zonas2:not(.hidden) #z2-ring-list {
+                flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto;
+            }
         }
     </style>
 </head>
@@ -867,16 +883,15 @@
 
                 <!-- Mode 4: Zonas V2 (la FÓRMULA genera los anillos) — spec docs/SPEC-EDITOR-ZONAS-V2.md.
                      Branch f0/editor-zonas-v2: convive con el editor Zonas actual, NO reemplaza nada. -->
+                <!-- Desktop: SIDEBAR izquierda fija (CSS @media arriba) — columna: modo → campos →
+                     +Anillo → lista (scroll interno) → $500 → Extras → Guardar. Mobile: se apila. -->
                 <div id="enc-mode-zonas2" class="hidden enc-zone-panel">
-                    <div class="flex items-center gap-2 mb-2 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <span id="z2-mode-badge" class="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">ƒ Fórmula</span>
                         <button id="z2-back-to-formula" class="hidden text-xs px-2 py-1 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30">↺ Volver a fórmula</button>
-                        <span class="text-xs text-slate-500">En <b>Fórmula</b> mandan los 4 campos de arriba; en <b>Manual</b> editás cada anillo abajo (tipeando el número o arrastrando el puntito del borde). El centro es siempre el local.</span>
-                        <span class="flex-1"></span>
-                        <span class="text-xs text-slate-500" title="Costo de plataforma por envío — transparencia de costos">Cadete OK: <span class="text-slate-300 font-semibold">$500/envío</span></span>
-                        <button id="z2-save" disabled class="text-xs px-4 py-1.5 rounded font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed">💾 Guardar cambios</button>
                     </div>
-                    <div id="z2-formula-fields" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
+                    <span class="text-xs text-slate-500 block">En <b>Fórmula</b> mandan los 4 campos; en <b>Manual</b> editás cada anillo (tipeando o arrastrando el puntito del borde). El centro es siempre el local.</span>
+                    <div id="z2-formula-fields" class="grid grid-cols-2 gap-2">
                         <label class="block p-2 rounded-lg bg-white/5 border border-white/10">
                             <span class="text-[10px] uppercase tracking-wide text-slate-500 block">Precio base</span>
                             <div class="flex items-baseline gap-1"><span class="text-slate-400 text-sm">$</span>
@@ -898,16 +913,14 @@
                             <input type="number" id="z2-inc" value="500" min="0" step="100" class="input-dark w-full bg-transparent border-0 p-0 text-lg font-bold text-white focus:ring-0"></div>
                         </label>
                     </div>
-                    <div class="flex gap-2 items-start">
-                        <div id="z2-ring-list" class="flex-1 space-y-1 max-h-32 overflow-y-auto"></div>
-                        <div class="w-44 shrink-0 space-y-1.5">
-                            <button id="z2-add-ring" class="w-full text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">+ Anillo</button>
-                            <div class="p-2 rounded-lg bg-white/[0.03] border border-white/5 opacity-40 cursor-not-allowed select-none" title="Se activa con la Fase 6 del roadmap">
-                                <div class="text-xs text-slate-400 font-semibold">🧰 Extras — próximamente</div>
-                                <div class="text-[10px] text-slate-600 leading-tight mt-0.5">mandados · espera · manejo de efectivo</div>
-                            </div>
-                        </div>
+                    <button id="z2-add-ring" class="w-full text-xs px-3 py-1.5 rounded bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-semibold">+ Anillo</button>
+                    <div id="z2-ring-list" class="space-y-1 max-h-40 overflow-y-auto"></div>
+                    <div class="text-xs text-slate-500 text-right" title="Costo de plataforma por envío — transparencia de costos">Cadete OK: <span class="text-slate-300 font-semibold">$500/envío</span></div>
+                    <div class="p-2 rounded-lg bg-white/[0.03] border border-white/5 opacity-40 cursor-not-allowed select-none" title="Se activa con la Fase 6 del roadmap">
+                        <div class="text-xs text-slate-400 font-semibold">🧰 Extras — próximamente</div>
+                        <div class="text-[10px] text-slate-600 leading-tight mt-0.5">mandados · espera · manejo de efectivo</div>
                     </div>
+                    <button id="z2-save" disabled class="w-full text-sm px-4 py-2 rounded font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed">💾 Guardar cambios</button>
                 </div>
             </div>
 
