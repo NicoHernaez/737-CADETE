@@ -161,6 +161,33 @@ Se re-ejecutó TODO el 3-jul por la tarde, partido por riesgo, con dales de Nico
 - **Editor v2:** Voyager + fill 0.02 confirmados en branch (`bb44b1c`); el centro del editor es
   la constante correcta. Branch `f0/editor-zonas-v2` esperando decisión de merge de Nico.
 
+---
+
+# ADDENDUM 2026-07-03 NOCHE — LOS 3 DALES EJECUTADOS
+
+1. ✅ **EDITOR V2 EN PRODUCCIÓN (v100)** — Nico probó el drag con dedo y dio dale. Antes del push
+   se completó el reporte "no puedo modificar": la edición era vía `prompt()` (bloqueado en
+   PWA/celular) → **inputs numéricos inline por anillo** (radio y precio): tipear previsualiza en
+   vivo sin perder foco, Enter/blur commitea con redondeo 50 m + clamp anti-cruce (borde rojo +
+   tooltip con los límites) + manual automático. Hint de modos en la UI ("en Fórmula mandan los 4
+   campos; en Manual editás cada anillo"). Los campos de fórmula apagados en Manual = diseño, no
+   bug. Caso de uso validado punta a punta en harness: Zona 2 → 1400 m/$3.800 tipeando (con el
+   anti-cruce frenando primero contra Zona 1 en 1500 → se achica Z1 y entra). Merge `fa98e82`,
+   **bump sw v99→v100 + build-id `2026-07-03-v100`**, canario: build live, editor Zonas VIEJO
+   intacto conviviendo con el sub-modo nuevo. Nico: hard refresh en el panel.
+2. ✅ **CENTRO ZONA 1 NORMALIZADO** — UPDATE 1 fila: center `[-35.660574, -63.755207]` (corrido
+   ~117 m oeste) → `[-35.6606454, -63.7539181]` (local). **Sin análisis retroactivo — decisión
+   explícita de Nico: corrige hacia adelante, el pasado no se toca.** Verificación post-fix con
+   `match_zone_by_coords` en la franja: este 1400 m→Z1 · este 1600 m→Z2 · oeste 1400 m→Z1 ·
+   oeste 1600 m→Z2. Coherente ambos lados. Rollback: el valor viejo quedó en el SQL del UPDATE.
+3. ✅ **CUENTA SUPLENTE DESACTIVADA** (`86c56c1a`, tel 2302649797) — pre-check limpio: 0 pedidos
+   activos, 0 entregas sin cierre (último cierre 27-jun); `is_active=false` + `driver_status=
+   offline` (flag fantasma apagado de paso). **Se reactiva a mano si hace falta para pruebas:**
+   `UPDATE staff SET is_active=true WHERE id='86c56c1a-c6e6-4dd2-95a5-5af77ef3a807';`
+
+**Pendiente de la noche:** lectura de contadores `sin_claim` de Caja (orders/print_jobs/customers)
+con el tráfico real del servicio post-F5 — deben quedar planchados. Timer armado.
+
 Verificación post-ventana (3-jul 11:10 ART): **0 de 3 piezas ejecutadas** — ingest-location sigue en
 v2 del 20-jun sin headers · Caja `main` sigue en `25fe6ee` (branch `f0/headers-caja` sin mergear) ·
 mig 87 sin aplicar (origin NULL = 850, sin tabla backup). Las tareas locales `4a18af3d`/`9ce0ae6f`
