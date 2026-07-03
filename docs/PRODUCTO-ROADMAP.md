@@ -112,8 +112,10 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 ## Modelo comercial (registrado 3-jul-2026 — HIPÓTESIS a validar con los primeros 2-3 clientes)
 
 - **Trial gratis con fecha visible** (el negocio sabe desde el día uno cuándo termina).
-- **$500 por entrega, sin mensualidad**, con **techo mensual a definir** (cap que vuelve el costo
-  predecible para el negocio de volumen).
+- **$500 por envío, punto. Sin mensualidad y SIN TOPE mensual** (ajuste Nico 3-jul: se descartó el
+  techo). Racional: el costo viaja DENTRO de cada envío y escala con las ventas del negocio (~1,8%
+  constante del ticket) — la simpleza del mensaje vale más que el seguro anti-susto. **Descuento por
+  volumen: se negocia caso por caso si algún día un grande lo pide — no se diseña de antemano.**
 - **El cadete NO paga NUNCA** — regla permanente, no promoción de lanzamiento. El cadete es el motor
   de adquisición (ver tesis del 1-pager): cobrarle mataría el círculo.
 - **Marketplace (Sprint 10+): se cobra al negocio** (~$800-1.000 por entrega conseguida vía
@@ -124,6 +126,9 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
   Online/impresión), **nunca comisión porcentual** sobre el ticket — la comisión % es el modelo de
   las apps grandes que este producto viene a NO ser, y subirla después destruye la confianza que lo
   diferencia.
+- 📋 **Material comercial PENDIENTE: "cuadro comparativo por pedido"** — PedidosYa 18-33% del ticket
+  vs Cadete OK $500 fijo, calculado sobre tickets reales. Versión imprimible/mostrable para la
+  carpeta de venta del **segundo cliente**. Referenciado en el 1-pager.
 
 ## Orden recomendado (desbloqueo / costo de validar / riesgo)
 1. F0 núcleo (D) — desbloquea todo.

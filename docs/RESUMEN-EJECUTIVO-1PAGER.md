@@ -52,11 +52,13 @@ El que vive del reparto sirviendo a varios negocios, sin relación de dependenci
 
 ## ¿Cómo gana plata? (hipótesis de pricing, a validar con los primeros clientes)
 
-Prueba gratis con fecha clara, y después **$500 por entrega, sin abono mensual** (con un techo
-mensual para que el costo sea predecible). **El cadete no paga nunca** — es quien trae negocios
-nuevos, cobrarle mataría el círculo. El consumidor final jamás ve a Cadete OK: se le cobra al
-negocio, la relación con su cliente no se toca. Y una regla fija: **nunca comisión porcentual**
-sobre la venta — el precio bajo y predecible es exactamente lo que las apps grandes no ofrecen.
+Prueba gratis con fecha clara, y después **$500 por envío, punto** — sin abono mensual, sin tope,
+sin letra chica. El costo viaja adentro de cada envío y acompaña las ventas del negocio (~1,8% del
+ticket, constante). **El cadete no paga nunca** — es quien trae negocios nuevos, cobrarle mataría
+el círculo. El consumidor final jamás ve a Cadete OK: se le cobra al negocio, la relación con su
+cliente no se toca. Y una regla fija: **nunca comisión porcentual** sobre la venta — las apps
+grandes cobran 18-33% del ticket; acá son $500 fijos (hay un cuadro comparativo por pedido, sobre
+tickets reales, pendiente para la carpeta de venta).
 
 ## El blanco comercial (en orden)
 
