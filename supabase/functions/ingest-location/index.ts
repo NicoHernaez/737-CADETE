@@ -13,6 +13,20 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
+// ── Etapa 1 multi-tenant (F0): headers de observabilidad para el RLS shadow ──
+// x-app identifica esta edge en v_rls_shadow_daily; x-business-id es el claim de tenant
+// del CADETE, resuelto del MISMO select de staff que ya validaba (cero queries extra).
+// El trigger 84 estampa business_id server-side igual; acá va explícito en la fila Y en el
+// header → claim == fila = escritura sana, el contador sin_claim de delivery_locations se
+// apaga (y la cascada trg_sync_staff_last_location hereda la misma request → también).
+// En fail-open (staff check caído) se inserta con x-app pero SIN claim — el contador lo
+// mide, que es exactamente para lo que está. TODO etapa 2: token por cadete + JWT.
+const sbInsert = (bid: string | null) => createClient(
+  Deno.env.get('SUPABASE_URL')!,
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  { global: { headers: { 'x-app': 'edge:ingest-location', ...(bid ? { 'x-business-id': bid } : {}) } } },
+);
+
 const json = (obj: unknown, status: number) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -63,8 +77,9 @@ Deno.serve(async (req) => {
   // endurecer de verdad (token por cadete) antes de multi-tenant.
   const ids = [...new Set(rows.map((r) => r.driver_id))]; // UNA query por POST, no por fila
   let accepted = rows;
+  const bizByDriver = new Map<string, string | null>();
   const { data: validStaff, error: sErr } = await sb.from('staff')
-    .select('id').in('id', ids).eq('is_active', true).ilike('role', 'cadete');
+    .select('id, business_id').in('id', ids).eq('is_active', true).ilike('role', 'cadete');
   if (sErr) {
     // FAIL-OPEN ante error TÉCNICO (red/timeout) consultando staff: NO descartar puntos
     // legítimos en silencio — ese es el modo de falla (400 mudo) que nos costó toda esta
@@ -73,11 +88,26 @@ Deno.serve(async (req) => {
   } else {
     // FAIL-CLOSED solo para driver_id CONFIRMADO inexistente/inactivo (no es cadete activo).
     const okIds = new Set((validStaff ?? []).map((s) => s.id));
+    for (const s of (validStaff ?? [])) bizByDriver.set(s.id as string, (s as any).business_id ?? null);
     accepted = rows.filter((r) => okIds.has(r.driver_id));
     if (!accepted.length) return json({ error: 'driver_id no es un cadete activo', got: body }, 403);
+    // Estampado explícito del tenant en la fila (además del trigger 84 server-side).
+    for (const r of accepted) r.business_id = bizByDriver.get(r.driver_id as string) ?? null;
   }
 
-  const { error } = await sb.from('delivery_locations').insert(accepted);
-  if (error) return json({ error: error.message, rows: accepted }, 400);
-  return json({ inserted: accepted.length, ...(sErr ? { staff_check: 'skipped (technical error)' } : {}) }, 201);
+  // Insert agrupado por tenant → cada grupo va con SU claim en el header (hoy: 1 solo grupo).
+  // En fail-open bizByDriver está vacío → un solo grupo null → x-app sin claim (medido por el shadow).
+  const groups = new Map<string | null, Record<string, unknown>[]>();
+  for (const r of accepted) {
+    const bid = (r.business_id as string | undefined) ?? null;
+    if (!groups.has(bid)) groups.set(bid, []);
+    groups.get(bid)!.push(r);
+  }
+  let inserted = 0;
+  for (const [bid, groupRows] of groups) {
+    const { error } = await sbInsert(bid).from('delivery_locations').insert(groupRows);
+    if (error) return json({ error: error.message, rows: groupRows }, 400);
+    inserted += groupRows.length;
+  }
+  return json({ inserted, ...(sErr ? { staff_check: 'skipped (technical error)' } : {}) }, 201);
 });
