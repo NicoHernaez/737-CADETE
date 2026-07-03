@@ -34,8 +34,19 @@ function calcCost(u: any): number {
   return (u.input_tokens * PRICE_INPUT / 1e6) + (u.output_tokens * PRICE_OUTPUT / 1e6) +
          (cw * PRICE_CACHE_WRITE / 1e6) + (cr * PRICE_CACHE_READ / 1e6);
 }
+// CORS (fix 3-jul-2026): este edge no tenía manejo CORS — el preflight del browser fallaba SIEMPRE
+// (el "Resolver ahora" del panel nunca pudo invocarlo). REGLA 4 de CLAUDE.md: headers custom del
+// cliente (x-encargado-id/x-app/x-business-id) deben estar en el allow-list. El spread en jsonRes
+// es parte del fix: sin Allow-Origin en la respuesta real, el preflight pasa pero el browser
+// bloquea la lectura. NADA más de este edge se toca (pipeline Claude API).
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id",
+};
+
 function jsonRes(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
 async function loadBusiness(supabase: any) {
@@ -153,6 +164,7 @@ function buildUserPrompt(order: any, history: any[], fleet: any[], biz: any): st
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return jsonRes({ error: "Method not allowed" }, 405);
   let body: { order_id?: string; source?: string };
   try { body = await req.json(); } catch { return jsonRes({ error: "Body inválido" }, 400); }

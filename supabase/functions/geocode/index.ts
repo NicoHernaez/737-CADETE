@@ -28,8 +28,11 @@ import { parseGpAddress } from "./gp-address-parser.ts";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  // REGLA: si un cliente suma un header custom, este allow-list se amplía en el MISMO commit.
+  // (3-jul-2026: x-encargado-id/x-app/x-business-id faltaban → el preflight del browser rechazaba
+  // → el set_manual del pin nunca llegó desde el panel: "Failed to send a request..." 6/6.)
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id",
 };
 
 const DEFAULT_CITY = "General Pico, La Pampa, Argentina";

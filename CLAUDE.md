@@ -180,6 +180,31 @@ USING (
 **Aplicado en:** `Migration 50` (policy `vespa_questions_anon_answer` + trigger `fn_vespa_capture_corrections`).
 **Va a aplicar en:** Sprint 6 multi-tenant (lectura de `x-merchant-id`), cualquier futura policy/trigger que lea headers HTTP.
 
+### REGLA 4 — Headers custom en el cliente ⇒ ampliar el allow-list CORS de los edges EN EL MISMO COMMIT
+
+**3 jul 2026 (root cause del pin que nunca persistía `manual_pin`).**
+
+Todo header custom que se agregue a un cliente Supabase del browser (`global.headers` o fetch wrapper)
+viaja también en los `functions.invoke()` de ese cliente. El browser hace **preflight CORS** (OPTIONS
+con `Access-Control-Request-Headers`) y si el edge no lista esos headers en su
+`Access-Control-Allow-Headers`, **el fetch nunca sale**: supabase-js lo reporta como
+`Failed to send a request to the Edge Function` — parece caída de red, es CORS.
+
+- **Regla:** el commit que agrega un header custom al cliente DEBE ampliar el allow-list de TODOS los
+  edges que ese cliente invoca (y redeployarlos). Revisar con `grep functions.invoke` qué edges toca.
+- **Caso real:** `x-encargado-id` (mayo, dbEncargado) y `x-app`/`x-business-id` (v99) nunca se
+  reflejaron en `geocode`/`routes-eta`/`snap-to-road` → el `set_manual` del pin falló 6/6 la noche
+  2/3-jul (y silenciosamente desde el 28-jun); breadcrumb y ETA degradaban callados. Fix 3-jul:
+  allow-list ampliado en los 3 edges.
+- PostgREST (REST/RPC) **no** tiene este problema (su CORS refleja los headers pedidos) — por eso el
+  RPC del pin andaba y el edge no. No inferir de "el RPC anda" que "el edge anda".
+- Server-side (curl, service-role, pg_cron) tampoco lo tiene — CORS es solo browser. Un smoke por
+  curl NO valida el camino browser: validar con preflight OPTIONS real o desde la UI.
+- **Corolario de auditoría:** al modificar un cliente Supabase compartido, listar TODOS sus
+  consumidores (grep de imports/usos, incluidos los `functions.invoke`) como parte del diff — el
+  radio de impacto es la lista de llamadores, no el archivo tocado. (v99 tocó el cliente y nadie
+  miró los 4 edges que lo reciben: geocode, routes-eta, snap-to-road, vespa-resolve.)
+
 ## Fixes registrados
 
 ### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)
