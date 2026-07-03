@@ -119,6 +119,48 @@ Objetivo: que `v_rls_shadow_daily` pase de `(sin header x-app)`/`sin_claim` a ap
 
 ## ⚠️ VENTANA 3-JUL: LA CADENA NO CORRIÓ (verificado 11:10 ART)
 
+La sesión del 2-jul con las tareas agendadas murió; 0 de 3 piezas ejecutadas a las 11:10.
+Se re-ejecutó TODO el 3-jul por la tarde, partido por riesgo, con dales de Nico (abajo).
+
+---
+
+# ADDENDUM 2026-07-03 TARDE — RUNBOOK EJECUTADO COMPLETO
+
+- ✅ **MIG 87 aplicada ~12:45 ART** — gate re-corrido VERDE (delete set 97, solo zones, 0
+  coords_effect, 4 address_format intactas, origin NULL 850 exacto). Verificación: sin_origin 0 ·
+  backup 97 · total 894→797 · shadow 0 hits. Backup `_mig87_zones_noise_backup` vivo para rollback.
+- ✅ **Fix CORS 4 edges deployado ~12:20 ART** (geocode v11 / routes-eta v7 / snap-to-road v7 /
+  vespa-resolve v4, commit `f85bba6`) → **PIN CERRADO** (cadena 4/4: RPC+Vespa/merchant_id de los
+  6 drags reales de la noche 2/3-jul + recupero de las 4 direcciones al cache = 6 filas
+  `manual_pin` + protección force_refresh verificada + validación browser-real 5/5 desde el
+  origen de la app). Restaurados de paso: geocoding L2 del cadete (caía a Nominatim desde v99),
+  Ordenar viajes, breadcrumb del panel (roto desde mayo), botón Resolver ahora de Vespa (nunca
+  había podido pasar un preflight). REGLA 4 nueva en CLAUDE.md.
+- ✅ **DRY-RUN mediodía: COINCIDE 14/14** (`docs/DRYRUN-MEDIODIA-2026-07-03.md`) → **cron
+  `auto-close-mediodia` APLICADO** (jobid 10, `30 18 * * *` UTC = 15:30 ART). Primer disparo
+  real: 4-jul (hoy las 15:30 ya habían pasado al crearlo — el cierre de hoy va manual). Caveat
+  del reporte: muestra chica (1 pedido cash sin zona) — mirar los primeros cierres reales con
+  zonas/pagos mixtos antes de confiar ciegamente.
+- ✅ **INGEST-LOCATION v3** (merge `2b56548` + deploy): claim `x-app`/`x-business-id` +
+  `business_id` explícito por fila, agrupado por tenant, fail-open intacto. Smoke: 400 ✅ · 403
+  driver inexistente ✅ · accept con estampado ✅ (2 puntos de prueba borrados). **Tráfico real
+  verificado:** Manuel posteando por v3, filas estampadas, contador `sin_claim` de
+  delivery_locations **PLANCHADO** (1886, cero incrementos con puntos fluyendo). Hallazgo
+  colateral: la cuenta "suplente" sigue `is_active=true` en staff (calló por desuso, nunca se
+  desactivó) — decidir si desactivarla.
+- ✅ **CAJA mergeada y deployada** (`2472e40` en 7Tres7-Caja): fetch wrapper `x-app` + claim
+  post-login (staff.business_id → fallback business_config, sin hardcode). Canario estático OK
+  (prod sirve el código nuevo). **Validación viva = servicio de esta noche post-F5 de Nico en
+  las PCs** (los contadores sin_claim de orders/print_jobs/customers deben plancharse).
+- 🔴 **HALLAZGO (verificación crítica del centro, editor v2): la ZONA 1 de prod tiene el centro
+  corrido ~117 m al oeste** (`-35.660574, -63.755207` vs local `-35.6606454, -63.7539181`).
+  Zonas 0/2/3/4, Caja y el editor usan el centro correcto; el RPC `match_zone_by_coords` usa el
+  centro de cada fila → la franja límite Z1/Z2 se zonifica mal hacia ambos lados desde que esa
+  zona existe. **Fix = UPDATE de 1 fila, GATED a dale de Nico** (mueve la zonificación del borde
+  → toca plata). El save del editor v2 preserva centros existentes (no pisa en silencio).
+- **Editor v2:** Voyager + fill 0.02 confirmados en branch (`bb44b1c`); el centro del editor es
+  la constante correcta. Branch `f0/editor-zonas-v2` esperando decisión de merge de Nico.
+
 Verificación post-ventana (3-jul 11:10 ART): **0 de 3 piezas ejecutadas** — ingest-location sigue en
 v2 del 20-jun sin headers · Caja `main` sigue en `25fe6ee` (branch `f0/headers-caja` sin mergear) ·
 mig 87 sin aplicar (origin NULL = 850, sin tabla backup). Las tareas locales `4a18af3d`/`9ce0ae6f`
