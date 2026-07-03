@@ -127,8 +127,9 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
   las apps grandes que este producto viene a NO ser, y subirla después destruye la confianza que lo
   diferencia.
 - 📋 **Material comercial PENDIENTE: "cuadro comparativo por pedido"** — PedidosYa 18-33% del ticket
-  vs Cadete OK $500 fijo, calculado sobre tickets reales. Versión imprimible/mostrable para la
-  carpeta de venta del **segundo cliente**. Referenciado en el 1-pager.
+  vs Cadete OK $500 fijo, calculado sobre el ticket real (~$28.000 → PedidosYa $5.000-9.200 vs $500
+  = ~1,8%). Versión imprimible/mostrable para la carpeta de venta del **segundo cliente**.
+  Referenciado en el 1-pager.
 
 ## Orden recomendado (desbloqueo / costo de validar / riesgo)
 1. F0 núcleo (D) — desbloquea todo.
