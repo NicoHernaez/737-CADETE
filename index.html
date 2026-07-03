@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-03-v102">
+    <meta name="build-id" content="2026-07-03-v103">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -382,7 +382,9 @@
            sin él, display:flex le ganaría al .hidden de Tailwind y quedaría siempre visible. */
         @media (min-width: 768px) {
             #enc-mode-zonas2:not(.hidden) {
-                position: absolute; left: 0; top: 90px; bottom: 0; width: 380px; z-index: 450;
+                /* z-index 1001: por encima de los controles de Leaflet (1000) para que el
+                   zoom +/− del rincón superior izquierdo no se filtre sobre la columna. */
+                position: absolute; left: 0; top: 90px; bottom: 0; width: 380px; z-index: 1001;
                 background: rgba(10,10,15,0.97); border-right: 1px solid rgba(255,255,255,0.1);
                 display: flex; flex-direction: column; gap: .5rem;
                 overflow: hidden; padding: .75rem;
