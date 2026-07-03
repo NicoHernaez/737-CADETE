@@ -32,6 +32,7 @@
   // Layers
   let _planoOverlay = null;
   let _planoBounds = null;
+  let _baseLayers = null;   // bases de tiles del control (zonas2 conmuta a 'Claro' y restaura)
   let _fleetMarkers = {};
   let _fleetDestMarkers = []; // destination markers (orders)
   let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
@@ -124,8 +125,14 @@
     const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
       maxZoom: 19
     });
+    // Claro (CartoDB Positron): base limpia para el editor v2 — los anillos de colores y los
+    // precios flotantes contrastan fuerte. Tema por mapa: Fleet/Intel siguen con su base.
+    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19
+    });
     gmaps.addTo(_map);
-    L.control.layers({ 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark }, null, { position: 'topright' }).addTo(_map);
+    _baseLayers = { 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark, 'Claro': positron };
+    L.control.layers(_baseLayers, null, { position: 'topright' }).addTo(_map);
 
     // Pin del local 7Tres7
     const localIcon = L.divIcon({
@@ -168,6 +175,8 @@
     _drawnItems.clearLayers();
     _clearEditorLayers();
     _z2ClearLayers();
+    // Al salir del tab Editor, restaurar la base de tiles si zonas2 la cambió a Claro
+    if (_mapModeCleanup) { _mapModeCleanup(); _mapModeCleanup = null; }
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
@@ -2228,7 +2237,18 @@
   }
 
   function _initZonas2Mode() {
-    _showPlano(0.15);
+    // SIN plano-gp.png acá (decisión 3-jul): la capa histórica de Pico es decorativa (cero
+    // referencias funcionales) y ensucia la lectura de los anillos. Vive en Mapa/Zonas/Barrios.
+    // Base CLARA (Positron) mientras dure el sub-modo; al salir se restaura la anterior.
+    if (_baseLayers) {
+      const claro = _baseLayers['Claro'];
+      const prev = Object.values(_baseLayers).find(l => l !== claro && _map.hasLayer(l)) || null;
+      if (prev) _map.removeLayer(prev);
+      if (!_map.hasLayer(claro)) claro.addTo(_map);
+      _mapModeCleanup = () => {
+        if (prev && _map.hasLayer(claro)) { _map.removeLayer(claro); prev.addTo(_map); }
+      };
+    }
     const ls = _z2LoadFormulaLS();
     const base = ls?.base ?? Z2_DEFAULTS.base;
     const circles = _zones.filter(z => z.polygon?.type === 'circle')
