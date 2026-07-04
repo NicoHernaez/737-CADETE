@@ -275,7 +275,7 @@
   // Solo dispara en 'dragend' (al soltar), NUNCA durante el drag. Confirma con la distancia movida;
   // si cancela, el pin vuelve a su lugar. Al confirmar: RPC correct_delivery_pin (destino + zona por
   // turno + Vespa) y LUEGO edge geocode set_manual (reuse por dirección). Si el RPC falla, no llama al edge.
-  function _attachPinDrag(marker, order) {
+  function _attachPinDrag(marker, order, onSaved) {
     let orig = marker.getLatLng();
     marker.on('dragstart', () => { orig = marker.getLatLng(); });
     marker.on('dragend', async () => {
@@ -285,7 +285,8 @@
       const ok = window.confirm(`¿Mover el destino de #${order.order_number} a este punto? (${dist} metros)`);
       if (!ok) { marker.setLatLng(orig); return; } // cancela → el pin vuelve a su lugar
       const saved = await _savePinCorrection(order, p.lat, p.lng);
-      if (saved) { orig = p; } else { marker.setLatLng(orig); } // si falló, revertir el pin
+      if (saved) { orig = p; if (onSaved) { try { onSaved(); } catch(_){} } }
+      else { marker.setLatLng(orig); } // si falló, revertir el pin
     });
   }
 
@@ -336,6 +337,120 @@
       _showToast('Error: ' + (e?.message || e));
       return false;
     }
+  }
+
+  // ── DETECTOR DE PIN SOSPECHOSO (mig 91, spec docs/DETECTOR-PIN-SOSPECHOSO.md) ──
+  // Lista read-only desde v_pines_sospechosos (parada real del cadete lejos del pin
+  // geocodeado). "Corregir en mapa" → tab Fleet con DOS marcadores: pin actual (ROJO,
+  // draggable = flujo v99 existente) y parada real (VERDE, con botón "usar esta posición").
+  // Al corregir (RPC correct_delivery_pin + edge set_manual vía _savePinCorrection) la
+  // fila desaparece sola de la vista en la próxima carga.
+  let _pinFixLayer = [];
+
+  function _clearPinFixLayer() {
+    _pinFixLayer.forEach(l => { try { _map.removeLayer(l); } catch(_){} });
+    _pinFixLayer = [];
+  }
+
+  async function _loadPinesSospechosos() {
+    const wrap = document.getElementById('intel-pines');
+    const list = document.getElementById('intel-pines-list');
+    if (!wrap || !list) return;
+    try {
+      const { data, error } = await _db.from('v_pines_sospechosos').select('*').limit(50);
+      if (error) throw error;
+      const rows = data || [];
+      if (!rows.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+      wrap.classList.remove('hidden');
+      const cnt = document.getElementById('intel-pines-count');
+      if (cnt) cnt.textContent = rows.length;
+      list.innerHTML = rows.map((r, i) => {
+        const fecha = r.last_delivered_at
+          ? new Date(r.last_delivered_at).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
+          : '';
+        const badge = r.ya_corregida
+          ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-500/25 text-purple-300" title="Ya se corrigió el pin de esta dirección antes y volvió a dar lejos: puede ser un cliente que recibe en otro lado — no re-corregir a ciegas">ya corregida antes</span>'
+          : '';
+        return `<div class="rounded bg-white/5 px-2 py-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-semibold text-white truncate" style="max-width:230px" title="${_esc(r.direccion)}">${_esc(r.direccion)}</span>
+            ${badge}
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-1">
+            <span class="text-[11px] text-slate-400">${r.veces}× · peor ${Number(r.peor_dist_m).toLocaleString('es-AR')} m · último #${r.last_order_number} (${fecha})</span>
+            <button data-pin-fix="${i}" class="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 font-semibold whitespace-nowrap">🗺️ Corregir</button>
+          </div>
+        </div>`;
+      }).join('');
+      list.querySelectorAll('[data-pin-fix]').forEach(btn => {
+        btn.onclick = () => _openPinFix(rows[parseInt(btn.dataset.pinFix, 10)]);
+      });
+    } catch (e) {
+      console.error('[pines-sospechosos]', e);
+      wrap.classList.add('hidden');
+    }
+  }
+
+  function _openPinFix(r) {
+    // orderLike con lo que _savePinCorrection/_attachPinDrag necesitan (id, número, dirección, driver)
+    const orderLike = {
+      id: r.last_order_id,
+      order_number: r.last_order_number,
+      delivery_address: r.direccion,
+      driver_id: r.last_driver_id
+    };
+    const pin = [parseFloat(r.pin_lat), parseFloat(r.pin_lng)];
+    const stop = [parseFloat(r.stop_lat), parseFloat(r.stop_lng)];
+    if (!isFinite(pin[0]) || !isFinite(stop[0])) { _showToast('Fila sin coordenadas — recargá la lista'); return; }
+
+    _switchTab('fleet');
+    _clearPinFixLayer();
+
+    const onFixed = () => { _clearPinFixLayer(); _loadPinesSospechosos(); };
+
+    // Línea punteada pin actual → parada real (contexto visual de cuánto está corrido)
+    const line = L.polyline([pin, stop], { color: '#f59e0b', weight: 2, opacity: 0.7, dashArray: '6,6' }).addTo(_map);
+    _pinFixLayer.push(line);
+
+    // Pin ACTUAL (rojo, draggable → mismo flujo v99: confirm + RPC + edge set_manual)
+    const redIcon = L.divIcon({
+      className: '',
+      html: '<div style="display:flex;flex-direction:column;align-items:center"><div style="background:#ef4444;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 0 14px #ef444480,0 2px 6px rgba(0,0,0,0.4)">📍</div><div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #ef4444;margin-top:-2px"></div></div>',
+      iconSize: [30, 40], iconAnchor: [15, 40]
+    });
+    const red = L.marker(pin, { icon: redIcon, draggable: true, zIndexOffset: 2000 })
+      .bindPopup(`<b style="color:#ef4444">Pin actual</b> de #${orderLike.order_number}<br>${_esc(r.direccion)}<br><span style="opacity:0.7">Arrastralo al lugar correcto, o tocá el punto verde.</span>`)
+      .addTo(_map);
+    _attachPinDrag(red, orderLike, onFixed);
+    _pinFixLayer.push(red);
+
+    // Parada REAL del cadete (verde, sugerencia con botón "usar esta posición")
+    const greenIcon = L.divIcon({
+      className: '',
+      html: '<div style="background:#22c55e;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 0 14px #22c55e80,0 2px 6px rgba(0,0,0,0.4)">🛵</div>',
+      iconSize: [30, 30], iconAnchor: [15, 15]
+    });
+    const green = L.marker(stop, { icon: greenIcon, zIndexOffset: 1900 })
+      .bindPopup(`<b style="color:#22c55e">Parada real del cadete</b> (a ${Number(r.last_dist_m).toLocaleString('es-AR')} m del pin)<br>
+        <button id="pinfix-use" style="margin-top:6px;background:#22c55e;color:white;border:none;border-radius:6px;padding:5px 10px;font-weight:600;cursor:pointer">✅ Usar esta posición</button>
+        <button id="pinfix-cancel" style="margin-top:6px;margin-left:4px;background:transparent;color:#94a3b8;border:1px solid #334155;border-radius:6px;padding:5px 10px;cursor:pointer">Cancelar</button>`)
+      .addTo(_map);
+    green.on('popupopen', () => {
+      const useBtn = document.getElementById('pinfix-use');
+      const cancelBtn = document.getElementById('pinfix-cancel');
+      if (useBtn) useBtn.onclick = async () => {
+        green.closePopup();
+        const ok = window.confirm(`¿Corregir el pin de #${orderLike.order_number} a la parada real del cadete (${Number(r.last_dist_m).toLocaleString('es-AR')} m)?`);
+        if (!ok) return;
+        const saved = await _savePinCorrection(orderLike, stop[0], stop[1]);
+        if (saved) onFixed();
+      };
+      if (cancelBtn) cancelBtn.onclick = () => { green.closePopup(); _clearPinFixLayer(); };
+    });
+    _pinFixLayer.push(green);
+
+    try { _map.fitBounds(L.latLngBounds([pin, stop]), { padding: [60, 60], maxZoom: 17 }); } catch(_){}
+    setTimeout(() => { try { green.openPopup(); } catch(_){} }, 400);
   }
 
   // Trae TODAS las filas paginando de a 1000 (PostgREST topa cada request en
@@ -964,6 +1079,7 @@
 
     await _populateIntelFilters();
     await _loadIntelData();
+    _loadPinesSospechosos(); // detector de pin sospechoso (fire-and-forget, no bloquea el tab)
     _startBackgroundGeocoding();
   }
 
