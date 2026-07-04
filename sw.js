@@ -1,12 +1,12 @@
-const CACHE = '737-cadete-v106';
+const CACHE = '737-cadete-v107';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/manifest.json',
   '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js',
   '/assets/brand/logo-wordmark-80.png',
   '/assets/brand/logo-icon-192.png',
-  '/assets/brand/mascot-moto-7tres7-256.png',
-  '/assets/brand/mascot-helmet-256.png'
+  '/assets/brand/mascot-moto-v2.webp',
+  '/assets/brand/mascot-casco-v2.webp'
 ];
 
 self.addEventListener('install', e => {

@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-06-23** (wizard-honesto v91 + causa del kill-en-ruta de Manuel = TCL fuera del mapeo del wizard).
+> Última actualización: **2026-07-04** (evaluación 10x + quick wins visuales/UX v107 — marca v2, WhatsApp prellenado, timer urgencia, empty state dinámico, fantasma honesto).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v91 (sw.js + meta build-id — 23 jun 2026, wizard-honesto: el paso `pm` solo marca verde si la pantalla ABRIÓ).
+- **Build actual:** v107 (sw.js + meta build-id — 4 jul 2026, quick wins visuales/UX de la evaluación 10x).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,7 +222,61 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
-### Sesión 1 jul 2026 — Fix cap-1000 en el panel del encargado (auditoría ecosistema)
+### Sesión 4 jul 2026 — Evaluación 10x + quick wins visuales/UX (build/sw v107, SIN push — revisa el orquestador)
+
+**Contexto:** evaluación de producto estilo auditoría Brigada (repo + datos vivos) + implementación de
+SOLO quick wins de riesgo bajo. **Zonas prohibidas respetadas:** cero cambios en auto-entregado
+(telemetría notify_only corriendo), cron mediodía (debut hoy 15:30), zonas V2/editor/detector pin,
+GPS/APK, fechas/día-operativo.
+
+**Datos leídos (estado real):** 984 delivery entregados histórico, 384 en junio · flota REAL = Manuel
+74% de las entregas de junio (264) + Fernando (90); ale/Cami/Bauti inactivos de facto (≤2) · Cami
+`driver_status=online` FANTASMA desde el 11-may (flag localStorage) · 102 settlements · GPS vivo:
+16.583 pts en 7d · `geocode_queue`: 4 abiertos + 4 needs_review · Vespa: 42 lecciones activas, 0
+pendientes · `feedback`: **0 filas desde que existe el botón (v94)** · telemetría notify_only 27-jun→hoy:
+48 would_deliver / 23 aviso_sin_confirmar / 6 dudoso.
+**Contadores shadow noche 3-jul (pendiente de §3 del cierre anterior, LEÍDOS):** `delivery_locations`
+sin_claim PLANCHADO (1886 fijo el 3-jul, **0 hits el 4-jul** = ingest v3 con claim funcionando 🟢).
+`orders`/`customers`/`print_jobs` siguen sumando sin_claim (dia 4-jul UTC = noche 3-jul ART: orders 52,
+customers 32, print_jobs 77) — **no hay ninguna fila CON claim en los contadores** (el contador solo
+registra sin_claim), así que el veredicto Caja+claim necesita la lectura fina por hora/op que planeó el
+orquestador; lo esperable es que lo restante venga de Online/Mozo/print-server (sin headers aún) + F5
+pendiente de alguna pestaña Caja vieja.
+
+**Quick wins implementados (v107):**
+1. **Marca v2** — Nico dropeó 4 assets el 3-jul en la raíz (+ referencia `ej-potenciadorde APP.jpg`).
+   Movidos a `assets/brand/` (`mascot-moto-v2.webp` 896×1344, `mascot-casco-v2.webp`, `wordmark-v2.webp`,
+   `logo-pin-v2.webp` — VP8 opacos, sin alpha). Integrados: login + empty state (moto v2, fondo negro se
+   funde con #0a0a0f, border-radius) + modal "¡Turno cerrado!" (casco v2 en el círculo blanco,
+   object-fit:cover). Wordmark/pin v2 quedan versionados SIN cablear (el wordmark trae mucho padding
+   blanco → cablearlo pide crop CSS; decisión estética para Nico). Precache sw actualizado.
+2. **WhatsApp prellenado al cliente** (card del cadete): `wa.me?text=` "¡Hola! Soy el cadete de 7Tres7 🛵
+   Te llevo tu pedido #N." — el cadete no tipea nada. 1 línea, cero lógica.
+3. **Timer con urgencia visual** (card): ≥20 min naranja, ≥30 min rojo. Solo color.
+4. **Empty state dinámico**: si ya entregó hoy → "¡Todo entregado! 💪 Hoy hiciste N entregas." en vez
+   de "Sin pedidos asignados" (id nuevo `empty-state-title`).
+5. **"Online fantasma" honesto** (panel encargado, sidebar): el banner ámbar "GPS frío" solo muestra
+   staleness ≤24h (incidente real de hoy); >24h va a bloque gris informativo "online fantasma (estado
+   viejo) — sin señal hace Nd" sin CTA. Mata el banner-blindness de 2 meses del caso Cami. Display-only.
+6. **`_gpsDebug.build` deriva del meta build-id** (estaba hardcodeado 'v95' con la app en v106 — misma
+   clase de drift que causó el falso "v81 trabado" del GATE 1). Fix de raíz, no otro bump a mano.
+
+**Verificación:** node --check en encargado.js/sw.js + compile vm de los 2 bloques inline de index.html
+OK · 0 mojibake (`Ã`) en los 3 archivos (REGLA 5) · diff quirúrgico (80 líneas) · flujo del cadete sin
+cambios de lógica (login/loadOrders/settlement/geofence intactos).
+
+**Backlog 10x propuesto (prioridad, NO ejecutado — detalle en el reporte de la sesión):**
+- *Seguro ya:* wordmark v2 con crop (decisión estética Nico) · "Navegar" priorizando coords del pin
+  manual sobre texto (cierra el loop del pin, hablar con Nico: hoy navega por TEXTO siempre) ·
+  aviso/nudge del feedback (0 usos en 10 días = botón invisible) · onboard.html con marca v2.
+- *Gateado (post 10-jul / graduación):* graduación notify_only + recalibrar `max_gap_s`/`no_arrival` ·
+  detector pin (gate YA cumplido, falta dale) · segment-eval shadow · headers Mozo/Admin/Online +
+  print-server (etapa 1) · limpieza `gps_debug` cuando Transistorsoft quede confirmado.
+- *Apuesta grande (multi-tenant/SaaS):* rename `com.cadeteok.app` + licencia Transistorsoft · Fase 0
+  etapa 2 (doble-login) · onboarding operativo end-to-end de un merchant real · Plus fases 2-3 ·
+  cadete independiente como cliente primario (Fase 2 asociación) · landing cadeteok.com.
+
+
 
 El panel del encargado **subcontaba en silencio**: PostgREST topa cada request en **1000 filas** y varias
 lecturas traían filas para agregarlas en el front sin paginar. Afectados (todos arreglados con helper

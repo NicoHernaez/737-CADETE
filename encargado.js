@@ -2540,20 +2540,27 @@
       } catch (_) {}
 
       // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
-      const stale = cadetes.filter(c => {
+      const _gpsSecAgo = c => {
+        const at = gpsMap[c.id];
+        return at ? Math.floor((Date.now() - new Date(at).getTime()) / 1000) : 99999999;
+      };
+      const staleAll = cadetes.filter(c => {
         const st = statusMap[c.id];
         if (st !== 'online' && st !== 'busy') return false;
-        const at = gpsMap[c.id];
-        if (!at) return true;
-        const secAgo = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
-        return secAgo > 300;
+        return _gpsSecAgo(c) > 300;
       });
+      // Split honesto (v107): >24h sin señal NO es un incidente de GPS de hoy — es un
+      // "online fantasma" (driver_status pegado en localStorage; ej. Cami figuraba online
+      // desde mayo). Dejarlo en el banner ámbar todos los días = banner blindness.
+      // El fantasma va aparte, en gris, con la data honesta de hace cuánto no reporta.
+      const stale = staleAll.filter(c => _gpsSecAgo(c) <= 86400);
+      const ghosts = staleAll.filter(c => _gpsSecAgo(c) > 86400);
 
       // Warning: cadetes que SI reportan reciente pero con ubicacion imprecisa
       const coarse = cadetes.filter(c => {
         const st = statusMap[c.id];
         if (st !== 'online' && st !== 'busy') return false;
-        if (stale.includes(c)) return false; // ya cubierto por GPS frio
+        if (staleAll.includes(c)) return false; // ya cubierto por GPS frio / fantasma
         const acc = accuracyMap[c.id];
         return acc != null && acc > COARSE_M;
       });
@@ -2586,7 +2593,18 @@
           }).join('')}
         </div>` : '';
 
-      cadeteEl.innerHTML = avisoHtml + staleHtml + coarseHtml + cadetes.map(c => {
+      // "Online fantasma": informativo gris, sin CTA urgente (no es un incidente de hoy).
+      const ghostHtml = ghosts.length ? `
+        <div style="margin-bottom:8px;padding:6px 8px;background:rgba(148,163,184,0.08);border-left:3px solid #475569;border-radius:6px">
+          <div style="font-size:10px;font-weight:700;color:#94a3b8;margin-bottom:2px">🔘 Online fantasma (estado viejo, no está repartiendo)</div>
+          ${ghosts.map(c => {
+            const d = Math.floor(_gpsSecAgo(c) / 86400);
+            const hace = _gpsSecAgo(c) >= 99999999 ? 'nunca reportó GPS' : `sin señal hace ${d} día${d === 1 ? '' : 's'}`;
+            return `<div style="font-size:10px;color:#cbd5e1;padding:1px 0">${_esc(c.name)} · ${hace} — se corrige solo cuando reabra la app</div>`;
+          }).join('')}
+        </div>` : '';
+
+      cadeteEl.innerHTML = avisoHtml + staleHtml + coarseHtml + ghostHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;

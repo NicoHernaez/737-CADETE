@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-03-v106">
+    <meta name="build-id" content="2026-07-04-v107">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -404,9 +404,9 @@
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
         <div class="text-center mb-8">
-            <!-- Brand Cadete OK: mascot-moto con gradiente oscuro radial integrado al dark theme.
-                 Aspect ratio 2:3 (portrait), por eso width:160 height:240. -->
-            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:160px;height:240px;object-fit:contain;margin:0 auto 0.5rem;display:block">
+            <!-- Brand Cadete OK v2 (assets 3-jul de Nico): mascot 3D con fondo negro sólido que se
+                 integra al dark theme #0a0a0f. Aspect 2:3 (896x1344), border-radius para leerse como card. -->
+            <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:180px;height:auto;border-radius:1.5rem;margin:0 auto 0.75rem;display:block">
             <!-- Wordmark sobre pill blanco para contrastar el dark theme -->
             <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
                 <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
@@ -554,10 +554,10 @@
             <div id="deliveries-container" class="space-y-3"></div>
         </section>
 
-        <!-- Empty state — Cadete OK mascot con gradiente integrado (aspect 2:3) -->
+        <!-- Empty state — Cadete OK mascot v2 (fondo negro se integra al dark theme) -->
         <div id="empty-state" class="glass-card p-6 text-center">
-            <img src="/assets/brand/mascot-moto-7tres7-256.png" srcset="/assets/brand/mascot-moto-7tres7-512.png 2x" alt="" style="width:140px;height:210px;object-fit:contain;margin:0 auto 0.5rem;display:block">
-            <div class="text-slate-300 font-medium">Sin pedidos asignados</div>
+            <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:150px;height:auto;border-radius:1.25rem;margin:0 auto 0.5rem;display:block">
+            <div class="text-slate-300 font-medium" id="empty-state-title">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
 
@@ -741,8 +741,9 @@
 
 <div id="shift-success-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;align-items:center;justify-content:center;padding:1rem">
     <div style="background:#16161e;border-radius:1rem;padding:1.5rem;max-width:380px;width:100%;border:1px solid rgba(255,255,255,0.1);text-align:center">
-        <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center">
-            <img src="/assets/brand/mascot-helmet-256.png" srcset="/assets/brand/mascot-helmet-512.png 2x" alt="" style="width:140px;height:140px;object-fit:contain">
+        <div style="background:white;border-radius:50%;width:160px;height:160px;margin:0 auto 1rem;display:flex;align-items:center;justify-content:center;overflow:hidden">
+            <!-- Brand v2: casco con pulgares arriba (fondo blanco sólido → seamless dentro del círculo blanco) -->
+            <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:160px;height:160px;object-fit:cover;border-radius:50%">
         </div>
         <h3 class="text-xl font-bold text-white mb-1">¡Turno cerrado!</h3>
         <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">Rendición guardada correctamente</p>
@@ -1860,6 +1861,8 @@ function startLiveTimers() {
             const m = Math.floor(secs / 60);
             const s = secs % 60;
             el.textContent = `${m}:${String(s).padStart(2, '0')}`;
+            // Urgencia visual: ≥20 min naranja, ≥30 min rojo (solo color — cero lógica de negocio).
+            el.style.color = secs >= 1800 ? '#f87171' : secs >= 1200 ? '#fb923c' : '';
         });
     }, 1000);
 }
@@ -1910,12 +1913,20 @@ function renderOrders() {
         stopLiveTimers();
     }
 
-    // Empty state
+    // Empty state (dinámico: si ya entregó hoy, festejar en vez de "sin pedidos")
     document.getElementById('empty-state').classList.toggle('hidden', !!undelivered.length);
     if (!undelivered.length) {
-        document.getElementById('empty-state-sub').textContent = state.driverStatus === 'online'
+        const titleEl = document.getElementById('empty-state-title');
+        const n = delivered.length;
+        if (titleEl) titleEl.textContent = n
+            ? '¡Todo entregado! 💪'
+            : 'Sin pedidos asignados';
+        const waiting = state.driverStatus === 'online'
             ? 'Esperando que Caja te asigne pedidos…'
             : 'Poneté online para empezar a recibir entregas.';
+        document.getElementById('empty-state-sub').textContent = n
+            ? `Hoy hiciste ${n} ${n === 1 ? 'entrega' : 'entregas'}. ${waiting}`
+            : waiting;
     }
 
     // Settlement / cierre
@@ -2121,10 +2132,13 @@ function renderDeliveryCard(o) {
     const timerFrom = o.created_at;
     const items = typeof o.items === 'string' ? JSON.parse(o.items || '[]') : (o.items || []);
 
+    // WhatsApp con mensaje prellenado: el cadete no tipea nada en la puerta / antes de salir.
+    // encodeURIComponent escapa las comillas dobles → seguro dentro del atributo href.
+    const waMsg = encodeURIComponent(`¡Hola! Soy el cadete de 7Tres7 🛵 Te llevo tu pedido #${o.order_number || ''}.`);
     const phoneBtns = phone ? `
         <div class="flex gap-2 mb-3">
             <a href="tel:${encodeURIComponent(phone)}" class="btn-glow-green flex-1 py-2.5 rounded-lg font-semibold text-center text-sm">📞 Llamar ${escHtml(phone)}</a>
-            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">💬</a>
+            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">💬</a>
         </div>` : '';
 
     return `
@@ -3448,7 +3462,9 @@ async function _gpsDebug(ev, extra) {
             driver_id: state.session?.id || null,
             info: Object.assign({
                 ev,
-                build: 'v95',
+                // build derivado del meta build-id (fuente de verdad) — la constante hardcodeada
+                // quedaba vieja en cada bump y ya causó un falso "v81 trabado" (GATE 1, 21-jun).
+                build: ((document.querySelector('meta[name="build-id"]')?.content || '').match(/v\d+/)?.[0]) || 'v?',
                 isNativeApp: _isNativeApp(),
                 hasCapacitor: !!cap,
                 platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
