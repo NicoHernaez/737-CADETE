@@ -313,6 +313,23 @@ cadete corre solo desde un QR. Todo display-only sobre lo operativo; cero cambio
    51-5656" → "+5492302515656" · link soporte del login con build v108. Screenshots:
    `screenshots/wizard-alta-webview-viejo.png` + `screenshots/panel-dispositivos-qr.png`.
    **Pendiente config:** `APK_URL` en onboard.html cuando haya link estable del APK (hoy WhatsApp).
+6. **Login sin scroll + wordmark fundido (misma sesión, iteración con dirección del dueño):** el scroll
+   para llegar al PIN era PREEXISTENTE a v107 (header ~390px + teclas cuadradas `aspect-ratio:1` de
+   82-106px = card PIN ~500px → ~900px totales; con `justify-center` el excedente se cortaba por ARRIBA).
+   **Dirección del dueño aplicada: la MARCA queda GRANDE (mascota 270px intacta) y el presupuesto se gana
+   del NUMPAD y los espacios utilitarios** (teclas 44/42px alto + grid denso max-width 264, paddings/
+   márgenes/textos secundarios compactos vía `@media (max-height: 820px/660px)`; mascota solo se achica
+   <560px = teclado abierto). Y el wordmark: **NADA de pill/zócalo blanco** (un zócalo intermedio fue
+   rechazado explícitamente) → se generó **`assets/brand/wordmark-v2-trans.png`** (wordmark-v2.webp
+   procesado con sharp: flood-fill de blancos desde bordes —los counters de letras y el check del pin se
+   distinguen por frontera roja vs oscura—, texto recolor a BLANCO, pin rojo intacto, fondo transparente)
+   y vive FUNDIDO dentro del hero negro de la mascota, un solo bloque de marca. Resuelve de paso el
+   pendiente estético "wordmark v2 con crop". Verificado con mediciones reales en 360×640 y 1366×768
+   (paso teléfono y paso PIN completos sin scroll, "¿Olvidaste tu PIN?" incluido). Screenshots:
+   `screenshots/login-pin-360x640-sin-scroll.png` + `login-pin-1366x768-sin-scroll.png`.
+
+**Backlog 10x — actualización:** "wordmark v2 con crop (decisión estética Nico)" quedó RESUELTO por el
+punto 6 (wordmark-v2-trans.png fundido en el hero del login).
 
 **Backlog 10x propuesto (prioridad, NO ejecutado — detalle en el reporte de la sesión):**
 - *Seguro ya:* wordmark v2 con crop (decisión estética Nico) · "Navegar" priorizando coords del pin

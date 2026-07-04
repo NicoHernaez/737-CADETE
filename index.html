@@ -156,6 +156,54 @@
         .screen { display: none; }
         .screen.active { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 
+        /* ── Login sin scroll (4-jul): presupuesto de altura ──────────────────────
+           El scroll para llegar al código/PIN era PREEXISTENTE a la marca v107:
+           header (~390px) + py-8 + card del PIN (~390-500px con teclas cuadradas
+           aspect-ratio:1 de 82-106px) ≈ 770-900px → no entra ni en 360x640 ni en
+           1366x768, y con justify-center el excedente se corta por ARRIBA.
+           DIRECCIÓN DEL DUEÑO: la MARCA (mascota + wordmark) queda GRANDE y
+           protagonista — el presupuesto se gana del NUMPAD (denso, teclas más
+           bajas, max-width contenido) y de paddings/márgenes/textos utilitarios.
+           La mascota NO se toca salvo viewports extremos (<560px = teclado abierto). */
+        .login-hero { width: 180px; }   /* mascota a tamaño v107 original (270px de alto), SIN achicar */
+        @media (max-height: 820px) {
+            #screen-login > .flex-1 { padding-top: .5rem; padding-bottom: .5rem; justify-content: flex-start; }
+            #screen-login .login-brand { margin-bottom: .5rem; }
+            #screen-login .login-sub { font-size: .7rem; margin-top: .125rem; }
+            /* Card utilitario compacto */
+            #login-card { padding: .9rem 1.25rem; }
+            #btn-back-phone { font-size: .72rem; }
+            #pin-greeting { font-size: .78rem; margin-bottom: .4rem; }
+            #pin-dots { padding-top: .35rem; padding-bottom: .35rem; margin-bottom: .25rem; }
+            /* Numpad denso: grid contenido y teclas bajas (44px = target táctil mínimo estándar) */
+            #step-pin .grid { gap: .35rem; max-width: 264px; margin-left: auto; margin-right: auto; }
+            .keypad-btn { aspect-ratio: auto; height: 44px; font-size: 1.3rem; border-radius: .65rem; }
+            #btn-forgot-pin { margin-top: .4rem; font-size: .68rem; }
+            /* Paso teléfono: mismos recortes utilitarios */
+            #btn-next-phone { margin-top: .75rem; }
+            #step-phone a { margin-top: .4rem; font-size: .68rem; }
+            #screen-login > .flex-1 > p.mt-8 { margin-top: .5rem; font-size: .65rem; }
+        }
+        @media (max-height: 660px) {
+            /* Móvil petiso (ej. 360x640): más recortes UTILITARIOS — la mascota sigue a 270px.
+               Solo se afinan espacios alrededor de la marca, no su tamaño. */
+            #screen-login .login-sub { display: none; }
+            #screen-login > .flex-1 { padding-top: .25rem; padding-bottom: .25rem; }
+            #screen-login .login-brand { margin-bottom: .25rem; }
+            #screen-login .login-hero { margin-bottom: .25rem; }
+            #login-card { padding: .7rem 1.1rem; }
+            #btn-back-phone { margin-bottom: 0; }
+            #pin-greeting { font-size: .72rem; margin-bottom: .25rem; }
+            #pin-dots { padding-top: .2rem; padding-bottom: .2rem; margin-bottom: 0; }
+            #pin-dots .pin-dot { width: 10px; height: 10px; }
+            #step-pin .grid { gap: .3rem; }
+            .keypad-btn { height: 42px; font-size: 1.25rem; }
+            #btn-forgot-pin { margin-top: .25rem; }
+        }
+        @media (max-height: 560px) {
+            #screen-login .login-hero { width: 110px; }
+        }
+
         .shake { animation: shake 0.4s; }
         @keyframes shake {
             10%,90% { transform: translateX(-1px); }
@@ -403,15 +451,18 @@
 <div id="screen-login" class="screen active">
     <div class="flex-1 flex flex-col items-center justify-center px-6 py-8">
 
-        <div class="text-center mb-8">
+        <div class="text-center mb-8 login-brand">
             <!-- Brand Cadete OK v2 (assets 3-jul de Nico): mascot 3D con fondo negro sólido que se
-                 integra al dark theme #0a0a0f. Aspect 2:3 (896x1344), border-radius para leerse como card. -->
-            <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:180px;height:auto;border-radius:1.5rem;margin:0 auto 0.75rem;display:block">
-            <!-- Wordmark sobre pill blanco para contrastar el dark theme -->
-            <div style="background:white;border-radius:10px;padding:8px 16px;display:inline-flex;align-items:center;margin-bottom:0.5rem">
-                <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x, /assets/brand/logo-wordmark-240.png 3x" alt="Cadete OK" style="height:32px;width:auto;display:block">
+                 integra al dark theme #0a0a0f. Aspect 2:3 (896x1344).
+                 4-jul (dirección del dueño): mascota + wordmark = UN solo bloque oscuro, SIN nada blanco.
+                 wordmark-v2-trans.png = wordmark-v2.webp procesado a fondo TRANSPARENTE (flood-fill de
+                 blancos desde bordes + texto recolor a blanco + pin rojo/check intactos; script sharp,
+                 sesión 4-jul). Vive fundido en el negro del hero, como remate del bloque de marca. -->
+            <div class="login-hero" style="border-radius:1.5rem;overflow:hidden;background:#000;margin:0 auto .5rem;box-shadow:0 10px 34px rgba(0,0,0,.55)">
+                <img src="/assets/brand/mascot-moto-v2.webp" alt="" class="login-mascot" style="display:block;width:100%;height:auto">
+                <img src="/assets/brand/wordmark-v2-trans.png" alt="Cadete OK" style="display:block;width:70%;height:auto;margin:-12px auto 13px">
             </div>
-            <p class="text-sm text-slate-400 mt-1">Ingresá para ver tus pedidos</p>
+            <p class="text-sm text-slate-400 mt-1 login-sub">Ingresá para ver tus pedidos</p>
         </div>
 
         <div class="glass-card w-full max-w-sm p-6 space-y-5" id="login-card">

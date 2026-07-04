@@ -6,7 +6,8 @@ const CORE = [
   '/assets/brand/logo-wordmark-80.png',
   '/assets/brand/logo-icon-192.png',
   '/assets/brand/mascot-moto-v2.webp',
-  '/assets/brand/mascot-casco-v2.webp'
+  '/assets/brand/mascot-casco-v2.webp',
+  '/assets/brand/wordmark-v2-trans.png'
 ];
 
 self.addEventListener('install', e => {
