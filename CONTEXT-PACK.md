@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-07-04** (evaluación 10x + quick wins visuales/UX v107 — marca v2, WhatsApp prellenado, timer urgencia, empty state dinámico, fantasma honesto).
+> Última actualización: **2026-07-04** (detector de pin sospechoso VIVO —mig 91, tab Inteligencia— + "Navegar" del cadete usa el pin corregido a mano; build v109. Antes en el día: quick wins 10x v107 + wizard alta de teléfono v108).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v107 (sw.js + meta build-id — 4 jul 2026, quick wins visuales/UX de la evaluación 10x).
+- **Build actual:** v109 (sw.js + meta build-id — 4 jul 2026, detector pin sospechoso + navegar al pin corregido; v107/v108 mismo día: quick wins 10x + wizard dispositivos).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,55 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 4 jul 2026 (mañana, pieza 3) — DETECTOR DE PIN SOSPECHOSO + NAVEGAR AL PIN CORREGIDO (build/sw v109, SIN push — revisa el orquestador)
+
+**Los dos "dale" de Nico de la mañana del 4-jul, implementados juntos. Zonas prohibidas intactas:**
+cero cambios en auto-entregado/notify_only, cron mediodía (debut hoy 15:30 — ni se miró), zonas
+V2/editor, GPS/APK, fechas/cierres.
+
+**1) Detector de pin sospechoso (mig 91 aplicada + panel; spec `docs/DETECTOR-PIN-SOSPECHOSO.md` con gate cumplido):**
+- **Migración 91** (`database/91_pin_detector_sospechoso.sql`): columna `business_config.pin_detector`
+  (jsonb calibrable SIN migración, patrón autodeliver) + vista read-only **`v_pines_sospechosos`**
+  (security_invoker). Señal: cluster de detención real del cadete (islas en `delivery_locations`:
+  ≥3 fixes, ≥60s, acc ≤50m, corte >40m/gap >120s; el más cercano a `delivered_at` ±10min) a más de
+  `umbral_m` (300) del pin del pedido. **6 filtros anti-falso:** cluster requerido · would_deliver/
+  auto_delivered excluido · GPS mudo excluido · tandas (cluster = pin de otro pedido ±3min <100m) ·
+  dedup por dirección + `ya_corregida` (reincidencia post-manual_pin, badge "no re-corregir a ciegas") ·
+  **F6 NUEVO con datos: `local_excl_m` 150m — el dry-run real mostró 31/43 candidatos con "parada" en
+  el LOCAL = marca tardía del cadete, no pin corrido**. Resultado: 10 direcciones en 14 días (lista
+  accionable, no muro de ruido). Local del negocio = centro del círculo de menor radio en
+  `delivery_zones` (business_config.location está NULL). Perf: ~370ms, fire-and-forget.
+- **Panel (encargado.js + sidebar Intel en index.html):** sección "📍 Pines sospechosos" en el tab
+  Inteligencia (oculta si 0 filas): `dirección · N× · peor distancia · último pedido` + badge morado
+  "ya corregida antes" + botón **"🗺️ Corregir"** → salta a Fleet con DOS marcadores: **pin actual
+  (ROJO, draggable = flujo v99 con confirm + RPC `correct_delivery_pin` + edge `geocode set_manual`,
+  vía `_savePinCorrection` de siempre)** y **parada real (VERDE 🛵) con popup "✅ Usar esta posición"**
+  (un click = corrige a la sugerencia) + línea punteada entre ambos. `_attachPinDrag` ganó un callback
+  opcional `onSaved` (retrocompatible). Audit trail: `_db` del panel ES `dbEncargado` con
+  `x-encargado-id` (REGLA 2) → `vespa_corrections.corrected_by` real.
+- **Auto-limpieza verificada con smoke transaccional (BEGIN→corregir→ver vista→ROLLBACK):** al corregir,
+  el pedido queda `manual_pin` → la fila desaparece de la vista (0 filas post-corrección) → rollback,
+  producción intacta. Un pedido corregido a mano nunca se re-acusa.
+- **Dónde corre:** SOLO al abrir el tab Inteligencia del panel. Nada en el flujo del cadete, nada
+  bloquea entregas, ningún cron nuevo.
+- **Limitación conocida (documentada, la spec la acepta):** marcas en tanda lejos de ambos destinos
+  (cadete marca 2 pedidos juntos desde un tercer punto) pueden listar las 2 direcciones — el criterio
+  de reincidencia (`veces`) es el juez; primera semana Nico observa y calibra
+  (`UPDATE business_config SET pin_detector = pin_detector || '{"umbral_m":400}'::jsonb;`).
+
+**2) "Navegar" del cadete usa el pin corregido (cierra el loop del pin):**
+- Hoy el botón navegaba SIEMPRE por texto → una corrección manual jamás llegaba al cadete. Ahora:
+  si el pedido tiene `delivery_geocode_source='manual_pin'` (+ coords), el link de navegación va a
+  **lat,lng exactos** (`geo:lat,lng?q=lat,lng(Pedido #N)` + fallback maps `query=lat,lng`); si no,
+  sigue por TEXTO como siempre (los coords de google/nominatim son justamente los que a veces están
+  corridos — no se navega a ellos a ciegas). Señal mínima al cadete: el botón dice **"🗺️ Navegar 📍"**
+  (+ title) solo cuando va al pin exacto. `loadOrders` ahora trae `delivery_geocode_source`. El resto
+  del flujo de entrega intacto (minimapa/entregado/geofence sin cambios).
+
+**Verificación:** node --check encargado.js/sw.js + compile vm de los 2 inline de index.html OK ·
+0 mojibake (REGLA 5) · vista probada con rol anon (10 filas reales) · smoke rollback del ciclo
+corregir→desaparecer · EXPLAIN ANALYZE 370ms. Bump sw v108→**v109** + build-id.
+
 ### Sesión 4 jul 2026 — Evaluación 10x + quick wins visuales/UX (build/sw v107, SIN push — revisa el orquestador)
 
 **Contexto:** evaluación de producto estilo auditoría Brigada (repo + datos vivos) + implementación de
@@ -332,11 +381,12 @@ cadete corre solo desde un QR. Todo display-only sobre lo operativo; cero cambio
 punto 6 (wordmark-v2-trans.png fundido en el hero del login).
 
 **Backlog 10x propuesto (prioridad, NO ejecutado — detalle en el reporte de la sesión):**
-- *Seguro ya:* wordmark v2 con crop (decisión estética Nico) · "Navegar" priorizando coords del pin
-  manual sobre texto (cierra el loop del pin, hablar con Nico: hoy navega por TEXTO siempre) ·
+- *Seguro ya:* wordmark v2 con crop (decisión estética Nico) · ~~"Navegar" priorizando coords del pin
+  manual sobre texto~~ **RESUELTO 4-jul v109 (pieza 3)** ·
   aviso/nudge del feedback (0 usos en 10 días = botón invisible) · onboard.html con marca v2.
 - *Gateado (post 10-jul / graduación):* graduación notify_only + recalibrar `max_gap_s`/`no_arrival` ·
-  detector pin (gate YA cumplido, falta dale) · segment-eval shadow · headers Mozo/Admin/Online +
+  ~~detector pin (gate YA cumplido, falta dale)~~ **RESUELTO 4-jul mig 91 + v109 (pieza 3)** ·
+  segment-eval shadow · headers Mozo/Admin/Online +
   print-server (etapa 1) · limpieza `gps_debug` cuando Transistorsoft quede confirmado.
 - *Apuesta grande (multi-tenant/SaaS):* rename `com.cadeteok.app` + licencia Transistorsoft · Fase 0
   etapa 2 (doble-login) · onboarding operativo end-to-end de un merchant real · Plus fases 2-3 ·

@@ -1,7 +1,14 @@
 # Detector "Pin sospechoso" — spec APROBADA (auditoría de Nico 2026-07-02)
 
-> **Estado: APROBADO, NO construido.** Gate de arranque: el reporte quíntuple del 3-jul
-> en verde y auditado → Nico decide si arranca ese mismo día o al siguiente.
+> **Estado: ✅ CONSTRUIDO Y VIVO (2026-07-04, dale de Nico).** Migración **91** (no 88 como
+> preveía la spec: la 88 la ocupó el backfill de customers) + build **v109**. Vista
+> `v_pines_sospechosos` + sección "📍 Pines sospechosos" en tab Inteligencia + flujo
+> "Corregir en mapa" (dos marcadores en Fleet, rojo draggable = flujo v99, verde = parada
+> real con "usar esta posición"). **Ajuste con datos reales:** se sumó un 6º filtro
+> `local_excl_m` (default 150 m) — en el dry-run de 14 días, 31 de 43 candidatos tenían la
+> "parada real" a <50 m del LOCAL = marca tardía (el cadete marca Entregado al volver), no
+> pin corrido. Con los 6 filtros: 10 direcciones listadas en 14 días. Detalle abajo intacto
+> como spec de referencia.
 > Primer consumidor del evaluador GPS más allá del auto-entregado (ver patrón en
 > `PRODUCTO-ROADMAP.md`).
 
