@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-04-v107">
+    <meta name="build-id" content="2026-07-04-v108">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -434,6 +434,9 @@
                 </button>
                 <!-- Onboarding self-service (SB3): link discreto, anchor puro a página separada. NO toca el login. -->
                 <a href="/onboard.html" class="block text-center text-xs text-slate-500 hover:text-white mt-4">¿Tenés un local? <span class="underline">Registralo</span></a>
+                <!-- Soporte (adenda 4-jul): wa.me con auto-diagnóstico (build + equipo). href lo arma
+                     _wireSupportLink desde business_config.cadete_support_whatsapp; sin número queda oculto. -->
+                <a id="link-soporte" href="#" target="_blank" rel="noopener" class="hidden block text-center text-xs text-slate-500 hover:text-white mt-2">¿Problemas para entrar? <span class="underline">Soporte</span></a>
             </div>
 
             <div id="step-pin" class="hidden">
@@ -1118,6 +1121,29 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 const SESSION_KEY = '737cadete_session_v1';
+
+// ── Soporte en el login (adenda 4-jul) ──────────────────────────────────────
+// Link discreto "¿Problemas para entrar? Soporte" → wa.me del soporte del negocio
+// (business_config.cadete_support_whatsapp, editable en panel → Cadetes → Dispositivos)
+// con auto-diagnóstico prellenado (build + equipo). Pre-login NO hay tenant (etapa 2
+// lo resuelve por JWT); hoy: primer business con soporte configurado (single-tenant
+// en la práctica). Fail-soft: sin número o sin red, el link queda oculto.
+(async () => {
+    try {
+        const { data } = await db.from('business_config')
+            .select('cadete_support_whatsapp')
+            .not('cadete_support_whatsapp', 'is', null)
+            .limit(1);
+        const num = ((data && data[0] && data[0].cadete_support_whatsapp) || '').replace(/\D/g, '');
+        const a = document.getElementById('link-soporte');
+        if (!num || !a) return;
+        const build = (document.querySelector('meta[name="build-id"]')?.content) || '';
+        const msg = '🆘 Soporte Cadete OK — problema para entrar\nBuild: ' + build
+            + '\nEquipo: ' + (navigator.userAgent || '').slice(0, 140);
+        a.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+        a.classList.remove('hidden');
+    } catch (_) {}
+})();
 
 // Fallback si el cadete no tiene staff.trip_fee cargado en DB.
 // El valor real por cadete viene de state.session.trip_fee (cargado en login).

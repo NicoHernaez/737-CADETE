@@ -265,6 +265,55 @@ pendiente de alguna pestaña Caja vieja.
 OK · 0 mojibake (`Ã`) en los 3 archivos (REGLA 5) · diff quirúrgico (80 líneas) · flujo del cadete sin
 cambios de lógica (login/loadOrders/settlement/geofence intactos).
 
+**➕ Misma sesión (pieza 2, build/sw v108): "ALTA DE TELÉFONO EN 3 MINUTOS" — onboarding self-service de dispositivos.**
+Mata el "encargado configura cada teléfono a mano" (caso J7 = días de diagnóstico) con un wizard que el
+cadete corre solo desde un QR. Todo display-only sobre lo operativo; cero cambios en GPS/auto-entregado/cierres.
+
+1. **Wizard `onboard.html?equipo=1[&staff_id=X]` (5 pasos, marca v2, mobile-first):** el archivo quedó
+   **DUAL-MODO** — sin query sigue siendo el registro de comercios SB2 INTACTO (el link del login no cambia);
+   con `equipo=1`/`staff_id` muestra el wizard de dispositivos. Pasos: **0** detección del equipo por
+   userAgent (modelo/Android/WebView/iOS/dentro-del-APK; WebView <90 = clase J7 → aviso + botón
+   `market://details?id=com.google.android.webview`) · **1** app (APK detecta si ya está adentro; link
+   `APK_URL` configurable, hoy vacío = "lo pasa el encargado"; iOS = guía "Agregar a inicio") · **2**
+   permisos por MARCA detectada (MIUI sin-restricciones+autostart / Samsung suspensión profunda / Motorola /
+   TCL-clase con warning honesto "config manual, la app no puede abrir esta pantalla" — lección del T506A /
+   genérico), con mini-diagramas CSS (toggles) · **3** "Probar mi GPS": elige su nombre de `staff` (o llega
+   pre-resuelto por `?staff_id=`), `watchPosition` ~20s, clasifica ✅≤60m / ⚠️ aprox ≤150m / ❌ (denied/
+   timeout/WiFi-triangulación con el porqué) y **POSTea el chequeo a la tabla NUEVA `device_checks`**
+   (migración 89; NO se reusa `delivery_locations` a propósito: tiene triggers de auto-entregado +
+   last_location → un ping de prueba movería el marker vivo) · **4** resumen + aviso por WhatsApp.
+   **Blindaje WebView viejo (la razón de ser):** el JS del wizard es deliberadamente conservador (sin `?.`/
+   `??`, sin Tailwind/Leaflet/supabase-js — fetch REST directo) + un bloque ES5 puro decide el modo antes de
+   pintar + fallback estático "actualizá WebView desde Play Store" visible si el JS ni parsea. Los CDN del
+   modo local pueden tirar SyntaxError en un WebView viejo sin afectar al wizard (scripts separados).
+2. **🆘 WhatsApp de soporte por negocio (migración 90):** `business_config.cadete_support_whatsapp`
+   (seed 7Tres7 `+5492302515656`) + RPC `set_cadete_support_whatsapp` (security definer, valida 10-15 díg;
+   el panel usa anon y RLS solo deja UPDATE a authenticated). En el wizard: todo paso que falla (WebView
+   viejo, permisos TCL, GPS ❌/⚠️) muestra "🆘 Escribir a soporte" → wa.me PRELLENADO con auto-diagnóstico
+   (cadete, modelo, SO, WebView, resultado GPS, build) — el que recibe ya sabe qué pasa. Paso final: con
+   soporte configurado dice "¿Listo? Avisá por WhatsApp" (cadete independiente, sin encargado); sin número,
+   el texto clásico "avisale al encargado". En el LOGIN de la app: link discreto "¿Problemas para entrar?
+   Soporte" (fail-soft, oculto sin número) con build+userAgent prellenados.
+3. **Panel → tab Cadetes → card "📱 Dispositivos" (display-only):** por cadete, último chequeo del wizard
+   (modelo, Android/WebView con flag ámbar si <90, resultado GPS + precisión, fecha, badge APK) + "versión
+   de app viva" (último `info.build` de `gps_debug`) + botón **QR** por cadete y "QR de alta" general →
+   modal con QR generado client-side (lib `qrcode-generator` MIT **vendoreada en `lib/qrcode.js`**, sin CDN,
+   verificada round-trip con jsQR) apuntando a `/onboard?equipo=1&staff_id=X` (sin `.html`: cleanUrls,
+   cero hops) + copiar link + mandar por WhatsApp al cadete. Abajo, input "WhatsApp de soporte" (único
+   control editable de la card, vía el RPC).
+4. **📱 Rama iPhone honesta:** el wizard explica que en iOS la app corre como web con GPS SOLO con la app
+   activa/pantalla prendida (limitación de Apple para webs) + guía "Agregar a inicio" + misma prueba de GPS
+   foreground. **Nota para Nico:** la build iOS NATIVA = Capacitor+Transistorsoft (soporta iOS) queda
+   GATEADA en la licencia Transistorsoft + cuenta Apple Developer (mismo gate del applicationId — decisión
+   de Nico, no comprar antes de renombrar).
+5. **Verificado en vivo (Chrome emulando Samsung A03/J7/desktop, server local):** detección por marca OK ·
+   staff list real (5 cadetes) · POST real a `device_checks` asociado a Manuel (borrado post-test, tabla
+   queda en 0) · rama fail del GPS honesta · card Dispositivos renderizando data viva (Manuel: modelo +
+   "app v95" real de gps_debug) · QR modal dibujado y decodificable · RPC soporte normaliza "+549 2302
+   51-5656" → "+5492302515656" · link soporte del login con build v108. Screenshots:
+   `screenshots/wizard-alta-webview-viejo.png` + `screenshots/panel-dispositivos-qr.png`.
+   **Pendiente config:** `APK_URL` en onboard.html cuando haya link estable del APK (hoy WhatsApp).
+
 **Backlog 10x propuesto (prioridad, NO ejecutado — detalle en el reporte de la sesión):**
 - *Seguro ya:* wordmark v2 con crop (decisión estética Nico) · "Navegar" priorizando coords del pin
   manual sobre texto (cierra el loop del pin, hablar con Nico: hoy navega por TEXTO siempre) ·

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
-<title>Registrá tu local · Cadete OK</title>
-<meta name="build-id" content="onboard-2026-06-23-v1">
+<title>Cadete OK · Alta</title>
+<meta name="build-id" content="onboard-2026-07-04-v2">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -33,10 +33,140 @@
   .modal-bd { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding:18px; z-index:1000; }
   .leaflet-container { background:#1a1a2e; }
   .radius-handle { background:#fff; border:3px solid var(--rojo); border-radius:50%; width:18px!important; height:18px!important; box-shadow:0 1px 5px rgba(0,0,0,.5); cursor:grab; }
+
+  /* ── modo equipo (wizard de alta de teléfono) ── */
+  #eq-wrap { display:none; }
+  .modo-equipo #eq-wrap { display:flex; }
+  .modo-equipo #local-wrap { display:none; }
+  .eq-chip { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:5px 11px; border-radius:9999px; }
+  .eq-chip.ok   { background:rgba(34,197,94,.14);  color:#4ade80; border:1px solid rgba(34,197,94,.3); }
+  .eq-chip.warn { background:rgba(245,158,11,.14); color:#fbbf24; border:1px solid rgba(245,158,11,.3); }
+  .eq-chip.bad  { background:rgba(239,68,68,.14);  color:#f87171; border:1px solid rgba(239,68,68,.3); }
+  .eq-chip.info { background:rgba(148,163,184,.12); color:#cbd5e1; border:1px solid rgba(148,163,184,.25); }
+  .eq-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:14px; }
+  .eq-row:last-child { border-bottom:none; }
+  .eq-row .k { color:#a3a3a3; font-size:12.5px; }
+  .eq-row .v { font-weight:600; text-align:right; }
+  /* mini-diagrama de ajuste: fila estilo "Ajustes" con toggle CSS */
+  .diagrama { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:11px 13px; display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 0; }
+  .diagrama .dt { font-size:13px; font-weight:600; }
+  .diagrama .ds { font-size:11px; color:#a3a3a3; margin-top:1px; }
+  .tgl { flex:0 0 auto; width:40px; height:22px; border-radius:11px; background:#3f3f46; position:relative; }
+  .tgl::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#a1a1aa; }
+  .tgl.on { background:#22c55e; } .tgl.on::after { left:20px; background:#fff; }
+  .ruta { font-size:12.5px; color:#cbd5e1; background:rgba(255,255,255,.05); border-radius:10px; padding:9px 12px; line-height:1.7; }
+  .ruta b { color:#fff; }
+  .paso-num { flex:0 0 26px; width:26px; height:26px; border-radius:50%; background:rgba(220,38,38,.18); color:#f87171; font-size:13px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  @keyframes eq-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
+  .eq-pulse { animation: eq-pulse 1.2s ease-in-out infinite; }
 </style>
+<script>
+// ES5 PURO a propósito — corre hasta en WebViews viejísimos (clase J7): decide el modo
+// ANTES de pintar. Si el JS moderno de más abajo no parsea, el modo igual queda bien
+// y el cadete ve el aviso estático de "actualizá WebView" del paso 0.
+(function () {
+  var q = window.location.search || '';
+  var equipo = q.indexOf('equipo=1') !== -1 || q.indexOf('staff_id=') !== -1;
+  document.documentElement.className += equipo ? ' modo-equipo' : ' modo-local';
+})();
+</script>
 </head>
 <body>
-<div class="wrap">
+
+<!-- ═══════════════════════════ MODO EQUIPO — "Alta de teléfono en 3 minutos" ═══════════════════════════ -->
+<div id="eq-wrap" class="wrap">
+  <div style="padding:18px 18px 8px; display:flex; align-items:center; justify-content:space-between">
+    <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x" alt="Cadete OK" style="height:26px">
+    <a href="/" style="font-size:12px; color:#737373; text-decoration:none">Abrir la app →</a>
+  </div>
+  <div id="eq-steps" style="display:flex; gap:6px; padding:6px 18px 14px; justify-content:center">
+    <div class="step-dot on" data-e="0"></div><div class="step-dot" data-e="1"></div>
+    <div class="step-dot" data-e="2"></div><div class="step-dot" data-e="3"></div><div class="step-dot" data-e="4"></div>
+  </div>
+
+  <div style="flex:1; padding:0 18px 28px; overflow-y:auto">
+
+    <!-- ── E0: tu equipo ── -->
+    <section id="e0">
+      <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:110px;height:110px;object-fit:cover;border-radius:50%;margin:2px auto 8px;display:block">
+      <h1 style="font-size:21px; font-weight:800; text-align:center; margin:0 0 4px">Alta de teléfono</h1>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 6px">En 3 minutos dejamos tu equipo listo para repartir.</p>
+      <p id="eq-hola" style="text-align:center; color:#4ade80; font-size:14px; font-weight:700; margin:0 0 16px"></p>
+
+      <div class="card" style="padding:14px 16px; margin-bottom:12px">
+        <div style="font-size:12px; font-weight:700; color:#a3a3a3; margin-bottom:4px">TU EQUIPO</div>
+        <div id="eq-detect">
+          <!-- Contenido estático de respaldo: si el JS no corre (WebView MUY viejo), esto queda visible. -->
+          <div style="font-size:13px; color:#e5e5e5; padding:6px 0">Detectando tu equipo…</div>
+          <div style="font-size:12px; color:#fbbf24; line-height:1.5">¿Esta pantalla quedó congelada acá? Tu navegador es demasiado viejo:
+          abrí <b>Play Store</b>, actualizá <b>Android System WebView</b> y <b>Chrome</b>, y volvé a abrir este link.</div>
+        </div>
+      </div>
+      <div id="eq-detect-aviso"></div>
+      <button class="btn-primary" onclick="eqGo(1)">Continuar</button>
+    </section>
+
+    <!-- ── E1: la app ── -->
+    <section id="e1" style="display:none">
+      <h2 style="font-size:19px; font-weight:800; margin:2px 0 12px">1 · La app</h2>
+      <div id="eq-app-body"></div>
+      <div style="display:flex; gap:10px; margin-top:14px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(0)">Atrás</button>
+        <button class="btn-primary" onclick="eqGo(2)">Ya está, seguir</button>
+      </div>
+    </section>
+
+    <!-- ── E2: permisos ── -->
+    <section id="e2" style="display:none">
+      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">2 · Permisos del GPS</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Sin esto, el GPS se corta cuando bloqueás la pantalla y los pedidos no se marcan solos.</p>
+      <div id="eq-perms-body"></div>
+      <div style="display:flex; gap:10px; margin-top:14px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(1)">Atrás</button>
+        <button class="btn-primary" onclick="eqGo(3)">Listo, probar el GPS</button>
+      </div>
+    </section>
+
+    <!-- ── E3: probar GPS ── -->
+    <section id="e3" style="display:none">
+      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">3 · Probar mi GPS</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Mandamos 2-3 señales de prueba para confirmar que tu equipo reporta bien.</p>
+
+      <div id="eq-quien" class="card" style="padding:14px 16px; margin-bottom:12px">
+        <div class="lbl">¿Quién sos?</div>
+        <select id="eq-staff" class="inp" style="appearance:auto">
+          <option value="">Cargando lista…</option>
+        </select>
+      </div>
+
+      <button class="btn-primary" id="eq-test-btn" onclick="eqTestGps()">📡 Probar mi GPS</button>
+      <div id="eq-test-live" style="display:none; text-align:center; padding:16px 0 4px">
+        <div class="eq-pulse" style="font-size:34px">📡</div>
+        <div id="eq-test-msg" style="font-size:13px; color:#a3a3a3; margin-top:6px">Buscando señal…</div>
+      </div>
+      <div id="eq-test-result" style="margin-top:12px"></div>
+      <div style="display:flex; gap:10px; margin-top:14px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(2)">Atrás</button>
+        <button class="btn-primary" id="eq-e3-next" onclick="eqGo(4)" disabled>Terminar</button>
+      </div>
+    </section>
+
+    <!-- ── E4: listo ── -->
+    <section id="e4" style="display:none; text-align:center">
+      <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:150px;height:auto;border-radius:1.25rem;margin:4px auto 8px;display:block">
+      <h2 style="font-size:22px; font-weight:800; margin:0 0 4px">¡Equipo dado de alta!</h2>
+      <p id="eq-final-sub" style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Avisale al encargado que ya terminaste, así te ve en el panel.</p>
+      <div id="eq-resumen" class="card" style="padding:14px 16px; text-align:left; margin-bottom:14px"></div>
+      <a id="eq-wa-btn" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; background:#25D366; margin-bottom:10px" target="_blank" rel="noopener">💬 Avisarle al encargado</a>
+      <a href="/" class="btn-ghost" style="display:block; text-decoration:none; box-sizing:border-box">Abrir Cadete OK</a>
+      <button class="btn-ghost" style="margin-top:10px; border:none; background:transparent; color:#737373; font-size:12px" onclick="eqGo(3)">Repetir la prueba de GPS</button>
+    </section>
+  </div>
+  <div style="text-align:center; color:#3f3f46; font-size:11px; padding:0 0 14px">Cadete OK · alta de dispositivos</div>
+</div>
+
+<!-- ═══════════════════════════ MODO LOCAL — registro de comercios (SB2, intacto) ═══════════════════════════ -->
+<div id="local-wrap" class="wrap">
   <!-- Header -->
   <div style="padding:18px 18px 8px; display:flex; align-items:center; justify-content:space-between">
     <img src="/assets/brand/logo-wordmark-80.png" srcset="/assets/brand/logo-wordmark-160.png 2x" alt="Cadete OK" style="height:26px">
@@ -155,11 +285,439 @@
 </div>
 
 <script>
+/* ════════════════════════════════════════════════════════════════════════════════
+   WIZARD DE ALTA DE TELÉFONO ("modo equipo") — bloque SEPARADO y conservador a propósito:
+   - SIN optional chaining (?.) ni nullish (??): el WebView clase J7 no los parsea y este
+     wizard existe JUSTAMENTE para equipos viejos (lección capacitor_web_en_vivo 18-jun).
+   - SIN supabase-js ni Tailwind ni Leaflet: usa fetch() directo al REST de Supabase.
+     Si los CDN de arriba tiran SyntaxError en un WebView viejo, este bloque corre igual
+     (cada <script> parsea por separado).
+   ════════════════════════════════════════════════════════════════════════════════ */
+(function () {
+  if (document.documentElement.className.indexOf('modo-equipo') === -1) return;
+
+  var SB = 'https://yfdustfjfmifvgybwinr.supabase.co';
+  var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+  // ── Configurables ──────────────────────────────────────────────────────────
+  var APK_URL = '';                       // link de descarga del APK vigente (vacío = lo pasa el encargado por WhatsApp)
+  var ENCARGADO_WA = '5492302515656';     // teléfono del encargado para el "avisale" final
+  var DEFAULT_BUSINESS_ID = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5'; // 7Tres7 (fallback si el staff no trae business_id)
+  var WEBVIEW_MIN = 90;                   // Chrome/WebView menor a esto = clase J7 → pedir actualización
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function sbHeaders(extra) {
+    var h = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
+    if (extra) for (var k in extra) h[k] = extra[k];
+    return h;
+  }
+
+  // ── Detección del equipo (paso 0) ──────────────────────────────────────────
+  var ua = navigator.userAgent || '';
+  var cap = window.Capacitor;
+  var D = {
+    ua: ua,
+    isNative: !!(cap && cap.isNativePlatform && cap.isNativePlatform()),
+    isIOS: /iPad|iPhone|iPod/.test(ua),
+    isAndroid: /Android/.test(ua),
+    androidVer: (function () { var m = ua.match(/Android (\d+(?:\.\d+)*)/); return m ? m[1] : null; })(),
+    iosVer: (function () { var m = ua.match(/OS (\d+)[_.](\d+)/); return m ? (m[1] + '.' + m[2]) : null; })(),
+    webviewMajor: (function () { var m = ua.match(/Chrome\/(\d+)/); return m ? parseInt(m[1], 10) : null; })(),
+    model: (function () { var m = ua.match(/Android [\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/); return m ? m[1].trim() : null; })()
+  };
+  D.platform = D.isIOS ? 'ios' : (D.isAndroid ? 'android' : 'desktop');
+  D.webviewOld = D.isAndroid && D.webviewMajor != null && D.webviewMajor < WEBVIEW_MIN;
+  D.brand = (function () {
+    var s = ((D.model || '') + ' ' + ua).toLowerCase();
+    if (/xiaomi|redmi|poco|miui|\bmi \d/.test(s)) return 'xiaomi';
+    if (/samsung|sm-/.test(s)) return 'samsung';
+    if (/motorola|moto |xt\d{4}/.test(s)) return 'motorola';
+    if (/tcl|hisense|zte|alcatel|infinix|tecno/.test(s)) return 'tcl';
+    return 'generico';
+  })();
+
+  var qs = new URLSearchParams(window.location.search);
+  var state = {
+    staffId: qs.get('staff_id') || null,
+    staffName: null,
+    businessId: DEFAULT_BUSINESS_ID,
+    staffList: [],
+    listFailed: false,
+    gps: null,       // { ok, best, fixes, error, result, pings }
+    saved: false,
+    supportWa: null,        // dígitos del WhatsApp de soporte del negocio (business_config.cadete_support_whatsapp)
+    supportBizLoaded: null
+  };
+
+  // ── WhatsApp de soporte (por negocio, configurable desde el panel) ─────────
+  // Para cadetes independientes SIN encargado: cualquier paso que falle ofrece
+  // "Escribir a soporte" con el auto-diagnóstico prellenado.
+  function _waDigits(s) { return String(s || '').replace(/\D/g, ''); }
+  function loadSupport(bizId) {
+    if (!bizId || state.supportBizLoaded === bizId) return;
+    state.supportBizLoaded = bizId;
+    fetch(SB + '/rest/v1/business_config?id=eq.' + encodeURIComponent(bizId) + '&select=cadete_support_whatsapp', { headers: sbHeaders() })
+      .then(function (r) { return r.json(); })
+      .then(function (rows) {
+        var v = (Array.isArray(rows) && rows[0]) ? rows[0].cadete_support_whatsapp : null;
+        state.supportWa = _waDigits(v) || null;
+        renderDetect();  // el aviso del paso 0 puede sumar el botón de soporte
+      })
+      .catch(function () {});
+  }
+  function diagMsg(ctx) {
+    var g = state.gps;
+    var gpsTxt = !g ? 'sin probar'
+      : g.result === 'ok' ? 'OK (' + g.best + ' m)'
+      : g.result === 'aprox' ? 'aproximado (' + g.best + ' m)'
+      : 'fallo (' + (g.error || 'sin señal') + ')';
+    return '🆘 Soporte Cadete OK — ' + ctx + '\n'
+      + 'Cadete: ' + (state.staffName || 'sin identificar') + '\n'
+      + 'Equipo: ' + (D.model || (D.isIOS ? 'iPhone' : 'desconocido')) + '\n'
+      + 'Sistema: ' + (D.isIOS ? 'iOS ' + (D.iosVer || '?') : (D.isAndroid ? 'Android ' + (D.androidVer || '?') : 'otro')) + '\n'
+      + 'WebView/Chrome: ' + (D.webviewMajor || '-') + (D.webviewOld ? ' (VIEJO, <' + WEBVIEW_MIN + ')' : '') + '\n'
+      + 'App: ' + (D.isNative ? 'APK instalado' : 'navegador') + '\n'
+      + 'GPS: ' + gpsTxt + '\n'
+      + '(wizard onboard-2026-07-04-v2)';
+  }
+  function supportBtnHtml(ctx) {
+    if (!state.supportWa) return '';
+    return '<a class="btn-ghost" style="display:block; text-decoration:none; text-align:center; box-sizing:border-box; margin-top:10px" target="_blank" rel="noopener" href="https://wa.me/'
+      + state.supportWa + '?text=' + encodeURIComponent(diagMsg(ctx)) + '">🆘 Escribir a soporte</a>';
+  }
+
+  function renderDetect() {
+    var so = D.isIOS ? ('iPhone (iOS ' + (D.iosVer || '?') + ')')
+      : D.isAndroid ? ('Android ' + (D.androidVer || '?'))
+      : 'Computadora / otro';
+    var nav = D.webviewMajor ? ('Chrome/WebView ' + D.webviewMajor) : (D.isIOS ? 'Safari' : 'desconocido');
+    var rows = ''
+      + '<div class="eq-row"><span class="k">Equipo</span><span class="v">' + esc(D.model || (D.isIOS ? 'iPhone' : '—')) + '</span></div>'
+      + '<div class="eq-row"><span class="k">Sistema</span><span class="v">' + esc(so) + '</span></div>'
+      + '<div class="eq-row"><span class="k">Navegador</span><span class="v">' + esc(nav) + '</span></div>'
+      + '<div class="eq-row"><span class="k">App</span><span class="v">' + (D.isNative ? '✅ Dentro de la app' : 'Navegador (sin APK)') + '</span></div>';
+    $('eq-detect').innerHTML = rows;
+
+    var aviso = '';
+    if (D.webviewOld) {
+      aviso = '<div class="card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(245,158,11,.4)">'
+        + '<span class="eq-chip warn">⚠️ Navegador viejo</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Este equipo tiene el WebView versión <b>' + D.webviewMajor + '</b> (necesita ' + WEBVIEW_MIN + ' o más). La app se puede ver rota o en blanco. <b>Actualizalo gratis desde Play Store</b> y volvé a abrir este link:</div>'
+        + '<a class="btn-ghost" style="display:block; text-decoration:none; text-align:center; box-sizing:border-box; margin-top:10px" href="market://details?id=com.google.android.webview">🔄 Actualizar Android System WebView</a>'
+        + '<a style="display:block; text-align:center; font-size:12px; color:#737373; margin-top:8px" href="https://play.google.com/store/apps/details?id=com.google.android.webview" target="_blank" rel="noopener">(si el botón no abre, tocá acá)</a>'
+        + supportBtnHtml('WebView viejo en el equipo')
+        + '</div>';
+    } else if (D.isIOS) {
+      aviso = '<div class="card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(148,163,184,.3)">'
+        + '<span class="eq-chip info">📱 iPhone</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">En iPhone, Cadete OK corre como web: el GPS funciona <b>solo con la app abierta y la pantalla prendida</b> (es una limitación de Apple para las webs, no de tu equipo). Te guiamos igual — mirá el paso siguiente.</div>'
+        + '</div>';
+    } else if (D.isAndroid) {
+      aviso = '<div style="margin-bottom:12px"><span class="eq-chip ok">✅ Equipo compatible</span></div>';
+    } else {
+      aviso = '<div class="card" style="padding:14px 16px; margin-bottom:12px">'
+        + '<span class="eq-chip info">💻 Esto no parece un teléfono</span>'
+        + '<div style="font-size:13px; color:#a3a3a3; margin-top:8px">Abrí este link desde el teléfono que vas a usar para repartir (escaneá el QR con la cámara).</div></div>';
+    }
+    $('eq-detect-aviso').innerHTML = aviso;
+  }
+
+  // ── Paso 1: la app ─────────────────────────────────────────────────────────
+  function renderApp() {
+    var h = '';
+    if (D.isNative) {
+      h = '<div class="card" style="padding:16px"><span class="eq-chip ok">✅ Ya estás dentro de la app</span>'
+        + '<div style="font-size:13px; color:#a3a3a3; margin-top:8px">Este paso ya está hecho. Seguí al siguiente.</div></div>';
+    } else if (D.isIOS) {
+      h = '<div class="card" style="padding:16px; margin-bottom:10px">'
+        + '<div style="font-weight:700; font-size:14px; margin-bottom:8px">Agregá Cadete OK a tu pantalla de inicio</div>'
+        + '<div style="display:flex; gap:10px; align-items:flex-start; margin-bottom:8px"><div class="paso-num">1</div><div style="font-size:13px; line-height:1.5; padding-top:3px">Abrí <b>737-cadete.vercel.app</b> en <b>Safari</b>.</div></div>'
+        + '<div style="display:flex; gap:10px; align-items:flex-start; margin-bottom:8px"><div class="paso-num">2</div><div style="font-size:13px; line-height:1.5; padding-top:3px">Tocá el botón <b>Compartir</b> (el cuadradito con la flecha para arriba).</div></div>'
+        + '<div style="display:flex; gap:10px; align-items:flex-start"><div class="paso-num">3</div><div style="font-size:13px; line-height:1.5; padding-top:3px">Elegí <b>"Agregar a inicio"</b>. Te queda el ícono como una app.</div></div>'
+        + '</div>'
+        + '<div class="ruta">⚠️ <b>Importante en iPhone:</b> mientras repartís, dejá la app abierta con la pantalla prendida. Si la cerrás o bloqueás el teléfono, el GPS se corta (regla de Apple para webs).</div>';
+    } else {
+      var apk = APK_URL
+        ? '<a class="btn-primary" style="display:block; text-decoration:none; text-align:center; box-sizing:border-box; margin-bottom:10px" href="' + esc(APK_URL) + '">⬇️ Descargar la app (APK)</a>'
+          + '<div style="font-size:12px; color:#a3a3a3; margin-bottom:10px">Cuando termine la descarga, abrí el archivo y aceptá "instalar de origen desconocido" si te lo pide.</div>'
+        : '<div class="ruta" style="margin-bottom:10px">📦 <b>La app (APK) te la pasa el encargado por WhatsApp.</b> Si todavía no la tenés, pedísela — igual podés seguir estos pasos y probar el GPS desde el navegador.</div>';
+      h = '<div class="card" style="padding:16px">'
+        + '<div style="font-weight:700; font-size:14px; margin-bottom:10px">Instalá la app en este teléfono</div>'
+        + apk
+        + '<div style="font-size:12.5px; color:#a3a3a3; line-height:1.5">La app instalada mantiene el GPS vivo aunque bloquees la pantalla. Desde el navegador solo funciona con la pantalla prendida.</div>'
+        + '</div>';
+    }
+    $('eq-app-body').innerHTML = h;
+  }
+
+  // ── Paso 2: permisos por marca ─────────────────────────────────────────────
+  function diag(t, s, on) {
+    return '<div class="diagrama"><div><div class="dt">' + t + '</div>' + (s ? '<div class="ds">' + s + '</div>' : '') + '</div><span class="tgl' + (on ? ' on' : '') + '"></span></div>';
+  }
+  function renderPerms() {
+    var h = '';
+    if (D.isIOS) {
+      h = '<div class="card" style="padding:16px">'
+        + '<div style="font-weight:700; font-size:14px; margin-bottom:8px">En iPhone</div>'
+        + '<div class="ruta" style="margin-bottom:8px">Ajustes → Privacidad y seguridad → <b>Localización</b> → Safari (o la app del inicio) → <b>"Al usar la app"</b> + <b>Ubicación precisa</b> activada.</div>'
+        + diag('Ubicación precisa', 'Sin esto, la señal es aproximada', true)
+        + '<div style="font-size:12.5px; color:#a3a3a3; margin-top:8px; line-height:1.5">No hay "Permitir siempre" para webs: el GPS corre solo con la app a la vista. Para repartir, pantalla prendida.</div>'
+        + '</div>';
+    } else {
+      var comun = '<div class="card" style="padding:16px; margin-bottom:10px">'
+        + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">A. Ubicación: "Permitir siempre"</div>'
+        + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Permisos → Ubicación → <b>"Permitir siempre"</b></div>'
+        + diag('Permitir siempre', 'No "solo mientras se usa"', true)
+        + diag('Usar ubicación precisa', 'Si está apagada, la app te ve a 2000m', true)
+        + '</div>';
+      var marca = '';
+      if (D.brand === 'xiaomi') {
+        marca = '<div class="card" style="padding:16px">'
+          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Xiaomi/Redmi/POCO — MIUI)</div>'
+          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → Administrar aplicaciones → <b>Cadete OK</b> →</div>'
+          + diag('Ahorro de batería: Sin restricciones', 'En "Ahorro de batería de la app"', true)
+          + diag('Inicio automático', 'MIUI mata las apps sin esto', true)
+          + '<div style="font-size:12.5px; color:#fbbf24; margin-top:8px; line-height:1.5">MIUI es de los sistemas que más matan el GPS de fondo: los DOS ajustes son obligatorios.</div>'
+          + '</div>';
+      } else if (D.brand === 'samsung') {
+        marca = '<div class="card" style="padding:16px">'
+          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Samsung)</div>'
+          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería →</div>'
+          + diag('Sin restricciones', 'En uso de batería en segundo plano', true)
+          + '<div class="ruta" style="margin:8px 0">Además: Ajustes → Batería → Límites de uso en segundo plano → <b>sacá a Cadete OK</b> de "Aplicaciones en suspensión profunda".</div>'
+          + diag('Suspensión profunda: Cadete OK afuera', 'La lista debe quedar SIN la app', false)
+          + '</div>';
+      } else if (D.brand === 'motorola') {
+        marca = '<div class="card" style="padding:16px">'
+          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Motorola)</div>'
+          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería →</div>'
+          + diag('Sin restricciones', 'Uso de batería en segundo plano', true)
+          + '<div style="font-size:12.5px; color:#a3a3a3; margin-top:8px">Motorola es de los que menos molestan: con esto suele alcanzar.</div>'
+          + '</div>';
+      } else if (D.brand === 'tcl') {
+        marca = '<div class="card" style="padding:16px; border-color:rgba(245,158,11,.4)">'
+          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (' + esc(D.model || 'tu marca') + ') — a mano, con ayuda</div>'
+          + '<div style="font-size:12.5px; color:#fbbf24; margin-bottom:8px; line-height:1.5">⚠️ En equipos de esta marca la app NO puede abrir la pantalla justa sola (pasó con un TCL real: el GPS se moría en ruta). Hacelo a mano y avisale al encargado para que lo verifique:</div>'
+          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería → desactivá <b>"optimización"</b> / <b>"suspensión inteligente"</b> y permití <b>"ejecutar en segundo plano"</b>.</div>'
+          + diag('Optimización de batería: OFF para Cadete OK', '', false)
+          + diag('Ejecutar en segundo plano', '', true)
+          + supportBtnHtml('Permisos de batería difíciles en este equipo')
+          + '</div>';
+      } else {
+        marca = '<div class="card" style="padding:16px">'
+          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería</div>'
+          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería → <b>"Sin restricciones"</b> (o "No optimizar").</div>'
+          + diag('Sin restricciones / No optimizar', 'Uso en segundo plano permitido', true)
+          + '</div>';
+      }
+      var nota = D.isNative
+        ? '<div style="font-size:12px; color:#a3a3a3; margin-top:10px; line-height:1.5">💡 La app también te guía con estos permisos al entrar (asistente con botones directos). Esta lista es para chequear que quedaron bien.</div>'
+        : '<div style="font-size:12px; color:#a3a3a3; margin-top:10px; line-height:1.5">💡 Cuando instales la app, adentro hay un asistente que abre estas pantallas con un toque. Esta guía te sirve para dejarlo listo desde ya.</div>';
+      h = comun + marca + nota;
+    }
+    $('eq-perms-body').innerHTML = h;
+  }
+
+  // ── Paso 3: quién sos + prueba de GPS ──────────────────────────────────────
+  function loadStaff() {
+    var sel = $('eq-staff');
+    fetch(SB + '/rest/v1/staff?select=id,name,business_id&role=eq.cadete&is_active=eq.true&order=name.asc', { headers: sbHeaders() })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        if (!Array.isArray(list)) throw new Error('bad');
+        state.staffList = list;
+        var found = null;
+        for (var i = 0; i < list.length; i++) if (list[i].id === state.staffId) found = list[i];
+        if (found) {
+          state.staffName = found.name;
+          if (found.business_id) { state.businessId = found.business_id; loadSupport(found.business_id); }
+          $('eq-hola').textContent = '¡Hola, ' + found.name + '! 👋';
+          $('eq-quien').innerHTML = '<div class="lbl">Cadete</div><div style="font-weight:700; font-size:16px">' + esc(found.name) + '</div>';
+        } else {
+          var opts = '<option value="">Elegí tu nombre…</option>';
+          for (var j = 0; j < list.length; j++) opts += '<option value="' + esc(list[j].id) + '">' + esc(list[j].name) + '</option>';
+          sel.innerHTML = opts;
+          sel.onchange = function () {
+            state.staffId = sel.value || null;
+            state.staffName = null;
+            for (var k = 0; k < list.length; k++) if (list[k].id === sel.value) {
+              state.staffName = list[k].name;
+              if (list[k].business_id) { state.businessId = list[k].business_id; loadSupport(list[k].business_id); }
+            }
+          };
+        }
+      })
+      .catch(function () {
+        state.listFailed = true;
+        sel.innerHTML = '<option value="">(no se pudo cargar la lista — seguí igual)</option>';
+      });
+  }
+
+  var gpsRun = null;
+  function eqTestGps() {
+    if (!state.staffId && !state.listFailed && $('eq-quien').querySelector('select')) {
+      $('eq-test-result').innerHTML = '<div class="eq-chip warn">Primero elegí tu nombre en la lista 👆</div>';
+      return;
+    }
+    if (!navigator.geolocation) { finishGps('unavailable'); return; }
+    if (gpsRun) return;
+    $('eq-test-btn').disabled = true;
+    $('eq-test-live').style.display = 'block';
+    $('eq-test-result').innerHTML = '';
+    var run = gpsRun = { fixes: [], t0: Date.now(), watch: null, timer: null, done: false };
+    run.watch = navigator.geolocation.watchPosition(function (pos) {
+      if (run.done) return;
+      var c = pos.coords;
+      run.fixes.push({ lat: Number(c.latitude.toFixed(6)), lng: Number(c.longitude.toFixed(6)), acc: Math.round(c.accuracy), ts: Date.now() - run.t0 });
+      var best = bestAcc(run.fixes);
+      $('eq-test-msg').textContent = 'Señal ' + run.fixes.length + '/3 · precisión ' + best + ' m…';
+      var buenas = 0;
+      for (var i = 0; i < run.fixes.length; i++) if (run.fixes[i].acc <= 60) buenas++;
+      if (run.fixes.length >= 3 && (buenas >= 2 || (Date.now() - run.t0) > 12000)) finishGps(null);
+    }, function (err) {
+      var code = err && err.code;
+      finishGps(code === 1 ? 'denied' : (code === 2 ? 'unavailable' : 'timeout'));
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    run.timer = setTimeout(function () { finishGps(run.fixes.length ? null : 'timeout'); }, 22000);
+  }
+
+  function bestAcc(fixes) {
+    var b = Infinity;
+    for (var i = 0; i < fixes.length; i++) if (fixes[i].acc < b) b = fixes[i].acc;
+    return b === Infinity ? null : b;
+  }
+
+  function finishGps(errKind) {
+    var run = gpsRun;
+    if (!run || run.done) return;
+    run.done = true;
+    if (run.watch != null) { try { navigator.geolocation.clearWatch(run.watch); } catch (e) {} }
+    if (run.timer) clearTimeout(run.timer);
+    gpsRun = null;
+    $('eq-test-live').style.display = 'none';
+    $('eq-test-btn').disabled = false;
+    $('eq-test-btn').textContent = '📡 Probar de nuevo';
+
+    var best = bestAcc(run.fixes);
+    var result, html;
+    // state.gps se setea ANTES de armar el html: el botón de soporte incluye el diagnóstico
+    var preResult = !run.fixes.length ? 'fail' : (best <= 60 ? 'ok' : (best <= 150 ? 'aprox' : 'fail'));
+    state.gps = { ok: preResult === 'ok', best: best, fixes: run.fixes.length, error: errKind || null, result: preResult, pings: run.fixes.slice(-3) };
+    if (!run.fixes.length) {
+      result = 'fail';
+      var why = errKind === 'denied'
+        ? 'No diste el permiso de ubicación. Tocá "Permitir" cuando el teléfono lo pida (o revisá el paso 2) y probá de nuevo.'
+        : errKind === 'unavailable'
+          ? 'El teléfono no pudo obtener ubicación (GPS apagado o sin señal). Prendé la ubicación y probá de nuevo.'
+          : 'No llegó ninguna señal en 20 segundos. Salí cerca de una ventana o afuera y probá de nuevo.';
+      html = '<div class="card" style="padding:16px; border-color:rgba(239,68,68,.4)"><span class="eq-chip bad">❌ Sin señal de GPS</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">' + why + '</div>'
+        + supportBtnHtml('La prueba de GPS falló') + '</div>';
+    } else if (best <= 60) {
+      result = 'ok';
+      html = '<div class="card" style="padding:16px; border-color:rgba(34,197,94,.4)"><span class="eq-chip ok">✅ GPS funcionando</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px">Precisión: <b>' + best + ' m</b> · ' + run.fixes.length + ' señales enviadas de prueba. Tu equipo reporta bien.</div></div>';
+    } else if (best <= 150) {
+      result = 'aprox';
+      html = '<div class="card" style="padding:16px; border-color:rgba(245,158,11,.4)"><span class="eq-chip warn">⚠️ GPS aproximado (' + best + ' m)</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Funciona, pero con poca precisión. Activá <b>"Usar ubicación precisa"</b> en los permisos (paso 2) o probá afuera, y repetí la prueba.</div>'
+        + supportBtnHtml('GPS solo aproximado') + '</div>';
+    } else {
+      result = 'fail';
+      html = '<div class="card" style="padding:16px; border-color:rgba(239,68,68,.4)"><span class="eq-chip bad">❌ Solo ubicación aproximada (~' + best + ' m)</span>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Eso es triangulación de WiFi, no GPS real (pasa adentro de edificios). Salí afuera, esperá unos segundos y probá de nuevo. Si sigue igual, revisá que la ubicación precisa esté activada.</div>'
+        + supportBtnHtml('Sin GPS real, solo triangulación WiFi') + '</div>';
+    }
+    $('eq-test-result').innerHTML = html;
+    $('eq-e3-next').disabled = false;
+    saveCheck();
+  }
+
+  function saveCheck() {
+    var g = state.gps || {};
+    var row = {
+      staff_id: state.staffId || null,
+      business_id: state.businessId,
+      platform: D.platform,
+      os_version: D.isIOS ? ('iOS ' + (D.iosVer || '?')) : (D.isAndroid ? ('Android ' + (D.androidVer || '?')) : 'desktop'),
+      webview_major: D.webviewMajor,
+      webview_old: !!D.webviewOld,
+      is_native: !!D.isNative,
+      model: D.model,
+      user_agent: ua.slice(0, 300),
+      build: (function () { var m = document.querySelector('meta[name="build-id"]'); return m ? m.content : null; })(),
+      gps_ok: (g.ok === undefined ? null : g.ok),
+      gps_accuracy_m: (g.best == null ? null : g.best),
+      gps_fixes: g.fixes || 0,
+      gps_error: g.error || null,
+      pings: g.pings || null,
+      result: g.result || 'sin_gps'
+    };
+    fetch(SB + '/rest/v1/device_checks', {
+      method: 'POST',
+      headers: sbHeaders({ 'Prefer': 'return=minimal' }),
+      body: JSON.stringify(row)
+    }).then(function (r) { state.saved = r.ok; }).catch(function () { state.saved = false; });
+  }
+
+  // ── Paso 4: resumen ────────────────────────────────────────────────────────
+  function renderResumen() {
+    var g = state.gps || {};
+    var gpsChip = g.result === 'ok' ? '<span class="eq-chip ok">✅ GPS OK · ' + g.best + ' m</span>'
+      : g.result === 'aprox' ? '<span class="eq-chip warn">⚠️ GPS aproximado · ' + g.best + ' m</span>'
+      : g.result === 'fail' ? '<span class="eq-chip bad">❌ GPS sin señal</span>'
+      : '<span class="eq-chip info">GPS sin probar</span>';
+    var wvChip = D.webviewOld ? ' <span class="eq-chip warn">⚠️ WebView viejo</span>' : '';
+    $('eq-resumen').innerHTML = ''
+      + '<div class="eq-row"><span class="k">Cadete</span><span class="v">' + esc(state.staffName || '(sin elegir)') + '</span></div>'
+      + '<div class="eq-row"><span class="k">Equipo</span><span class="v">' + esc(D.model || (D.isIOS ? 'iPhone' : '—')) + '</span></div>'
+      + '<div class="eq-row"><span class="k">Sistema</span><span class="v">' + esc(D.isIOS ? ('iOS ' + (D.iosVer || '?')) : ('Android ' + (D.androidVer || '?'))) + (D.webviewMajor ? ' · WV ' + D.webviewMajor : '') + wvChip + '</span></div>'
+      + '<div class="eq-row"><span class="k">Resultado</span><span class="v">' + gpsChip + '</span></div>';
+    var txt = 'Hola! Ya configuré mi teléfono para Cadete OK 🛵 '
+      + (state.staffName ? 'Soy ' + state.staffName + '. ' : '')
+      + 'Equipo: ' + (D.model || (D.isIOS ? 'iPhone' : '?')) + '. '
+      + (g.result === 'ok' ? 'GPS OK (' + g.best + ' m).' : g.result === 'aprox' ? 'GPS aproximado (' + g.best + ' m).' : g.result === 'fail' ? 'El GPS no me anduvo, ayuda!' : 'No probé el GPS todavía.');
+    // Soporte configurado (business_config.cadete_support_whatsapp) manda; si no hay,
+    // fallback al encargado clásico (flujo restaurant_with_fleet original).
+    if (state.supportWa) {
+      $('eq-final-sub').textContent = '¿Listo? Avisá por WhatsApp que ya configuraste tu equipo.';
+      $('eq-wa-btn').textContent = '💬 ¿Listo? Avisá por WhatsApp';
+      $('eq-wa-btn').href = 'https://wa.me/' + state.supportWa + '?text=' + encodeURIComponent(txt);
+    } else {
+      $('eq-final-sub').textContent = 'Avisale al encargado que ya terminaste, así te ve en el panel.';
+      $('eq-wa-btn').textContent = '💬 Avisarle al encargado';
+      $('eq-wa-btn').href = 'https://wa.me/' + _waDigits(ENCARGADO_WA) + '?text=' + encodeURIComponent(txt);
+    }
+  }
+
+  // ── Navegación ─────────────────────────────────────────────────────────────
+  function eqGo(n) {
+    var secs = ['e0', 'e1', 'e2', 'e3', 'e4'];
+    for (var i = 0; i < secs.length; i++) $(secs[i]).style.display = (i === n ? 'block' : 'none');
+    var dots = document.querySelectorAll('#eq-steps .step-dot');
+    for (var j = 0; j < dots.length; j++) dots[j].className = 'step-dot' + (Number(dots[j].getAttribute('data-e')) <= n ? ' on' : '');
+    window.scrollTo(0, 0);
+    if (n === 1) renderApp();
+    if (n === 2) renderPerms();
+    if (n === 4) renderResumen();
+  }
+
+  window.eqGo = eqGo;
+  window.eqTestGps = eqTestGps;
+
+  renderDetect();
+  loadStaff();
+  loadSupport(DEFAULT_BUSINESS_ID);
+})();
+</script>
+
+<script>
+/* ── MODO LOCAL: registro de comercios (SB2). Bloque original, solo gated por modo. ── */
 const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
 // ── Google Places (browser key restringida a 737-cadete.vercel.app + localhost). VACÍO = fallback. ──
 const PLACES_KEY = '';
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const GP_CENTER = [-35.6606, -63.7539];
 const ZONE_DEFAULTS = [
@@ -176,7 +734,7 @@ function goStep(n) {
   state.step = n;
   [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display = (s===n?'block':'none'));
   document.getElementById('done').style.display='none';
-  document.querySelectorAll('.step-dot').forEach(d => d.classList.toggle('on', Number(d.dataset.s) <= n));
+  document.querySelectorAll('#steps .step-dot').forEach(d => d.classList.toggle('on', Number(d.dataset.s) <= n));
   window.scrollTo(0,0);
   if (n===2) setTimeout(initMap2, 60);
   if (n===3) setTimeout(initMap3, 60);
@@ -310,7 +868,7 @@ async function finish() {
     document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
     [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display='none');
     document.getElementById('done').style.display='block';
-    document.querySelectorAll('.step-dot').forEach(d => d.classList.add('on'));
+    document.querySelectorAll('#steps .step-dot').forEach(d => d.classList.add('on'));
     window.scrollTo(0,0);
   } catch(e) {
     const msg = (e.message==='email_en_uso') ? 'Ese email ya está registrado.' : 'No se pudo crear. Revisá los datos y probá de nuevo.';
@@ -351,8 +909,10 @@ function initPlaces() {
   };
   document.head.appendChild(s);
 }
-initPlaces();
-goStep(1);
+if (document.documentElement.className.indexOf('modo-equipo') === -1) {
+  initPlaces();
+  goStep(1);
+}
 </script>
 </body>
 </html>

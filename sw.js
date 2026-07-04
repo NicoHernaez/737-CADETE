@@ -1,4 +1,4 @@
-const CACHE = '737-cadete-v107';
+const CACHE = '737-cadete-v108';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/manifest.json',
