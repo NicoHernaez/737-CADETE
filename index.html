@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-04-v108">
+    <meta name="build-id" content="2026-07-04-v109">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -945,6 +945,11 @@
             <!-- Inteligencia: sidebar derecho con KPIs + rankings (overlay sobre el mapa) -->
             <div id="enc-intel-sidebar" class="hidden" style="position:absolute;right:0;top:90px;bottom:0;width:400px;background:rgba(10,10,15,0.97);border-left:1px solid rgba(255,255,255,0.1);overflow-y:auto;z-index:450;padding:0.75rem">
                 <div id="intel-kpis" class="grid grid-cols-2 gap-2 mb-3"></div>
+                <!-- Detector de pin sospechoso (mig 91, spec docs/DETECTOR-PIN-SOSPECHOSO.md): oculto si no hay filas -->
+                <div id="intel-pines" class="hidden mb-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1.5">📍 Pines sospechosos <span id="intel-pines-count" class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200"></span></div>
+                    <div id="intel-pines-list" class="space-y-1.5"></div>
+                </div>
                 <div class="flex gap-1 mb-2 flex-wrap">
                     <button data-intel-rank="barrios" class="intel-rank-btn active">Barrios</button>
                     <button data-intel-rank="zonas" class="intel-rank-btn">Zonas</button>
@@ -1826,7 +1831,7 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
@@ -2239,7 +2244,7 @@ function renderDeliveryCard(o) {
         ${renderItemsList(items)}
         ${phoneBtns}
         <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
-            <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold">🗺️ Navegar</button>
+            <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold" ${_hasExactPin(o) ? 'title="Va al pin exacto corregido por el local"' : ''}>🗺️ Navegar${_hasExactPin(o) ? ' 📍' : ''}</button>
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2">
@@ -2313,15 +2318,33 @@ async function _initMinimap(o) {
 }
 
 // ─── Actions ─────────────────────────────────────────────────
+// Pin corregido a mano por el encargado (flujo pin manual v99 / detector mig 91) =
+// verdad de campo → ese pedido navega a lat,lng EXACTOS en vez del texto de la
+// dirección (el texto re-geocodea en Google/Waze y puede volver a caer corrido).
+// Cualquier otra fuente (google/nominatim/cache) sigue navegando por TEXTO como
+// siempre: esos coords son justamente los que a veces están mal.
+function _hasExactPin(order) {
+    return order.delivery_geocode_source === 'manual_pin'
+        && order.delivery_lat != null && order.delivery_lng != null;
+}
+
 function openNavigation(order) {
-    const addr = (order.delivery_address || '').trim();
-    if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
-    const query = `${addr}, General Pico, La Pampa, Argentina`;
+    let geoUri, mapsUrl;
+    if (_hasExactPin(order)) {
+        const lat = parseFloat(order.delivery_lat), lng = parseFloat(order.delivery_lng);
+        const label = encodeURIComponent(`Pedido #${order.order_number || ''}`);
+        geoUri = `geo:${lat},${lng}?q=${lat},${lng}(${label})`;
+        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`;
+    } else {
+        const addr = (order.delivery_address || '').trim();
+        if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
+        const query = `${addr}, General Pico, La Pampa, Argentina`;
+        geoUri = `geo:0,0?q=${encodeURIComponent(query)}`;
+        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    }
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile) {
         // geo: URI en Android abre selector (Maps/Waze/etc). En iOS cae al fallback.
-        const geoUri = `geo:0,0?q=${encodeURIComponent(query)}`;
-        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
         try {
             // Intentamos geo:, si falla tras 600ms abrimos maps
             const attempted = window.open(geoUri, '_blank');
@@ -2331,7 +2354,7 @@ function openNavigation(order) {
             window.open(mapsUrl, '_blank');
         }
     } else {
-        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, '_blank');
+        window.open(mapsUrl, '_blank');
     }
 }
 
