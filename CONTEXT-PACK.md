@@ -1521,6 +1521,16 @@ queda al 100%.
 
 ---
 
+## Nota 5-jul-2026 (madrugada) — reinstalaciones v109 EXITOSAS + Fernando volvió
+
+- Nico reinstaló la app en los teléfonos de AMBOS cadetes la noche del 4-jul: **Manuel y Fernando reportan build v109** (gps_debug: Fernando 4-jul 23:21, Manuel 5-jul 00:32). El gap v95-en-calle vs v109-en-repo quedó CERRADO. `device_checks` sigue en 0 (reinstalación directa, sin pasar por el wizard).
+- **Fernando volvió** tras 6 días ausente (última entrega previa 28-jun): 10 entregas la noche del 4-jul, señal GPS muy superior post-reinstalación (238 puntos en la noche vs ~145/día que venía mandando).
+- Manuel: 13 entregas; su reinstalación fue sobre el final del servicio (~23:14) → **la noche del 5-jul es su primera jornada completa con v109: verificar si desaparecen los `aviso_sin_confirmar`** (12 en la ventana del 4-jul, mayoría pre-reinstalación).
+- Cron mediodía DEBUTÓ verde el 4-jul 15:30 (cierre de Manuel: 3 entregas $78.700 todo MP, cuentas exactas contra pedidos). Caso "efectivo+mediodía" aún no visto en prod.
+- Del análisis nocturno 4-jul (perfiles 30 días + salud): gate 10-jul en modo sombra con cobertura 61-73% y 7 casos de "sistema habría marcado antes" a juzgar · **batch TSP: 0 usos en 30 días** (377 asignaciones individuales — repensar/simplificar) · **13 pedidos TEST de $1 del 3-jul ensucian métricas** (marcar/limpiar de día) · headers multi-tenant faltan en Mozo/Admin/Online (Caja ya limpia: 0 sin claim el 4-jul).
+
+---
+
 **Fin del context pack.** Archivos canónicos para info más detallada:
 
 - `737-CADETE/CLAUDE.md` (instrucciones específicas del proyecto)
