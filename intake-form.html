@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-2026-07-06-v1">
+<meta name="build-id" content="intake-form-2026-07-06-v2-vision">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -30,6 +30,11 @@
   .cobro-green { border:1px solid #10b981; background:#059669; color:#fff; }
   .cobro-amber { border:1px solid #f59e0b; background:#f59e0b; color:#111; }
   .cobro-blue { border:1px solid #3b82f6; background:#1e3a5f; color:#dbeafe; }
+  /* Intake por foto/visión — atajo, nunca obligatorio. JS/CSS conservador (WebView viejo). */
+  .ai-read { border-color:#a855f7 !important; }
+  .ai-tag { display:inline-block; font-size:10px; color:#c4b5fd; margin-top:3px; }
+  .shoot-btn { background:#2e1065; border:1px solid #6d28d9; color:#ede9fe; }
+  .shoot-thumb { max-height:120px; border-radius:10px; border:1px solid #6d28d9; }
 </style>
 </head>
 <body class="min-h-screen">
@@ -42,6 +47,21 @@
         <div id="comercioTag" class="text-[11px] text-gray-500">Pedido para el comercio</div>
       </div>
     </header>
+
+    <!-- INTAKE POR FOTO/VISIÓN — atajo transversal: sacá una foto / subí la captura del pedido
+         y un modelo de visión prellena el formulario. TODO editable, el humano confirma. -->
+    <section class="card p-3 space-y-2">
+      <button id="shootBtn" type="button" class="shoot-btn w-full py-3 rounded-xl font-bold text-sm">📷 Sacá una foto del pedido</button>
+      <p class="text-[11px] text-gray-500 text-center">Foto o captura de WhatsApp, una nota o un ticket. Lo leemos y llenamos el formulario — vos revisás y corregís.</p>
+      <input id="shootInput" type="file" accept="image/*" capture="environment" class="hidden">
+      <div id="shootPreview" class="hidden flex items-center gap-3">
+        <img id="shootImg" alt="foto del pedido" class="shoot-thumb">
+        <div class="text-xs">
+          <div id="shootStatus" class="text-purple-300 font-semibold">Leyendo el pedido…</div>
+          <button id="shootClear" type="button" class="mt-1 text-gray-400 underline">quitar foto</button>
+        </div>
+      </div>
+    </section>
 
     <!-- ORIGEN (retiro) — fijo del comercio, editable si hace falta -->
     <section class="card p-4 space-y-3">
@@ -146,6 +166,7 @@
 var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
 var INTAKE_ENDPOINT = SUPABASE_URL + '/functions/v1/merchant-intake';
+var VISION_ENDPOINT = SUPABASE_URL + '/functions/v1/intake-vision';
 var GEOCODE_ENDPOINT = SUPABASE_URL + '/functions/v1/geocode';
 var LOCAL = [-35.6605, -63.7542]; // General Pico — fallback del mapa
 
@@ -344,6 +365,144 @@ function showDone(ref) {
   try { window.scrollTo(0, 0); } catch (e) {}
 }
 
+// ── Intake por foto/visión ──────────────────────────────────────────────────
+// Atajo: el operador saca una foto / sube una captura del pedido, el edge intake-vision
+// la desglosa y prellenamos el formulario. TODO queda editable (marcado ✨ hasta que se
+// toca). Fail-soft total: si algo falla, el form sigue usándose a mano. JS conservador.
+function markRead(el) {
+  if (!el) return;
+  el.classList.add('ai-read');
+  var tag = el.parentNode.querySelector('.ai-tag[data-for="' + el.id + '"]');
+  if (!tag) {
+    tag = document.createElement('div');
+    tag.className = 'ai-tag';
+    tag.setAttribute('data-for', el.id);
+    tag.textContent = '✨ leído de la foto';
+    if (el.nextSibling) el.parentNode.insertBefore(tag, el.nextSibling);
+    else el.parentNode.appendChild(tag);
+  }
+  var clear = function () {
+    el.classList.remove('ai-read');
+    if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
+    el.removeEventListener('input', clear);
+    el.removeEventListener('change', clear);
+  };
+  el.addEventListener('input', clear);
+  el.addEventListener('change', clear);
+}
+
+function setField(id, value) {
+  if (value == null || value === '') return false;
+  var el = document.getElementById(id);
+  if (!el) return false;
+  el.value = value;
+  markRead(el);
+  return true;
+}
+
+function applyVision(d) {
+  if (!d) return;
+  setField('cName', d.cliente_nombre);
+  setField('cPhone', d.cliente_telefono);
+  setField('items', d.items_texto);
+  if (d.monto != null) setField('total', String(d.monto));
+  setField('dNote', d.notas);
+
+  // Destino (entrega) — lo más importante. Geocodeamos para ubicar el pin.
+  if (d.destino_texto) {
+    setField('dAddr', d.destino_texto);
+    try { geocode('d'); } catch (e) {}
+  }
+  // Origen (retiro) — solo si la foto trae un retiro distinto al del comercio.
+  if (d.origen_texto) {
+    state.o.saved = false;
+    document.getElementById('originInputs').classList.remove('hidden');
+    setField('oAddr', d.origen_texto);
+    try { geocode('o'); } catch (e) {}
+  }
+  // Método de pago sugerido (el humano lo confirma).
+  if (d.metodo_pago_sugerido) {
+    var sel = document.getElementById('pago');
+    if (sel) { sel.value = d.metodo_pago_sugerido; markRead(sel); }
+  }
+  // Estado del cobro: lo tratamos como elección explícita (cobroTouched) para no pisarlo.
+  if (d.cobro_estado) {
+    cobro = d.cobro_estado;
+    cobroTouched = true;
+    renderCobro();
+  }
+}
+
+function sendVision(dataUrl) {
+  var status = document.getElementById('shootStatus');
+  var payload = {
+    image_base64: dataUrl,
+    comercio_context: { nombre: COMERCIO_NOMBRE, origen: COMERCIO_ORIGEN }
+  };
+  fetch(VISION_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function (r) {
+    return r.json().then(function (data) { return { ok: r.ok, data: data }; })
+      .catch(function () { return { ok: r.ok, data: null }; });
+  }).then(function (res) {
+    if (res.data && res.data.ok && res.data.data) {
+      applyVision(res.data.data);
+      status.textContent = '✓ Listo — revisá los campos marcados ✨ y corregí lo que haga falta.';
+      status.className = 'text-emerald-300 font-semibold';
+    } else {
+      var err = (res.data && res.data.error) ? res.data.error : 'no_pudimos_leer';
+      var msg = err === 'not_an_order' ? 'No parece un pedido. Cargá los datos a mano.'
+        : err === 'vision_not_configured' ? 'La lectura por foto todavía no está activa. Cargá a mano.'
+        : err === 'image_too_large' ? 'La foto es muy pesada. Probá una más liviana o cargá a mano.'
+        : 'No pudimos leer la foto. Cargá los datos a mano.';
+      status.textContent = msg;
+      status.className = 'text-amber-300 font-semibold';
+    }
+  }).catch(function () {
+    status.textContent = 'Sin conexión para leer la foto. Cargá los datos a mano.';
+    status.className = 'text-amber-300 font-semibold';
+  });
+}
+
+function handlePhoto(file) {
+  if (!file) return;
+  var preview = document.getElementById('shootPreview');
+  var status = document.getElementById('shootStatus');
+  var img = document.getElementById('shootImg');
+  preview.classList.remove('hidden');
+  status.textContent = 'Leyendo el pedido…';
+  status.className = 'text-purple-300 font-semibold';
+
+  var reader = new FileReader();
+  reader.onload = function () {
+    // Achicamos la imagen (máx 1400px, JPEG 0.8) para bajar tokens/costo y aliviar la subida.
+    var image = new Image();
+    image.onload = function () {
+      var max = 1400;
+      var scale = Math.min(1, max / Math.max(image.width, image.height));
+      var cw = Math.round(image.width * scale), ch = Math.round(image.height * scale);
+      var canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      var dataUrl;
+      try {
+        canvas.getContext('2d').drawImage(image, 0, 0, cw, ch);
+        dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      } catch (e) { dataUrl = reader.result; }
+      img.src = dataUrl;
+      sendVision(dataUrl);
+    };
+    image.onerror = function () { img.src = reader.result; sendVision(reader.result); };
+    image.src = reader.result;
+  };
+  reader.onerror = function () {
+    document.getElementById('shootStatus').textContent = 'No se pudo leer la foto. Cargá los datos a mano.';
+    document.getElementById('shootStatus').className = 'text-amber-300 font-semibold';
+  };
+  reader.readAsDataURL(file);
+}
+
 // ── Wiring ──
 function init() {
   document.getElementById('comercioTag').textContent = 'Pedido para ' + COMERCIO_NOMBRE;
@@ -391,6 +550,17 @@ function init() {
     renderCobro();
   });
   renderCobro();
+
+  // Intake por foto/visión (atajo, nunca obligatorio).
+  document.getElementById('shootBtn').onclick = function () { document.getElementById('shootInput').click(); };
+  document.getElementById('shootInput').onchange = function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (f) handlePhoto(f);
+  };
+  document.getElementById('shootClear').onclick = function () {
+    document.getElementById('shootPreview').classList.add('hidden');
+    document.getElementById('shootInput').value = '';
+  };
 
   document.getElementById('generar').onclick = submit;
   document.getElementById('another').onclick = function () {
