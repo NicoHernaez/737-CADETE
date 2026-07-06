@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-06-v110">
+    <meta name="build-id" content="2026-07-06-v111">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -812,6 +812,10 @@
         <p class="text-sm text-slate-400 mb-4" id="shift-success-detail">Rendición guardada correctamente</p>
         <button onclick="document.getElementById('shift-success-modal').classList.add('hidden')" class="w-full py-3 rounded-lg font-semibold text-sm bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30">
             Cerrar
+        </button>
+        <!-- Nudge post-cierre (v111): el cadete recién cerró y tiene 10s → momento perfecto para pedir feedback. -->
+        <button onclick="document.getElementById('shift-success-modal').classList.add('hidden'); openFeedbackModal('app_cadete')" class="w-full mt-3 py-1.5 text-xs text-amber-300/70 hover:text-amber-200">
+            ¿Algo que mejorar del día? Contanos 💬
         </button>
     </div>
 </div>
@@ -1696,6 +1700,7 @@ async function enterHome() {
     subscribeRealtime();
     startOrdersPolling(); // CAD-01: backup si Realtime se cae
     showScreen('screen-home');
+    _maybeShowFeedbackNudge(); // v111: recordatorio semanal discreto del botón de feedback
 }
 
 async function loadDriverStatus() {
@@ -4040,6 +4045,42 @@ function openFeedbackModal(context) {
     document.getElementById('modal-feedback')?.classList.remove('hidden');
 }
 function closeFeedbackModal() { document.getElementById('modal-feedback')?.classList.add('hidden'); }
+
+// Nudge semanal (v111): el botón "💬 Ayudanos a mejorar" del footer tenía 0 usos en 12 días = invisible.
+// Al abrir la app (home del cadete), UNA vez por semana como mucho, un banner discreto no bloqueante que
+// recuerda que existe y abre el modal al tocarlo. Nada insistente: se auto-oculta y respeta localStorage.
+const _FEEDBACK_NUDGE_KEY = 'cadete_feedback_nudge_ts';
+function _maybeShowFeedbackNudge() {
+    try {
+        const last = parseInt(localStorage.getItem(_FEEDBACK_NUDGE_KEY) || '0', 10);
+        const WEEK = 7 * 24 * 60 * 60 * 1000;
+        if (last && (Date.now() - last) < WEEK) return; // ya se mostró esta semana
+        localStorage.setItem(_FEEDBACK_NUDGE_KEY, String(Date.now()));
+        setTimeout(() => {
+            if (document.getElementById('feedback-nudge-banner')) return;
+            const b = document.createElement('div');
+            b.id = 'feedback-nudge-banner';
+            b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:900;max-width:92%;display:flex;align-items:center;gap:.5rem;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.28);color:#fcd34d;font-size:.72rem;padding:.5rem .75rem;border-radius:.75rem;backdrop-filter:blur(6px);box-shadow:0 6px 20px rgba(0,0,0,.35);transition:opacity .3s';
+            const txt = document.createElement('span');
+            txt.textContent = '💬 ¿Ideas para mejorar Cadete OK? Contanos';
+            txt.style.cursor = 'pointer';
+            txt.onclick = () => { _dismissFeedbackNudge(); openFeedbackModal('app_cadete'); };
+            const x = document.createElement('button');
+            x.textContent = '×';
+            x.style.cssText = 'margin-left:.25rem;font-size:1rem;line-height:1;color:inherit;opacity:.7';
+            x.onclick = _dismissFeedbackNudge;
+            b.appendChild(txt); b.appendChild(x);
+            document.body.appendChild(b);
+            setTimeout(_dismissFeedbackNudge, 9000); // auto-oculta, cero fricción
+        }, 3500);
+    } catch (e) {}
+}
+function _dismissFeedbackNudge() {
+    const b = document.getElementById('feedback-nudge-banner');
+    if (!b) return;
+    b.style.opacity = '0';
+    setTimeout(() => b.remove(), 300);
+}
 async function submitFeedback() {
     const ta = document.getElementById('feedback-text');
     const txt = (ta?.value || '').trim();
