@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#dc2626">
+<title>Cadete OK · Link y QR del comercio</title>
+<meta name="build-id" content="intake-qr-2026-07-06-v1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/brand/logo-icon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background:#0a0a0f; color:#e5e7eb; -webkit-tap-highlight-color:transparent; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; }
+  input { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; box-sizing:border-box; }
+  input:focus { outline:none; border-color:#dc2626; }
+  @media print {
+    body { background:#fff; color:#000; }
+    .no-print { display:none !important; }
+    .card { border:none; background:#fff; }
+  }
+</style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-md mx-auto px-4 py-4 space-y-4">
+
+    <header class="flex items-center gap-2 no-print">
+      <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black text-white">C</div>
+      <div>
+        <div class="font-bold leading-tight">Cadete OK · Tu link y QR</div>
+        <div class="text-[11px] text-gray-500">Generá el QR del comercio para pegar en el mostrador</div>
+      </div>
+    </header>
+
+    <!-- Datos del comercio -->
+    <section class="card p-4 space-y-3 no-print">
+      <h2 class="font-semibold text-sm">Datos del comercio</h2>
+      <label class="text-xs text-gray-400">Clave del comercio (api_key / slug)</label>
+      <input id="fKey" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="ej. farmacia-centro-a1b2c3">
+      <label class="text-xs text-gray-400">Nombre visible</label>
+      <input id="fNombre" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="ej. Farmacia del Centro">
+      <label class="text-xs text-gray-400">Dirección de retiro</label>
+      <input id="fOrigen" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="ej. 105 bis y 26">
+      <label class="text-xs text-gray-400">Teléfono del comercio (opcional)</label>
+      <input id="fTel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="ej. 2302...">
+      <button id="build" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Generar link + QR</button>
+      <div id="buildErr" class="hidden text-xs text-red-400"></div>
+    </section>
+
+    <!-- Salida -->
+    <section id="out" class="hidden card p-4 space-y-3">
+      <h2 class="font-semibold text-sm no-print">Para pegar en el mostrador</h2>
+      <div id="printTitle" class="hidden text-center font-bold text-lg text-black"></div>
+      <p id="printSub" class="hidden text-center text-sm text-gray-700">Escaneá y pedí tu envío a domicilio</p>
+      <canvas id="qr" width="320" height="320" style="width:min(300px,100%);height:auto;background:#fff;border-radius:12px;display:block;margin:0 auto"></canvas>
+      <div id="linkBox" class="text-[11px] text-gray-500 break-all text-center no-print"></div>
+      <div class="grid grid-cols-1 gap-2 no-print">
+        <button id="copy" type="button" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-200 text-sm font-semibold">📋 Copiar link</button>
+        <a id="wa" class="hidden py-2 rounded-lg text-center text-sm font-semibold" style="background:#25D366;color:#fff;text-decoration:none" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>
+        <button id="dl" type="button" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-200 text-sm font-semibold">⬇️ Descargar QR (PNG)</button>
+        <button id="print" type="button" class="py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">🖨️ Imprimir cartel</button>
+      </div>
+    </section>
+
+    <p class="text-[11px] text-gray-600 pb-8 text-center no-print">QR generado local con lib/qrcode.js (sin CDN, sin API externa)</p>
+  </div>
+
+<script>
+// El QR apunta a /intake-form (sin .html): vercel.json tiene cleanUrls → cero hops de redirect
+// para WebViews viejos (mismo criterio que el QR de alta de dispositivos en encargado.js).
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// Carga on-demand de la lib vendoreada (misma que usa encargado.js/_loadQrLib).
+var _qrLibPromise = null;
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  if (!_qrLibPromise) {
+    _qrLibPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = '/lib/qrcode.js';
+      s.onload = resolve;
+      s.onerror = function () { _qrLibPromise = null; reject(new Error('lib QR no disponible')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _qrLibPromise;
+}
+
+function buildLink(key, nombre, origen) {
+  var base = location.origin + '/intake-form';
+  var parts = [];
+  if (key) parts.push('comercio=' + encodeURIComponent(key));
+  if (nombre) parts.push('nombre=' + encodeURIComponent(nombre));
+  if (origen) parts.push('origen=' + encodeURIComponent(origen));
+  return parts.length ? (base + '?' + parts.join('&')) : base;
+}
+
+// Dibuja el QR con el mismo patrón canvas que encargado.js (_deviceQr).
+function drawQr(url) {
+  var qr = window.qrcode(0, 'M');
+  qr.addData(url); qr.make();
+  var n = qr.getModuleCount(), quiet = 4;
+  var scale = Math.max(3, Math.floor(300 / (n + quiet * 2)));
+  var size = (n + quiet * 2) * scale;
+  var canvas = document.getElementById('qr');
+  canvas.width = size; canvas.height = size;
+  var ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000';
+  for (var r = 0; r < n; r++) {
+    for (var c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+  }
+}
+
+function showErr(msg) {
+  var e = document.getElementById('buildErr');
+  e.textContent = msg; e.classList.remove('hidden');
+}
+
+function build() {
+  document.getElementById('buildErr').classList.add('hidden');
+  var key = document.getElementById('fKey').value.trim();
+  var nombre = document.getElementById('fNombre').value.trim();
+  var origen = document.getElementById('fOrigen').value.trim();
+  var tel = document.getElementById('fTel').value.replace(/[^0-9]/g, '');
+  if (!key) { showErr('Poné la clave del comercio (api_key / slug).'); return; }
+
+  var url = buildLink(key, nombre, origen);
+
+  loadQrLib().then(function () {
+    try { drawQr(url); }
+    catch (e) { showErr('No se pudo generar el QR: ' + e.message); return; }
+
+    document.getElementById('out').classList.remove('hidden');
+    document.getElementById('linkBox').textContent = url;
+
+    // Cartel imprimible
+    var pt = document.getElementById('printTitle');
+    pt.textContent = nombre || 'Pedí tu envío';
+    pt.classList.remove('hidden');
+    document.getElementById('printSub').classList.remove('hidden');
+
+    // Copiar
+    document.getElementById('copy').onclick = function () {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(function () {
+          document.getElementById('copy').textContent = '✓ Link copiado';
+        });
+      } else { window.prompt('Copiá el link:', url); }
+    };
+
+    // WhatsApp
+    var wa = document.getElementById('wa');
+    if (tel) {
+      var txt = encodeURIComponent('Pedí tu envío por Cadete OK acá: ' + url);
+      wa.href = 'https://wa.me/549' + tel + '?text=' + txt;
+      wa.classList.remove('hidden');
+    } else { wa.classList.add('hidden'); }
+
+    // Descargar PNG
+    document.getElementById('dl').onclick = function () {
+      var canvas = document.getElementById('qr');
+      try {
+        var a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'qr-cadete-ok-' + (key || 'comercio') + '.png';
+        a.click();
+      } catch (e) { showErr('No se pudo descargar el PNG.'); }
+    };
+
+    // Imprimir
+    document.getElementById('print').onclick = function () { window.print(); };
+
+    document.getElementById('out').scrollIntoView({ behavior: 'smooth' });
+  }).catch(function () { showErr('No se pudo cargar el generador de QR.'); });
+}
+
+// Prefill desde querystring (para reabrir un comercio ya armado)
+(function prefill() {
+  function qp(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  if (qp('comercio')) document.getElementById('fKey').value = qp('comercio');
+  if (qp('nombre')) document.getElementById('fNombre').value = qp('nombre');
+  if (qp('origen')) document.getElementById('fOrigen').value = qp('origen');
+  if (qp('tel')) document.getElementById('fTel').value = qp('tel');
+})();
+
+document.getElementById('build').onclick = build;
+</script>
+</body>
+</html>

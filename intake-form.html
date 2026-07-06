@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#dc2626">
+<title>Cadete OK · Pedir un cadete</title>
+<meta name="build-id" content="intake-form-2026-07-06-v1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/brand/logo-icon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  /* Estilo Cadete OK, mismo lenguaje visual que poc-intake / onboard.
+     JS y CSS conservadores: pensado para WebViews viejos (flota barata). */
+  body { background:#0a0a0f; color:#e5e7eb; -webkit-tap-highlight-color:transparent; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; }
+  input,textarea,select { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; box-sizing:border-box; }
+  input:focus,textarea:focus,select:focus { outline:none; border-color:#dc2626; }
+  #map { height:230px; border-radius:12px; }
+  .leaflet-container { background:#1a1a2e; }
+  .pin-o { background:#22c55e; } .pin-d { background:#ef4444; }
+  .pindot { width:18px; height:18px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; }
+  .b-door { background:#064e3b; color:#6ee7b7; } .b-block { background:#4a2c05; color:#fbbf24; }
+  .b-manual { background:#1e3a5f; color:#93c5fd; } .b-none { background:#4c0519; color:#fda4af; }
+  .cobro-off { border:1px solid #2b2b36; color:#9ca3af; background:transparent; }
+  .cobro-green { border:1px solid #10b981; background:#059669; color:#fff; }
+  .cobro-amber { border:1px solid #f59e0b; background:#f59e0b; color:#111; }
+  .cobro-blue { border:1px solid #3b82f6; background:#1e3a5f; color:#dbeafe; }
+</style>
+</head>
+<body class="min-h-screen">
+  <div id="app" class="max-w-md mx-auto px-4 py-4 space-y-4">
+
+    <header class="flex items-center gap-2">
+      <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black text-white">C</div>
+      <div>
+        <div class="font-bold leading-tight">Cadete OK · Pedir un cadete</div>
+        <div id="comercioTag" class="text-[11px] text-gray-500">Pedido para el comercio</div>
+      </div>
+    </header>
+
+    <!-- ORIGEN (retiro) — fijo del comercio, editable si hace falta -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center gap-2"><span class="pindot pin-o"></span><h2 class="font-semibold">Dónde se retira</h2></div>
+      <div id="savedOrigin" class="text-sm">
+        <button id="useSaved" type="button" class="w-full text-left px-3 py-2 rounded-lg bg-[#0f1a12] border border-emerald-800/60">
+          <div class="text-emerald-300 text-xs font-semibold">📌 Dirección del comercio</div>
+          <div id="savedOriginLabel" class="text-gray-200">—</div>
+        </button>
+        <button id="newOrigin" type="button" class="mt-2 text-xs text-gray-400 underline">+ usar otra dirección de retiro</button>
+      </div>
+      <div id="originInputs" class="hidden space-y-2">
+        <input id="oAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Calle y altura del retiro (ej. 25 648)">
+        <button data-geo="o" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar retiro</button>
+      </div>
+      <div id="oResult" class="hidden text-xs"></div>
+      <textarea id="oNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario del retiro (ej. retirar en mostrador, preguntar por Ana)"></textarea>
+    </section>
+
+    <!-- CLIENTE -->
+    <section class="card p-4 space-y-3">
+      <h2 class="font-semibold text-sm">Para quién es</h2>
+      <input id="cName" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre del cliente">
+      <input id="cPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Teléfono (ej. 2302...)">
+    </section>
+
+    <!-- DESTINO (entrega) -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center gap-2"><span class="pindot pin-d"></span><h2 class="font-semibold">Dónde se entrega</h2></div>
+      <input id="dAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de entrega (ej. 14 e/13 y 15)">
+      <button data-geo="d" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar entrega</button>
+      <div id="dResult" class="hidden text-xs"></div>
+      <textarea id="dNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario de la entrega (ej. timbre 2, portería, llamar antes)"></textarea>
+    </section>
+
+    <!-- MAPA -->
+    <section class="card p-3 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Mapa</h2>
+        <span class="text-[11px] text-gray-500">arrastrá el pin si cayó en la cuadra y no en la puerta</span>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <!-- ITEMS -->
+    <section class="card p-4 space-y-3">
+      <h2 class="font-semibold text-sm">Qué se lleva</h2>
+      <textarea id="items" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Texto libre — ej. una caja de remedios / 2 docenas empanadas"></textarea>
+    </section>
+
+    <!-- PAGO -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Pago</h2>
+        <span id="cobroBadge" class="badge b-none">—</span>
+      </div>
+
+      <!-- Estado del cobro: lo MÁS importante para el cadete, separado del método -->
+      <div class="grid grid-cols-3 gap-2">
+        <button data-cobro="pagado"            type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">✓ YA PAGÓ</button>
+        <button data-cobro="a_cobrar"          type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">💵 A COBRAR</button>
+        <button data-cobro="cuenta_corriente"  type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">🧾 CTA CTE</button>
+      </div>
+      <p class="text-[11px] text-gray-500">¿El cadete maneja plata o solo entrega? El método lo sugiere, vos lo corregís.</p>
+
+      <label class="text-xs text-gray-400">Método</label>
+      <select id="pago" class="w-full px-3 py-2 rounded-lg text-sm">
+        <option value="">Método de pago…</option>
+        <option value="efectivo">Efectivo</option>
+        <option value="transferencia">Transferencia</option>
+        <option value="mp_app">MP (pagó desde la app online)</option>
+        <option value="qr">QR (generado en el momento)</option>
+        <option value="cuenta_corriente">Cuenta Corriente</option>
+      </select>
+
+      <label class="text-xs text-gray-400">Total a cobrar (opcional)</label>
+      <input id="total" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="$ solo si es a cobrar">
+    </section>
+
+    <button id="generar" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Enviar pedido</button>
+
+    <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
+
+    <p class="text-[11px] text-gray-600 pb-8 text-center">Cadete OK · última milla para tu comercio · el pedido lo confirma el negocio antes de salir</p>
+  </div>
+
+  <!-- Pantalla de confirmación (notify_only: entra, el comercio confirma) -->
+  <div id="doneScreen" class="hidden max-w-md mx-auto px-4 py-10 text-center space-y-4">
+    <div class="w-16 h-16 mx-auto rounded-full bg-emerald-600 grid place-items-center text-3xl">✓</div>
+    <h2 class="text-xl font-bold">¡Pedido recibido!</h2>
+    <p id="doneMsg" class="text-sm text-gray-400">El comercio lo va a confirmar y sale un cadete. Podés cerrar esta página.</p>
+    <div id="doneRef" class="text-[11px] text-gray-600"></div>
+    <button id="another" type="button" class="mt-4 w-full py-3 rounded-xl bg-[#1f1f2b] text-gray-200 font-semibold">Cargar otro pedido</button>
+  </div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIG — un solo lugar. El orquestador ajusta el endpoint canónico si cambia.
+// merchant-intake lo construye otro agente en supabase/functions/merchant-intake/.
+// Contrato: PUENTES-UNIVERSALES.md §"El intake canónico (v1)".
+// ─────────────────────────────────────────────────────────────────────────────
+var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+var INTAKE_ENDPOINT = SUPABASE_URL + '/functions/v1/merchant-intake';
+var GEOCODE_ENDPOINT = SUPABASE_URL + '/functions/v1/geocode';
+var LOCAL = [-35.6605, -63.7542]; // General Pico — fallback del mapa
+
+// ── Parámetros por comercio (cada negocio tiene su link/QR propio) ──
+// intake-form?comercio=<slug|api_key>&nombre=<Display>&origen=<dir retiro>
+function qp(name) {
+  try {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  } catch (e) { return ''; }
+}
+var COMERCIO_KEY = qp('comercio');           // api_key / slug de merchant_integrations
+var COMERCIO_NOMBRE = qp('nombre') || 'tu comercio';
+var COMERCIO_ORIGEN = qp('origen');          // dirección de retiro guardada del negocio
+var COMERCIO_TEL = qp('tel');                // teléfono del comercio (opcional)
+
+// external_id estable para idempotencia (UNIQUE business_id+source+external_id en el intake).
+// Se genera una vez por carga y se reusa en reintentos; se regenera tras un envío OK.
+function newExternalId() {
+  return 'form-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+}
+var externalId = newExternalId();
+
+var state = {
+  o: { addr: COMERCIO_ORIGEN || '', geoAddr: COMERCIO_ORIGEN || '', lat: null, lng: null, precision: null, formatted: null, saved: true },
+  d: { addr: '', geoAddr: '', lat: null, lng: null, precision: null, formatted: null }
+};
+
+// ── Mapa ──
+var map = L.map('map', { zoomControl: true }).setView(LOCAL, 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' }).addTo(map);
+var markers = {};
+function icon(kind) {
+  return L.divIcon({ className: '', html: '<div class="pindot ' + (kind === 'o' ? 'pin-o' : 'pin-d') + '"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+}
+function setMarker(kind, lat, lng) {
+  if (markers[kind]) {
+    markers[kind].setLatLng([lat, lng]);
+  } else {
+    markers[kind] = L.marker([lat, lng], { draggable: true, icon: icon(kind) }).addTo(map);
+    markers[kind].on('dragend', function (e) {
+      var p = e.target.getLatLng();
+      state[kind].lat = +p.lat.toFixed(7);
+      state[kind].lng = +p.lng.toFixed(7);
+      state[kind].precision = 'manual';
+      renderResult(kind);
+    });
+  }
+  var pts = [];
+  for (var k in markers) { if (markers.hasOwnProperty(k)) pts.push(markers[k].getLatLng()); }
+  if (pts.length === 2) { map.fitBounds(L.latLngBounds(pts).pad(0.4)); }
+  else { map.setView([lat, lng], 16); }
+}
+
+function blockish(txt) { return /\be\/|entre|esq|esquina|\sy\s|\/\s?\d/i.test(txt || ''); }
+function badge(p) {
+  if (p === 'door') return '<span class="badge b-door">📍 Puerta</span>';
+  if (p === 'block') return '<span class="badge b-block">≈ Cuadra — ajustá el pin</span>';
+  if (p === 'manual') return '<span class="badge b-manual">✓ Ajustado a mano</span>';
+  return '<span class="badge b-none">✗ No encontrada — poné el pin a mano</span>';
+}
+function renderResult(kind) {
+  var el = document.getElementById(kind === 'o' ? 'oResult' : 'dResult');
+  var s = state[kind];
+  el.classList.remove('hidden');
+  el.innerHTML = badge(s.precision) + ' <span class="text-gray-400">' + (s.formatted || '—') + '</span>';
+}
+
+function geocode(kind) {
+  var s = state[kind];
+  var raw;
+  if (kind === 'o') { raw = s.saved ? s.geoAddr : document.getElementById('oAddr').value; }
+  else { raw = document.getElementById('dAddr').value; }
+  var addr = (raw || '').trim();
+  if (addr.length < 3) { alert('Escribí una dirección'); return; }
+  s.geoAddr = addr;
+  var el = document.getElementById(kind === 'o' ? 'oResult' : 'dResult');
+  el.classList.remove('hidden');
+  el.innerHTML = '<span class="text-gray-500">Ubicando…</span>';
+  fetch(GEOCODE_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address: addr })
+  }).then(function (r) { return r.json(); }).then(function (g) {
+    if (g && g.found) {
+      s.lat = g.lat; s.lng = g.lng; s.formatted = g.formatted_address;
+      s.precision = blockish(addr) ? 'block' : 'door';
+      setMarker(kind, g.lat, g.lng);
+    } else {
+      s.lat = LOCAL[0]; s.lng = LOCAL[1]; s.formatted = '(sin resultado)'; s.precision = 'none';
+      setMarker(kind, LOCAL[0], LOCAL[1]);
+    }
+    renderResult(kind);
+  }).catch(function () { el.innerHTML = '<span class="text-red-400">Error de red — reintentá</span>'; });
+}
+
+// ── Cobro: 3 estados explícitos. El método AUTO-SUGIERE hasta que el humano toca. ──
+var cobro = null;          // 'pagado' | 'a_cobrar' | 'cuenta_corriente' | null
+var cobroTouched = false;
+function cls(kind, active, activeClass) {
+  return 'cobroBtn py-3 rounded-lg text-xs font-bold ' + (active ? activeClass : 'cobro-off');
+}
+function renderCobro() {
+  var bP = document.querySelector('[data-cobro="pagado"]');
+  var bC = document.querySelector('[data-cobro="a_cobrar"]');
+  var bT = document.querySelector('[data-cobro="cuenta_corriente"]');
+  bP.className = cls('pagado', cobro === 'pagado', 'cobro-green');
+  bC.className = cls('a_cobrar', cobro === 'a_cobrar', 'cobro-amber');
+  bT.className = cls('cuenta_corriente', cobro === 'cuenta_corriente', 'cobro-blue');
+  var bad = document.getElementById('cobroBadge');
+  if (cobro === 'pagado') { bad.className = 'badge b-door'; bad.textContent = '✓ YA PAGÓ'; }
+  else if (cobro === 'a_cobrar') { bad.className = 'badge b-block'; bad.textContent = '💵 A COBRAR'; }
+  else if (cobro === 'cuenta_corriente') { bad.className = 'badge b-manual'; bad.textContent = '🧾 CUENTA CORRIENTE'; }
+  else { bad.className = 'badge b-none'; bad.textContent = '—'; }
+}
+
+function submit() {
+  var errEl = document.getElementById('formErr');
+  errEl.classList.add('hidden'); errEl.textContent = '';
+
+  var dAddr = document.getElementById('dAddr').value.trim();
+  if (!dAddr) { showErr('Falta la dirección de entrega.'); return; }
+
+  var oAddr = state.o.saved ? state.o.addr : document.getElementById('oAddr').value.trim();
+  var totalRaw = (document.getElementById('total').value || '').replace(/[^0-9]/g, '');
+  var payMethod = document.getElementById('pago').value || null;
+
+  // Payload canónico (PUENTES §intake v1) + pickup para el mandado dos-puntas.
+  var payload = {
+    source: 'form',
+    external_id: externalId,
+    api_key: COMERCIO_KEY || null,        // el intake resuelve business_id desde acá
+    customer: {
+      name: document.getElementById('cName').value.trim() || null,
+      phone: document.getElementById('cPhone').value.replace(/[^0-9+]/g, '') || null
+    },
+    pickup: {
+      address: oAddr || null,
+      lat: state.o.lat, lng: state.o.lng,
+      precision: state.o.precision,
+      notes: document.getElementById('oNote').value.trim() || null
+    },
+    delivery: {
+      address: dAddr,
+      lat: state.d.lat, lng: state.d.lng,
+      precision: state.d.precision,
+      notes: document.getElementById('dNote').value.trim() || null,
+      scheduled_for: null
+    },
+    items_text: document.getElementById('items').value.trim() || null,
+    total: totalRaw ? parseInt(totalRaw, 10) : null,
+    payment: { method: payMethod, status: cobro || null }
+  };
+
+  var btn = document.getElementById('generar');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+
+  fetch(INTAKE_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + ANON,
+      'apikey': ANON,
+      'Content-Type': 'application/json',
+      'x-merchant-key': COMERCIO_KEY || ''   // redundante con api_key del body, por si el edge lo lee de header
+    },
+    body: JSON.stringify(payload)
+  }).then(function (r) {
+    return r.json().then(function (data) { return { ok: r.ok, data: data }; })
+      .catch(function () { return { ok: r.ok, data: null }; });
+  }).then(function (res) {
+    btn.disabled = false; btn.textContent = 'Enviar pedido';
+    // Contrato: respuesta siempre {ok, order_id?, error?} (nunca throw enmascarado).
+    if (res.ok && res.data && res.data.ok) {
+      showDone(res.data.order_id || externalId);
+    } else {
+      var msg = (res.data && res.data.error) ? res.data.error : 'No se pudo enviar el pedido. Reintentá en un momento.';
+      showErr(msg);
+    }
+  }).catch(function () {
+    btn.disabled = false; btn.textContent = 'Enviar pedido';
+    showErr('Sin conexión. Revisá la red y reintentá.');
+  });
+}
+
+function showErr(msg) {
+  var errEl = document.getElementById('formErr');
+  errEl.textContent = msg;
+  errEl.classList.remove('hidden');
+  try { errEl.scrollIntoView({ behavior: 'smooth' }); } catch (e) {}
+}
+function showDone(ref) {
+  document.getElementById('app').classList.add('hidden');
+  var d = document.getElementById('doneScreen');
+  d.classList.remove('hidden');
+  document.getElementById('doneRef').textContent = 'Ref: ' + ref;
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+
+// ── Wiring ──
+function init() {
+  document.getElementById('comercioTag').textContent = 'Pedido para ' + COMERCIO_NOMBRE;
+  document.getElementById('savedOriginLabel').textContent =
+    (COMERCIO_ORIGEN ? (COMERCIO_NOMBRE + ' · ' + COMERCIO_ORIGEN) : COMERCIO_NOMBRE);
+
+  var geoBtns = document.querySelectorAll('.geoBtn');
+  for (var i = 0; i < geoBtns.length; i++) {
+    (function (b) { b.onclick = function () { geocode(b.getAttribute('data-geo')); }; })(geoBtns[i]);
+  }
+  document.getElementById('dAddr').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); geocode('d'); } });
+  var oAddrEl = document.getElementById('oAddr');
+  oAddrEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); geocode('o'); } });
+
+  document.getElementById('useSaved').onclick = function () {
+    state.o.saved = true;
+    document.getElementById('originInputs').classList.add('hidden');
+    if (state.o.geoAddr) geocode('o');
+  };
+  document.getElementById('newOrigin').onclick = function () {
+    state.o.saved = false;
+    document.getElementById('originInputs').classList.remove('hidden');
+  };
+
+  var cobroBtns = document.querySelectorAll('.cobroBtn');
+  for (var j = 0; j < cobroBtns.length; j++) {
+    (function (b) {
+      b.onclick = function () {
+        var v = b.getAttribute('data-cobro');
+        cobro = (cobro === v) ? null : v;
+        cobroTouched = true;
+        // Espejar método cuando eligen cuenta corriente a mano.
+        if (cobro === 'cuenta_corriente' && !document.getElementById('pago').value) {
+          document.getElementById('pago').value = 'cuenta_corriente';
+        }
+        renderCobro();
+      };
+    })(cobroBtns[j]);
+  }
+  document.getElementById('pago').addEventListener('change', function (e) {
+    if (!cobroTouched) {
+      var v = e.target.value;
+      cobro = v === 'mp_app' ? 'pagado' : v === 'cuenta_corriente' ? 'cuenta_corriente' : v ? 'a_cobrar' : null;
+    }
+    renderCobro();
+  });
+  renderCobro();
+
+  document.getElementById('generar').onclick = submit;
+  document.getElementById('another').onclick = function () {
+    externalId = newExternalId();
+    location.reload();
+  };
+
+  // Arranque: si el comercio trae origen guardado, ubicarlo en el mapa.
+  if (state.o.geoAddr) geocode('o');
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else { init(); }
+</script>
+</body>
+</html>
