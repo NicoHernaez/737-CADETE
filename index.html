@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-04-v109">
+    <meta name="build-id" content="2026-07-06-v110">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -715,6 +715,13 @@
                 <p class="text-xs text-slate-500" id="calc-balance-note"></p>
             </div>
 
+            <!-- Plus Fase 2: línea SOLO informativa. NO entra al balance (eso es Fase 3).
+                 Oculta si no hay extras del día operativo (degradación elegante). -->
+            <div id="plus-info-row" class="hidden rounded-lg px-3 py-2" style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.2)">
+                <div class="text-sm text-sky-300">➕ <span id="plus-info-text"></span></div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Informativo — todavía no entra al balance del cierre.</p>
+            </div>
+
             <!-- Botón cierre -->
             <button id="btn-close-settlement" class="btn-glow-amber w-full py-3 rounded-lg font-semibold mt-2 hidden">
                 Cerrar turno
@@ -748,6 +755,8 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
+        <!-- Plus Fase 2: declarar extra (mismo patrón discreto que el botón de feedback v94) -->
+        <button onclick="openPlusModal()" class="text-xs text-sky-300/80 hover:text-sky-200 px-3 py-1.5 rounded-lg bg-sky-500/10 mb-2 mr-1">➕ Extra</button>
         <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
         <div>Cadete OK · deploy 7Tres7</div>
     </footer>
@@ -1103,6 +1112,39 @@
         <div class="flex gap-2 pt-1">
             <button onclick="closeFeedbackModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cerrar</button>
             <button id="btn-submit-feedback" onclick="submitFeedback()" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Enviar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL PLUS "Declarar extra" (Plus Fase 2 — spec docs/CADETE-PLUS-SPEC.md §5.1)
+     El cadete declara; el estado resultante lo decide el RPC declarar_plus según
+     el modo de la relación (manual/auto/cobro_directo). Informativo hasta Fase 3.
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-plus" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">➕ Declarar extra</h3>
+            <button onclick="closePlusModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <p class="text-sm text-slate-400">Algo que hiciste fuera del reparto normal (banco, espera, trámite). El monto lo ponés vos.</p>
+        <div id="plus-tipo-chips" class="grid grid-cols-3 gap-2">
+            <button data-plus-tipo="manejo_dinero" class="plus-chip py-2.5 px-1 rounded-lg text-xs font-semibold bg-slate-800/60 text-slate-300 border border-white/10">💵 Manejo de dinero</button>
+            <button data-plus-tipo="tiempo" class="plus-chip py-2.5 px-1 rounded-lg text-xs font-semibold bg-slate-800/60 text-slate-300 border border-white/10">⏱️ Tiempo de espera</button>
+            <button data-plus-tipo="otro" class="plus-chip py-2.5 px-1 rounded-lg text-xs font-semibold bg-slate-800/60 text-slate-300 border border-white/10">✏️ Otro</button>
+        </div>
+        <div>
+            <label class="text-xs uppercase tracking-wider text-slate-500" for="plus-monto">Monto (pesos)</label>
+            <div class="flex items-center gap-2 mt-1">
+                <span class="text-2xl font-bold text-slate-400">$</span>
+                <input id="plus-monto" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0" autocomplete="off" class="input-dark w-full px-3 py-2 rounded-lg text-2xl font-bold">
+            </div>
+        </div>
+        <input id="plus-nota" type="text" maxlength="200" class="input-dark w-full px-3 py-2 rounded-lg text-sm" placeholder="Nota (opcional): p. ej. fui al banco">
+        <p class="text-[11px] text-slate-500">ℹ️ Por ahora es informativo: no cambia el balance de tu cierre.</p>
+        <div class="flex gap-2 pt-1">
+            <button onclick="closePlusModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">Cerrar</button>
+            <button id="btn-submit-plus" onclick="submitPlus()" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Declarar</button>
         </div>
     </div>
 </div>
@@ -2013,6 +2055,9 @@ function renderOrders() {
 
     // Settlement / cierre
     renderSettlement(delivered);
+
+    // Plus Fase 2: línea informativa "Extras declarados hoy" (cacheada 60s, fail-soft)
+    refreshPlusInfo();
 
     // FASE 3: tira de auto-entregados de hoy (Deshacer/Problema hasta cierre de turno)
     _renderAutoStrip();
@@ -4016,6 +4061,100 @@ async function submitFeedback() {
         showToast('No se pudo enviar, probá de nuevo', 'error');
         if (btn) { btn.disabled = false; btn.textContent = 'Enviar'; }
     }
+}
+
+// ─── Plus Fase 2: declarar extras (spec docs/CADETE-PLUS-SPEC.md §5.1) ────────
+// El cadete DECLARA (tipo + monto a mano + nota); el RPC declarar_plus (mig 70)
+// resuelve el modo en cascada (término de la relación → default del negocio →
+// manual) y devuelve el estado resultante. SOLO informativo: la integración al
+// balance del cierre es Fase 3 — acá NADA toca la fórmula de renderSettlement.
+let _plusTipo = null;
+let _plusInfoCache = { at: 0, total: 0, count: 0 };
+
+function openPlusModal() {
+    if (!state.session?.id) return;
+    _plusTipo = null;
+    document.querySelectorAll('#plus-tipo-chips .plus-chip').forEach(b => _stylePlusChip(b, false));
+    const monto = document.getElementById('plus-monto'); if (monto) monto.value = '';
+    const nota = document.getElementById('plus-nota'); if (nota) nota.value = '';
+    const btn = document.getElementById('btn-submit-plus'); if (btn) { btn.disabled = false; btn.textContent = 'Declarar'; }
+    document.getElementById('modal-plus')?.classList.remove('hidden');
+}
+function closePlusModal() { document.getElementById('modal-plus')?.classList.add('hidden'); }
+function _stylePlusChip(btn, active) {
+    btn.classList.toggle('bg-emerald-500/20', active);
+    btn.classList.toggle('text-emerald-300', active);
+    btn.classList.toggle('border-emerald-500/40', active);
+    btn.classList.toggle('bg-slate-800/60', !active);
+    btn.classList.toggle('text-slate-300', !active);
+    btn.classList.toggle('border-white/10', !active);
+}
+document.querySelectorAll('#plus-tipo-chips .plus-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+        _plusTipo = btn.dataset.plusTipo;
+        document.querySelectorAll('#plus-tipo-chips .plus-chip').forEach(b => _stylePlusChip(b, b === btn));
+    });
+});
+
+async function submitPlus() {
+    if (!state.session?.id) return;
+    if (!_plusTipo) { showToast('Elegí el tipo de extra', 'error'); return; }
+    const montoRaw = (document.getElementById('plus-monto')?.value || '').replace(/[^0-9]/g, '');
+    const monto = parseInt(montoRaw, 10);
+    if (!monto || monto <= 0) { showToast('Poné el monto en pesos', 'error'); document.getElementById('plus-monto')?.focus(); return; }
+    const nota = (document.getElementById('plus-nota')?.value || '').trim();
+    const btn = document.getElementById('btn-submit-plus'); if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+    try {
+        const { data, error } = await db.rpc('declarar_plus', {
+            p_cadete_id: state.session.id,
+            p_tipo: _plusTipo,
+            p_monto: monto,
+            p_order_id: null,                                    // extra general del turno (caso C3)
+            p_nota: nota || null,
+            p_business_id: state.session.business_id || null     // cascada mig 70 (NULL → staff.business_id)
+        });
+        if (error) throw new Error(error.message);
+        if (!data?.ok) throw new Error(data?.error || 'error');
+        closePlusModal();
+        showToast(data.estado === 'aprobado'
+            ? `Extra de ${formatMoney(monto)} declarado — quedó aprobado ✅`
+            : `Extra de ${formatMoney(monto)} declarado — queda para aprobar ⏳`, 'success', 3500);
+        _plusInfoCache.at = 0;   // invalidar cache → la línea del cierre se refresca ya
+        refreshPlusInfo();
+    } catch (e) {
+        showToast('No se pudo declarar: ' + (e?.message || 'error'), 'error', 4000);
+        if (btn) { btn.disabled = false; btn.textContent = 'Declarar'; }
+    }
+}
+
+// Línea "Extras declarados hoy: $X (N)" en Mi cierre. SOLO display: excluye
+// rechazados, día operativo 6 AM ART (misma convención que loadOrders). Cache
+// 60s para no pegarle a la DB en cada render; fail-soft (deja el último valor).
+async function refreshPlusInfo() {
+    if (!document.getElementById('plus-info-row') || !state.session?.id) return;
+    const now = Date.now();
+    if (now - _plusInfoCache.at < 60000) { _renderPlusInfo(); return; }
+    _plusInfoCache.at = now;
+    try {
+        const { data, error } = await db.from('cadete_plus')
+            .select('monto, estado')
+            .eq('cadete_id', state.session.id)
+            .neq('estado', 'rechazado')
+            .gte('declared_at', startOfOperationalDayART());
+        if (error) throw error;
+        _plusInfoCache.count = (data || []).length;
+        _plusInfoCache.total = (data || []).reduce((s, r) => s + (Number(r.monto) || 0), 0);
+    } catch (_) { /* fail-soft */ }
+    _renderPlusInfo();
+}
+function _renderPlusInfo() {
+    const row = document.getElementById('plus-info-row');
+    if (!row) return;
+    const { count, total } = _plusInfoCache;
+    row.classList.toggle('hidden', !count);
+    if (!count) return;
+    const txt = document.getElementById('plus-info-text');
+    if (txt) txt.textContent = `Extras declarados hoy: ${formatMoney(total)} (${count})`;
 }
 
 // ─── Session persist ─────────────────────────────────────────
