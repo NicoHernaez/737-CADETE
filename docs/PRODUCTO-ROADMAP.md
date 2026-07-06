@@ -155,3 +155,18 @@ tocan el evaluador ni el notify_only.
 3. Proveedor de canal WA + número central + costo (F3).
 4. Camino de impresión (F5).
 5. Verificación del alta bidireccional (F2).
+
+## ADDENDUM 06-jul-2026 — VERDE como primer merchant externo (decisión de Nico)
+
+**La verdulería de VERDE (repo `Verdu-App`, Supabase propio `uevcohaytcumwtmuncew`) va a ser el
+merchant #2 de Cadete OK**: VERDE no construye logística propia — sus pedidos online confirmados
+con envío cruzan un puente evento→edge→`orders` y el cadete opera con la app de siempre (GPS,
+entregado, cierre, batch TSP — la tanda de verdulería es EL caso de uso del batch). Spec completa
+del puente y mapa de estados: **`Verdu-App/docs/PUENTE-CADETE-OK.md`**.
+
+- El endpoint de intake del puente ES la Fase 3 de este roadmap, construida con el primer caso real.
+- **Gates (en orden):** etapa 2 multi-tenant (semana limpia de shadow desde el 06-jul, headers ya
+  deployados en Online/Mozo/Admin/print-server) → triggers de `orders` scopeados por tenant
+  (`create_print_jobs_for_order` HOY imprimiría en la cocina de 7Tres7 con un INSERT ajeno) →
+  alta de la verdulería vía onboarding self-service → edge del puente + webhook de vuelta.
+- Regla: ninguna sesión construye REPARTO pesado en VERDE ni un intake paralelo acá — es la misma pieza.
