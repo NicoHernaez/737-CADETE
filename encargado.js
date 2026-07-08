@@ -794,14 +794,27 @@
         }
       }
 
-      // Reemplazar polyline previa
+      // Reemplazar rastro previo
       if (_breadcrumbLayers[cadete.id]) {
         try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
       }
-      _breadcrumbLayers[cadete.id] = L.polyline(snappedPoints, {
-        color, weight: 4, opacity: 0.65, smoothFactor: 1.5,
-        dashArray: null
-      }).addTo(_map);
+      // Rastro con estela que se desvanece (cola de cometa): cada tramo se dibuja por separado
+      // con opacidad/grosor crecientes hacia el punto MÁS NUEVO. snappedPoints viene ordenado
+      // viejo→nuevo (query created_at ASC), así que el último tramo es el más reciente. El tramo
+      // viejo queda tenue y fino; el reciente, nítido. n puntos → n-1 tramos (máx 29, liviano).
+      const _trail = L.layerGroup();
+      const _n = snappedPoints.length;
+      for (let i = 0; i < _n - 1; i++) {
+        const t = _n > 2 ? (i + 1) / (_n - 1) : 1; // 0 (viejo) → 1 (nuevo)
+        L.polyline([snappedPoints[i], snappedPoints[i + 1]], {
+          color,
+          weight: 1.5 + 1.8 * t,        // 1.5 (fino, viejo) → 3.3 (nuevo) — más afinado que el 4 previo
+          opacity: 0.1 + 0.55 * t,      // 0.1 (casi transparente) → 0.65 (nítido)
+          lineCap: 'round', lineJoin: 'round', smoothFactor: 1.5
+        }).addTo(_trail);
+      }
+      _trail.addTo(_map);
+      _breadcrumbLayers[cadete.id] = _trail;
     } catch (e) {
       console.warn('[breadcrumb]', e?.message);
     }
@@ -861,6 +874,7 @@
     if (fresh && _routeLayer) return; // ruta vigente, no recomputar
 
     let coords = null;
+    let usedFallback = false;
     try {
       const { data, error } = await _db.functions.invoke('routes-eta', {
         body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
@@ -870,9 +884,12 @@
     } catch (e) {
       console.warn('[capa5 route]', e?.message);
     }
-    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden
+    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden. Se marca
+    // VISUALMENTE distinta (gris, más fina, punteado espaciado) + tooltip, para que el encargado
+    // sepa que NO es la ruta real por calles sino una recta de emergencia (Google no respondió).
     if (!coords || coords.length < 2) {
       coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
+      usedFallback = true;
     }
     // El cadete pudo deseleccionarse mientras esperábamos la edge: revalidar
     if (!_selectedCadeteId || _selectedCadeteId !== cadete.id) { clearRoute(); return; }
@@ -880,9 +897,17 @@
     _routeCache.set(_selectedCadeteId, { orderKey, computedAt: now, fromLat, fromLng });
     clearRoute();
     _routeLayer = L.polyline(coords, {
-      color: _getCadeteColor(_selectedCadeteId), weight: 4, opacity: 0.6,
-      dashArray: '10,10', smoothFactor: 1.3
+      color: usedFallback ? '#9ca3af' : _getCadeteColor(_selectedCadeteId), // gris = recta de emergencia
+      weight: usedFallback ? 2.5 : 4,
+      opacity: usedFallback ? 0.55 : 0.6,
+      dashArray: usedFallback ? '3,9' : '10,10', // punteado finito y espaciado avisa "ruta aproximada"
+      smoothFactor: 1.3
     }).addTo(_map);
+    if (usedFallback) {
+      _routeLayer.bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió', {
+        sticky: true, direction: 'top', opacity: 0.9
+      });
+    }
   }
 
   // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
