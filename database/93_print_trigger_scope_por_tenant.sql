@@ -15,8 +15,20 @@
 --   · Los pedidos entran 100% con business_id (stamp trg_orders_stamp_business_id).
 --   → 7Tres7 sigue matcheando sus 4 impresoras (imprime igual); un pedido de otro tenant matchea 0 → no imprime acá.
 --
--- Único cambio vs v8: los 2 `WHERE ... business_id = NEW.business_id` + business_id en los 2 INSERT.
+-- Único cambio vs v8: los 2 `WHERE` scopeados por tenant + business_id en los 2 INSERT.
 -- Todo lo demás (guard de status, matcheo de categorías, BARRA nunca cocina, takeaway→PARRILLA) intacto.
+--
+-- RE-VALIDACIÓN 2026-07-14 (antes de aplicar; pasaron migs 94-103 en el medio):
+--   · La función viva seguía en v8 (base intacta). printers.business_id y print_jobs.business_id existen.
+--   · 317 pedidos en 7 días, 0 sin business_id → el stamp llena todo lo nuevo.
+--   · AJUSTE sobre lo parqueado: el `= NEW.business_id` ESTRICTO era fail-CLOSED (no imprime) si un pedido
+--     entrara con business_id NULL. En impresión el fail-safe es IMPRIMIR, no callar → se hace NULL-TOLERANTE:
+--     `= NEW.business_id OR NEW.business_id IS NULL` (mismo patrón que A3). Un tenant ajeno (business_id no
+--     NULL y != d162fbc2) sigue matcheando 0 impresoras de 7Tres7 → no imprime acá. Cuando VERDE tenga sus
+--     impresoras, hay que garantizar 0 pedidos NULL (backfill/stamp) para que un NULL no imprima en ambos.
+--   · SMOKE DOBLE (transaccional, RAISE→rollback, cero tickets físicos):
+--       (1) predicado: 7Tres7→4 impresoras · ajeno→0 · NULL→4.
+--       (2) trigger real clonando un pedido 7Tres7: baseline v8 = v9 = 2 jobs [BARRA:full_ticket, MINUTA:kitchen].
 
 CREATE OR REPLACE FUNCTION public.create_print_jobs_for_order()
  RETURNS trigger
@@ -96,7 +108,7 @@ BEGIN
       SELECT p.id, p.name, p.code, p.print_categories
       FROM printers p
       WHERE p.is_active = true
-        AND p.business_id = NEW.business_id   -- v9 (2026-07-14): scope por tenant
+        AND (p.business_id = NEW.business_id OR NEW.business_id IS NULL)   -- v9 (2026-07-14): scope por tenant, NULL-tolerante
     LOOP
       -- K12 (2026-06-03): BARRA NUNCA imprime comandas de cocina en NINGUN flujo.
       IF printer_rec.code LIKE 'BARRA%' THEN
@@ -157,7 +169,7 @@ BEGIN
     FOR barra_rec IN
       SELECT id FROM printers
       WHERE code LIKE 'BARRA%' AND is_active = true AND is_default = true
-        AND business_id = NEW.business_id   -- v9 (2026-07-14): scope por tenant
+        AND (business_id = NEW.business_id OR NEW.business_id IS NULL)   -- v9 (2026-07-14): scope por tenant, NULL-tolerante
     LOOP
       INSERT INTO print_jobs (printer_id, order_id, ticket_type, raw_data, status, priority, business_id)
       VALUES (barra_rec.id, NEW.id, 'full_ticket',

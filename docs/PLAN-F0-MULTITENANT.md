@@ -18,8 +18,9 @@
 
 ---
 
-## Etapa A — Aislar los triggers compartidos de `orders` por tenant
+## Etapa A — Aislar los triggers compartidos de `orders` por tenant — ✅ COMPLETA 14-jul-2026 (A1+A2+A3)
 *Pre-requisito duro: sin esto, un pedido ajeno en `orders` imprime / mis-asigna zona en 7Tres7.*
+*El alambrado de F0 (aislar triggers compartidos por tenant) queda cerrado entero. Sigue Etapa B / C0 (backfill).*
 
 - **A1 · Zonas por tenant (carril Cadete OK) — ✅ COMPLETO 14-jul-2026.** Las 3 piezas:
   1. **Trigger `fn_enforce_zone_turno_rule`** → rutea a `fn_detect_zone_for_business(lat,lng,business_id)`
@@ -35,9 +36,14 @@
   - **Hallazgo A1 (por qué iba primero):** el guard manual de `cotizar-flete` tenía un **falso negativo latente**
     — con el match GLOBAL, una zona de radio menor de OTRO negocio podía shadowear la cobertura propia y marcar
     `fuera_de_cobertura` de más. Evidencia concreta: sin scoping, el multi-tenant no solo *filtra* mal, *cotiza* mal.
-- **A2 · Impresión por tenant (carril Caja)** — mig `93_print_trigger_scope_por_tenant.sql` YA escrita
-  y **parqueada** (no aplicada). Se aplica al tocar Caja. Scope `printers WHERE business_id = NEW.business_id`.
-  Verificado seguro (las 4 impresoras activas de 7Tres7 tienen `business_id`).
+- **A2 · Impresión por tenant (carril Caja) — ✅ COMPLETO 14-jul-2026** (mig `93_print_trigger_scope_por_tenant.sql`
+  APLICADA, v9). `create_print_jobs_for_order` scopea los 2 loops de impresoras (+ BARRA) por tenant y estampa
+  `business_id` en los `print_jobs`. **Re-validada antes de aplicar** (pasaron migs 94-103): función viva seguía
+  en v8, printers/print_jobs tienen `business_id`, 317 pedidos/7d con 0 sin stamp. **Ajuste sobre lo parqueado:**
+  `= NEW.business_id` estricto era fail-CLOSED (no imprime) ante un pedido NULL → hecho **NULL-tolerante**
+  (`= NEW.business_id OR NEW.business_id IS NULL`), fail-safe = imprimir. **Smoke doble verde:** (1) predicado
+  7Tres7→4 impresoras · ajeno→0 · NULL→4; (2) trigger real (clon de pedido 7Tres7, RAISE→rollback, cero
+  tickets físicos) baseline v8 = v9 = 2 jobs `[BARRA:full_ticket, MINUTA:kitchen]`. Cero regresión.
 - **A3 · Resto de triggers 7Tres7-específicos — ✅ COMPLETO 14-jul-2026** (mig `95_a3_guards_sorteo_y_lucy.sql`).
   Auditados 4, con veredicto verificado en código:
   - `auto_release_dining_table` → **(a) ya seguro**: guard por `table_id` (VERDE=delivery, `table_id` NULL).
