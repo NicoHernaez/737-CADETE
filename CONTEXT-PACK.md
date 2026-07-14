@@ -222,6 +222,17 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 14 jul 2026 — AUTO-ENTREGADO GRADUADO A REAL (gate 10-jul leído) + lever pendrive confirmado
+
+**Solo DB (business_config.autodeliver), sin cambio de código. App v112 en prod ya trae los guardrails del cadete.**
+
+- **Gate 10-jul leído con datos vivos (ventana de telemetría cerró en `autodeliver_telemetry_daily.dia_art=10-jul`, completa):**
+  - **Auto-entregado — 0 falsos positivos.** Sobre 91 `would_deliver` en 16 días: los 91 pedidos terminaron `delivered`, 0 cancelados. **Todos llegaron a ≤50m del destino (máx 47.7m).** El "41% a >150m" que asustaba era **artefacto de medición**: descompuesto por camino → `exit` (37, guarda la distancia del punto de SALIDA del domicilio, >150m por definición, llegada real 26m avg) + `dwell_only` (54, ≤50m, 80s de permanencia). No había nada que afinar.
+  - **Multi-tenant (RLS shadow) LIMPIO:** `claim_mismatch` = 9 total, todos 2–3 jul, todos `encargado→customers` (mismo tenant). **Cero cross-tenant desde el 3-jul.** Residual = `sin_claim` benigno (trigger server-side de print_jobs + Online/Mozo/Admin sin headers aún).
+- **ACCIÓN: flip `business_config.autodeliver.notify_only` true→false** (`UPDATE ... SET autodeliver = autodeliver || '{"notify_only":false}'`). Verificado en vivo: `enabled=true`, `notify_only=false`, `dwell_s=45`, trigger `trg_autodeliver_on_location` vivo, cron `autodeliver-sweep` activo `*/2`. **Auto-marca real VIVO.** Pausa instantánea: `... || '{"enabled":false}'`.
+- **Pendrive print-server actualizado (Nico, 14-jul):** el residual `print_jobs` era 100% `op=UPDATE` sin header (print-server marcando impreso) → el pendrive era el lever correcto; los UPDATEs ahora llevan `x-app='print-server'`. Efecto medible en el shadow del 15-jul.
+- **Flota (corrige memoria 8-jul):** Fernando (Samsung Galaxy A03 / SM-A035M) **GPS vivo de nuevo** tras reinstalación 4-jul; blindaje pendiente = pasarlo por el wizard (`onboard?equipo=1&staff_id=eaed1385-...`) para matar suspensión profunda + llenar `device_checks` (aún vacía). Manuel frío 32h = ritmo diario, no incidente.
+
 ### Sesión 4 jul 2026 (mañana, pieza 3) — DETECTOR DE PIN SOSPECHOSO + NAVEGAR AL PIN CORREGIDO (build/sw v109, SIN push — revisa el orquestador)
 
 **Los dos "dale" de Nico de la mañana del 4-jul, implementados juntos. Zonas prohibidas intactas:**
