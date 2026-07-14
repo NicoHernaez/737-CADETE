@@ -120,6 +120,27 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 - La UI del editor de zonas v2 reserva el recuadro "Extras" (placeholder) desde el día uno — se
   activa en esta fase. Ver `SPEC-EDITOR-ZONAS-V2.md` §3.
 
+### CONCEPTO — Modo Grupo / Pozo (14-jul-2026) · vinculado a Etapa E · TERCER TIPO DE CLIENTE
+> Estado: **CONCEPTO. BLOQUEADO por Fase 0 + por el PASO 0 obligatorio (charla de relevamiento).** Nada se diseña antes.
+
+**El tercer tipo de cliente:** además del cadete **empleado** (modelo A) y el cadete **independiente
+multi-negocio** (modelo B), aparece el **GRUPO de cadetes con pozo común** (mini-cooperativa informal).
+**Caso real identificado:** grupo de **8 cadetes en General Pico** — candidato a **piloto de Etapa E**.
+
+**Concepto en 2 piezas (visión de Nico):**
+1. **Roster de turno:** al iniciar el turno, el grupo marca de forma simple **quiénes trabajan hoy** (subset de
+   los miembros). El turno YA existe en el sistema; el roster es la lista de presentes del grupo.
+2. **Pozo del turno:** las ganancias del turno se consolidan a nivel **GRUPO** (no cadete individual), y el
+   **reparto entre los presentes es visible para todos** — transparencia total del pozo como **feature central**.
+   El sistema ya tiene entrega / viaje / extras / quién; falta la **entidad grupo** + **cierre consolidado** + **vista de reparto**.
+
+**⛔ PASO 0 obligatorio (antes de diseñar NADA):** **charla de Nico con el grupo real** para relevar sus reglas
+actuales — ¿reparto igualitario o por entregas? ¿cómo manejan el efectivo? ¿qué conflictos tienen hoy?
+**Sus reglas reales = la spec.** No se diseña una línea antes de esa charla.
+
+**Nota estratégica:** un piloto con este grupo valida de una **la tesis cadete-céntrica** (8 cadetes = 8 puntas
+de adquisición en Pico) + el **multi-negocio real** + la **primera estructura social** del sistema.
+
 ### FEATURE (sin fase asignada) — Remito de control opcional (14-jul-2026)
 - **Qué es:** vista mostrable/imprimible con el detalle de ítems del pedido, **activable por negocio**
   (`business_config`). El cadete lo muestra al entregar, o se imprime con la **infra de print existente** →

@@ -107,6 +107,11 @@ el cadete es el motor de adquisición). **Ningún negocio #3 antes de E1.***
 **Principio:** VERDE valida el **aislamiento** entre negocios; la Etapa E valida la **tesis del producto**
 (cadete = motor de adquisición). El norte del plan es E, no D.
 
+- **E4 · CONCEPTO Modo Grupo / Pozo** (tercer tipo de cliente = grupo de cadetes con pozo común; caso real:
+  8 en General Pico). Detalle en `PRODUCTO-ROADMAP.md §CONCEPTO — Modo Grupo / Pozo`. **BLOQUEADO por Fase 0
+  + PASO 0 obligatorio: charla de Nico con el grupo real (sus reglas = la spec).** El piloto de este grupo ES
+  el piloto natural de la tesis cadete-céntrica (8 puntas de adquisición) + multi-negocio + primera estructura social.
+
 ---
 
 ## Checklist self-service — config que AÚN requiere SQL (mapa para el merchant)
