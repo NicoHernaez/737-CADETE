@@ -786,8 +786,8 @@
         <div id="mis-cierres-summary" class="px-3 pt-3"></div>
         <div id="mis-cierres-body" class="overflow-y-auto p-3 space-y-2" style="flex:1"></div>
         <div class="px-3 pb-3 text-[10px] text-slate-500 leading-snug border-t border-white/5 pt-2">
-            💡 <b>Ganaste</b> = viajes (pago por entrega) + extras (zonas y plus). <b>Balance</b> = lo que cobraste
-            menos tu pago: lo que rendís al local o lo que te deben. El Plus se cobra directo, no cambia el balance.
+            💡 <b>Ganaste</b> = viajes + extras (zonas y plus) — es tu plata. <b>A rendir</b> = lo que le entregás
+            al local; si queda <b>a tu favor</b>, el local te lo debe. El Plus lo cobrás directo, no cambia esto.
         </div>
     </div>
 </div>
@@ -3104,7 +3104,7 @@ async function loadMisCierres() {
         const extras = zon + plus, bruto = base + zon + plus;
         const plusLine = plus ? ` · <span class="text-sky-300">plus ${_mcMoney(plus)}</span>` : '';
         const bal = Number(s.balance) || 0;
-        const balLabel = bal > 0 ? 'Debe al local' : bal < 0 ? 'El local te debe' : 'Cuadrado';
+        const balLabel = bal > 0 ? 'A rendir' : bal < 0 ? 'A tu favor' : 'Cuadrado';
         const balColor = bal > 0 ? 'text-amber-400' : bal < 0 ? 'text-emerald-400' : 'text-slate-400';
         return `<div class="glass-card p-3" style="display:flex;flex-direction:column;gap:5px">
           <div class="flex justify-between items-center text-sm">
