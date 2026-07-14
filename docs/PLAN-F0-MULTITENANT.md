@@ -21,15 +21,20 @@
 ## Etapa A — Aislar los triggers compartidos de `orders` por tenant
 *Pre-requisito duro: sin esto, un pedido ajeno en `orders` imprime / mis-asigna zona en 7Tres7.*
 
-- **A1 · Zonas por tenant (carril Cadete OK)** — EN CURSO 14-jul.
-  - Rutear el matcheo de zonas por tenant (patrón `fn_detect_zone_for_business`, ya usado por el auto-entregado).
-  - Llamadores: `fn_enforce_zone_turno_rule` (trigger BEFORE UPDATE de orders), edge
-    `process-geocode-queue`, edge `cotizar-flete` (tiene el guard multi-tenant anotado, falta cablearlo).
-  - **✅ Migración `94_zonas_scope_por_tenant.sql` APLICADA 14-jul** (trigger → `fn_detect_zone_for_business`;
-    `match_zone_by_coords` con 3er arg `p_business_id DEFAULT NULL` retrocompatible). Smoke doble verde
-    (regresión 15 coords = 0 cambios · tenant ficticio = 0 zonas de 7Tres7) + verificación post-apply en vivo.
-  - ⏳ **Pendiente (sub-paso edges, gate propio):** `process-geocode-queue` (primero, async/tolerante) y
-    `cotizar-flete` pasan a llamar `match_zone_by_coords(lat,lng,business_id)`. Diff → vista → deploy → verificación con tráfico real por cada uno.
+- **A1 · Zonas por tenant (carril Cadete OK) — ✅ COMPLETO 14-jul-2026.** Las 3 piezas:
+  1. **Trigger `fn_enforce_zone_turno_rule`** → rutea a `fn_detect_zone_for_business(lat,lng,business_id)`
+     (mig `94_zonas_scope_por_tenant.sql` APLICADA). Smoke doble verde (regresión 15 coords reales = 0
+     cambios · tenant ficticio = 0 zonas de 7Tres7) + verificación post-apply en vivo (trigger asignó Zona 0 correcta).
+  2. **`match_zone_by_coords`** con 3er arg `p_business_id uuid DEFAULT NULL` (retrocompatible) — el vehículo
+     scopeado para los edges (necesitan `outside_max_radius`, que `fn_detect_zone_for_business` no da).
+  3. **Edges cableados y deployados**, cada uno con `business_id` explícito:
+     - `process-geocode-queue` (v6): `business_id` del pedido en cola (`SELECT` por `order_id`), fail-soft +
+       fail-loud (`console.warn` si null/error). Verificado dry_run: matcheó Zona 1 correcta, pedido real intacto.
+     - `cotizar-flete` (ACTIVE): `business_id` del request. Verificado 2 http_post: 7Tres7 → Zona 1 + flete 500;
+       ficticio → `fuera_de_cobertura` sin filtrar ninguna zona de 7Tres7. Read-only confirmado.
+  - **Hallazgo A1 (por qué iba primero):** el guard manual de `cotizar-flete` tenía un **falso negativo latente**
+    — con el match GLOBAL, una zona de radio menor de OTRO negocio podía shadowear la cobertura propia y marcar
+    `fuera_de_cobertura` de más. Evidencia concreta: sin scoping, el multi-tenant no solo *filtra* mal, *cotiza* mal.
 - **A2 · Impresión por tenant (carril Caja)** — mig `93_print_trigger_scope_por_tenant.sql` YA escrita
   y **parqueada** (no aplicada). Se aplica al tocar Caja. Scope `printers WHERE business_id = NEW.business_id`.
   Verificado seguro (las 4 impresoras activas de 7Tres7 tienen `business_id`).

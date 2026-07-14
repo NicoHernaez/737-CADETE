@@ -68,6 +68,7 @@ interface ProcessOutcome {
   status_final: "done" | "needs_review" | "failed" | "pending" | "infra_retry";
   source: "cache" | "google" | "nominatim" | null;
   duration_ms: number;
+  business_id?: string | null;
   error?: string;
   would_have?: {
     lat: number;
@@ -97,6 +98,7 @@ function logRow(o: ProcessOutcome): void {
     status_final: o.status_final,
     source: o.source,
     duration_ms: o.duration_ms,
+    business_id: o.business_id ?? null,
     error: o.error ?? null,
   }));
 }
@@ -186,10 +188,36 @@ async function processOne(
     return out;
   }
 
-  // 3) Found: calcular zona via match_zone_by_coords
+  // 3) business_id del pedido en cola (para scopear la zona por tenant).
+  //    fail-soft para el sistema (seguimos con null = match global de siempre),
+  //    fail-loud para nosotros (console.warn si el SELECT falla o viene null).
+  let businessId: string | null = null;
+  {
+    const { data: ordRows, error: ordErr } = await supabase
+      .from("orders").select("business_id").eq("id", row.order_id).limit(1);
+    if (ordErr) {
+      console.warn(JSON.stringify({
+        fn: "process-geocode-queue",
+        warn: "business_id_fetch_failed",
+        order_id: row.order_id,
+        error: ordErr.message,
+      }));
+    } else {
+      businessId = ordRows?.[0]?.business_id ?? null;
+      if (businessId === null) {
+        console.warn(JSON.stringify({
+          fn: "process-geocode-queue",
+          warn: "business_id_null",
+          order_id: row.order_id,
+        }));
+      }
+    }
+  }
+
+  // 3b) Found: calcular zona via match_zone_by_coords (scopeada por tenant)
   const { data: zoneData, error: zoneError } = await supabase.rpc(
     "match_zone_by_coords",
-    { p_lat: geo.lat, p_lng: geo.lng },
+    { p_lat: geo.lat, p_lng: geo.lng, p_business_id: businessId },
   );
 
   if (zoneError) {
@@ -221,6 +249,7 @@ async function processOne(
     status_final: finalStatus,
     source: geo.source,
     duration_ms: Date.now() - start,
+    business_id: businessId,
     would_have: dryRun
       ? {
         lat: geo.lat,

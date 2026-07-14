@@ -211,6 +211,7 @@ Deno.serve(async (req: Request) => {
     const { data: zoneRows, error: zoneErr } = await db.rpc("match_zone_by_coords", {
       p_lat: lat,
       p_lng: lng,
+      p_business_id: businessId,
     });
     if (zoneErr) {
       return json({ ok: false, error: "zone_lookup_failed", detail: zoneErr.message }, 500);
@@ -231,10 +232,9 @@ Deno.serve(async (req: Request) => {
     const surchargePaidBy: string = biz?.zone_surcharge_paid_by ?? "customer";
 
     // ── 5) datos de la zona matcheada (surcharge + nombre + a qué negocio pertenece) ──
-    // GUARD multi-tenant: match_zone_by_coords hoy NO filtra por business_id (loop global sobre
-    // todas las zonas activas; hoy sólo 7Tres7 tiene zonas → OK). Si la zona devuelta pertenece a
-    // OTRO negocio, este negocio no tiene cobertura propia en ese punto → fuera_de_cobertura.
-    // El matcher scopeado por business_id es etapa 2 (ver docs/COTIZAR-FLETE.md).
+    // Multi-tenant (mig 94, A1): match_zone_by_coords ahora filtra por business_id → devuelve sólo
+    // las zonas de ESTE negocio. Si no tiene zonas que cubran el punto: zone_id=NULL + outside=true.
+    // El guard zoneBelongsToBusiness queda como defensa (con el match scopeado siempre es consistente).
     let zoneName: string | null = null;
     let surcharge = 0;
     let zoneBelongsToBusiness = false;
