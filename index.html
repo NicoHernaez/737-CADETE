@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-08-v112">
+    <meta name="build-id" content="2026-07-14-historial-v113">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -728,7 +728,7 @@
             </button>
             <!-- Sprint 2.2: Mis cierres (últimos 30 días) -->
             <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
-                📋 Mis cierres (30 días)
+                📋 Mi historial
             </button>
             <!-- Sprint 5 v2: descargar mapa de GP para navegar offline (tocar en WiFi antes de salir) -->
             <button id="btn-download-map" onclick="downloadGpMapTiles()" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm">
@@ -769,15 +769,26 @@
 <div id="modal-mis-cierres" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(4px);z-index:1000;align-items:center;justify-content:center;padding:1rem">
     <div class="glass-card max-w-md w-full" style="max-height:85vh;display:flex;flex-direction:column">
         <header class="flex items-center justify-between p-4 border-b border-white/10">
-            <h3 class="font-bold text-sm">📋 Mis cierres · últimos 30 días</h3>
+            <h3 class="font-bold text-sm">📋 Mi historial</h3>
             <button id="btn-mis-cierres-close" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
         </header>
-        <div id="mis-cierres-tabs" class="flex gap-1 p-3 border-b border-white/10">
+        <div id="mis-cierres-tabs" class="flex gap-1 px-3 pt-3">
             <button data-mc-shift="all"      class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-600 text-white">📅 Todo</button>
             <button data-mc-shift="mediodia" class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">☀️ Mediodía</button>
             <button data-mc-shift="noche"    class="mc-tab flex-1 py-1.5 rounded text-xs bg-slate-800/50 text-slate-300">🌙 Noche</button>
         </div>
+        <div id="mis-cierres-range" class="flex gap-1 px-3 pt-2 pb-3 border-b border-white/10">
+            <button data-mc-range="7"   class="mcr-tab flex-1 py-1 rounded text-[11px] bg-slate-800/50 text-slate-300">7 días</button>
+            <button data-mc-range="30"  class="mcr-tab flex-1 py-1 rounded text-[11px] bg-slate-600 text-white">30 días</button>
+            <button data-mc-range="90"  class="mcr-tab flex-1 py-1 rounded text-[11px] bg-slate-800/50 text-slate-300">90 días</button>
+            <button data-mc-range="all" class="mcr-tab flex-1 py-1 rounded text-[11px] bg-slate-800/50 text-slate-300">Todo</button>
+        </div>
+        <div id="mis-cierres-summary" class="px-3 pt-3"></div>
         <div id="mis-cierres-body" class="overflow-y-auto p-3 space-y-2" style="flex:1"></div>
+        <div class="px-3 pb-3 text-[10px] text-slate-500 leading-snug border-t border-white/5 pt-2">
+            💡 <b>Ganaste</b> = viajes (pago por entrega) + extras (zonas y plus). <b>Balance</b> = lo que cobraste
+            menos tu pago: lo que rendís al local o lo que te deben. El Plus se cobra directo, no cambia el balance.
+        </div>
     </div>
 </div>
 <style>#modal-mis-cierres:not(.hidden){display:flex}#modal-mis-cierres.hidden{display:none}</style>
@@ -3048,48 +3059,67 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
     document.getElementById('btn-close-settlement').classList.add('hidden');
 });
 
-// ─── Mis cierres (Sprint 2.2) ────────────────────────────────
+// ─── Mi historial (Sprint 2.2 + 6.5: viajes/extras/bruto + rango) ────────────
 let _misCierresShift = 'all';
+let _misCierresRange = '30'; // 7 | 30 | 90 | all
+function _mcMoney(n){ return '$' + Math.round(Number(n)||0).toLocaleString('es-AR'); }
 
 async function loadMisCierres() {
     const body = document.getElementById('mis-cierres-body');
+    const summaryEl = document.getElementById('mis-cierres-summary');
     body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Cargando…</div>';
-    const desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (summaryEl) summaryEl.innerHTML = '';
     let q = db.from('delivery_settlements')
-        .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses')
+        .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses, plus_total')
         .eq('driver_id', state.session.id)
-        .gte('date', desde)
         .order('date', { ascending: false })
         .order('created_at', { ascending: false });
+    if (_misCierresRange !== 'all') {
+        const days = parseInt(_misCierresRange, 10);
+        const desde = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        q = q.gte('date', desde);
+    }
     if (_misCierresShift === 'mediodia') q = q.eq('shift', 'mediodia');
     else if (_misCierresShift === 'noche') q = q.eq('shift', 'noche');
     const { data, error } = await q;
     if (error) { body.innerHTML = `<div class="text-red-400 text-sm">${error.message}</div>`; return; }
     if (!data?.length) { body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Sin cierres en este filtro.</div>'; return; }
+
+    // Totales del rango — TODOS los campos salen de la fila del cierre → cuadran EXACTO con el bolsillo.
+    let tDel=0, tBase=0, tExtras=0, tBruto=0;
+    data.forEach(s => {
+        const base = Number(s.base_pay)||0, zon = Number(s.zone_bonuses)||0, plus = Number(s.plus_total)||0;
+        tDel += Number(s.total_deliveries)||0; tBase += base; tExtras += zon + plus; tBruto += base + zon + plus;
+    });
+    if (summaryEl) summaryEl.innerHTML = `<div class="glass-card p-3" style="background:rgba(56,189,248,0.06)">
+        <div class="flex justify-between items-baseline"><span class="text-xs text-slate-400">${tDel} entrega${tDel===1?'':'s'}</span><span class="text-xs text-slate-400">Ganaste en total</span></div>
+        <div class="flex justify-between items-baseline"><span class="text-[11px] text-slate-500">viajes ${_mcMoney(tBase)} · extras ${_mcMoney(tExtras)}</span><span class="font-bold text-sky-300 text-lg">${_mcMoney(tBruto)}</span></div>
+      </div>`;
     body.innerHTML = data.map(s => {
         const fecha = new Date(s.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: 'short' });
         const shiftBadge = s.shift === 'mediodia' ? '<span class="text-amber-400 text-xs">☀️ mediodía</span>'
                          : s.shift === 'noche'    ? '<span class="text-indigo-400 text-xs">🌙 noche</span>'
                          : '<span class="text-slate-500 text-xs">sin clasificar</span>';
+        const base = Number(s.base_pay)||0, zon = Number(s.zone_bonuses)||0, plus = Number(s.plus_total)||0;
+        const extras = zon + plus, bruto = base + zon + plus;
+        const plusLine = plus ? ` · <span class="text-sky-300">plus ${_mcMoney(plus)}</span>` : '';
         const bal = Number(s.balance) || 0;
         const balLabel = bal > 0 ? 'Debe al local' : bal < 0 ? 'El local te debe' : 'Cuadrado';
         const balColor = bal > 0 ? 'text-amber-400' : bal < 0 ? 'text-emerald-400' : 'text-slate-400';
-        const balAmount = '$' + Math.abs(bal).toLocaleString('es-AR');
-        const cash = Number(s.cash_collected || 0).toLocaleString('es-AR');
-        const transf = Number(s.transfer_collected || 0).toLocaleString('es-AR');
-        const mp = Number(s.mp_collected || 0).toLocaleString('es-AR');
-        return `<div class="glass-card p-3" style="display:flex;flex-direction:column;gap:6px">
+        return `<div class="glass-card p-3" style="display:flex;flex-direction:column;gap:5px">
           <div class="flex justify-between items-center text-sm">
             <span class="font-semibold capitalize">${fecha}</span>
             ${shiftBadge}
           </div>
-          <div class="flex justify-between items-center text-xs text-slate-400">
-            <span>${s.total_deliveries} entrega${s.total_deliveries === 1 ? '' : 's'}</span>
-            <span style="font-size:10px">💵$${cash} · 💳$${transf} · 📱$${mp}</span>
+          <div class="flex justify-between items-baseline text-xs">
+            <span class="text-slate-400">${s.total_deliveries} entrega${s.total_deliveries === 1 ? '' : 's'}</span>
+            <span class="text-slate-300">ganaste <span class="font-bold text-sky-300">${_mcMoney(bruto)}</span></span>
           </div>
+          <div class="text-[11px] text-slate-500">viajes ${_mcMoney(base)} · extras ${_mcMoney(extras)}${plusLine}</div>
+          <div class="text-[10px] text-slate-500">cobrado 💵${_mcMoney(s.cash_collected)} · 💳${_mcMoney(s.transfer_collected)} · 📱${_mcMoney(s.mp_collected)}</div>
           <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
             <span class="text-xs ${balColor}">${balLabel}</span>
-            <span class="font-bold ${balColor}">${balAmount}</span>
+            <span class="font-bold ${balColor}">${_mcMoney(Math.abs(bal))}</span>
           </div>
         </div>`;
     }).join('');
@@ -3113,6 +3143,16 @@ document.querySelectorAll('#mis-cierres-tabs .mc-tab').forEach(btn => {
         document.querySelectorAll('#mis-cierres-tabs .mc-tab').forEach(b => {
             const active = b === btn;
             b.className = `mc-tab flex-1 py-1.5 rounded text-xs ${active ? 'bg-slate-600 text-white' : 'bg-slate-800/50 text-slate-300'}`;
+        });
+        loadMisCierres();
+    });
+});
+document.querySelectorAll('#mis-cierres-range .mcr-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+        _misCierresRange = btn.dataset.mcRange;
+        document.querySelectorAll('#mis-cierres-range .mcr-tab').forEach(b => {
+            const active = b === btn;
+            b.className = `mcr-tab flex-1 py-1 rounded text-[11px] ${active ? 'bg-slate-600 text-white' : 'bg-slate-800/50 text-slate-300'}`;
         });
         loadMisCierres();
     });
