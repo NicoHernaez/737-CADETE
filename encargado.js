@@ -3584,8 +3584,10 @@
         .order('corrected_at', { ascending: false }).limit(50),
       _db.from('vespa_questions').select('*')
         .eq('status', 'pending').order('created_at'),
+      // Item 1b: confianza <50% no se muestra en la bandeja (queda logueada en la tabla para
+      // aprendizaje). Vara: la bandeja corta, cada ítem que valga el clic.
       _db.from('vespa_suggestions').select('*, orders(order_number, delivery_address)')
-        .eq('status', 'pending').order('created_at', { ascending: false }).limit(50)
+        .eq('status', 'pending').gte('confidence', 0.5).order('created_at', { ascending: false }).limit(50)
     ]);
     _vespaData.commandments = cmds.data || [];
     _vespaData.lessons = lessons.data || [];
@@ -3879,7 +3881,7 @@
     try {
       const [{ count: q }, { count: sg }] = await Promise.all([
         _db.from('vespa_questions').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-        _db.from('vespa_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending')
+        _db.from('vespa_suggestions').select('*', { count: 'exact', head: true }).eq('status', 'pending').gte('confidence', 0.5)
       ]);
       _vespaPendingCount = (q || 0) + (sg || 0);
       const badge = document.getElementById('vespa-badge');

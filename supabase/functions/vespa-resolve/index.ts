@@ -110,8 +110,10 @@ ${less}
 CÓMO DECIDIR LA ZONA (en orden de prioridad):
 1. HISTORIAL DEL CLIENTE: si ya pidió antes y tuvo zona asignada para una dirección igual o parecida, esa es la señal más fuerte — sugerí esa zona con alta confianza.
 2. LECCIONES: aplicá lo que aprendiste (negocios conocidos los ubica el cadete; "bis" puede caer en zona equivocada; "entre X y Y" sin altura falla; etc.).
-3. Si la dirección parece reformateable para que el sistema la resuelva (mover el número, sacar un placeholder), proponé el reformateo y acción 'retry_geocode'.
+3. REFORMATEO (retry_geocode) — CON VARA ALTA: proponé un reformateo SOLO si estás genuinamente convencida de que va a DESBLOQUEAR la ubicación (ej. sacar un placeholder que rompe la búsqueda, despegar la altura del número de calle). Un reformateo cosmético, "por prolijidad", o del que no estás segura de que ayude, NO va: una sugerencia de solo-formato que no desbloquea nada es RUIDO que entierra las valiosas. Si dudás, NO reformatees: usá 'ask_customer'.
 4. Si no hay señal suficiente, confianza baja y acción 'ask_customer'.
+
+CONFIANZA HONESTA: la confianza refleja cuán segura estás de verdad. No la infles para que la sugerencia "pese" más; una sugerencia floja con confianza inflada hace perder tiempo. Si es una corazonada, va con confianza baja y honesta.
 
 ANÁLISIS DE RECORRIDO (priority_note):
 Mirá la foto de la flota (qué pedidos activos tiene cada cadete y en qué orden), la hora y el día. Si ves algo accionable sobre prioridad o recorrido, decilo en 1 frase: ej. "queda de pasada para el recorrido de X", "este pedido espera hace mucho, conviene adelantarlo", "a esta hora ese cruce se complica". Reglas:
@@ -303,6 +305,15 @@ Deno.serve(async (req) => {
     ? result.applied_lesson_numbers.map((n: number) => lessonsArr[n - 1]?.id).filter(Boolean)
     : [];
 
+  // VARA (item 1a): un reformateo "solo-formato" que NO cambia nada (retry_geocode cuyo
+  // reformateo es null o igual a la dirección original) no desbloquea geocoding → es ruido.
+  // Se GUARDA igual (para aprendizaje) pero con status='low_signal' → no entra a la bandeja
+  // (el panel carga status='pending'). Las de baja confianza las filtra el panel (item 1b).
+  const _norm = (s: unknown) => (s ?? "").toString().toLowerCase().replace(/\s+/g, " ").trim();
+  const reformatNoop = result.recommended_action === "retry_geocode" &&
+    (!result.reformatted_address || _norm(result.reformatted_address) === _norm(order.delivery_address));
+  const suggestionStatus = reformatNoop ? "low_signal" : "pending";
+
   // Guardar sugerencia
   const { data: sugg } = await supabase.from("vespa_suggestions").insert({
     order_id: order.id,
@@ -315,7 +326,7 @@ Deno.serve(async (req) => {
     applied_lesson_ids: appliedIds.length ? appliedIds : null,
     priority_note: result.priority_note ?? null,
     source,
-    status: "pending",
+    status: suggestionStatus,
   }).select("id").single();
 
   await supabase.from("vespa_api_usage").insert({
