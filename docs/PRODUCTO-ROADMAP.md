@@ -141,6 +141,17 @@ actuales — ¿reparto igualitario o por entregas? ¿cómo manejan el efectivo? 
 **Nota estratégica:** un piloto con este grupo valida de una **la tesis cadete-céntrica** (8 cadetes = 8 puntas
 de adquisición en Pico) + el **multi-negocio real** + la **primera estructura social** del sistema.
 
+**Visión de expansión por grupos (12-18 meses, POST-validación del interior) — NADA se da por entendido hasta
+detallar/relevar cada función con casos reales:**
+- **Entrada por GRUPO, no por negocio:** a BsAs / ciudades grandes se entra **grupo-por-grupo**, no
+  negocio-por-negocio. Las estructuras ya existen (grupos de mensajería, cooperativas de moto) → cada grupo
+  trae **SUS negocios** = **adquisición apalancada**.
+- **Incentivo al organizador (decisión de diseño CERRADA):** el organizador del grupo **NO cobra de Cadete OK**
+  — riesgo legal de relación encubierta + rompe la regla *"el cadete nunca cobra/paga de nosotros"* + sube el costo.
+  Cobra **DEL POZO**, con reglas del grupo: el modo grupo soporta **reparto NO igualitario configurable**
+  (X% o $X por viaje al organizador, definido y **visible para todos los miembros**).
+  **Cadete OK facilita el incentivo, no lo paga.**
+
 ### FEATURE (sin fase asignada) — Remito de control opcional (14-jul-2026)
 - **Qué es:** vista mostrable/imprimible con el detalle de ítems del pedido, **activable por negocio**
   (`business_config`). El cadete lo muestra al entregar, o se imprime con la **infra de print existente** →
@@ -169,6 +180,12 @@ de adquisición en Pico) + el **multi-negocio real** + la **primera estructura s
   Online/impresión), **nunca comisión porcentual** sobre el ticket — la comisión % es el modelo de
   las apps grandes que este producto viene a NO ser, y subirla después destruye la confianza que lo
   diferencia.
+- **POSICIONAMIENTO (regla de comunicación, permanente): NUNCA "anti-PedidosYa".** Son productos DISTINTOS
+  — ellos venden **demanda** (clientes nuevos), nosotros vendemos **gestión** (de tu reparto propio). El
+  discurso es **convivencia**: *"PedidosYa para los clientes que no tenés; Cadete OK para los tuyos."*
+  El comparativo de la landing es sobre el **costo por pedido propio**, no un ataque. Regla del pitch.
+- **PRICING en ciudades grandes: el $500 es HIPÓTESIS de interior — NO extrapolar.** Se re-valida por mercado
+  (BsAs/GBA piden tarifa por km + modifiers horario/vehículo, ver §10.4). El número del interior no viaja solo a la ciudad grande.
 - 📋 **Material comercial PENDIENTE: "cuadro comparativo por pedido"** — PedidosYa 18-33% del ticket
   vs Cadete OK $500 fijo, calculado sobre el ticket real (~$28.000 → PedidosYa $5.000-9.200 vs $500
   = ~1,8%). Versión imprimible/mostrable para la carpeta de venta del **segundo cliente**.
