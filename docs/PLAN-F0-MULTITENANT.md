@@ -51,10 +51,31 @@
     conocido no-null ≠ d162fbc2). **Backfill de `orders.business_id` = deuda de Etapa C** (RLS enforcing
     lo exige `NOT NULL`; hacerlo con `session_replication_role=replica` para no disparar ~3147 reprints/stats/events).
 
-## Etapa B — Cerrar la observabilidad de la sombra
-- **B1 · Headers `x-app`/`x-business-id` en Online, Mozo, Admin** (los 3 que faltan) → cierran el `sin_claim` residual. *(Cross-repo.)*
-- **B2 · Leer `v_rls_shadow_daily`** unos días → confirmar residual = solo escritura server-side + 0 cross-tenant.
-- **B3 · Confirmar el efecto del pendrive** (print-server actualizado 14-jul) en el shadow del 15-jul.
+## Etapa B — Cerrar la observabilidad de la sombra — ✅ HECHA (pendiente solo gate de relectura 17-jul)
+**Diagnóstico B1 (14-jul, read-only):** las 4 apps YA están deployadas y cableadas con `x-app`/`x-business-id`
+(evidencia: curl del HTML de prod + git). No había gap de código — el shadow **solo loguea problemas**
+(sin_claim/claim_mismatch), nunca los writes claimeados OK, por eso "parecía" faltar.
+
+| App | Deployado con `x-app` | Wiring | Acción |
+|---|---|---|---|
+| Online | ✅ (`7tres7-online.vercel.app`; `7tres7.com` solo bloquea curl por Cloudflare) | 1 client wrapped | ninguna |
+| Mozo | ✅ (`mozo-v2.0.1`) | 1 client wrapped | ninguna |
+| Admin | ✅ | 1 client wrapped | ninguna |
+| Caja | ✅ (`2026-06-11-v10`) | 2 clients, **ambos con `x-app='caja'`** (`db` + `dbAdmin`) | ninguna |
+
+- **B2 · Branch `f0/headers-caja` (Caja): ZOMBIE → BORRADO 14-jul** (local+remoto). `git log main..branch`
+  vacío; main adelante y ya con `x-app`. (Criterio registrado abajo.)
+- **B3 · Catálogo del residual `(sin header x-app)` benigno (lista CERRADA para leer el 17):**
+  | Tabla | Origen | Por qué no lleva header |
+  |---|---|---|
+  | `vespa_corrections` | trigger `fn_vespa_capture_corrections` | server-side |
+  | `print_jobs` | trigger `create_print_jobs_for_order` | server-side |
+  | `delivery_settlements` | cron `auto-close-shifts` | server-side |
+  | `staff` (parte) | crons/triggers | server-side |
+  | `orders`/`customers` (transitorio) | **pestañas de operador abiertas ANTES de los deploys** (Caja sin SW → necesita F5) | se autocura al refrescar; 14-jul ya mínimo (1+1) |
+- **B4 · GATE B→C = relectura fechada de `v_rls_shadow_daily` el 17-jul-2026** (3 días de datos post-diagnóstico).
+  **Verde si:** residual = SOLO server-side del catálogo B3 (vespa/print/settlements/staff-crons) + **0 cross-tenant**
+  (`claim_mismatch`) + `orders`/`customers` de browser en cero o convergiendo a cero. Se lee contra la lista cerrada de arriba, no contra memoria.
 
 ## Etapa C — RLS: de sombra a enforcing (F0 etapa 2 → 3)
 - **C0 · Backfill de `orders.business_id`** (deuda descubierta en A3): **3147 pedidos NULL** (feb–jun, todos
@@ -114,3 +135,9 @@ el cadete es el motor de adquisición). **Ningún negocio #3 antes de E1.***
 - **NULL-tolerancia mientras `orders.business_id` no esté backfilleado:** un pedido sin estampar ES del
   tenant único (7Tres7) → los guards tratan `NULL` como 7Tres7 y solo excluyen un tenant CONOCIDO y
   distinto (no-null ≠ d162fbc2). Deja de importar cuando se salde la deuda de backfill (Etapa C).
+- **Branch superado por `main` = se BORRA, no se mergea ni queda de recuerdo.** Si `git log main..branch`
+  está vacío y main ya tiene el cambio (caso `f0/headers-caja`, 14-jul), el branch es un zombie: se elimina
+  local + remoto. Un branch viejo "por las dudas" solo confunde el próximo diagnóstico.
+- **El shadow solo loguea PROBLEMAS**, no los aciertos: un write con `x-app`+`x-business-id` válidos NO
+  aparece en `v_rls_shadow_daily`. Corolario: "no veo la app en el shadow" ≠ "la app no manda headers"
+  (puede estar mandándolos bien). Verificar deploy con evidencia (curl del HTML de prod), no por ausencia en el shadow.
