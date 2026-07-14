@@ -209,6 +209,29 @@ patrón: validación de zonas por paradas reales, tiempos de entrega reales por 
 direcciones duplicadas por cluster. Regla: estas features consumen la telemetría en read-only, nunca
 tocan el evaluador ni el notify_only.
 
+## SPEC (papel, 14-jul-2026) — Vespa aprende ASIGNACIÓN y RECORRIDO (evolución mayor)
+> Estado: **SPEC para diseño detallado post-Fase 0.** Visión de Nico. Reemplaza CONCEPTUALMENTE al batch TSP.
+
+**El problema con el batch TSP:** el modal "Ordenar viajes" (TSP óptimo) tiene **0 usos en 30 días** (377
+asignaciones individuales). Es un óptimo matemático que el encargado/cadete no adoptó porque no habla su
+idioma ni aprende de cómo ELLOS realmente despachan. La respuesta no es un mejor TSP: es que **Vespa aprenda
+el recorrido real** y lo sugiera con variables **explicadas en lenguaje del encargado**.
+
+**Qué aprende Vespa (evolución del motor de correcciones actual):**
+- El **orden real de despacho** (la secuencia 1,2,3 con que el encargado asigna en Caja).
+- Los **reordenamientos manuales** del cadete (`set_order_delivery_position`) **y sus resultados** (¿llegó antes/mejor?).
+- Patrones tipo **"el más lejos primero"**, "agrupá por barrio", "el que cierra caja al final".
+
+**Meta futura:** **recorrido sugerido** con las variables EXPLICADAS ("te sugiero arrancar por #3769 porque
+está a 2,6 km y es contra-entrega; el resto queda de paso") — no un número TSP opaco.
+
+**Fuentes de datos (ya existen):** orden de asignación · `order_driver_changes` (reordenamientos + audit) ·
+GPS real del recorrido (`delivery_locations`) · marca de entrega (`delivered_at`, cluster de parada real).
+
+**⏳ Puede entrar ANTES (evaluar como mejora del loop actual):** las **preguntas de Vespa sobre pines
+movidos / ubicaciones cambiadas** (lo que Nico SÍ quiere que Vespa pregunte). Eso es evolución directa del
+loop de correcciones vivo (`vespa_corrections` + detector de pin), no depende de Fase 0. Ver items 1 y 2 (UX).
+
 ## 5 decisiones de arquitectura ANTES de construir
 1. ✅ Resolución de tenant (F0) — **DECIDIDA 2026-07-02: A→D por etapas con gates** (ver Fase 0).
 2. APK multi-tenant vs white-label (F1).
