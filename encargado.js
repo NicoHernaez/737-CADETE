@@ -454,23 +454,69 @@
         const badge = r.ya_corregida
           ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-500/25 text-purple-300" title="Ya se corrigió el pin de esta dirección antes y volvió a dar lejos: puede ser un cliente que recibe en otro lado — no re-corregir a ciegas">ya corregida antes</span>'
           : '';
+        const veces = Number(r.veces) || 1;
+        const contexto = veces > 1
+          ? ` · pasó <b class="text-amber-200/90">${veces} veces</b> en esta dirección`
+          : '';
         return `<div class="rounded bg-white/5 px-2 py-1.5">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-xs font-semibold text-white truncate" style="max-width:230px" title="${_esc(r.direccion)}">${_esc(r.direccion)}</span>
             ${badge}
           </div>
-          <div class="flex items-center justify-between gap-2 mt-1">
-            <span class="text-[11px] text-slate-400">${r.veces}× · peor ${Number(r.peor_dist_m).toLocaleString('es-AR')} m · último #${r.last_order_number} (${fecha})</span>
-            <button data-pin-fix="${i}" class="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 font-semibold whitespace-nowrap">🗺️ Corregir</button>
+          <div class="text-[11px] text-slate-300 leading-snug mt-1">
+            La entrega <b>#${r.last_order_number}</b> (${fecha}) terminó a <b class="text-amber-200">${_humanDist(r.last_dist_m)}</b> del pin${contexto}.
+          </div>
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <button data-pin-fix="${i}" class="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 font-semibold whitespace-nowrap">🗺️ Corregir pin</button>
+            <button data-pin-ok="${i}" class="text-[11px] px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 font-semibold whitespace-nowrap" title="La dirección está bien aunque el GPS haya quedado lejos (el cliente recibe en la vereda, un pasillo, otro portón). Sale del detector.">✓ Está bien así</button>
           </div>
         </div>`;
       }).join('');
       list.querySelectorAll('[data-pin-fix]').forEach(btn => {
         btn.onclick = () => _openPinFix(rows[parseInt(btn.dataset.pinFix, 10)]);
       });
+      list.querySelectorAll('[data-pin-ok]').forEach(btn => {
+        btn.onclick = () => _markPinOk(rows[parseInt(btn.dataset.pinOk, 10)], btn);
+      });
     } catch (e) {
       console.error('[pines-sospechosos]', e);
       wrap.classList.add('hidden');
+    }
+  }
+
+  // Distancia en lenguaje humano: 2630 → "2,6 km" · 480 → "480 m"
+  function _humanDist(m) {
+    const n = Number(m) || 0;
+    if (n >= 1000) return (n / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' km';
+    return Math.round(n).toLocaleString('es-AR') + ' m';
+  }
+
+  // "✓ Está bien así": marca la DIRECCIÓN como revisada-válida (por address_key). Sale del
+  // detector y no se re-lista salvo que una entrega futura quede AÚN más lejos. Alimenta a Vespa
+  // como señal "distancia con explicación sana" (RPC review_pin_ok → mig 100).
+  async function _markPinOk(r, btn) {
+    const dist = Math.round(Number(r.peor_dist_m) || Number(r.last_dist_m) || 0);
+    const ok = window.confirm(
+      `¿Confirmás que "${r.direccion}" está bien así?\n\n` +
+      `El pin queda como está y la dirección sale del detector. No se vuelve a listar ` +
+      `salvo que una entrega futura quede todavía más lejos (>${_humanDist(dist + 300)}).`
+    );
+    if (!ok) return;
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    try {
+      const { error } = await _db.rpc('review_pin_ok', {
+        p_business_id: r.business_id || null,
+        p_address_key: r.address_key,
+        p_dist_m: dist,
+        p_last_order_id: r.last_order_id || null
+      });
+      if (error) throw error;
+      _showToast('✓ Dirección marcada como correcta');
+      _loadPinesSospechosos();
+    } catch (e) {
+      console.error('[pin-ok]', e);
+      _showToast('No se pudo guardar — reintentá');
+      if (btn) { btn.disabled = false; btn.textContent = '✓ Está bien así'; }
     }
   }
 

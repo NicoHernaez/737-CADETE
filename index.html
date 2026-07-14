@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-14-perfil-v114">
+    <meta name="build-id" content="2026-07-14-pin-review-v115">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -972,8 +972,10 @@
                 <div id="intel-kpis" class="grid grid-cols-2 gap-2 mb-3"></div>
                 <!-- Detector de pin sospechoso (mig 91, spec docs/DETECTOR-PIN-SOSPECHOSO.md): oculto si no hay filas -->
                 <div id="intel-pines" class="hidden mb-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2">
-                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1.5">📍 Pines sospechosos <span id="intel-pines-count" class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200"></span></div>
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">📍 Pines sospechosos <span id="intel-pines-count" class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200"></span></div>
+                    <div class="text-[11px] text-amber-100/70 leading-snug mb-2">Direcciones donde la entrega real quedó lejos del pin. Corregí el pin en el mapa, o confirmá que está bien.</div>
                     <div id="intel-pines-list" class="space-y-1.5"></div>
+                    <div class="text-[10px] text-slate-400/80 leading-snug mt-2 pt-2 border-t border-white/10">En el mapa, al tocar “Corregir pin”: <span style="color:#f87171">📍 pin actual</span> · <span style="color:#4ade80">🛵 parada real del cadete</span> · la <span style="color:#f59e0b">línea punteada</span> muestra cuánto está corrido.</div>
                 </div>
                 <div class="flex gap-1 mb-2 flex-wrap">
                     <button data-intel-rank="barrios" class="intel-rank-btn active">Barrios</button>
