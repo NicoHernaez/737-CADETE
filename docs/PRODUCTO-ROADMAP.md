@@ -226,6 +226,22 @@ QR de siempre" aparece con frecuencia real en la calle.** No se construye — ni
 
 **Instore/Point (QR dinámico nativo):** fase 2 (requiere POS/caja en la cuenta MP).
 
+## Vespa — Vara de sugerencias (14-jul-2026) — implementado
+**Item 1 (tempo 1, activo):** (a) `vespa-resolve` con vara alta para reformateos + confianza honesta
++ filtro noop; (b) confianza baja no llega a la bandeja. Bandeja real: 4 → 1.
+
+**Item 1 (tempo 2, activo — palanca DURA):** umbral **dinámico por tipo** (`recommended_action`). Los
+rechazos recientes de un tipo suben el umbral de confianza que ese tipo necesita para entrar a la bandeja.
+3 cerrojos: muestra mínima ≥5, techo 0.85 (un 0.9 de un tipo "malo" IGUAL pasa), ventana móvil (últimas 20
+o 30 días → decay). Fuente única del umbral: **`v_vespa_reputacion`** (la respuesta a "¿por qué Vespa no
+sugiere más X?" es una query). Nada de descarte silencioso: lo suprimido se persiste con
+`status='suppressed'` + `surface_threshold` + `suppressed_reason` (auditable, alimenta el loop). Gating en
+el edge; el panel solo carga `status='pending'`. Mig 102.
+
+**PARQUEADA — palanca BLANDA (reputación en el prompt):** inyectar la tasa de aceptación reciente por tipo
+en el system prompt de `vespa-resolve` para que Claude se auto-suprima en la generación. **Diseñada, NO
+activa** — un experimento por vez; se suma SOLO si el ruido persiste con la palanca dura sola.
+
 ## SPEC (papel, 14-jul-2026) — Modo Navegación con ZÓCALO (burbuja sobre Google Maps)
 > Estado: **SPEC registrada, gated a Fase 1 (ciclo APK).** Visión de Nico.
 

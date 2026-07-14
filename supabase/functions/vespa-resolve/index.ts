@@ -305,14 +305,24 @@ Deno.serve(async (req) => {
     ? result.applied_lesson_numbers.map((n: number) => lessonsArr[n - 1]?.id).filter(Boolean)
     : [];
 
-  // VARA (item 1a): un reformateo "solo-formato" que NO cambia nada (retry_geocode cuyo
-  // reformateo es null o igual a la dirección original) no desbloquea geocoding → es ruido.
-  // Se GUARDA igual (para aprendizaje) pero con status='low_signal' → no entra a la bandeja
-  // (el panel carga status='pending'). Las de baja confianza las filtra el panel (item 1b).
+  // VARA (item 1, mig 102): gating por UMBRAL DINÁMICO POR TIPO (palanca dura) + noop.
+  // El umbral sube con los rechazos recientes del tipo (recommended_action); 3 cerrojos en la
+  // vista v_vespa_reputacion (muestra ≥5, techo 0.85, ventana móvil). NADA de descarte
+  // silencioso: lo suprimido se PERSISTE con surface_threshold + suppressed_reason (auditable).
   const _norm = (s: unknown) => (s ?? "").toString().toLowerCase().replace(/\s+/g, " ").trim();
   const reformatNoop = result.recommended_action === "retry_geocode" &&
     (!result.reformatted_address || _norm(result.reformatted_address) === _norm(order.delivery_address));
-  const suggestionStatus = reformatNoop ? "low_signal" : "pending";
+  let surfaceThreshold = 0.5; // umbral vigente del tipo (vista = fuente única; default 0.5)
+  if (result.recommended_action) {
+    const { data: rep } = await supabase.from("v_vespa_reputacion")
+      .select("umbral_vigente").eq("tipo", result.recommended_action).maybeSingle();
+    if (rep && rep.umbral_vigente != null) surfaceThreshold = Number(rep.umbral_vigente);
+  }
+  const _conf = Number(result.confidence) || 0;
+  let suggestionStatus = "pending";
+  let suppressedReason: string | null = null;
+  if (reformatNoop) { suggestionStatus = "suppressed"; suppressedReason = "reformat_noop"; }
+  else if (_conf < surfaceThreshold) { suggestionStatus = "suppressed"; suppressedReason = "below_type_threshold"; }
 
   // Guardar sugerencia
   const { data: sugg } = await supabase.from("vespa_suggestions").insert({
@@ -327,6 +337,8 @@ Deno.serve(async (req) => {
     priority_note: result.priority_note ?? null,
     source,
     status: suggestionStatus,
+    surface_threshold: surfaceThreshold,
+    suppressed_reason: suppressedReason,
   }).select("id").single();
 
   await supabase.from("vespa_api_usage").insert({
