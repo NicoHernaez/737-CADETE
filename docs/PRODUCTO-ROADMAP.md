@@ -165,7 +165,9 @@ detallar/relevar cada función con casos reales:**
 > — es **TODO comercio del pueblo que reparte** (verdulería, ferretería, farmacia, etc.), un segmento que
 > las plataformas grandes IGNORAN. El 1-pager y la landing lo incorporan cuando toque su iteración.
 
-- **Trial gratis con fecha visible** (el negocio sabe desde el día uno cuándo termina).
+- **Trial = 60 DÍAS (por TIEMPO, no por pedidos)** — decisión Nico 14-jul, reemplaza el rango "1-3 meses".
+  Mensaje público: **"Probalo gratis 60 días"** (con fecha calculable/visible desde el alta, nunca "gratis"
+  a secas). La fecha exacta se pacta en cada alta, pero el mensaje público es 60. Ya vive en la landing v2.
 - **$500 por envío, punto. Sin mensualidad y SIN TOPE mensual** (ajuste Nico 3-jul: se descartó el
   techo). Racional: el costo viaja DENTRO de cada envío y escala con las ventas del negocio (~1,8%
   constante del ticket) — la simpleza del mensaje vale más que el seguro anti-susto. **Descuento por
