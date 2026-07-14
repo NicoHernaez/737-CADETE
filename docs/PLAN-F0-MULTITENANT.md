@@ -78,11 +78,20 @@
   (`claim_mismatch`) + `orders`/`customers` de browser en cero o convergiendo a cero. Se lee contra la lista cerrada de arriba, no contra memoria.
 
 ## Etapa C — RLS: de sombra a enforcing (F0 etapa 2 → 3)
-- **C0 · Backfill de `orders.business_id`** (deuda descubierta en A3): **3147 pedidos NULL** (feb–jun, todos
-  7Tres7) → `UPDATE orders SET business_id = d162fbc2 WHERE business_id IS NULL` con **`SET LOCAL
-  session_replication_role='replica'`** (evita disparar ~3147 reprints/stats/events) → luego `business_id NOT NULL`.
-  Pre-requisito de RLS enforcing (las políticas por tenant necesitan la columna poblada). Idéntico patrón al backfill F0 etapa 1.
-- **C1 · Doble-login transitorio** en Cadete/Online: phone-login → identidad autenticada
+> 📎 **PROPUESTA en branch `f0/etapa-c-propuesta` (14-jul, NADA aplicado, para auditoría de Nico):**
+> `database/96_orders_business_id_backfill_DRAFT.sql` (C0) · `docs/ETAPA-C1-DOBLE-LOGIN.md` (C1) ·
+> `database/97_rls_policies_core_DRAFT.sql` (C2). El enforcing (C3) no se acerca hasta el gate del 17-jul en verde.
+
+- **C0 · Backfill de `orders.business_id`** (deuda descubierta en A3) → draft `96_...DRAFT.sql`.
+  **Diagnóstico:** 3147 NULL (feb-jun, todos 7Tres7), **0 NULL en últimos 7d** (los nuevos ya se estampan).
+  El draft: (a) upgrade del estampado para leer el claim (hoy solo hace singleton, a diferencia de customers/mig 88),
+  (b) backfill con `session_replication_role='replica'` (evita ~3147 reprints/stats/events), (c) verificación 0 NULL.
+  El `SET NOT NULL` queda para C3.
+- **C1 · Doble-login transitorio** → doc `ETAPA-C1-DOBLE-LOGIN.md`. **Decisión:** el claim de tenant viaja
+  en el JWT vía **Custom Access Token Hook** (no `app_metadata` solo — el cadete multi-negocio necesita array
+  de memberships de `cadete_business_terms`). Phone-login se mantiene con fallback (cero lockouts); Cadete suma
+  una sesión Supabase vía edge `cadete-auth`. RLS sigue SHADOW en toda la etapa 2.
+  En Cadete/Online: phone-login → identidad autenticada
   (Supabase Auth + JWT con `business_id`/membership vía `cadete_business_terms`), sin lockouts.
 - **C2 · Políticas RLS de aislamiento** por `business_id` (patrón `auth.jwt()`/header) sobre las tablas core, sin romper el tenant actual.
 - **C3 · Flip a enforcing** en ventana supervisada (local cerrado) con rollback listo.
