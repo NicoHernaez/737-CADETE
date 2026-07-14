@@ -109,6 +109,17 @@ el cadete es el motor de adquisición). **Ningún negocio #3 antes de E1.***
 
 ---
 
+## Checklist self-service — config que AÚN requiere SQL (mapa para el merchant)
+Tras onboarding + zonas (editor) + **Perfil (6.6, VIVO 14-jul: identidad + delivery + cadetes, mig 98)**,
+lo que un negocio TODAVÍA no configura 100% solo desde Cadete OK:
+- **Auto-entregado / detector de pin** (umbrales jsonb delicados — romperían la operación viva si se guardan mal) → SQL / panel dedicado futuro.
+- **Horarios** (`business_hours`) → **YA editables en 7Tres7-Admin.** NO es brecha de self-service; es tema de **MAPA**:
+  el encargado de un merchant futuro necesita saber que los horarios viven en Admin / su storefront, no en Cadete OK.
+- **Integraciones/secrets** (MercadoPago token, API keys, Twilio, Cloudinary) → flujo seguro aparte.
+- **Plan / comisión / trial / is_active / operator_type** → los fija la **plataforma** al alta; el negocio no los toca.
+- **Idioma / zona horaria / región** → se setean en el onboarding.
+- **Menú / productos** → dominio del **storefront** del merchant (Verdu-App para VERDE, Admin para 7Tres7), no Cadete OK.
+
 ## Gates (nada pasa sin dale explícito de Nico)
 - `A→B`: triggers scopeados + smoke verde.
 - `B→C`: shadow 100% limpio + headers completos.

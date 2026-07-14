@@ -189,13 +189,14 @@
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
     document.getElementById('enc-vespa-panel')?.classList.add('hidden');
     document.getElementById('enc-cadetes-panel')?.classList.add('hidden');
+    document.getElementById('enc-perfil-panel')?.classList.add('hidden');
     // Sprint 4 Vespa: stop polling badge cuando salimos del tab
     if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
     // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes' || tab === 'perfil') ? 'none' : '';
 
     // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
     // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
@@ -208,6 +209,88 @@
     else if (tab === 'historico') _initHistoricoTab();
     else if (tab === 'vespa') _initVespaTab();
     else if (tab === 'cadetes') _initCadetesTab();
+    else if (tab === 'perfil') _initPerfilTab();
+  }
+
+  // ── Tab Perfil del negocio (6.6) ─────────────────────────────────────────
+  const _PERFIL_FIELDS = ['business_name','phone','whatsapp','email','address','city','province','cuit','delivery_fee','delivery_min_order','delivery_time_minutes','zone_surcharge_paid_by','plus_approval_mode','cadete_support_whatsapp'];
+  let _perfilOrig = {}, _perfilBizId = null;
+  function _pfDigits(s){ return (s||'').replace(/[^0-9]/g,''); }
+  function _pfGet(f){ return (document.getElementById('pf-'+f)?.value || '').trim(); }
+  function _pfValidate(){
+    const e = {};
+    if(!_pfGet('business_name')) e.business_name='No puede quedar vacío';
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(_pfGet('email'))) e.email='Email inválido';
+    if(_pfGet('phone') && !/^[0-9]{8,15}$/.test(_pfDigits(_pfGet('phone')))) e.phone='8 a 15 dígitos';
+    if(_pfGet('whatsapp') && !/^[0-9]{10,15}$/.test(_pfDigits(_pfGet('whatsapp')))) e.whatsapp='10 a 15 dígitos';
+    if(_pfGet('cadete_support_whatsapp') && !/^[0-9]{10,15}$/.test(_pfDigits(_pfGet('cadete_support_whatsapp')))) e.cadete_support_whatsapp='10 a 15 dígitos';
+    const fee=_pfGet('delivery_fee'); if(fee!=='' && (isNaN(+fee)||+fee<0)) e.delivery_fee='Número ≥ 0';
+    const min=_pfGet('delivery_min_order'); if(min!=='' && (isNaN(+min)||+min<0)) e.delivery_min_order='Número ≥ 0';
+    const t=_pfGet('delivery_time_minutes'); if(t!=='' && (isNaN(+t)||+t<=0||+t>240)) e.delivery_time_minutes='1 a 240';
+    return e;
+  }
+  function _pfRefresh(){
+    const errs=_pfValidate();
+    const dirty=_PERFIL_FIELDS.some(f=>(document.getElementById('pf-'+f)?.value)!==_perfilOrig[f]);
+    _PERFIL_FIELDS.forEach(f=>{
+      const el=document.getElementById('pf-'+f), msg=document.querySelector('.pf-err[data-for="'+f+'"]');
+      if(el) el.style.borderColor = errs[f] ? '#ef4444' : 'rgba(255,255,255,0.12)';
+      if(msg) msg.textContent = errs[f]||'';
+    });
+    const d=document.getElementById('pf-dirty'); if(d) d.style.visibility=dirty?'visible':'hidden';
+    const ok=dirty && Object.keys(errs).length===0;
+    const btn=document.getElementById('pf-save');
+    if(btn){ btn.disabled=!ok; btn.style.opacity=ok?'1':'0.5'; btn.style.cursor=ok?'pointer':'not-allowed'; btn.textContent=dirty?'Guardar cambios':'Sin cambios'; }
+  }
+  async function _pfSave(){
+    const btn=document.getElementById('pf-save'); if(btn.disabled) return;
+    const changes={};
+    _PERFIL_FIELDS.forEach(f=>{ const v=document.getElementById('pf-'+f).value; if(v!==_perfilOrig[f]) changes[f]=v; });
+    btn.disabled=true; btn.textContent='Guardando…';
+    const { data, error } = await _db.rpc('set_business_profile', { p_business_id:_perfilBizId, p_changes:changes });
+    if(error){ btn.disabled=false; btn.textContent='Error — reintentar'; alert('Error al guardar: '+error.message); return; }
+    if(!data || data.ok!==true){
+      const errs=(data&&data.errors)||{};
+      _PERFIL_FIELDS.forEach(f=>{ const msg=document.querySelector('.pf-err[data-for="'+f+'"]'); const el=document.getElementById('pf-'+f); if(errs[f]){ if(msg) msg.textContent=errs[f]; if(el) el.style.borderColor='#ef4444'; } });
+      btn.disabled=false; btn.textContent='Revisá los campos'; return;
+    }
+    _PERFIL_FIELDS.forEach(f=>_perfilOrig[f]=document.getElementById('pf-'+f).value);
+    _pfRefresh();
+    const d=document.getElementById('pf-dirty'); if(d){ d.style.color='#34d399'; d.textContent='✓ Guardado'; d.style.visibility='visible'; setTimeout(()=>{ d.style.color='#fbbf24'; d.textContent='● Tenés cambios sin guardar'; d.style.visibility='hidden'; }, 2500); }
+  }
+  async function _initPerfilTab(){
+    const panel=document.getElementById('enc-perfil-panel'); panel.classList.remove('hidden');
+    panel.innerHTML='<div style="text-align:center;color:#64748b;padding:2rem">Cargando…</div>';
+    const { data: me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+    _perfilBizId = me && me.business_id;
+    if(!_perfilBizId){ panel.innerHTML='<div style="color:#f87171;padding:1rem">No se pudo resolver el negocio.</div>'; return; }
+    const { data: bc, error } = await _db.from('business_config')
+      .select('business_name,phone,whatsapp,email,address,city,province,cuit,delivery_fee,delivery_min_order,delivery_time_minutes,zone_surcharge_paid_by,plus_approval_mode,cadete_support_whatsapp')
+      .eq('id', _perfilBizId).maybeSingle();
+    if(error||!bc){ panel.innerHTML='<div style="color:#f87171;padding:1rem">Error cargando el perfil.</div>'; return; }
+    const val=(f)=> bc[f]==null ? '' : String(bc[f]);
+    const inS='background:#13131a;border:1px solid rgba(255,255,255,0.12);border-radius:.5rem;padding:.55rem .65rem;color:#e2e8f0;font-size:.85rem;width:100%;box-sizing:border-box';
+    const inp=(f,label,ph)=>`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><label style="font-size:.72rem;color:#94a3b8">${label}</label><input id="pf-${f}" value="${val(f).replace(/"/g,'&quot;')}" placeholder="${ph||''}" style="${inS}"><div class="pf-err" data-for="${f}" style="color:#f87171;font-size:.68rem"></div></div>`;
+    const two=(a,b)=>`<div style="display:flex;gap:10px"><div style="flex:1">${a}</div><div style="flex:1">${b}</div></div>`;
+    const sel=(f,label,opts)=>`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><label style="font-size:.72rem;color:#94a3b8">${label}</label><select id="pf-${f}" style="${inS}">${opts}</select><div class="pf-err" data-for="${f}"></div></div>`;
+    const card=(title,inner)=>`<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:.9rem;padding:1rem;margin-bottom:14px"><p style="font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin:0 0 10px;font-weight:700">${title}</p>${inner}</div>`;
+    panel.innerHTML=`<div style="max-width:620px;margin:0 auto">
+      <h2 style="font-size:1.05rem;margin:0 0 2px">🏢 Perfil del negocio</h2>
+      <p style="color:#64748b;font-size:.75rem;margin:0 0 14px">Editá los datos de tu negocio. Se guardan con validación y quedan registrados (quién y cuándo).</p>
+      ${card('🪪 Identidad', inp('business_name','Nombre del negocio *')+two(inp('phone','Teléfono'),inp('whatsapp','WhatsApp'))+inp('email','Email *')+inp('address','Dirección')+two(inp('city','Ciudad'),inp('province','Provincia'))+inp('cuit','CUIT','Opcional, solo números'))}
+      ${card('🛵 Delivery', two(inp('delivery_fee','Costo de envío ($)'),inp('delivery_min_order','Pedido mínimo ($)'))+two(inp('delivery_time_minutes','Tiempo estimado (min)'),sel('zone_surcharge_paid_by','¿Quién paga el recargo de zona?','<option value="business">Lo absorbe el local</option><option value="customer">Lo paga el cliente</option>')))}
+      ${card('👥 Cadetes', two(sel('plus_approval_mode','Aprobación de extras (plus)','<option value="manual">Manual (el encargado aprueba)</option><option value="auto">Automática</option><option value="cobro_directo">Cobro directo del cadete</option>'),inp('cadete_support_whatsapp','WhatsApp de soporte al cadete')))}
+      ${card('🔒 Config que aún requiere SQL (no editable acá)','<p style="font-size:.68rem;color:#64748b;line-height:1.4"><b style="color:#94a3b8">Zonas</b> → editor propio (tab Editor). · <b style="color:#94a3b8">Auto-entregado</b> y <b style="color:#94a3b8">detector de pin</b> (umbrales delicados). · <b style="color:#94a3b8">Horarios</b> (en Admin). · <b style="color:#94a3b8">Integraciones/secrets</b>. · <b style="color:#94a3b8">Plan y comisión</b> (plataforma). · <b style="color:#94a3b8">Idioma/zona horaria</b> (alta).</p>')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 28px">
+        <span id="pf-dirty" style="color:#fbbf24;font-size:.78rem;visibility:hidden">● Tenés cambios sin guardar</span>
+        <button id="pf-save" disabled style="background:linear-gradient(135deg,#0ea5e9,#38bdf8);color:#fff;border:none;border-radius:.6rem;padding:.6rem 1.4rem;font-weight:600;font-size:.85rem;opacity:.5;cursor:not-allowed">Sin cambios</button>
+      </div></div>`;
+    document.getElementById('pf-zone_surcharge_paid_by').value = val('zone_surcharge_paid_by') || 'business';
+    document.getElementById('pf-plus_approval_mode').value = val('plus_approval_mode') || 'manual';
+    _perfilOrig={}; _PERFIL_FIELDS.forEach(f=>_perfilOrig[f]=document.getElementById('pf-'+f).value);
+    _PERFIL_FIELDS.forEach(f=>{ const el=document.getElementById('pf-'+f); el.addEventListener('input',_pfRefresh); el.addEventListener('change',_pfRefresh); });
+    document.getElementById('pf-save').addEventListener('click',_pfSave);
+    _pfRefresh();
   }
 
   function _clearEditorLayers() {
