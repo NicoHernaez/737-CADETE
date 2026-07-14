@@ -18,25 +18,53 @@
 --      público) — DECISIÓN PENDIENTE de C3, anotada, no resuelta acá.
 -- ============================================================
 
--- ── Helper: business_id(s) autorizados de la request ────────────────────────────────────────────
+-- ── Helper: business_id(s) autorizados de la request — FAIL-CLOSED ───────────────────────────────
+-- Función de FRONTERA: JAMÁS tira excepción. Ante basura (JWT o header malformado) responde '{}' =
+-- "sin autorización" (no una excepción que rompa la query del usuario y menos que la deje pasar).
 create or replace function public.fn_request_business_ids()
-returns uuid[] language sql stable as $function$
-  select coalesce(
-    -- 1) claim JWT (infalsificable): array del custom access token hook (C1)
-    nullif((
-      select array_agg(x::uuid)
-      from jsonb_array_elements_text(
-        coalesce(current_setting('request.jwt.claims', true), '{}')::jsonb -> 'business_ids'
-      ) as x
-    ), '{}'::uuid[]),
-    -- 2) FALLBACK TRANSITORIO: header x-business-id (se retira cuando todos emiten JWT)
-    (select array[nullif(
-        coalesce(current_setting('request.headers', true), '{}')::json ->> 'x-business-id', ''
-      )::uuid] where nullif(
-        coalesce(current_setting('request.headers', true), '{}')::json ->> 'x-business-id', '') is not null),
-    '{}'::uuid[]
-  );
-$function$;
+returns uuid[] language plpgsql stable as $function$
+declare
+  v_ids uuid[];
+  v_hdr text;
+begin
+  -- 1) claim JWT (infalsificable): array business_ids del custom access token hook (C1)
+  begin
+    select array_agg(x::uuid) into v_ids
+    from jsonb_array_elements_text(
+      coalesce(current_setting('request.jwt.claims', true), '{}')::jsonb -> 'business_ids'
+    ) as x;
+  exception when others then
+    v_ids := null;  -- JWT malformado → se ignora, se intenta el header
+  end;
+  if v_ids is not null and array_length(v_ids, 1) is not null then
+    return v_ids;
+  end if;
+
+  -- 2) FALLBACK TRANSITORIO: header x-business-id (se retira cuando todos emiten JWT)
+  begin
+    v_hdr := nullif(coalesce(current_setting('request.headers', true), '{}')::json ->> 'x-business-id', '');
+    if v_hdr is not null then
+      return array[v_hdr::uuid];  -- si el header NO es un UUID válido, el cast tira → cae al EXCEPTION
+    end if;
+  exception when others then
+    return '{}'::uuid[];          -- FAIL-CLOSED: header basura → sin autorización, nunca excepción
+  end;
+
+  return '{}'::uuid[];            -- ni JWT ni header → sin autorización
+end $function$;
+
+-- TEST fail-closed (se ejecuta al aplicar; is_local=true → no persiste fuera del statement):
+do $$
+declare v uuid[];
+begin
+  perform set_config('request.jwt.claims', '{}', true);
+  perform set_config('request.headers', '{"x-business-id":"esto-no-es-uuid"}', true);
+  v := public.fn_request_business_ids();
+  if v is distinct from '{}'::uuid[] then
+    raise exception 'fail-closed ROTO: header basura debía dar {}, dio %', v;
+  end if;
+  raise notice 'fail-closed OK: header malformado → % (sin excepción)', v;
+end $$;
 
 -- ── Políticas por tabla core (patrón idéntico; se ENABLE recién en C3) ───────────────────────────
 -- Nota: cada bloque asume `alter table X enable row level security;` hecho en el paso C3.

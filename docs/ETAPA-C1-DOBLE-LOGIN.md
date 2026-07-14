@@ -31,8 +31,6 @@ declare
   v_uid uuid := (event->>'user_id')::uuid;
   v_claims jsonb := event->'claims';
   v_business_ids uuid[];
-  v_active uuid;
-  v_role text;
 begin
   -- Empleado: business_id de su staff (mapeo user→staff por email/phone).
   -- Cadete independiente: TODAS sus relaciones activas en cadete_business_terms (multi-negocio).
@@ -45,9 +43,8 @@ begin
       join staff s2 on s2.id = cbt.cadete_id where s2.auth_user_id = v_uid
   ) t;
 
-  v_active := v_business_ids[1];  -- negocio activo por defecto (el front puede cambiarlo → re-mint)
+  -- SOLO la autorización (el array). El "negocio activo" NO va en el JWT (es selección de runtime → header).
   v_claims := jsonb_set(v_claims, '{business_ids}', to_jsonb(v_business_ids));
-  v_claims := jsonb_set(v_claims, '{active_business_id}', coalesce(to_jsonb(v_active), 'null'::jsonb));
   return jsonb_set(event, '{claims}', v_claims);
 end $$;
 -- grants: revoke a public/anon/authenticated + grant execute a supabase_auth_admin (verificar en docs al implementar).
@@ -58,15 +55,29 @@ multi-negocio** (tesis del producto, Etapa E) necesita MÚLTIPLES memberships re
 `cadete_business_terms`. El hook las computa al vuelo (array `business_ids`). Para el empleado single-tenant
 el hook devuelve un solo id (equivalente a app_metadata, pero uniforme y sin duplicar la fuente de verdad).
 
-**Cómo lo lee RLS (C2):** `auth.jwt() -> 'business_ids'` (array, con `? d162fbc2` / `@>`) o
-`auth.jwt() ->> 'active_business_id'` para el negocio activo.
+## Patrón final (auditoría 14-jul): autorización vs selección de runtime
+- **JWT `business_ids` (array) = AUTORIZACIÓN** — qué negocios PUEDE tocar el usuario. Infalsificable. NO
+  incluye "activo": un JWT es estático, y cambiar de negocio no debe pedir re-emitir el token.
+- **Header `x-business-id` = SELECCIÓN de runtime** — para qué negocio está operando AHORA (selector de UI).
+- **RLS = `business_id = ANY(jwt.business_ids)`** — aislamiento a los negocios propios; nunca a un tercero.
+  El "activo" es filtro/estampado de UI, no la frontera de seguridad (la frontera es el array).
+- **Etapa E (cadete con negocios A y B):** su JWT trae `[A,B]`; escribe para B → `business_id=B ∈ [A,B]` →
+  claim OK (el shadow no lo viola). Si intentara C (no suyo) → `∉` → `claim_mismatch` (shadow lo caza,
+  enforcing lo bloquea). **Soporta Etapa E sin retrabajo.**
+
+**Cómo lo lee RLS (C2):** `business_id = any(fn_request_business_ids())`, donde el helper devuelve el array del
+JWT con fallback transitorio al header (ver `97_rls_policies_core_DRAFT.sql`).
 
 ## Coexistencia phone-login ↔ auth real (SIN lockouts)
 - **Cadete:** el phone-login actual SE MANTIENE como UX. Detrás, un **edge `cadete-auth`** recibe el teléfono
   ya validado contra `staff` → busca/crea el usuario Supabase Auth del cadete (identidad = email sintético
-  `<phone>@cadete.7tres7.local` o phone) → devuelve una **sesión** (admin API). El JWT resultante lleva el
+  **`<phone>@cadetes.cadeteok.app`**) → devuelve una **sesión** (admin API). El JWT resultante lleva el
   claim del hook. **Si el edge falla o el cadete todavía no tiene user → fallback al modo de hoy** (phone-login
   + anon + header `x-business-id`). Nadie queda afuera. (Requiere columna `staff.auth_user_id` para el mapeo.)
+  > **Criterio (auditoría 14-jul): ninguna identidad de usuario lleva la marca de un tenant.** El email
+  > sintético usa el dominio del PRODUCTO (`cadeteok.app`), no el del merchant #1 (`7tres7`). Un cadete es
+  > del ecosistema, no de 7Tres7 — atarlo al tenant #1 rompería el modelo multi-negocio (Etapa E) y sería
+  > deuda de renombrado el día que 7Tres7 sea "un cliente más".
 - **Online (cliente final):** sigue anónimo — el cliente no se loguea. En modo **cajero** (embed dentro de
   Caja), hereda la sesión autenticada de Caja. En modo público, anon + header (shadow lo mide, no bloquea).
 - **Caja/Admin:** ya autenticados; registrar el hook les inyecta el claim **sin tocar el login**.
