@@ -222,6 +222,26 @@ Dos caminos en el modal de cobro del cadete:
    el `mp-webhook` acredita y ya flipea `payment_method='mercadopago'` (verificado, líneas 193-195).
 3. **Instore/Point (QR dinámico nativo)** = **fase 2 confirmada** (requiere POS/caja en la cuenta MP).
 
+## SPEC (papel, 14-jul-2026) — Modo Navegación con ZÓCALO (burbuja sobre Google Maps)
+> Estado: **SPEC registrada, gated a Fase 1 (ciclo APK).** Visión de Nico.
+
+**Problema:** cuando el cadete abre Google Maps para el giro-a-giro, **pierde a Cadete OK** de vista
+(el pedido, la dirección, el botón Entregado). Vuelve a la app, mira, sale a Maps, ida y vuelta.
+
+**Concepto:** overlay / **burbuja flotante** de Cadete OK **encima de Google Maps** (patrón Uber Driver /
+WhatsApp): pedido actual + dirección + botón **Entregado**, **siempre visible** durante la navegación.
+Google Maps real hace el giro-a-giro (**embeberlo es imposible por política de Google → descartado explícito**).
+
+**Técnica:** feature **NATIVA del APK** — plugin Capacitor de overlay + permiso `SYSTEM_ALERT_WINDOW`
+(**sumarlo al wizard de alta de dispositivos**). Vincularla al **ciclo de rename/rebuild
+`com.cadeteok.app`** (mismo momento natural del APK).
+
+**Evolución:** la burbuja como **cara del futuro Vespa de recorrido** ("la próxima que te conviene es X").
+Cross-ref con [Vespa aprende asignación y recorrido](#) (abajo).
+
+**iOS:** el overlay es **Android-only** (iOS no permite burbujas). El equivalente iOS es
+**Live Activity / notificación persistente** — diseño aparte.
+
 ## SPEC (papel, 14-jul-2026) — Vespa aprende ASIGNACIÓN y RECORRIDO (evolución mayor)
 > Estado: **SPEC para diseño detallado post-Fase 0.** Visión de Nico. Reemplaza CONCEPTUALMENTE al batch TSP.
 
