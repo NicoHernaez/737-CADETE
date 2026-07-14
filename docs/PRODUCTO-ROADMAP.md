@@ -165,6 +165,12 @@ detallar/relevar cada función con casos reales:**
 > — es **TODO comercio del pueblo que reparte** (verdulería, ferretería, farmacia, etc.), un segmento que
 > las plataformas grandes IGNORAN. El 1-pager y la landing lo incorporan cuando toque su iteración.
 
+- **Embudo de leads (landing cadeteok.com):** dos forms → edge `landing-lead` → `landing_leads`
+  (`type` business/courier). **Confirmación por WhatsApp — v1 barata (14-jul):** botón "Confirmá por
+  WhatsApp 📲" en la pantalla de éxito de ambos forms → `wa.me` con prefill "Hola! Soy {nombre}, me anoté
+  en Cadete OK como {negocio/cadete}". Doble beneficio: teléfono verificado de verdad + conversación de
+  venta abierta en el WhatsApp de Nico. **v2 futura (NO hoy):** confirmación automática SALIENTE (WhatsApp
+  API/n8n) + **notificación a Nico por cada lead nuevo** (n8n candidato natural, lee `landing_leads`).
 - **Trial = 60 DÍAS (por TIEMPO, no por pedidos)** — decisión Nico 14-jul, reemplaza el rango "1-3 meses".
   Mensaje público: **"Probalo gratis 60 días"** (con fecha calculable/visible desde el alta, nunca "gratis"
   a secas). La fecha exacta se pacta en cada alta, pero el mensaje público es 60. Ya vive en la landing v2.
