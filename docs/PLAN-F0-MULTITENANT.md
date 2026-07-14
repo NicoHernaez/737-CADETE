@@ -38,8 +38,18 @@
 - **A2 · Impresión por tenant (carril Caja)** — mig `93_print_trigger_scope_por_tenant.sql` YA escrita
   y **parqueada** (no aplicada). Se aplica al tocar Caja. Scope `printers WHERE business_id = NEW.business_id`.
   Verificado seguro (las 4 impresoras activas de 7Tres7 tienen `business_id`).
-- **A3 · Resto de triggers 7Tres7-específicos** — auditar y guardar: `lucy_addresses`, mesas del salón,
-  `vespa_capture`. (El de sorteo ya tiene `WHEN` guard → no dispara para VERDE.)
+- **A3 · Resto de triggers 7Tres7-específicos — ✅ COMPLETO 14-jul-2026** (mig `95_a3_guards_sorteo_y_lucy.sql`).
+  Auditados 4, con veredicto verificado en código:
+  - `auto_release_dining_table` → **(a) ya seguro**: guard por `table_id` (VERDE=delivery, `table_id` NULL).
+  - `fn_vespa_capture_corrections` → **(a) ya seguro**: el stamp `BEFORE INSERT` (`fn_stamp_merchant_vespa`) deriva `merchant_id` del `business_id` del pedido → corrección de VERDE queda atribuida a VERDE.
+  - `fn_notify_sorteo_on_confirmed` → **(b) blindado**: guard por tenant en el `WHEN` (era por campos = implícito).
+  - `orders_to_lucy_addresses` → **(b) blindado**: early return antes de la parte Lucy (local/zonas/surcharge
+    hardcodeados + tabla sin tenant). El sync a `customers` (Parte 1, genérico) sigue corriendo para todos.
+  - Smoke doble verde: NULL (histórico 7Tres7) corre Lucy · VERDE real la saltea.
+  - **⚠️ Hallazgo (lo cazó el smoke):** `orders.business_id` NO está backfilleado — **3147 pedidos NULL**
+    (feb–jun, todos 7Tres7). Los guards son **NULL-tolerantes** (NULL=7Tres7; solo saltea un tenant
+    conocido no-null ≠ d162fbc2). **Backfill de `orders.business_id` = deuda de Etapa C** (RLS enforcing
+    lo exige `NOT NULL`; hacerlo con `session_replication_role=replica` para no disparar ~3147 reprints/stats/events).
 
 ## Etapa B — Cerrar la observabilidad de la sombra
 - **B1 · Headers `x-app`/`x-business-id` en Online, Mozo, Admin** (los 3 que faltan) → cierran el `sin_claim` residual. *(Cross-repo.)*
@@ -47,6 +57,10 @@
 - **B3 · Confirmar el efecto del pendrive** (print-server actualizado 14-jul) en el shadow del 15-jul.
 
 ## Etapa C — RLS: de sombra a enforcing (F0 etapa 2 → 3)
+- **C0 · Backfill de `orders.business_id`** (deuda descubierta en A3): **3147 pedidos NULL** (feb–jun, todos
+  7Tres7) → `UPDATE orders SET business_id = d162fbc2 WHERE business_id IS NULL` con **`SET LOCAL
+  session_replication_role='replica'`** (evita disparar ~3147 reprints/stats/events) → luego `business_id NOT NULL`.
+  Pre-requisito de RLS enforcing (las políticas por tenant necesitan la columna poblada). Idéntico patrón al backfill F0 etapa 1.
 - **C1 · Doble-login transitorio** en Cadete/Online: phone-login → identidad autenticada
   (Supabase Auth + JWT con `business_id`/membership vía `cadete_business_terms`), sin lockouts.
 - **C2 · Políticas RLS de aislamiento** por `business_id` (patrón `auth.jwt()`/header) sobre las tablas core, sin romper el tenant actual.
@@ -89,3 +103,14 @@ el cadete es el motor de adquisición). **Ningún negocio #3 antes de E1.***
 - RLS enforcing solo en ventana con local cerrado + rollback listo.
 - Cambios cross-repo (headers B1, puente D2) se coordinan con sus repos (Online/Mozo/Admin/Verdu-App).
 - Al modificar un cliente/función compartida, listar TODOS sus llamadores (REGLA 4 del CLAUDE.md) — el radio de impacto es la lista de consumidores, no el archivo tocado.
+
+## Criterios (aprendidos en Etapa A — aplican a todo el multi-tenant)
+- **Todo trigger/función sobre tablas COMPARTIDAS declara a qué tenant sirve** — guard explícito o
+  scoping por `business_id`, **NUNCA implícito** (por campos que "hoy son 7Tres7-only"). Un guard implícito
+  es un falso positivo esperando a un 2º tenant.
+- **UUID hardcodeado en un guard RESTRICTIVO de un subsistema tenant-específico = correcto y honesto**
+  (ej: Lucy/sorteo, que geográfica o funcionalmente SON de 7Tres7). Lo **prohibido** sigue siendo el
+  hardcode como **default de estampado** (eso enmascara bugs; ver `feedback_fail_open_enmascara_bugs`).
+- **NULL-tolerancia mientras `orders.business_id` no esté backfilleado:** un pedido sin estampar ES del
+  tenant único (7Tres7) → los guards tratan `NULL` como 7Tres7 y solo excluyen un tenant CONOCIDO y
+  distinto (no-null ≠ d162fbc2). Deja de importar cuando se salde la deuda de backfill (Etapa C).
