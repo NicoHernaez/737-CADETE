@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-14-cobrar-qr-v116">
+    <meta name="build-id" content="2026-07-14-cobrar-qr-v117">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1202,7 +1202,7 @@
     </div>
 </div>
 
-<!-- Cobrar con QR (2 caminos: QR estatico de la cuenta + QR checkout por monto exacto) -->
+<!-- Cobrar con QR (checkout unico por monto exacto: create-mp-preference + mp-webhook) -->
 <div id="modal-cobrar-qr" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
         <div class="flex items-center justify-between">
@@ -1210,29 +1210,9 @@
             <button id="btn-close-cobrar" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
         </div>
         <p class="text-sm text-slate-400" id="cobrar-order-label">—</p>
-
-        <div class="flex gap-1 bg-white/5 rounded-lg p-1">
-            <button id="cobrar-tab-static" class="cobrar-tab flex-1 py-2 rounded-md text-sm font-semibold">QR de la cuenta</button>
-            <button id="cobrar-tab-checkout" class="cobrar-tab flex-1 py-2 rounded-md text-sm font-semibold">Link por $ exacto</button>
-        </div>
-
-        <!-- Camino A: QR estatico de la cuenta MP del negocio -->
-        <div id="cobrar-pane-static" class="space-y-3">
-            <div id="cobrar-static-ready" class="hidden text-center space-y-3">
-                <p class="text-sm text-slate-300">El cliente escanea con su app de Mercado Pago y transfiere el total.</p>
-                <img id="cobrar-static-img" class="mx-auto rounded-lg bg-white p-2" style="max-width:240px;width:100%" alt="QR de la cuenta">
-                <button id="cobrar-static-done" class="btn-glow-green w-full py-3 rounded-lg font-semibold">✅ Cobré por QR</button>
-            </div>
-            <div id="cobrar-static-pending" class="hidden text-center text-sm text-amber-300/90 bg-amber-500/10 rounded-lg p-4 leading-snug">
-                🕓 QR del negocio pendiente de cargar.<br>
-                <span class="text-slate-400">Cargá la imagen del QR de tu cuenta de Mercado Pago para habilitar este cobro. Mientras tanto usá el link por monto exacto.</span>
-            </div>
-        </div>
-
-        <!-- Camino B: QR checkout por monto exacto (create-mp-preference + mp-webhook) -->
-        <div id="cobrar-pane-checkout" class="hidden space-y-3 text-center">
-            <p class="text-sm text-slate-300">Generá un QR por el <b>monto exacto</b>. El cliente lo escanea y paga; el pedido se marca pagado solo.</p>
-            <button id="cobrar-checkout-gen" class="btn-glow-blue w-full py-3 rounded-lg font-semibold">Generar QR de pago</button>
+        <div class="text-center space-y-3">
+            <p class="text-sm text-slate-300">El cliente escanea y paga el <b>monto exacto</b> con Mercado Pago. El pedido se marca pagado solo.</p>
+            <button id="cobrar-checkout-gen" class="btn-glow-blue w-full py-3.5 rounded-lg font-bold text-base">Cobrar con QR</button>
             <div id="cobrar-checkout-qr" class="hidden space-y-2">
                 <div id="cobrar-checkout-img" class="flex justify-center"></div>
                 <p class="text-sm text-slate-300">Que el cliente escanee para pagar <b id="cobrar-checkout-amount" class="text-emerald-300"></b></p>
@@ -2291,81 +2271,26 @@ function renderItemsList(items) {
     return `<details class="mt-2"><summary class="text-xs text-slate-400 cursor-pointer hover:text-slate-300">Ver items (${items.length})</summary><div class="mt-1.5 space-y-0.5 pl-1">${lines.join('')}</div></details>`;
 }
 
-// ─── Cobrar con QR (mig 101) ─────────────────────────────────────────────────
-// Camino A: QR ESTÁTICO de la cuenta MP del negocio (business_config.mercadopago_qr_static_url).
-//   El cliente escanea y transfiere; el cadete marca "cobré por QR" → payment_method='qr'.
-// Camino B: QR CHECKOUT por monto exacto (create-mp-preference → initPoint → qrcode.js).
-//   El cliente escanea → checkout MP → paga → mp-webhook flipea payment_method='mercadopago'.
-// Ambos métodos son DIGITALES → el cierre no los computa como efectivo (getPayCategory).
-let _bizQr = { staticUrl: null, mpEnabled: false, loaded: false };
+// ─── Cobrar con QR (checkout único por monto exacto) ─────────────────────────
+// Principio: en cobros, el sistema pone los números; el humano solo confirma.
+// create-mp-preference (ítem sintético = total) → initPoint → qrcode.js → el cliente
+// escanea → checkout MP → paga el monto exacto → mp-webhook flipea payment_method='mercadopago'.
+// Es DIGITAL → el cierre no lo computa como efectivo (getPayCategory). Un solo camino.
+// (El QR estático de la cuenta quedó DESCARTADO: se prestaba a error de importe. Ver roadmap.)
 let _cobrarOrder = null;
 
-async function _loadBizQr() {
-    if (_bizQr.loaded) return _bizQr;
-    try {
-        const bid = _sessionBusinessId();
-        let q = db.from('business_config').select('mercadopago_qr_static_url, mercadopago_enabled');
-        q = bid ? q.eq('id', bid) : q.limit(1);
-        const { data } = await q;
-        const row = data && data[0];
-        if (row) { _bizQr.staticUrl = row.mercadopago_qr_static_url || null; _bizQr.mpEnabled = !!row.mercadopago_enabled; }
-    } catch (_) {}
-    _bizQr.loaded = true;
-    return _bizQr;
-}
-
-function _cobrarSwitchTab(which) {
-    const isS = which === 'static';
-    const on = 'bg-white/15 text-white', off = 'text-slate-400';
-    document.getElementById('cobrar-pane-static').classList.toggle('hidden', !isS);
-    document.getElementById('cobrar-pane-checkout').classList.toggle('hidden', isS);
-    document.getElementById('cobrar-tab-static').className = 'cobrar-tab flex-1 py-2 rounded-md text-sm font-semibold ' + (isS ? on : off);
-    document.getElementById('cobrar-tab-checkout').className = 'cobrar-tab flex-1 py-2 rounded-md text-sm font-semibold ' + (isS ? off : on);
-}
-
-async function cobrarQR(o) {
+function cobrarQR(o) {
     _cobrarOrder = o;
-    document.getElementById('cobrar-order-label').textContent = `Pedido #${o.order_number || '—'} · ${formatMoney(o.total)}`;
-    // reset checkout
+    const total = Math.round(Number(o.total) || 0);
+    document.getElementById('cobrar-order-label').textContent = `Pedido #${o.order_number || '—'}`;
     document.getElementById('cobrar-checkout-qr').classList.add('hidden');
     document.getElementById('cobrar-checkout-err').classList.add('hidden');
     const gen = document.getElementById('cobrar-checkout-gen');
-    gen.classList.remove('hidden'); gen.disabled = false; gen.textContent = 'Generar QR de pago';
-    // wiring idempotente (onclick)
-    document.getElementById('btn-close-cobrar').onclick = () => document.getElementById('modal-cobrar-qr').classList.add('hidden');
-    document.getElementById('cobrar-tab-static').onclick = () => _cobrarSwitchTab('static');
-    document.getElementById('cobrar-tab-checkout').onclick = () => _cobrarSwitchTab('checkout');
-    document.getElementById('cobrar-static-done').onclick = _markCobradoQr;
+    gen.classList.remove('hidden'); gen.disabled = false;
+    gen.textContent = 'Cobrar ' + formatMoney(total) + ' con QR';
     gen.onclick = _qrCheckoutGen;
-    _cobrarSwitchTab('static');
+    document.getElementById('btn-close-cobrar').onclick = () => document.getElementById('modal-cobrar-qr').classList.add('hidden');
     document.getElementById('modal-cobrar-qr').classList.remove('hidden');
-    await _loadBizQr();
-    const ready = document.getElementById('cobrar-static-ready');
-    const pending = document.getElementById('cobrar-static-pending');
-    if (_bizQr.staticUrl) {
-        document.getElementById('cobrar-static-img').src = _bizQr.staticUrl;
-        ready.classList.remove('hidden'); pending.classList.add('hidden');
-    } else {
-        ready.classList.add('hidden'); pending.classList.remove('hidden');
-    }
-}
-
-async function _markCobradoQr() {
-    if (!_cobrarOrder) return;
-    const btn = document.getElementById('cobrar-static-done');
-    btn.disabled = true; btn.textContent = '…';
-    try {
-        const { error } = await db.from('orders')
-            .update({ payment_method: 'qr', payment_status: 'approved' })
-            .eq('id', _cobrarOrder.id);
-        if (error) throw error;
-        showToast('✅ Cobro por QR registrado', 'success');
-        document.getElementById('modal-cobrar-qr').classList.add('hidden');
-    } catch (e) {
-        console.error('[cobrar-qr]', e);
-        showToast('No se pudo registrar el cobro', 'error');
-        btn.disabled = false; btn.textContent = '✅ Cobré por QR';
-    }
 }
 
 async function _qrCheckoutGen() {
@@ -2401,7 +2326,8 @@ async function _qrCheckoutGen() {
         console.error('[cobrar-checkout]', e);
         err.textContent = (e && e.message) || 'Error generando el QR de pago.';
         err.classList.remove('hidden');
-        gen.disabled = false; gen.textContent = 'Generar QR de pago';
+        gen.disabled = false;
+        gen.textContent = 'Cobrar ' + formatMoney(Math.round(Number(o.total) || 0)) + ' con QR';
     }
 }
 

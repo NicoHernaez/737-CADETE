@@ -209,18 +209,22 @@ patrón: validación de zonas por paradas reales, tiempos de entrega reales por 
 direcciones duplicadas por cluster. Regla: estas features consumen la telemetría en read-only, nunca
 tocan el evaluador ni el notify_only.
 
-## Cobro con QR al entregar (14-jul-2026) — 2 caminos + self-service
-**QR estático por tenant** = pieza del **self-service**. Campo `business_config.mercadopago_qr_static_url`
-(imagen del QR de la cuenta MP del negocio; hoy la de 7Tres7). **VERDE cargará el suyo en su perfil →
-candidato a sumarse al tab Perfil como campo futuro** (`set_business_profile` whitelist + subida de imagen).
+## Cobro con QR al entregar (14-jul-2026) — CHECKOUT único (camino estático descartado)
+**Principio rector (registrado):** *"en cobros, el sistema pone los números; el humano solo confirma."*
+El cadete no tipea ni verifica montos a mano — el sistema arma el cobro por el total exacto y el cliente
+paga; la app no le pide al cadete que "verifique que entró bien".
 
-Dos caminos en el modal de cobro del cadete:
-1. **QR de la cuenta** (estático, imagen en `business_config`): el cliente escanea con su app de MP y
-   transfiere. Caso mayoritario del interior. Cero backend. El cadete marca a mano "cobré por QR" →
-   `payment_method='qr'` (ya es valor válido; el cierre lo trata como digital, sale del efectivo a rendir).
-2. **Link de pago por $X exacto** (checkout): `create-mp-preference` → `initPoint` → QR con `qrcode.js` →
-   el `mp-webhook` acredita y ya flipea `payment_method='mercadopago'` (verificado, líneas 193-195).
-3. **Instore/Point (QR dinámico nativo)** = **fase 2 confirmada** (requiere POS/caja en la cuenta MP).
+**Alcance construido — UN solo camino:** botón **"Cobrar $X con QR"** (monto desde la DB, protagonista
+único del modal) → `create-mp-preference` (ítem sintético = total) → `initPoint` → QR con `qrcode.js` →
+el cliente escanea → checkout MP → paga el **monto exacto** → `mp-webhook` flipea `payment_method='mercadopago'`
+(verificado, líneas 193-195) → el cierre lo trata como **digital**, no como efectivo a rendir → cuadra solo.
+
+**Camino estático (QR de la cuenta del negocio) — DESCARTADO CON RAZÓN (14-jul):** implicaba
+`business_config.mercadopago_qr_static_url` + imagen de MP + un flujo manual "cobré por QR" que rompe el
+principio de arriba (el humano confirmaría un monto a ojo). **Se re-evalúa SOLO si el caso "transferime al
+QR de siempre" aparece con frecuencia real en la calle.** No se construye — ni como estructura deshabilitada.
+
+**Instore/Point (QR dinámico nativo):** fase 2 (requiere POS/caja en la cuenta MP).
 
 ## SPEC (papel, 14-jul-2026) — Modo Navegación con ZÓCALO (burbuja sobre Google Maps)
 > Estado: **SPEC registrada, gated a Fase 1 (ciclo APK).** Visión de Nico.
