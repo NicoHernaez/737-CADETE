@@ -209,6 +209,19 @@ patrón: validación de zonas por paradas reales, tiempos de entrega reales por 
 direcciones duplicadas por cluster. Regla: estas features consumen la telemetría en read-only, nunca
 tocan el evaluador ni el notify_only.
 
+## Cobro con QR al entregar (14-jul-2026) — 2 caminos + self-service
+**QR estático por tenant** = pieza del **self-service**. Campo `business_config.mercadopago_qr_static_url`
+(imagen del QR de la cuenta MP del negocio; hoy la de 7Tres7). **VERDE cargará el suyo en su perfil →
+candidato a sumarse al tab Perfil como campo futuro** (`set_business_profile` whitelist + subida de imagen).
+
+Dos caminos en el modal de cobro del cadete:
+1. **QR de la cuenta** (estático, imagen en `business_config`): el cliente escanea con su app de MP y
+   transfiere. Caso mayoritario del interior. Cero backend. El cadete marca a mano "cobré por QR" →
+   `payment_method='qr'` (ya es valor válido; el cierre lo trata como digital, sale del efectivo a rendir).
+2. **Link de pago por $X exacto** (checkout): `create-mp-preference` → `initPoint` → QR con `qrcode.js` →
+   el `mp-webhook` acredita y ya flipea `payment_method='mercadopago'` (verificado, líneas 193-195).
+3. **Instore/Point (QR dinámico nativo)** = **fase 2 confirmada** (requiere POS/caja en la cuenta MP).
+
 ## SPEC (papel, 14-jul-2026) — Vespa aprende ASIGNACIÓN y RECORRIDO (evolución mayor)
 > Estado: **SPEC para diseño detallado post-Fase 0.** Visión de Nico. Reemplaza CONCEPTUALMENTE al batch TSP.
 
