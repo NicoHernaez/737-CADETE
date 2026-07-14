@@ -22,11 +22,14 @@
 *Pre-requisito duro: sin esto, un pedido ajeno en `orders` imprime / mis-asigna zona en 7Tres7.*
 
 - **A1 · Zonas por tenant (carril Cadete OK)** — EN CURSO 14-jul.
-  - Rutear `match_zone_by_coords(lat,lng)` → `fn_detect_zone_for_business(lat,lng,business_id)`
-    (patrón scopeado que YA usa el auto-entregado, `WHERE business_id = p_business OR p_business IS NULL`).
+  - Rutear el matcheo de zonas por tenant (patrón `fn_detect_zone_for_business`, ya usado por el auto-entregado).
   - Llamadores: `fn_enforce_zone_turno_rule` (trigger BEFORE UPDATE de orders), edge
     `process-geocode-queue`, edge `cotizar-flete` (tiene el guard multi-tenant anotado, falta cablearlo).
-  - 1 migración + **smoke doble** (ver Reglas de riesgo). Riesgo bajo (no imprime).
+  - **✅ Migración `94_zonas_scope_por_tenant.sql` APLICADA 14-jul** (trigger → `fn_detect_zone_for_business`;
+    `match_zone_by_coords` con 3er arg `p_business_id DEFAULT NULL` retrocompatible). Smoke doble verde
+    (regresión 15 coords = 0 cambios · tenant ficticio = 0 zonas de 7Tres7) + verificación post-apply en vivo.
+  - ⏳ **Pendiente (sub-paso edges, gate propio):** `process-geocode-queue` (primero, async/tolerante) y
+    `cotizar-flete` pasan a llamar `match_zone_by_coords(lat,lng,business_id)`. Diff → vista → deploy → verificación con tráfico real por cada uno.
 - **A2 · Impresión por tenant (carril Caja)** — mig `93_print_trigger_scope_por_tenant.sql` YA escrita
   y **parqueada** (no aplicada). Se aplica al tocar Caja. Scope `printers WHERE business_id = NEW.business_id`.
   Verificado seguro (las 4 impresoras activas de 7Tres7 tienen `business_id`).
@@ -50,6 +53,19 @@
   VERDE → evento → edge → `orders` con `business_id` de VERDE → el cadete opera con la app de siempre.
   *Este endpoint de intake ES la Fase 3 del roadmap con el primer caso real.*
 - **D3 · Webhook de vuelta** a VERDE (estados) + smoke end-to-end con un pedido real de prueba.
+
+## Etapa E — El cadete multi-negocio (la tesis del producto)
+*El plan NO está completo con D (aislamiento entre negocios). Está completo con E (validar la tesis:
+el cadete es el motor de adquisición). **Ningún negocio #3 antes de E1.***
+
+- **E1 · Primer cadete multi-negocio real:** con VERDE operando, la flota de 7Tres7 sirve pedidos de
+  VERDE en horas muertas → un cadete con **2 relaciones activas en `cadete_business_terms`**, probado con gente propia.
+- **E2 · Resolver las fricciones ya identificadas en la auditoría de Fase 2:** headers con un solo
+  `x-business-id`, settlements por negocio, vista Fleet, **privacidad entre tenants del mismo cadete**.
+- **E3 · Primer cadete independiente externo de Pico** con 2+ negocios asociados — el piloto de la tesis de adquisición.
+
+**Principio:** VERDE valida el **aislamiento** entre negocios; la Etapa E valida la **tesis del producto**
+(cadete = motor de adquisición). El norte del plan es E, no D.
 
 ---
 
