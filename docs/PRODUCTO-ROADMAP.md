@@ -93,9 +93,20 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 - Es una **herramienta** para el negocio, no un modelo de ingresos.
 - **⛔ FUERA DE SCOPE (idea futura separada, NO hoy):** marketplace / split / comisión por transacción. Nico lo mencionó explícitamente como "algo a futuro que no está en mi cabeza ahora". No confundir con el QR-OAuth de arriba.
 
-### FASE 4 — Intake por TEXTO LIBRE (LLM) · depende de F3 + catálogo/clientes de F0
-- Existe: patrón Claude-estructurado (vespa), `parseGpAddress`, geocode, PoC parser (ver `POC-PARSER-INTAKE.md`).
-- Gated por: per-tenant (catálogo/clientes) + madurez alias/dirección (Vespa). Va DESPUÉS del form (el form es el paso confiable; el LLM llena el borrador editable).
+### FASE 4 — REDEFINIDA (14-jul-2026): Intake MULTIMODAL por agente · depende de F3 + catálogo/clientes de F0
+> Reencuadre de Nico: en el interior el pedido NO llega como texto libre prolijo — llega como **imagen,
+> audio o captura**. La vieja "F4 texto libre" queda subsumida acá.
+
+- **Qué es:** el negocio sube **foto/captura/audio/texto** del pedido (lista manuscrita de WhatsApp, foto
+  de la receta, foto del repuesto, audio transcripto, texto libre) → un **agente Claude API** extrae
+  ítems/cantidades/dirección/pago → **pedido pre-armado** que el negocio confirma y despacha (mismo borrador
+  editable del intake por formulario = F3; el agente sólo llena el borrador, el humano confirma).
+- **Modalidades:** imagen → **visión nativa de Claude** (foto de lista/receta/repuesto); audio → transcripción
+  previa → texto; texto libre → directo. (Claude no toma audio crudo: se transcribe antes.)
+- **Casos canónicos:** verdulería (lista manuscrita) · ferretería (foto del repuesto) · **farmacia (foto de
+  receta — ⚠️ ANOTAR: verificar qué exige la regulación de farmacia antes de prometer ese vertical).**
+- Existe como cimiento: patrón Claude-estructurado (vespa), `parseGpAddress`, geocode, PoC parser (`POC-PARSER-INTAKE.md`).
+- Gated por: F3 (el formulario es el paso confiable; el agente llena el borrador) + per-tenant (catálogo/clientes) + madurez alias/dirección (Vespa). Es la ÚLTIMA del orden recomendado.
 
 ### FASE 5 — Combo gastronómico + impresión sin fricción · depende de F0; impresión transversal
 - Existe: `print_jobs/printers`, print-server (PC-based = fricción), repos Caja/Online.
@@ -109,7 +120,18 @@ lo que ya existe: el formulario del PoC, `cadete_business_terms` (asignación), 
 - La UI del editor de zonas v2 reserva el recuadro "Extras" (placeholder) desde el día uno — se
   activa en esta fase. Ver `SPEC-EDITOR-ZONAS-V2.md` §3.
 
+### FEATURE (sin fase asignada) — Remito de control opcional (14-jul-2026)
+- **Qué es:** vista mostrable/imprimible con el detalle de ítems del pedido, **activable por negocio**
+  (`business_config`). El cadete lo muestra al entregar, o se imprime con la **infra de print existente** →
+  el cliente **verifica lo que recibe**.
+- **Por qué:** clave para el segmento **no-gastronómico** (multi-ítem, trazabilidad).
+- **Sin fase asignada** — candidata a construirse con el **primer cliente no-gastronómico real**.
+
 ## Modelo comercial (registrado 3-jul-2026 — HIPÓTESIS a validar con los primeros 2-3 clientes)
+
+> **Reencuadre de mercado (Nico, 14-jul-2026):** el blanco NO es sólo "negocios con delivery gastronómico"
+> — es **TODO comercio del pueblo que reparte** (verdulería, ferretería, farmacia, etc.), un segmento que
+> las plataformas grandes IGNORAN. El 1-pager y la landing lo incorporan cuando toque su iteración.
 
 - **Trial gratis con fecha visible** (el negocio sabe desde el día uno cuándo termina).
 - **$500 por envío, punto. Sin mensualidad y SIN TOPE mensual** (ajuste Nico 3-jul: se descartó el
