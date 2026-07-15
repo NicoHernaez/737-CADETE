@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-15-cadete-loadzones-scope-v121">
+    <meta name="build-id" content="2026-07-15-cadete-app-scope-batch-v122">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2804,6 +2804,7 @@ async function loadZones() {
 async function loadCadetes() {
     const { data } = await db.from('staff')
         .select('id, name, driver_status')
+        .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul): solo cadetes del propio negocio
         .in('role', ['cadete', 'Cadete'])
         .eq('is_active', true)
         .order('name');
@@ -3260,6 +3261,7 @@ async function loadAllCadetes() {
     // Todos los cadetes activos
     const { data: cadetes } = await db.from('staff')
         .select('id, name, driver_status, phone, total_deliveries, rating, trip_fee')
+        .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul)
         .in('role', ['cadete', 'Cadete'])
         .eq('is_active', true)
         .order('name');
@@ -3268,6 +3270,7 @@ async function loadAllCadetes() {
     // Todos los pedidos delivery de hoy
     const { data: allOrders } = await db.from('orders')
         .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
+        .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul)
         .eq('delivery_type', 'delivery')
         .gte('created_at', startOfOperationalDayART())
         .order('created_at', { ascending: false });
@@ -3358,6 +3361,7 @@ async function updateFleetMarkers() {
     if (!_fleetMap) return;
     const { data: cadetes } = await db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
+        .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul)
         .in('role', ['cadete', 'Cadete'])
         .eq('is_active', true);
     if (!cadetes) return;
