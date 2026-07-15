@@ -16,6 +16,21 @@
 
 ---
 
+## 🚦 GATE DEL PILOTO (duro — decisión de Nico 15-jul, tras el incidente de leaks)
+**La remediación en batch de los 19 leaks de lectura restantes** (`docs/AUDITORIA-LECTURAS-PANEL-F0.md`) **es
+PRE-REQUISITO de que Grupo Pico tenga DATOS REALES** (cadetes, pedidos, cierres). Secuencia OBLIGATORIA:
+
+1. **B-thin mergeado** — con el gate de auditoría del orquestador (cruzar cada camino de datos del B-thin
+   contra la tabla de la auditoría; lo sospechoso que consuma se arregla primero).
+2. **Batch de remediación de los 19 leaks** restantes (panel + app cadete) — `.eq('business_id', …)`.
+3. **Recién AHÍ** Nico carga la config real del grupo post-charla (cadetes reales, primeros pedidos, cierres).
+
+**⛔ Que NADIE llene Grupo Pico con datos reales antes de tapar los 19.** Hoy GP está VACÍO (solo 4 zonas +
+1 integración form) → los 19 no leakean material. En cuanto GP tenga orders/cadetes/settlements, cada leak
+sin tapar mezcla data cross-tenant en el panel de 7Tres7 (Fleet/Intel/Histórico = plata) y viceversa.
+
+---
+
 ## 1. Inventario — qué ya sirve TAL CUAL para el grupo
 
 | Capacidad | Estado | Detalle |
