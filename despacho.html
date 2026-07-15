@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#dc2626">
+<title>Cadete OK · Despacho</title>
+<meta name="build-id" content="despacho-bthin-2026-07-15-v0">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/brand/logo-icon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
+     Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
+  body { background:#0a0a0f; color:#e5e7eb; -webkit-tap-highlight-color:transparent; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; }
+  input,select,textarea { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; box-sizing:border-box; }
+  input:focus,select:focus { outline:none; border-color:#dc2626; }
+  #fleetMap { height:220px; border-radius:12px; }
+  .leaflet-container { background:#1a1a2e; }
+  .cdot { width:16px; height:16px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 2px rgba(0,0,0,.4); background:#22c55e; }
+  .cdot.off { background:#6b7280; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; display:inline-block; }
+  .b-confirmed { background:#1e3a5f; color:#93c5fd; }
+  .b-delivering { background:#4a2c05; color:#fbbf24; }
+  .b-delivered { background:#064e3b; color:#6ee7b7; }
+  .b-other { background:#26262f; color:#9ca3af; }
+  .b-pay-pending { background:#4a2c05; color:#fbbf24; }
+  .b-pay-approved { background:#064e3b; color:#6ee7b7; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:8px; background:#0f0f16; border:1px solid #2b2b36; color:#cbd5e1; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1f1f2b; border:1px solid #3b3b46; color:#e5e7eb; padding:10px 16px; border-radius:10px; font-size:13px; z-index:9999; transition:opacity .25s; }
+  .toast.err { border-color:#7f1d1d; color:#fecaca; }
+  .toast.ok { border-color:#166534; color:#bbf7d0; }
+</style>
+</head>
+<body class="min-h-screen">
+
+  <!-- LOGIN — por teléfono, sin PIN (patrón cadete). Resuelve staff.business_id → scope de TODO. -->
+  <div id="loginScreen" class="max-w-md mx-auto px-4 py-12 space-y-6">
+    <div class="flex items-center gap-2 justify-center">
+      <div class="w-10 h-10 rounded-lg bg-red-600 grid place-items-center font-black text-white">C</div>
+      <div class="font-bold text-lg">Cadete OK · Despacho</div>
+    </div>
+    <div class="card p-5 space-y-3">
+      <label class="text-sm text-gray-400">Ingresá con tu teléfono</label>
+      <input id="loginPhone" inputmode="tel" class="w-full px-3 py-3 rounded-lg text-base" placeholder="Teléfono (ej. 2302...)">
+      <button id="loginBtn" class="w-full py-3 rounded-xl bg-red-600 text-white font-bold">Entrar</button>
+      <div id="loginErr" class="hidden text-xs text-red-400 text-center"></div>
+      <p class="text-[11px] text-gray-600 text-center">Solo ves y operás lo de tu cadetería. Sin acceso a otros comercios.</p>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app" class="hidden max-w-md mx-auto px-4 py-4 space-y-4">
+
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black text-white shrink-0">C</div>
+        <div class="min-w-0">
+          <div id="bizName" class="font-bold leading-tight truncate">—</div>
+          <div id="dispatcherName" class="text-[11px] text-gray-500 truncate">—</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="refreshBtn" title="Refrescar" class="px-3 py-2 rounded-lg bg-[#1f1f2b] text-gray-200 text-sm">↻</button>
+        <button id="logoutBtn" class="px-3 py-2 rounded-lg bg-[#1f1f2b] text-gray-400 text-xs">Salir</button>
+      </div>
+    </header>
+
+    <!-- 1 · NUEVO PEDIDO (intake) — link al form del tenant. No reimplementa el intake. -->
+    <section class="card p-4 space-y-2">
+      <h2 class="font-semibold text-sm">Nuevo pedido</h2>
+      <a id="intakeLink" href="#" target="_blank" rel="noopener"
+         class="block w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-center">➕ Cargar pedido (form)</a>
+      <p class="text-[11px] text-gray-500">Abre el formulario de intake de tu cadetería (con el dropdown de orígenes). El pedido entra acá para asignarlo.</p>
+    </section>
+
+    <!-- 2 · PEDIDOS DEL DÍA -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Pedidos de hoy</h2>
+        <span id="ordersCount" class="chip">0</span>
+      </div>
+      <div id="ordersList" class="space-y-3">
+        <div class="text-xs text-gray-500 text-center py-4">Cargando…</div>
+      </div>
+    </section>
+
+    <!-- 4 · FLEET (scopeado) -->
+    <section class="card p-3 space-y-2">
+      <h2 class="font-semibold text-sm">Flota</h2>
+      <div id="fleetMap"></div>
+      <div id="fleetList" class="space-y-1 text-xs"></div>
+    </section>
+
+    <!-- 5 · POZO v0 (read-only) -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Pozo del día</h2>
+        <span class="text-[11px] text-gray-500">solo lectura</span>
+      </div>
+      <div id="pozoTotals" class="grid grid-cols-3 gap-2 text-center"></div>
+      <div id="pozoByCadete" class="space-y-1 text-xs"></div>
+    </section>
+
+    <p class="text-[11px] text-gray-600 pb-8 text-center">Cadete OK · Despacho (B-thin) · vista scopeada a tu cadetería</p>
+  </div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// B-THIN DESPACHO — NACE SCOPEADO. Toda query lleva .eq('business_id', BIZ).
+// El BIZ sale de la sesión (login → staff.business_id). Nunca hardcodeado.
+// ─────────────────────────────────────────────────────────────────────────────
+var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+var SESSION_KEY = 'despacho_session_v0';
+
+var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false }
+});
+
+// ── estado de sesión / scope ──
+var BIZ = null;                 // business_id del despachante — el scope de TODO
+var SESSION = null;             // { id, name, phone, business_id, business_name }
+var CADETES = [];               // cadetes del tenant (cache p/ dropdown + fleet + nombres)
+var fleetMap = null, fleetMarkers = {};
+
+// ── helpers ──
+function $(id) { return document.getElementById(id); }
+function normalizePhone(raw) { return String(raw || '').replace(/\D/g, ''); }
+function phoneVariants(phone) {
+  var d = normalizePhone(phone);
+  if (!d) return [];
+  var last10 = d.slice(-10), last8 = d.slice(-8);
+  var out = {}; [d, last10, last8, '549' + last10, '+549' + last10].forEach(function (v) { out[v] = 1; });
+  return Object.keys(out);
+}
+function toast(msg, type) {
+  var old = document.querySelector('.toast'); if (old) old.remove();
+  var t = document.createElement('div');
+  t.className = 'toast ' + (type || '');
+  t.textContent = msg; document.body.appendChild(t);
+  setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 250); }, 2600);
+}
+function money(n) { var v = Number(n || 0); return '$' + v.toLocaleString('es-AR'); }
+
+// Día operativo en ART (UTC-3, sin DST). Devuelve {dateStr:'YYYY-MM-DD', startISO}.
+function artDay() {
+  var a = new Date(Date.now() - 3 * 3600 * 1000); // fields UTC == reloj de pared ART
+  var dateStr = a.toISOString().slice(0, 10);
+  return { dateStr: dateStr, startISO: dateStr + 'T00:00:00-03:00' };
+}
+
+function itemsToText(items) {
+  if (!items) return '—';
+  var arr = items;
+  if (typeof items === 'string') { try { arr = JSON.parse(items); } catch (e) { return items; } }
+  if (!Array.isArray(arr)) return String(items);
+  return arr.map(function (it) {
+    if (!it) return '';
+    if (typeof it === 'string') return it;
+    var q = (it.quantity != null && Number(it.quantity) > 1) ? it.quantity + ' ' : '';
+    return (q + (it.name || '')).trim();
+  }).filter(Boolean).join(' · ') || '—';
+}
+
+var STATUS_ES = { confirmed: 'Confirmado', preparing: 'En preparación', ready: 'Listo', delivering: 'En camino', delivered: 'Entregado', pending: 'Pendiente' };
+function statusBadge(s) {
+  var cls = s === 'delivered' ? 'b-delivered' : s === 'delivering' ? 'b-delivering' : s === 'confirmed' ? 'b-confirmed' : 'b-other';
+  return '<span class="badge ' + cls + '">' + (STATUS_ES[s] || s || '—') + '</span>';
+}
+var PAY_METHOD_ES = { cash: 'Efectivo', transfer: 'Transferencia', mercadopago: 'MercadoPago', qr: 'QR', cuenta_corriente: 'Cta. Corriente', debito: 'Débito', credito: 'Crédito', debit_card: 'Débito', credit_card: 'Crédito', prepaga: 'Prepaga', prepaid_card: 'Prepaga' };
+function payBadge(method, status) {
+  var m = method ? (PAY_METHOD_ES[method] || method) : '';
+  if (!m && !status) return '';
+  var st = status === 'approved' ? '<span class="badge b-pay-approved">✓ pagado</span>' : status === 'pending' ? '<span class="badge b-pay-pending">a cobrar</span>' : '';
+  return (m ? '<span class="chip">' + m + '</span> ' : '') + st;
+}
+
+// ─── LOGIN ───────────────────────────────────────────────────────────────────
+// Resuelve staff por teléfono → business_id. Sin PIN (patrón cadete). El business_id
+// resuelto acá es el ÚNICO scope de toda la app; si falta, no se entra.
+async function doLogin(phoneRaw) {
+  var err = $('loginErr'); err.classList.add('hidden');
+  var digits = normalizePhone(phoneRaw);
+  if (digits.length < 8) { err.textContent = 'Ingresá un teléfono válido (8+ dígitos).'; err.classList.remove('hidden'); return; }
+  var btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Buscando…';
+  try {
+    var res = await db.from('staff')
+      .select('id, name, phone, role, is_active, business_id')
+      .in('phone', phoneVariants(digits))
+      .limit(1);
+    if (res.error) throw res.error;
+    var staff = res.data && res.data[0];
+    if (!staff) { err.textContent = 'No encontramos ese teléfono. Pedí el alta al admin.'; err.classList.remove('hidden'); return; }
+    if (staff.is_active === false) { err.textContent = 'Tu usuario está desactivado.'; err.classList.remove('hidden'); return; }
+    if (!staff.business_id) { err.textContent = 'Tu usuario no tiene comercio asignado.'; err.classList.remove('hidden'); return; }
+    // Resolver el nombre del comercio (scopeado por su id).
+    var bc = await db.from('business_config').select('id, business_name, slug').eq('id', staff.business_id).limit(1);
+    var bizName = (bc.data && bc.data[0] && bc.data[0].business_name) || 'Mi cadetería';
+    SESSION = { id: staff.id, name: staff.name, phone: staff.phone, business_id: staff.business_id, business_name: bizName };
+    BIZ = staff.business_id;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(SESSION)); } catch (e) {}
+    enterApp();
+  } catch (e) {
+    err.textContent = 'Error de conexión. Reintentá.'; err.classList.remove('hidden');
+    console.error('[login]', e);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Entrar';
+  }
+}
+
+function logout() {
+  try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  SESSION = null; BIZ = null; CADETES = [];
+  $('app').classList.add('hidden');
+  $('loginScreen').classList.remove('hidden');
+}
+
+// ─── ENTRAR A LA APP ─────────────────────────────────────────────────────────
+async function enterApp() {
+  $('loginScreen').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('bizName').textContent = SESSION.business_name;
+  $('dispatcherName').textContent = 'Despacho · ' + (SESSION.name || '');
+  buildIntakeLink();
+  await loadAll();
+}
+
+// 1 · Link del intake — abre intake-form.html con la api_key del tenant.
+// La api_key (secreto del intake) NO se lee del browser: merchant_integrations guarda solo el HASH
+// y NO es legible por anon (RLS). La key completa la provee la config del despacho (aquí: ?intake_key=
+// del harness; en producción, inyectada al montar el B-thin del tenant). Sin key → link deshabilitado.
+var INTAKE_KEY_OVERRIDE = null; // api_key completa del intake, provista por la config del despacho
+function buildIntakeLink() {
+  var a = $('intakeLink');
+  var key = INTAKE_KEY_OVERRIDE || '';
+  if (!key) {
+    a.classList.add('opacity-50', 'pointer-events-none');
+    a.textContent = 'Intake no configurado';
+    a.href = '#';
+    return;
+  }
+  var params = 'comercio=' + encodeURIComponent(key) + '&nombre=' + encodeURIComponent(SESSION.business_name);
+  a.href = 'intake-form.html?' + params;
+}
+
+async function loadAll() {
+  await loadCadetes();       // primero: alimenta dropdown + fleet + mapa de nombres
+  await Promise.all([loadOrders(), loadPozo()]);
+  renderFleet();
+}
+
+// 3 (fuente) · Cadetes del tenant — SCOPEADO. Alimenta dropdown de asignación + fleet + nombres.
+async function loadCadetes() {
+  var res = await db.from('staff')
+    .select('id, name, phone, driver_status, last_location_lat, last_location_lng, last_location_at')
+    .eq('business_id', BIZ)
+    .in('role', ['cadete', 'Cadete'])
+    .eq('is_active', true)
+    .order('name', { ascending: true });
+  CADETES = (res.data || []);
+}
+function cadeteName(id) {
+  if (!id) return null;
+  for (var i = 0; i < CADETES.length; i++) { if (CADETES[i].id === id) return CADETES[i].name; }
+  return '¿?';
+}
+
+// 2 · Pedidos del día — SCOPEADO por business_id + de hoy + no cancelados.
+async function loadOrders() {
+  var day = artDay();
+  var res = await db.from('orders')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at')
+    .eq('business_id', BIZ)
+    .neq('status', 'cancelled')
+    .gte('created_at', day.startISO)
+    .order('created_at', { ascending: false });
+  var orders = res.data || [];
+  $('ordersCount').textContent = orders.length;
+  var box = $('ordersList');
+  if (!orders.length) { box.innerHTML = '<div class="text-xs text-gray-500 text-center py-4">Sin pedidos hoy.</div>'; return; }
+  box.innerHTML = orders.map(renderOrder).join('');
+  // Wire de los dropdowns de asignación.
+  var sels = box.querySelectorAll('.assignSel');
+  for (var i = 0; i < sels.length; i++) {
+    (function (sel) { sel.onchange = function () { assignCadete(sel.getAttribute('data-order'), sel.value); }; })(sels[i]);
+  }
+}
+
+function renderOrder(o) {
+  var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
+    CADETES.map(function (c) {
+      var sel = (o.driver_id === c.id) ? ' selected' : '';
+      return '<option value="' + c.id + '"' + sel + '>' + (c.name || c.id) + '</option>';
+    })
+  ).join('');
+  var cust = (o.customer_notes || '').replace(/</g, '&lt;');
+  return '' +
+    '<div class="rounded-lg border border-[#26262f] p-3 space-y-2">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<div class="text-sm font-semibold">#' + (o.order_number || '—') +
+          (o.origin_label ? ' <span class="chip">🏷️ ' + String(o.origin_label).replace(/</g, '&lt;') + '</span>' : '') +
+        '</div>' + statusBadge(o.status) +
+      '</div>' +
+      (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
+      '<div class="text-xs text-gray-300">🔴 Entrega: ' + String(o.delivery_address || '—').replace(/</g, '&lt;') + (o.delivery_notes ? ' <span class="text-gray-500">(' + String(o.delivery_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' +
+      (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
+      '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<div class="text-sm font-semibold">' + money(o.total) + '</div>' +
+        '<div>' + payBadge(o.payment_method, o.payment_status) + '</div>' +
+      '</div>' +
+      '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>' +
+    '</div>';
+}
+
+// 3 · Asignar cadete — REGLA 1: SOLO driver_id (uuid); el trigger deriva assigned_to.
+// El value del <option> es staff.id (uuid), nunca el nombre. Scopeado por id + business_id (defensivo).
+async function assignCadete(orderId, cadeteId) {
+  try {
+    var patch = { driver_id: cadeteId || null };
+    var res = await db.from('orders').update(patch).eq('id', orderId).eq('business_id', BIZ);
+    if (res.error) throw res.error;
+    toast(cadeteId ? ('Asignado a ' + cadeteName(cadeteId)) : 'Desasignado', 'ok');
+    await loadOrders();
+  } catch (e) {
+    console.error('[assign]', e); toast('No se pudo asignar. Reintentá.', 'err');
+  }
+}
+
+// 4 · Fleet scopeado — mapa Leaflet centrado en el tenant + markers de cadetes del tenant.
+function renderFleet() {
+  if (!fleetMap) {
+    fleetMap = L.map('fleetMap', { zoomControl: true }).setView([-35.6605, -63.7542], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' }).addTo(fleetMap);
+  }
+  // Centrar en la ubicación del tenant (async, no bloquea).
+  db.from('business_config').select('id, location').eq('id', BIZ).limit(1).then(function () {});
+  // markers
+  Object.keys(fleetMarkers).forEach(function (k) { fleetMap.removeLayer(fleetMarkers[k]); });
+  fleetMarkers = {};
+  var pts = [];
+  CADETES.forEach(function (c) {
+    if (c.last_location_lat != null && c.last_location_lng != null) {
+      var ll = [Number(c.last_location_lat), Number(c.last_location_lng)];
+      var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
+      var m = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="cdot' + (stale ? ' off' : '') + '"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(fleetMap);
+      m.bindPopup((c.name || 'Cadete') + (stale ? ' · señal fría' : ' · en línea'));
+      fleetMarkers[c.id] = m; pts.push(ll);
+    }
+  });
+  if (pts.length === 1) fleetMap.setView(pts[0], 14);
+  else if (pts.length > 1) fleetMap.fitBounds(L.latLngBounds(pts).pad(0.4));
+  setTimeout(function () { try { fleetMap.invalidateSize(); } catch (e) {} }, 200);
+
+  // Lista textual (fallback + detalle).
+  var list = $('fleetList');
+  if (!CADETES.length) { list.innerHTML = '<div class="text-gray-500">Sin cadetes cargados.</div>'; return; }
+  list.innerHTML = CADETES.map(function (c) {
+    var has = c.last_location_lat != null && c.last_location_lng != null;
+    var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
+    var dot = '<span class="cdot' + (has && !stale ? '' : ' off') + '" style="display:inline-block;width:10px;height:10px;box-shadow:none;border-width:1px;"></span>';
+    var when = c.last_location_at ? new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'sin señal';
+    return '<div class="flex items-center justify-between"><span>' + dot + ' ' + (c.name || '—') + '</span><span class="text-gray-500">' + (has ? when : 'sin GPS') + '</span></div>';
+  }).join('');
+}
+
+// 5 · Pozo v0 — suma delivery_settlements del tenant HOY. READ-ONLY, sin reparto.
+async function loadPozo() {
+  var day = artDay();
+  var res = await db.from('delivery_settlements')
+    .select('id, driver_id, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total')
+    .eq('business_id', BIZ)
+    .eq('date', day.dateStr);
+  var rows = res.data || [];
+  var totDeliveries = 0, totCash = 0, totTransfer = 0, totMp = 0, totOther = 0, totBalance = 0;
+  rows.forEach(function (r) {
+    totDeliveries += r.total_deliveries || 0;
+    totCash += r.cash_collected || 0; totTransfer += r.transfer_collected || 0;
+    totMp += r.mp_collected || 0; totOther += r.other_collected || 0;
+    totBalance += r.balance || 0;
+  });
+  var totCollected = totCash + totTransfer + totMp + totOther;
+  $('pozoTotals').innerHTML = '' +
+    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + totDeliveries + '</div><div class="text-[10px] text-gray-500">entregas</div></div>' +
+    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totCollected) + '</div><div class="text-[10px] text-gray-500">cobrado</div></div>' +
+    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totBalance) + '</div><div class="text-[10px] text-gray-500">balance</div></div>';
+  var byC = $('pozoByCadete');
+  if (!rows.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres hoy todavía.</div>'; return; }
+  byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno</div>' + rows.map(function (r) {
+    var collected = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
+    var shift = r.shift === 'mediodia' ? 'mediodía' : r.shift === 'noche' ? 'noche' : (r.shift || 'manual');
+    return '<div class="flex items-center justify-between border-t border-[#26262f] pt-1">' +
+      '<span>' + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + shift + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
+      '<span class="text-gray-300">' + money(collected) + '</span></div>';
+  }).join('');
+}
+
+// ─── WIRING ──────────────────────────────────────────────────────────────────
+$('loginBtn').onclick = function () { doLogin($('loginPhone').value); };
+$('loginPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin($('loginPhone').value); });
+$('logoutBtn').onclick = logout;
+$('refreshBtn').onclick = function () { loadAll(); };
+
+// El harness puede fijar la api_key completa del intake vía ?intake_key= (antes del restore).
+(function () {
+  try {
+    var m = /[?&]intake_key=([^&]*)/.exec(location.search);
+    if (m) INTAKE_KEY_OVERRIDE = decodeURIComponent(m[1]);
+  } catch (e) {}
+})();
+
+// Restore de sesión (persistida). El scope se re-deriva del business_id guardado.
+(function restore() {
+  try {
+    var raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      var s = JSON.parse(raw);
+      if (s && s.business_id && s.id) { SESSION = s; BIZ = s.business_id; enterApp(); }
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
