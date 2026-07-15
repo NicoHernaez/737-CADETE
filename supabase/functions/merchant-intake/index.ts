@@ -8,16 +8,15 @@
 // Flujo:
 //   1. POST con el pedido normalizado + api_key del adaptador.
 //   2. Autentica la api_key contra merchant_integrations (SHA-256, activo) → business_id + source.
-//   3. Idempotencia por (business_id, source, external_order_id): si ya existe, devuelve el mismo order.
-//   4. INSERT en orders (status inicial 'confirmed', delivery_type='delivery') respetando REGLA 1
+//   3. Acción liviana `list_origins`: devuelve business_config.origins del tenant (para poblar el
+//      dropdown de pizzería/origen en el form) — no crea pedido.
+//   4. Idempotencia por (business_id, source, external_order_id): si ya existe, devuelve el mismo order.
+//   5. INSERT en orders (status inicial 'confirmed', delivery_type='delivery') respetando REGLA 1
 //      (NO escribe assigned_to; driver_id queda NULL → lo asigna el flujo de despacho de siempre).
-//   5. Devuelve { ok, order_id, status, external_order_id, idempotent }.
+//   6. Devuelve { ok, order_id, status, external_order_id, idempotent }.
 //
 // Guardrails (feedback_server_action_throw_enmascarado_skew): SIEMPRE responde JSON { ok, ... }.
 // Errores blandos (validación/auth) → { ok:false, error } con 4xx, nunca un 500 opaco ni un throw.
-//
-// ⚠️  GATED A ETAPA 2: no deployar hasta que los triggers de orders estén scopeados por tenant
-//     (create_print_jobs_for_order / trigger_update_customer_stats). Ver docs/INTAKE-CANONICO.md.
 //
 // verify_jwt: false (la auth es la api_key del adaptador, no un JWT de Supabase). CORS abierto.
 // ============================================================
@@ -29,7 +28,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-merchant-key",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -72,19 +71,36 @@ function itemsToText(items: unknown): string {
   return String(items);
 }
 
-// Prefijo legible por origen para el order_number (distingue pedidos externos en la UI del cadete).
-function sourcePrefix(source: string): string {
+// orders.payment_method es un ENUM. Los valores del form/doc ('efectivo', 'transferencia', 'mp_app'…)
+// NO son labels válidos del enum → hay que mapearlos. Desconocido → null (nunca crashear el insert).
+function mapPaymentMethod(v: string): string | null {
+  const m = v.trim().toLowerCase();
+  if (!m) return null;
   const map: Record<string, string> = {
-    verde: "VRD",
-    tiendanube: "TN",
-    woocommerce: "WOO",
-    shopify: "SHOP",
-    form: "FORM",
-    mercadolibre: "ML",
-    flex: "FLEX",
-    otro: "EXT",
+    efectivo: "cash", cash: "cash",
+    transferencia: "transfer", transfer: "transfer",
+    mp_app: "mercadopago", mp: "mercadopago", mercadopago: "mercadopago",
+    qr: "qr",
+    cuenta_corriente: "cuenta_corriente",
+    debito: "debito", debit_card: "debit_card",
+    credito: "credito", credit_card: "credit_card",
+    prepaga: "prepaga", prepaid_card: "prepaid_card",
   };
-  return map[source] ?? "EXT";
+  return map[m] ?? null;
+}
+
+// orders.payment_status es un ENUM (pending/approved/rejected/refunded). El "cobro" del form
+// (pagado/a_cobrar/cuenta_corriente) se traduce al enum más cercano. Desconocido → null.
+function mapPaymentStatus(v: string): string | null {
+  const s = v.trim().toLowerCase();
+  if (!s) return null;
+  const map: Record<string, string> = {
+    pagado: "approved", approved: "approved",
+    a_cobrar: "pending", pending: "pending",
+    cuenta_corriente: "pending",
+    rejected: "rejected", refunded: "refunded",
+  };
+  return map[s] ?? null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -103,21 +119,24 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "invalid_json" }, 400);
   }
 
-  // api_key: header Bearer o campo del body (los adaptadores server-side prefieren header).
+  // api_key de la integración. Prioridad IMPORTANTE (form↔edge):
+  //   1. x-merchant-key  — el form/browser manda la merchant key acá (su Authorization/apikey ya
+  //      llevan el ANON JWT del gateway de Supabase, que NO es la merchant key).
+  //   2. body.api_key    — adaptadores que no pueden setear headers.
+  //   3. Authorization: Bearer …  — adaptadores server-side (contrato doc): la merchant key va acá.
+  // El bearer va ÚLTIMO a propósito: si fuera primero, el ANON JWT del browser se tomaría como
+  // merchant key y todo submit del form daría api_key_invalid.
   const authHeader = req.headers.get("authorization") ?? "";
   const bearer = authHeader.toLowerCase().startsWith("bearer ")
     ? authHeader.slice(7).trim()
     : "";
-  const apiKey = (bearer || (body.api_key as string) || "").trim();
+  const apiKey = (
+    (req.headers.get("x-merchant-key") ?? "").trim() ||
+    (typeof body.api_key === "string" ? body.api_key.trim() : "") ||
+    bearer
+  ).trim();
   if (!apiKey) {
     return json({ ok: false, error: "api_key_required" }, 401);
-  }
-
-  const externalOrderId = String(
-    body.external_order_id ?? body.external_id ?? "",
-  ).trim();
-  if (!externalOrderId) {
-    return json({ ok: false, error: "external_order_id_required" }, 400);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -145,7 +164,31 @@ Deno.serve(async (req: Request) => {
     const businessId = integration.business_id as string;
     const source = integration.source as string; // fuente de verdad = la integración, no el body
 
-    // ── 2) idempotencia (business_id, source, external_order_id) ──
+    // ── 2) read-path liviano: list_origins ──
+    // El form (intake-form.html) llama esto al cargar con la api_key del ?comercio=<key> para poblar
+    // el dropdown de pizzería/origen. Devuelve el array business_config.origins del tenant.
+    if (String(body.action ?? "").trim() === "list_origins") {
+      const { data: bc, error: bcErr } = await supabase
+        .from("business_config")
+        .select("origins")
+        .eq("id", businessId)
+        .limit(1);
+      if (bcErr) {
+        return json({ ok: false, error: "origins_lookup_failed", detail: bcErr.message }, 500);
+      }
+      const origins = bc && bc[0] && Array.isArray(bc[0].origins) ? bc[0].origins : [];
+      return json({ ok: true, origins });
+    }
+
+    // A partir de acá es alta de pedido → external_order_id es obligatorio (idempotencia).
+    const externalOrderId = String(
+      body.external_order_id ?? body.external_id ?? "",
+    ).trim();
+    if (!externalOrderId) {
+      return json({ ok: false, error: "external_order_id_required" }, 400);
+    }
+
+    // ── 3) idempotencia (business_id, source, external_order_id) ──
     const { data: existing, error: existErr } = await supabase
       .from("orders")
       .select("id, status")
@@ -166,21 +209,45 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // ── 3) normalizar el payload canónico ──
+    // ── 4) normalizar el payload canónico ──
     const customer = (body.customer ?? {}) as Record<string, unknown>;
+    const delivery = (body.delivery ?? {}) as Record<string, unknown>;
+    const pickup = (body.pickup ?? {}) as Record<string, unknown>;
+
     const custName = String(
       customer.nombre ?? customer.name ?? "",
     ).trim();
     const custPhone = String(
       customer.telefono ?? customer.phone ?? "",
     ).trim();
+    // FIX 1: la dirección de entrega puede venir a la raíz (server-side) O anidada en `delivery`
+    // (form manual: body.delivery.address). Backward-compatible: se prueban todas las variantes.
     const custAddress = String(
-      customer.direccion ?? customer.address ?? body.delivery_address ?? "",
+      customer.direccion ??
+        customer.address ??
+        body.delivery_address ??
+        delivery.address ??
+        delivery.direccion ??
+        "",
     ).trim();
 
     if (!custAddress) {
       return json({ ok: false, error: "delivery_address_required" }, 400);
     }
+
+    // FIX 2: retiro (pickup) — para una cadetería multi-comercio el retiro varía y es esencial.
+    // Se GUARDA en orders.pickup_address / pickup_notes. (Mostrarlo en la card del cadete vive en
+    // index.html → paso aparte, NO en este edge.)
+    const pickupAddress = String(
+      pickup.direccion ?? pickup.address ?? pickup.addr ?? "",
+    ).trim() || null;
+    const pickupNotes = String(
+      pickup.nota ?? pickup.note ?? pickup.notas ?? pickup.notes ?? "",
+    ).trim() || null;
+
+    // FIX 3: origen/pizzería elegida → orders.origin_label. Si es un valor nuevo que no está en
+    // business_config.origins de ese tenant, se APPENDlea para que la lista crezca sola.
+    const originLabel = String(body.origin ?? body.origen ?? "").trim() || null;
 
     // customer_notes en el formato que parsea la app del cadete: "Nombre: X | Tel: Y".
     const customerNotes = [
@@ -191,49 +258,54 @@ Deno.serve(async (req: Request) => {
       .join(" | ");
 
     const payment = (body.payment ?? {}) as Record<string, unknown>;
-    const paymentMethod = String(
-      payment.metodo ?? payment.method ?? "",
-    ).trim() || null;
-    const paymentStatus = String(
-      payment.estado ?? payment.status ?? "",
-    ).trim() || null;
+    const paymentMethod = mapPaymentMethod(String(payment.metodo ?? payment.method ?? ""));
+    const paymentStatus = mapPaymentStatus(String(payment.estado ?? payment.status ?? ""));
 
+    // items: la columna orders.items es JSONB ARRAY (la card del cadete la parsea como array y hace
+    // JSON.parse si viniera string). Guardamos el texto libre como un ítem para no romper el render
+    // ni violar el NOT NULL de la columna (una string escalar la haría crashear en JSON.parse).
     const itemsText = itemsToText(body.items ?? body.items_text);
-    const total = body.total != null ? Number(body.total) : null;
-    const notas = String(body.notas ?? body.notes ?? body.delivery_notes ?? "").trim() || null;
+    const itemsJson = itemsText ? [{ name: itemsText, quantity: 1 }] : [];
+
+    // subtotal y total son NOT NULL (sin default) en orders → default 0 si el origen no manda monto.
+    // El intake no desglosa líneas: subtotal = total (delivery_fee queda NULL).
+    const totalNum = body.total != null && Number.isFinite(Number(body.total))
+      ? Number(body.total)
+      : 0;
+    const notas = String(body.notas ?? body.notes ?? body.delivery_notes ?? delivery.notes ?? delivery.nota ?? "").trim() || null;
 
     // coords opcionales; si no vienen, el trigger de INSERT existente encola el geocode async.
     const deliveryLat = body.delivery_lat != null ? Number(body.delivery_lat)
-      : ((body.delivery ?? {}) as Record<string, unknown>).lat != null
-        ? Number(((body.delivery ?? {}) as Record<string, unknown>).lat)
-        : null;
+      : delivery.lat != null ? Number(delivery.lat)
+      : null;
     const deliveryLng = body.delivery_lng != null ? Number(body.delivery_lng)
-      : ((body.delivery ?? {}) as Record<string, unknown>).lng != null
-        ? Number(((body.delivery ?? {}) as Record<string, unknown>).lng)
-        : null;
+      : delivery.lng != null ? Number(delivery.lng)
+      : null;
 
-    // order_number legible con prefijo por origen (no colisiona con la numeración de 7Tres7).
-    const orderNumber = `${sourcePrefix(source)}-${externalOrderId}`.slice(0, 40);
-
-    // ── 4) INSERT en orders ──
+    // ── 5) INSERT en orders ──
     // REGLA 1: NO se escribe assigned_to (lo deriva el trigger cuando se asigne driver_id).
     //          driver_id queda NULL → el pedido entra al flujo de despacho de siempre.
-    // status inicial 'confirmed': el origen ya confirmó el pedido (VERDE envía en 'confirmado')
-    //          → aparece listo para dispatch_orders_batch (status IN confirmed/preparing).
+    // status inicial 'confirmed': el origen ya confirmó el pedido → aparece listo para
+    //          dispatch_orders_batch (status IN confirmed/preparing).
+    // order_number NO se setea a mano: la columna es integer con default nextval(secuencia); dejar
+    //          que la DB lo asigne (igual que todo pedido de Caja/Online).
     const insertRow: Record<string, unknown> = {
       business_id: businessId,
       external_order_id: externalOrderId,
       external_source: source,
-      order_number: orderNumber,
       status: "confirmed",
       delivery_type: "delivery",
       delivery_address: custAddress,
       delivery_notes: notas,
       customer_notes: customerNotes || null,
-      items: itemsText || null,
-      total: Number.isFinite(total as number) ? total : null,
+      items: itemsJson,
+      subtotal: totalNum,
+      total: totalNum,
       payment_method: paymentMethod,
       payment_status: paymentStatus,
+      pickup_address: pickupAddress,
+      pickup_notes: pickupNotes,
+      origin_label: originLabel,
     };
     if (Number.isFinite(deliveryLat as number)) insertRow.delivery_lat = deliveryLat;
     if (Number.isFinite(deliveryLng as number)) insertRow.delivery_lng = deliveryLng;
@@ -269,6 +341,33 @@ Deno.serve(async (req: Request) => {
     }
 
     const order = inserted![0];
+
+    // Origen nuevo para el tenant → crecé la lista business_config.origins (service role). Va DESPUÉS
+    // del insert exitoso (un pedido que no se insertó no debe ensuciar la lista). Fail-soft.
+    if (originLabel) {
+      try {
+        const { data: bc } = await supabase
+          .from("business_config")
+          .select("origins")
+          .eq("id", businessId)
+          .limit(1);
+        const current: string[] = bc && bc[0] && Array.isArray(bc[0].origins)
+          ? (bc[0].origins as string[])
+          : [];
+        const already = current.some(
+          (o) => String(o).trim().toLowerCase() === originLabel.toLowerCase(),
+        );
+        if (!already) {
+          await supabase
+            .from("business_config")
+            .update({ origins: [...current, originLabel] })
+            .eq("id", businessId);
+        }
+      } catch (_e) {
+        // ignorar: el pedido ya está; la lista se recupera en el próximo alta con ese origen.
+      }
+    }
+
     return json({
       ok: true,
       order_id: order.id,
