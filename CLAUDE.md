@@ -226,6 +226,30 @@ cambiado para un cambio de 1 línea** — eso SIEMPRE es encoding o line-endings
 - Mismo modo de falla, variante shell: el `$500` comido en un mensaje de commit con comillas dobles
   (3-jul). Montos y caracteres especiales en argumentos → comillas simples o here-string.
 
+### REGLA 6 — El panel nació single-tenant: TODA query existente es sospechosa de leak hasta auditarse
+
+**15 jul 2026 (incidente: zonas de "Grupo Pico" leakearon al editor de 7Tres7, build v120).**
+
+El panel encargado (`encargado.js`) y la app cadete (`index.html`) se escribieron cuando 7Tres7 era el
+ÚNICO negocio → muchas lecturas consultan sin `business_id` (`_loadZones`, cargas de Fleet/Intel, etc.).
+Eso fue invisible por 1 tenant. **El día que apareció el 2º tenant real (Grupo Pico, alta sandbox), sus
+filas activas leakearon al panel de 7Tres7** (el editor mostró 9 anillos = "duplicación"), y peor: el editor
+quedaba **inseguro para guardar** (su set `existing` mezclaba tenants → corrupción cruzada al save).
+
+- **Regla:** en un sistema que pasa de single- a multi-tenant, **toda query existente es sospechosa hasta
+  auditarse**. Antes de dar de alta cualquier 2º tenant (aun sandbox), o al tocar una pantalla que lee datos,
+  verificar que la query filtra por el tenant correcto (`business_id`, o un campo que ya la acote como
+  `driver_id`). Un `.eq('business_id', ...)` faltante es un leak esperando al 2º tenant.
+- **Corolario (oro):** **todo 2º tenant nuevo es un DETECTOR DE LEAKS gratis.** El sandbox Grupo Pico hizo
+  exactamente lo que tenía que hacer — exponer un agujero de F0 el día uno. Usar altas de tenant de prueba
+  como parte del testing multi-tenant.
+- **Contracara de la REGLA de escrituras:** la Etapa A de F0 scopeó los TRIGGERS (escrituras). Esta regla es
+  la de las LECTURAS. Ambas hacen falta. El fix estructural definitivo es **RLS enforcing** (Etapa C3): una
+  query sin filtro devolvería solo las filas del tenant del claim → el leak sería imposible a nivel DB. El
+  parche por-query (agregar `.eq('business_id')`) es la mitigación; el enforcing es la red.
+- **Aplicado en:** `_loadZones` + carga inicial de zonas (v120). **Pendiente:** auditoría del resto
+  (`docs/AUDITORIA-LECTURAS-PANEL-F0.md`) + el mismo barrido en la app cadete.
+
 ## Fixes registrados
 
 ### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)

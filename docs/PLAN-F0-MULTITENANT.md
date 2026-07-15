@@ -84,6 +84,16 @@
   (`claim_mismatch`) + `orders`/`customers` de browser en cero o convergiendo a cero. Se lee contra la lista cerrada de arriba, no contra memoria.
 
 ## Etapa C — RLS: de sombra a enforcing (F0 etapa 2 → 3)
+
+> **🔴 EVIDENCIA A FAVOR DE NO DEMORAR C3 (incidente 15-jul):** el primer 2º tenant real ("Grupo Pico")
+> destapó que el panel encargado nació single-tenant y varias LECTURAS consultan sin `business_id` — las
+> zonas de Grupo Pico leakearon al editor de 7Tres7 (y el editor quedaba inseguro para guardar =
+> corrupción cruzada). Se parchó en la app (scope de `_zones` por `_bizId`, v120), pero **RLS enforcing en
+> lecturas habría hecho este leak IMPOSIBLE a nivel DB**: una query sin filtro habría devuelto solo las filas
+> del tenant del claim. El parche por-query es frágil (cada query nueva puede olvidarlo); el enforcing es la
+> red estructural. **La Etapa A blindó las ESCRITURAS (triggers); C3 blinda las LECTURAS. El incidente prueba
+> que falta.** Auditoría de todas las lecturas del panel/app = `docs/AUDITORIA-LECTURAS-PANEL-F0.md`.
+
 - **C0 · Backfill de `orders.business_id`** (deuda descubierta en A3): **3147 pedidos NULL** (feb–jun, todos
   7Tres7) → `UPDATE orders SET business_id = d162fbc2 WHERE business_id IS NULL` con **`SET LOCAL
   session_replication_role='replica'`** (evita disparar ~3147 reprints/stats/events) → luego `business_id NOT NULL`.
