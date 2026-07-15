@@ -463,7 +463,7 @@
     const list = document.getElementById('intel-pines-list');
     if (!wrap || !list) return;
     try {
-      const { data, error } = await _db.from('v_pines_sospechosos').select('*').limit(50);
+      const { data, error } = await _db.from('v_pines_sospechosos').select('*').eq('business_id', _bizId).limit(50);
       if (error) throw error;
       const rows = data || [];
       if (!rows.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
@@ -629,16 +629,16 @@
     const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
       _db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
-        .in('role', ['cadete', 'Cadete']).eq('is_active', true),
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at, status, delivery_order')
-        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled').eq('business_id', _bizId)
         .is('delivered_at', null)
         .gte('created_at', todayIso)
         .order('created_at', { ascending: true }),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
-        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled').eq('business_id', _bizId)
         .not('delivered_at', 'is', null)
         .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
@@ -1073,6 +1073,7 @@
       let query = _db.from('orders')
         .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
         .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
+        .eq('business_id', _bizId)
         .order('created_at', { ascending: false }).order('id', { ascending: true });
       const now = new Date();
       if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
@@ -1171,6 +1172,7 @@
 
     const customers = await _fetchAllPaged(() => _db.from('customers')
       .select('address').not('address', 'is', null).neq('address', '')
+      .eq('business_id', _bizId)
       .order('address', { ascending: true }));
     if (!customers?.length) return;
 
@@ -1284,6 +1286,7 @@
       .select('id, name')
       .in('role', ['cadete','Cadete'])
       .eq('is_active', true)
+      .eq('business_id', _bizId)
       .order('name');
     (cadetes || []).forEach(c => {
       const opt = document.createElement('option');
@@ -1309,7 +1312,8 @@
         let q = _db.from('orders')
           .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
           .eq('delivery_type', 'delivery')
-          .eq('status', 'delivered');
+          .eq('status', 'delivered')
+          .eq('business_id', _bizId);
         if (day) {
           const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
           const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
@@ -1808,6 +1812,7 @@
   // HISTÓRICO TAB — Cierres de cadetes (item 4 backlog 5may)
   // ═════════════════════════════════════════════════════════════
   let _histLastData = []; // cache para export CSV
+  let _replayLoadPromise = null; // carga on-demand de replay.js (GPS Replay v0)
 
   async function _initHistoricoTab() {
     document.getElementById('enc-historico-panel').classList.remove('hidden');
@@ -1815,6 +1820,10 @@
     const ids = ['hist-view','hist-range','hist-day','hist-shift','hist-cadete','hist-payment','hist-zone'];
     ids.forEach(id => { document.getElementById(id).onchange = _loadHistoricoData; });
     document.getElementById('hist-export').onclick = _exportHistoricoCSV;
+
+    // GPS Replay v0 — botón "▶ Ver el turno" (inyectado por JS para no tocar index.html).
+    // Read-only puro; abre el reproductor time-lapse del track GPS del turno elegido.
+    _wireReplayButton();
 
     // Toggle filtros pago/zona según vista (solo aplican en "Por pedido")
     document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
@@ -1829,6 +1838,7 @@
       .select('id, name')
       .in('role', ['cadete', 'Cadete'])
       .eq('is_active', true)
+      .eq('business_id', _bizId)
       .order('name', { ascending: true });
     (activos || []).forEach(c => {
       const opt = document.createElement('option');
@@ -1856,6 +1866,58 @@
     }
 
     _loadHistoricoData();
+  }
+
+  // ── GPS Replay v0 (read-only) ──────────────────────────────
+  // Inyecta el botón "▶ Ver el turno" al lado de "⬇ CSV" y lo cablea al reproductor.
+  // El módulo vive en replay.js (window.CadeteReplay), cargado on-demand.
+  function _wireReplayButton() {
+    if (document.getElementById('hist-replay')) return; // idempotente (el tab se re-inicializa)
+    const exportBtn = document.getElementById('hist-export');
+    if (!exportBtn) return;
+    const btn = document.createElement('button');
+    btn.id = 'hist-replay';
+    btn.className = 'text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold';
+    btn.textContent = '▶ Ver el turno';
+    btn.title = 'Reproduce en time-lapse el recorrido GPS del turno elegido (día + turno + cadete)';
+    exportBtn.parentNode.insertBefore(btn, exportBtn);
+    btn.onclick = _openReplay;
+  }
+
+  function _ensureReplayLoaded() {
+    if (window.CadeteReplay) return Promise.resolve();
+    if (!_replayLoadPromise) {
+      _replayLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'replay.js'; s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('No se pudo cargar replay.js'));
+        document.head.appendChild(s);
+      });
+    }
+    return _replayLoadPromise;
+  }
+
+  async function _openReplay() {
+    const dayValue = document.getElementById('hist-day').value;
+    if (!dayValue) { _showToast('Elegí un DÍA puntual (arriba) para ver el turno'); return; }
+    const shift = document.getElementById('hist-shift').value;
+    const cadeteId = document.getElementById('hist-cadete').value;
+    // Nombres de cadetes desde el propio dropdown del Histórico
+    const nameMap = {};
+    [...document.getElementById('hist-cadete').options].forEach(o => { if (o.value !== 'all') nameMap[o.value] = o.textContent; });
+    try {
+      await _ensureReplayLoaded();
+    } catch (e) { _showToast('No se pudo cargar el reproductor'); return; }
+    window.CadeteReplay.open({
+      db: _db,                 // cliente global (solo SELECTs — no requiere header de audit)
+      bizId: _bizId,           // scope multi-tenant (REGLA 6)
+      dayValue, shift, cadeteId,
+      colorFor: _getCadeteColor,
+      nameFor: (id) => nameMap[id] || 'Cadete',
+      center: GP_CENTER,
+      local: LOCAL_7TRES7,
+    });
   }
 
   function _updateHistoricoVisibility() {
@@ -1903,7 +1965,8 @@
     const { data: cadetes } = await _db.from('staff')
       .select('id, name')
       .in('role', ['cadete', 'Cadete'])
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .eq('business_id', _bizId);
     const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
     const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
 
@@ -1913,6 +1976,7 @@
         rows = await _fetchAllPaged(() => {
           let q = _db.from('delivery_settlements')
             .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
+            .eq('business_id', _bizId)
             .order('date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: true });
           q = _histDateFilter(q, dayValue, range, 'date');
           if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
@@ -1934,6 +1998,7 @@
             .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
             .eq('delivery_type', 'delivery').eq('status', 'delivered')
             .not('driver_id', 'is', null)
+            .eq('business_id', _bizId)
             .order('delivered_at', { ascending: false }).order('id', { ascending: true });
           q = _histDateFilter(q, dayValue, range, 'delivered_at');
           if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
@@ -2757,11 +2822,11 @@
   async function _updateSidebar() {
     const { data: cadetes } = await _db.from('staff')
       .select('id, name, driver_status, total_deliveries')
-      .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
+      .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId).order('name');
     const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: todayOrders } = await _db.from('orders')
       .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
-      .eq('delivery_type', 'delivery').gte('created_at', todayIso)
+      .eq('delivery_type', 'delivery').eq('business_id', _bizId).gte('created_at', todayIso)
       .order('created_at', { ascending: false });
     const orders = todayOrders || [];
     const active = orders.filter(o => !o.delivered_at);
@@ -2772,7 +2837,7 @@
       // Fetch GPS freshness + phone + driver_status from staff
       const { data: staffGps } = await _db.from('staff')
         .select('id, last_location_at, phone, driver_status')
-        .in('role', ['cadete', 'Cadete']).eq('is_active', true);
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId);
       const gpsMap = {};
       const phoneMap = {};
       const statusMap = {};
@@ -2790,6 +2855,7 @@
       try {
         const { data: recentLocs } = await _db.from('delivery_locations')
           .select('driver_id, accuracy, created_at')
+          .eq('business_id', _bizId)
           .order('created_at', { ascending: false })
           .limit(120);
         (recentLocs || []).forEach(l => {
@@ -2822,6 +2888,7 @@
         const { data: avisos } = await _db.from('delivery_events')
           .select('order_id, event_type')
           .in('event_type', ['aviso_sin_confirmar', 'dudoso'])
+          .eq('business_id', _bizId)
           .gte('created_at', todayIso);
         const seen = new Set();
         const avisoOrders = (avisos || [])
@@ -3985,6 +4052,7 @@
     try {
       const { data } = await _db.from('device_checks')
         .select('staff_id, model, platform, os_version, webview_major, webview_old, is_native, gps_ok, gps_accuracy_m, gps_fixes, result, created_at')
+        .eq('business_id', _bizId)
         .order('created_at', { ascending: false }).limit(200);
       (data || []).forEach(c => { if (c.staff_id && !checkMap[c.staff_id]) checkMap[c.staff_id] = c; });
     } catch (_) {}
