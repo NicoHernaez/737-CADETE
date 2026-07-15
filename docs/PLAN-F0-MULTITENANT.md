@@ -100,6 +100,10 @@
   Pre-requisito de RLS enforcing (las políticas por tenant necesitan la columna poblada). Idéntico patrón al backfill F0 etapa 1.
 - **C1 · Doble-login transitorio** en Cadete/Online: phone-login → identidad autenticada
   (Supabase Auth + JWT con `business_id`/membership vía `cadete_business_terms`), sin lockouts.
+  - **Hereda el caveat del B-thin (15-jul):** su login por teléfono (`staff.in('phone',…).limit(1)`) es
+    AMBIGUO si un cadete pertenece a 2 tenants (elige uno arbitrario). **Es exactamente lo que el JWT con
+    array de memberships resuelve** (el usuario elige/porta su tenant activo). El B-thin lo hereda cuando C1
+    llegue — **NO se parchea ahora** (inocuo en v0 con teléfonos distintos por grupo).
 - **C2 · Políticas RLS de aislamiento** por `business_id` (patrón `auth.jwt()`/header) sobre las tablas core, sin romper el tenant actual.
 - **C3 · Flip a enforcing** en ventana supervisada (local cerrado) con rollback listo.
 
