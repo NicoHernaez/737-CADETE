@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
   // 1) Cadetes activos
   const { data: cadetes, error: cadetesErr } = await supabase
     .from("staff")
-    .select("id, name, trip_fee, is_active")
+    .select("id, name, trip_fee, is_active, business_id")
     .eq("is_active", true)
     .in("role", ["cadete", "Cadete"]);
   if (cadetesErr) {
@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
   //    ventana del shift. No agarra "todo el dia del cadete".
   const { data: orders, error: ordersErr } = await supabase
     .from("orders")
-    .select("id, driver_id, total, payment_method, delivery_zone_id, delivered_at")
+    .select("id, driver_id, business_id, total, payment_method, delivery_zone_id, delivered_at")
     .eq("delivery_type", "delivery")
     .eq("status", "delivered")
     .gte("delivered_at", startUtc)
@@ -154,7 +154,11 @@ Deno.serve(async (req: Request) => {
   const skipped: any[] = [];
 
   for (const cadete of (cadetes || [])) {
-    const cadeteOrders = byDriver.get(cadete.id) || [];
+    // SCOPE F0 (auditoría 15-jul): el settlement de un cadete SOLO suma pedidos de SU MISMO negocio.
+    // driver_id ya es tenant-específico, pero el guard por business_id es la red anti-cruce (defensivo).
+    const cadeteOrders = (byDriver.get(cadete.id) || []).filter(
+      (o) => o.business_id === cadete.business_id,
+    );
     if (cadeteOrders.length === 0) continue;
 
     const dupKey = `${cadete.id}|${shift}`;
@@ -192,6 +196,7 @@ Deno.serve(async (req: Request) => {
 
     const payload = {
       driver_id: cadete.id,
+      business_id: cadete.business_id,   // SCOPE F0: el settlement queda atribuido al negocio del cadete
       settled_by: cadete.id,
       date: settlementDate,
       shift,
