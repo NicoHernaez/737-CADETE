@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-15-panel-scope-tenant-v120">
+    <meta name="build-id" content="2026-07-15-cadete-loadzones-scope-v121">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2783,9 +2783,14 @@ async function loadZones() {
     // siempre va primera, sin importar el sort_order manual). Antes varias zonas
     // tenían el mismo sort_order y el orden era arbitrario → el cadete veía la
     // lista con "Zona 3" antes que "Zona 0". sort_order como secondary tie-break.
-    const { data, error } = await db.from('delivery_zones')
-        .select('*')
-        .eq('is_active', true)
+    // SCOPE multi-tenant (P0, incidente 15-jul / auditoría F0): las zonas deben ser SOLO las del
+    // negocio del cadete; sin este filtro, con 2+ tenants el cadete ve zonas/recargos ajenos y
+    // _detectZone puede aplicar el surcharge equivocado (plata en el cierre). Ver REGLA 6 / CLAUDE.md.
+    const _bid = _sessionBusinessId();
+    let _zq = db.from('delivery_zones').select('*').eq('is_active', true);
+    if (_bid) _zq = _zq.eq('business_id', _bid);
+    else console.warn('[zones] sin business_id de sesión — NO se filtra por tenant (revisar login)');
+    const { data, error } = await _zq
         .order('surcharge', { ascending: true })
         .order('sort_order', { ascending: true });
     if (error) { console.warn('[zones] load error:', error.message); state.zones = []; return; }
