@@ -65,6 +65,9 @@
   const ROUTE_MOVE_M = 120;   // ...o si el cadete se movió >120m desde el último cómputo
 
   // Editor state
+  let _bizId = null;          // business_id del encargado — SCOPE multi-tenant de TODAS las lecturas.
+                              // El panel nació single-tenant; sin este filtro un 2º tenant leakea sus
+                              // zonas/pedidos en el panel de 7Tres7 (incidente 15-jul: zonas de Grupo Pico).
   let _zones = [];
   let _barrios = [];
   let _zoneLayers = [];
@@ -88,6 +91,12 @@
     document.getElementById('screen-encargado').classList.add('active');
 
     _planoBounds = _loadPlanoBounds();
+    // Resolver el business_id del encargado ANTES de cargar zonas/datos (scope multi-tenant).
+    // Fallback a 7Tres7 si la resolución falla (el panel hoy es 7Tres7-only por ENCARGADO_PHONE).
+    try {
+      const { data: _me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+      _bizId = (_me && _me.business_id) || 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';
+    } catch (_) { _bizId = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5'; }
     await _loadZones();
     _initMap();
     _switchTab('fleet');
@@ -274,11 +283,24 @@
     const two=(a,b)=>`<div style="display:flex;gap:10px"><div style="flex:1">${a}</div><div style="flex:1">${b}</div></div>`;
     const sel=(f,label,opts)=>`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><label style="font-size:.72rem;color:#94a3b8">${label}</label><select id="pf-${f}" style="${inS}">${opts}</select><div class="pf-err" data-for="${f}"></div></div>`;
     const card=(title,inner)=>`<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:.9rem;padding:1rem;margin-bottom:14px"><p style="font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin:0 0 10px;font-weight:700">${title}</p>${inner}</div>`;
+    // Precio por zona = FUENTE DE VERDAD ÚNICA (fix 15-jul). Con zonas activas, "Costo de envío" es
+    // READ-ONLY (informa "Desde $X") y remite al editor de zonas. Editable solo si el tenant NO tiene zonas.
+    const _pfCircleZones = (_zones || []).filter(z => z.is_active !== false && z.polygon && z.polygon.type === 'circle');
+    const _pfHasZones = _pfCircleZones.length > 0;
+    const _pfMinPrice = (Number(bc.delivery_fee) || 0) + (_pfHasZones ? Math.min(..._pfCircleZones.map(z => Number(z.surcharge) || 0)) : 0);
+    const feeField = _pfHasZones
+      ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px">
+           <label style="font-size:.72rem;color:#94a3b8">Costo de envío ($)</label>
+           <input id="pf-delivery_fee" value="${val('delivery_fee').replace(/"/g,'&quot;')}" disabled style="${inS};opacity:.55;cursor:not-allowed">
+           <div style="font-size:.68rem;color:#94a3b8;line-height:1.45">🔒 Este negocio cobra <b>por zona</b>. Desde <b style="color:#e2e8f0">$${_pfMinPrice.toLocaleString('es-AR')}</b> — se configura en el <a id="pf-goto-zonas" href="#" style="color:#38bdf8;text-decoration:underline">editor de zonas</a>.</div>
+           <div class="pf-err" data-for="delivery_fee" style="color:#f87171;font-size:.68rem"></div>
+         </div>`
+      : inp('delivery_fee','Costo de envío ($)');
     panel.innerHTML=`<div style="max-width:620px;margin:0 auto">
       <h2 style="font-size:1.05rem;margin:0 0 2px">🏢 Perfil del negocio</h2>
       <p style="color:#64748b;font-size:.75rem;margin:0 0 14px">Editá los datos de tu negocio. Se guardan con validación y quedan registrados (quién y cuándo).</p>
       ${card('🪪 Identidad', inp('business_name','Nombre del negocio *')+two(inp('phone','Teléfono'),inp('whatsapp','WhatsApp'))+inp('email','Email *')+inp('address','Dirección')+two(inp('city','Ciudad'),inp('province','Provincia'))+inp('cuit','CUIT','Opcional, solo números'))}
-      ${card('🛵 Delivery', two(inp('delivery_fee','Costo de envío ($)'),inp('delivery_min_order','Pedido mínimo ($)'))+two(inp('delivery_time_minutes','Tiempo estimado (min)'),sel('zone_surcharge_paid_by','¿Quién paga el recargo de zona?','<option value="business">Lo absorbe el local</option><option value="customer">Lo paga el cliente</option>')))}
+      ${card('🛵 Delivery', two(feeField,inp('delivery_min_order','Pedido mínimo ($)'))+two(inp('delivery_time_minutes','Tiempo estimado (min)'),sel('zone_surcharge_paid_by','¿Quién paga el recargo de zona?','<option value="business">Lo absorbe el local</option><option value="customer">Lo paga el cliente</option>')))}
       ${card('👥 Cadetes', two(sel('plus_approval_mode','Aprobación de extras (plus)','<option value="manual">Manual (el encargado aprueba)</option><option value="auto">Automática</option><option value="cobro_directo">Cobro directo del cadete</option>'),inp('cadete_support_whatsapp','WhatsApp de soporte al cadete')))}
       ${card('🔒 Config que aún requiere SQL (no editable acá)','<p style="font-size:.68rem;color:#64748b;line-height:1.4"><b style="color:#94a3b8">Zonas</b> → editor propio (tab Editor). · <b style="color:#94a3b8">Auto-entregado</b> y <b style="color:#94a3b8">detector de pin</b> (umbrales delicados). · <b style="color:#94a3b8">Horarios</b> (en Admin). · <b style="color:#94a3b8">Integraciones/secrets</b>. · <b style="color:#94a3b8">Plan y comisión</b> (plataforma). · <b style="color:#94a3b8">Idioma/zona horaria</b> (alta).</p>')}
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 28px">
@@ -290,6 +312,7 @@
     _perfilOrig={}; _PERFIL_FIELDS.forEach(f=>_perfilOrig[f]=document.getElementById('pf-'+f).value);
     _PERFIL_FIELDS.forEach(f=>{ const el=document.getElementById('pf-'+f); el.addEventListener('input',_pfRefresh); el.addEventListener('change',_pfRefresh); });
     document.getElementById('pf-save').addEventListener('click',_pfSave);
+    const _pfGz = document.getElementById('pf-goto-zonas'); if(_pfGz) _pfGz.addEventListener('click', (e)=>{ e.preventDefault(); _switchTab('editor'); });
     _pfRefresh();
   }
 
@@ -620,7 +643,7 @@
         .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
       _fetchAllPaged(() => _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true).order('address_key', { ascending: true })).then(data => ({ data })),
-      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
+      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true).eq('business_id', _bizId)
     ]);
 
     const cadetes = cadeteRes.data || [];
@@ -2240,6 +2263,10 @@
     // REMOCIÓN DEFENSIVA además de la del _switchEditMode: garantiza v2 100% limpio de
     // overlays fijos por CUALQUIER camino de entrada (ej. el re-init post-guardado).
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    // Transición ATÓMICA (fix 15-jul): limpiar SIEMPRE las capas propias (v2) + las de otros sub-modos/tabs
+    // antes de dibujar. Reentrar al editor (o venir de Perfil/Fleet) nunca debe apilar anillos.
+    _z2ClearLayers();
+    _clearEditorLayers();
     // Base CLARA (Voyager) mientras dure el sub-modo; al salir se restaura la anterior.
     if (_baseLayers) {
       const claro = _baseLayers['Claro'];
@@ -2717,7 +2744,7 @@
 
   // ─── Zones DB ──────────────────────────────────────────────
   async function _loadZones() {
-    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).eq('business_id', _bizId).order('sort_order');
     _zones = data || [];
   }
 
