@@ -158,4 +158,24 @@ desparrame entre tenants. Es una **pieza formal nueva del plan F0** (sugerido: "
 scopeadas") — el incidente 15-jul demostró que estampar bien en escritura no alcanza si el panel lee sin
 filtro. Recomendado cerrar los P0/P1 y dejar los P2 como decisiones explícitas registradas.
 
-*Fin del documento — generado 15-jul-2026, read-only, sin cambios de código.*
+---
+
+## 6. REMEDIACIÓN — CERRADA 15-jul-2026 (20/20 LEAKs + cron)
+
+| Lote | Qué | Deploy | Estado |
+|---|---|---|---|
+| App cadete — `loadZones` (#39, PLATA) | `.eq('business_id', _sessionBusinessId())` | v121 | ✅ |
+| App cadete — `loadCadetes`/`loadAllCadetes`×2/`updateFleetMarkers` (#40,42,43,44) | idem | v122 | ✅ |
+| **Cron `auto-close-shifts`** (server-side, el que ESCRIBE plata) | `business_id` en selects + guarda defensiva + **estampa `business_id` en el settlement** | edge (CLI) | ✅ (smoke GP: cierre GP estampado GP, ningún order/staff ajeno) |
+| Panel `encargado.js` — 18 lecturas (#1,2,3,6,7,8,12,13,14,16,18,19,20,21,22 + dudosas baratas #9,11,34) | `.eq('business_id', _bizId)` | v123 | ✅ (smoke doble: panel solo 7Tres7 + Replay intacto) |
+
+**Total: los 20 LEAKs reales + el cron = CERRADOS.** Patrón único `.eq('business_id', …)`, molde `_renderCadetesTab`/`_initPerfilTab`.
+
+### Pendientes (NO son leaks — registrados)
+- **`gps_debug` (#10, #35):** la tabla **NO tiene columna `business_id`** → no se scopea desde el front (daría 400). No leakea a la vista (se consume mapeado contra listas de cadetes ya scopeadas); el único riesgo es data-starvation del `limit`. **Fix futuro: migración que le sume `business_id` + recién ahí scopear.**
+- **Dudosas de CRITERIO (decisión de Nico, registradas):** `or(assigned_to.eq.<nombre>)` (colisión por cadete homónimo entre tenants), Vespa (`_loadVespaData`/`_updateVespaBadge`, ojo el join a `orders`), unicidad de teléfono (global vs por tenant), login/soporte pre-login (se resuelven con JWT de memberships en C1).
+- **Casos especiales:** `geocode_cache` (compartida a propósito, NO se toca) · `lucy_addresses` (legacy 7Tres7, scopear si otro tenant la puebla).
+
+**→ Paso 2 del GATE DEL PILOTO: ✅. Grupo Pico puede recibir datos reales.**
+
+*Fin del documento — generado 15-jul-2026; remediación cerrada el mismo día.*
