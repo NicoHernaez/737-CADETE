@@ -8,6 +8,9 @@
 
 ## Orden de ejecución de los cajones: B (charla) puede correr en paralelo · A primero en código · C al final.
 
+**📌 PRÓXIMO PASO:** sesión de diseño del cajón A (mockup/propuesta ANTES de codear) + Nico agenda
+la charla con los 8 (destraba el cajón B). C no arranca hasta que A esté cerrado.
+
 ## CAJÓN A — UX / estructura (se codea DESPUÉS de aprobar diseño)
 - **Envíos colapsados:** la dirección como encabezado; el detalle (cliente, tel, items, monto)
   se expande al tocar. Hoy cada envío ocupa demasiado y el scroll se hace largo.

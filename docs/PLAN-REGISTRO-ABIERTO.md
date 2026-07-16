@@ -55,6 +55,10 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
   aislada de 7Tres7.**
   Aclaración histórica: `cleanUrls` NO fue cambio fantasma — está en `vercel.json` desde el commit
   fundacional (`1affea2`, 15-abr-2026); los checks por curl deben usar URLs limpias.
+- **📌 PRÓXIMO PASO (al retomar):** (1) llenar el grupo REAL por el camino pavimentado — Nico da
+  el alta en `/onboard` → "Creá tu grupo" y suma a los 8 por teléfono desde `app.cadeteok.com/despacho`
+  (+ charla con los 8 = destraba cajón B del rediseño); (2) `docs/REDISENO-DESPACHO-V2.md` cajón A
+  (diseño primero); (3) la ventana corta de abajo para flipear `orders`/`staff`.
 - **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo):** fix Online claim
   (resolver `business_id` antes del INSERT del checkout) + RPC definer para onboard-equipo +
   login RPC en despacho → recién ahí flipean `orders` y `staff`.
