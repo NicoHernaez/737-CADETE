@@ -23,6 +23,13 @@ registro abierto: es su **pre-condición dura**.
 El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da de alta
 **MANUALMENTE (Nico)**, así que **NO depende de captcha ni del relink público de la landing**.
 **El grupo puede ir a producción antes del lanzamiento público de negocios.**
+- **✅ 16-jul noche: `_z2Save` PROBADO contra la base** (post-cierre de ventana, REST como anon =
+  camino real del browser): GP insertó SU zona con SU business_id y SU centro (201) · cross-tenant
+  RECHAZADO por RLS (42501) · regresión 7Tres7 OK (201, su centro) · cada tenant lee 0 ajenas ·
+  residuo 0. **Paso 1 del camino crítico del grupo: CERRADO.**
+- **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo):** fix Online claim
+  (resolver `business_id` antes del INSERT del checkout) + RPC definer para onboard-equipo +
+  login RPC en despacho → recién ahí flipean `orders` y `staff`.
 - **Camino crítico del grupo (c):** C3 (aislamiento) + fix edición de zonas (`_z2Save` con
   `business_id`) + auto-provisionar intake-key + rol de organizador + agregar-cadete-por-teléfono.
   (Ver inventario §Inventario-c.)
