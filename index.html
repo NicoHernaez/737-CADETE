@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-16-pase-de-mano-v124">
+    <meta name="build-id" content="2026-07-16-login-rpc-v125">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1492,61 +1492,136 @@ inputPhone.addEventListener('keydown', e => {
 });
 btnNextPhone.disabled = true;
 
+// ─── F0-C2 paso ② (16-jul): login vía RPC login_por_telefono (mig 108) ─────────
+// La RPC (security definer, rate-limited) devuelve SOLO las filas del teléfono
+// que llama y NUNCA pin_hash. USE_LOGIN_RPC=false (o error no controlado de la
+// RPC) → cae al camino viejo (SELECT directo a staff), que queda INTACTO abajo
+// como fallback hasta que el flip de staff (107 FLIP 2.6) lo jubile.
+const USE_LOGIN_RPC = true;
+// TODO(Etapa E): chooser real de negocio cuando un teléfono viva en 2+ tenants.
+// v0: preferimos 7Tres7 si está; si no, la primera fila (la RPC ordena por business_id).
+const LOGIN_PREFER_BIZ = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';
+const ALLOWED_LOGIN_ROLES = ['cadete', 'encargado', 'encargada'];
+
+function _pickLoginRow(rows) {
+    return rows.find(r => r.business_id === LOGIN_PREFER_BIZ) || rows[0];
+}
+
+function _showPinStep(name, isEncargadoRole) {
+    state.pinDraft = '';
+    renderPinDots();
+    pinGreeting.textContent = `Hola ${name?.split(' ')[0] || ''}, ingresá tu PIN`;
+    stepPhone.classList.add('hidden');
+    stepPin.classList.remove('hidden');
+    // Sprint 6.1: link "¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
+    document.getElementById('btn-forgot-pin')?.classList.toggle('hidden', !isEncargadoRole);
+}
+
+// Camino NUEVO — paso 1 de la RPC (sin hash). Tira si la RPC falla; el orquestador decide fallback.
+async function rpcPhoneLookup() {
+    const { data, error } = await db.rpc('login_por_telefono', { p_phone: state.phoneDraft });
+    if (error) throw error;
+    const rows = data || [];
+    if (!rows.length) {
+        showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
+        return;
+    }
+    const row = _pickLoginRow(rows);
+    const roleLower = (row.role || '').toLowerCase();
+    if (row.role && !ALLOWED_LOGIN_ROLES.includes(roleLower)) {
+        showToast('Tu rol "' + row.role + '" no tiene acceso a la app cadete.', 'error', 4000);
+        return;
+    }
+    const isEncargadoRole = ['encargado', 'encargada'].includes(roleLower);
+    switch (row.login_status) {
+        case 'inactivo':
+            showToast('Tu usuario está desactivado.', 'error');
+            return;
+        case 'pin_no_configurado':
+            showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
+            return;
+        case 'ok': {
+            // Cadete sin PIN → login directo (la RPC ya devolvió la fila completa autenticada)
+            state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null };
+            localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+            await enterHome();
+            return;
+        }
+        case 'requiere_pin':
+            // Fila mínima (sin id/phone/trip_fee hasta autenticar). verifyPin re-llama la RPC con el hash.
+            state.staffCandidate = { ...row, _viaRpc: true };
+            _showPinStep(row.name, isEncargadoRole);
+            return;
+        default:
+            throw new Error('login_status desconocido: ' + row.login_status);
+    }
+}
+
+// Camino VIEJO (fallback, intacto — se retira cuando el flip de staff llegue).
+async function legacyPhoneLookup() {
+    const variants = phoneVariants(state.phoneDraft);
+    const { data, error } = await db
+        .from('staff')
+        .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
+        .in('phone', variants)
+        .limit(1);
+    if (error) throw error;
+    if (!data || !data.length) {
+        showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
+        return;
+    }
+    const staff = data[0];
+    if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
+    // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
+    // 'cadete') y los chequeos previos asumian capitalizacion exacta.
+    const staffRoleLower = (staff.role || '').toLowerCase();
+    if (staff.role && !ALLOWED_LOGIN_ROLES.includes(staffRoleLower)) {
+        showToast('Tu rol "' + staff.role + '" no tiene acceso a la app cadete.', 'error', 4000); return;
+    }
+
+    state.staffCandidate = staff;
+
+    // Sprint 6.1: política de PIN por rol.
+    //  - Encargado/a: SIEMPRE pide PIN (accede a audit, settlements, datos sensibles).
+    //    Sin pin_hash configurado → bloquear (no login directo).
+    //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activó.
+    const isEncargadoRole = ['encargado', 'encargada'].includes(staffRoleLower);
+
+    if (isEncargadoRole && !staff.pin_hash) {
+        showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
+        return;
+    }
+
+    if (!isEncargadoRole && !staff.pin_hash) {
+        // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
+        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+        await enterHome();
+        return;
+    }
+
+    // Resto → pedir PIN (cadete con PIN activado, o cualquier encargado/a)
+    _showPinStep(staff.name, isEncargadoRole);
+}
+
 btnNextPhone.addEventListener('click', async () => {
     if (state.phoneDraft.length < 8) return;
     btnNextPhone.disabled = true;
     btnNextPhone.textContent = 'Buscando…';
     try {
-        const variants = phoneVariants(state.phoneDraft);
-        const { data, error } = await db
-            .from('staff')
-            .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
-            .in('phone', variants)
-            .limit(1);
-        if (error) throw error;
-        if (!data || !data.length) {
-            showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
-            return;
+        if (USE_LOGIN_RPC) {
+            try {
+                await rpcPhoneLookup();
+                return;
+            } catch (rpcErr) {
+                const msg = String(rpcErr?.message || '');
+                if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); return; }
+                if (msg.includes('teléfono inválido') || msg.includes('telefono invalido')) { showToast('Teléfono inválido.', 'error'); return; }
+                // Error NO controlado (red / 500) → fallback al camino viejo, con log para saber que pasó.
+                console.warn('[login] ⚠️ RPC login_por_telefono falló — FALLBACK al camino viejo (SELECT staff):', rpcErr);
+            }
         }
-        const staff = data[0];
-        if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-        // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
-        // 'cadete') y los chequeos previos asumian capitalizacion exacta.
-        const allowedRoles = ['cadete', 'encargado', 'encargada'];
-        const staffRoleLower = (staff.role || '').toLowerCase();
-        if (staff.role && !allowedRoles.includes(staffRoleLower)) {
-            showToast('Tu rol "' + staff.role + '" no tiene acceso a la app cadete.', 'error', 4000); return;
-        }
-
-        state.staffCandidate = staff;
-
-        // Sprint 6.1: política de PIN por rol.
-        //  - Encargado/a: SIEMPRE pide PIN (accede a audit, settlements, datos sensibles).
-        //    Sin pin_hash configurado → bloquear (no login directo).
-        //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activó.
-        const isEncargadoRole = ['encargado', 'encargada'].includes(staffRoleLower);
-
-        if (isEncargadoRole && !staff.pin_hash) {
-            showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
-            return;
-        }
-
-        if (!isEncargadoRole && !staff.pin_hash) {
-            // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
-            state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
-            localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
-            await enterHome();
-            return;
-        }
-
-        // Resto → pedir PIN (cadete con PIN activado, o cualquier encargado/a)
-        state.pinDraft = '';
-        renderPinDots();
-        pinGreeting.textContent = `Hola ${staff.name?.split(' ')[0] || ''}, ingresá tu PIN`;
-        stepPhone.classList.add('hidden');
-        stepPin.classList.remove('hidden');
-        // Sprint 6.1: link "¿Olvidaste tu PIN?" SOLO para encargados/as (recovery por email).
-        document.getElementById('btn-forgot-pin')?.classList.toggle('hidden', !isEncargadoRole);
+        await legacyPhoneLookup();
     } catch (err) {
         console.error('[login] phone lookup', err);
         showToast('Error de conexión. Probá de nuevo.', 'error');
@@ -1650,30 +1725,67 @@ document.querySelectorAll('.keypad-btn').forEach(btn => {
     });
 });
 
+function _pinFail() {
+    loginCard.classList.add('shake');
+    setTimeout(() => loginCard.classList.remove('shake'), 400);
+    state.pinDraft = '';
+    renderPinDots();
+    showToast('PIN incorrecto', 'error');
+}
+
+async function _finishPinLogin(row) {
+    state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null };
+    // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
+    // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
+    const _isEnc = ['encargado', 'encargada'].includes((row.role || '').toLowerCase());
+    if (_isEnc) localStorage.removeItem(SESSION_KEY);
+    else localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+    // Sprint 6.1 fix: limpiar el PIN tras login exitoso para que no quede cargado en memoria
+    // (bfcache) y no se revalide solo al reabrir la pestaña.
+    state.pinDraft = '';
+    renderPinDots();
+    await enterHome();
+}
+
 async function verifyPin() {
     const staff = state.staffCandidate;
     if (!staff) return;
     try {
         const attemptHash = await hashPin(state.pinDraft);
-        if (attemptHash !== staff.pin_hash) {
-            loginCard.classList.add('shake');
-            setTimeout(() => loginCard.classList.remove('shake'), 400);
-            state.pinDraft = '';
-            renderPinDots();
-            showToast('PIN incorrecto', 'error');
-            return;
+
+        // F0-C2 paso ②: candidato venido de la RPC → verificar vía RPC (el front NO tiene pin_hash).
+        if (USE_LOGIN_RPC && staff._viaRpc) {
+            try {
+                const { data, error } = await db.rpc('login_por_telefono', { p_phone: state.phoneDraft, p_pin_hash: attemptHash });
+                if (error) throw error;
+                const row = _pickLoginRow(data || []);
+                if (row && row.login_status === 'ok') { await _finishPinLogin(row); return; }
+                if (row && row.login_status === 'pin_incorrecto') { _pinFail(); return; }
+                if (row && row.login_status === 'inactivo') { showToast('Tu usuario está desactivado.', 'error'); return; }
+                throw new Error('respuesta inesperada de la RPC: ' + (row ? row.login_status : 'sin filas'));
+            } catch (rpcErr) {
+                const msg = String(rpcErr?.message || '');
+                if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); return; }
+                // Fallback: re-buscar staff por el camino viejo y comparar el hash como siempre.
+                console.warn('[login] ⚠️ RPC verify falló — FALLBACK al camino viejo (SELECT staff):', rpcErr);
+                const variants = phoneVariants(state.phoneDraft);
+                const { data: d2, error: e2 } = await db
+                    .from('staff')
+                    .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
+                    .in('phone', variants)
+                    .limit(1);
+                if (e2) throw e2;
+                const legacy = d2 && d2[0];
+                if (!legacy) { showToast('Error de conexión. Probá de nuevo.', 'error'); return; }
+                if (attemptHash !== legacy.pin_hash) { _pinFail(); return; }
+                await _finishPinLogin(legacy);
+                return;
+            }
         }
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
-        // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
-        // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
-        const _isEnc = ['encargado', 'encargada'].includes((staff.role || '').toLowerCase());
-        if (_isEnc) localStorage.removeItem(SESSION_KEY);
-        else localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
-        // Sprint 6.1 fix: limpiar el PIN tras login exitoso para que no quede cargado en memoria
-        // (bfcache) y no se revalide solo al reabrir la pestaña.
-        state.pinDraft = '';
-        renderPinDots();
-        await enterHome();
+
+        // Camino viejo (candidato con pin_hash del SELECT directo — fallback / USE_LOGIN_RPC=false)
+        if (attemptHash !== staff.pin_hash) { _pinFail(); return; }
+        await _finishPinLogin(staff);
     } catch (err) {
         console.error('[login] verify', err);
         showToast('Error verificando PIN', 'error');
