@@ -160,7 +160,7 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ### 4.1 Tablas core
 
 **`staff`** — cadetes y encargados
-- `id`, `name`, `phone` (UNIQUE), `pin_hash`, `role`, `is_active`, `driver_status`, `trip_fee`, `last_location_lat/lng/at`
+- `id`, `name`, `phone` (**NO es UNIQUE** — solo `staff_pkey`+índice plano `idx_staff_phone`; un cadete en 2 negocios = 2 filas), `pin_hash` (SHA-256 hex del PIN, sin salt), `role`, `is_active`, `driver_status`, `trip_fee`, `business_id`, `last_location_lat/lng/at`
 - 5 cadetes activos hoy: ale, Bauti, Cami, Fernando, Manuel. Encargado: Nico (`f013fdbd...`).
 
 **`orders`** — pedidos

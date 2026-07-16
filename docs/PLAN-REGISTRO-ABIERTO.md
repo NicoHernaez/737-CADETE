@@ -1,0 +1,218 @@
+# Plan — Registro Self-Service Abierto (cadeteok.com)
+
+> Vive en el repo, no en la conversación (lección de la spec fantasma).
+> Creado 2026-07-16. Estado verificado en DB `yfdustfjfmifvgybwinr`.
+>
+> **Meta (decisión de Nico, definitiva):** cualquiera —negocio, cadete individual o grupo— se
+> registra solo desde cadeteok.com y opera. Sin demos, sin listas, sin Nico en el medio. Todo lo
+> demás se ordena detrás de esto.
+
+## Principio de orden
+**Primero blindar (aislamiento por DB = C3 enforcing), después abrir las puertas.** Tenants
+desconocidos exigen aislamiento estructural, no buena conducta por-query. C3 no es paralelo al
+registro abierto: es su **pre-condición dura**.
+
+## Alcance (definiciones duras)
+- **Base compartida por ahora.** Cadete OK sigue en la DB compartida del ecosistema 7Tres7.
+  **Base propia = migración planificada post-masa de negocios, NO ahora.**
+- **`print_jobs` / print-server = FUERA DE ALCANCE (módulo Caja / 737).** No se escribe política RLS
+  para esa tabla, no entra al flip de C3, no es "tabla que mata" de Cadete OK. Se resuelve por fuera,
+  otro día, con criterio del módulo Caja. El pendrive del print-server **no es tarea de este plan**.
+
+## Prioridad GTM (decisión de Nico): GRUPO PRIMERO
+El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da de alta
+**MANUALMENTE (Nico)**, así que **NO depende de captcha ni del relink público de la landing**.
+**El grupo puede ir a producción antes del lanzamiento público de negocios.**
+- **Camino crítico del grupo (c):** C3 (aislamiento) + fix edición de zonas (`_z2Save` con
+  `business_id`) + auto-provisionar intake-key + rol de organizador + agregar-cadete-por-teléfono.
+  (Ver inventario §Inventario-c.)
+
+---
+
+## Gate B4 — veredicto (leído 16-jul contra `v_rls_shadow_daily` + `rls_shadow_violations`, historia completa)
+- **Cero fugas cross-tenant reales.** En toda la historia, solo dos `claim_mismatch`, ninguno es una
+  app de un tenant tocando datos de otro:
+  - **print-server → `print_jobs`** (12, hoy): el print-server físico manda `x-business-id` de
+    grupo-pico pero toca `print_jobs` de 7Tres7 = misconfig del pendrive. **FUERA DE ALCANCE (Caja).**
+    No cruzó ningún dato (toca filas propias de 7Tres7 con etiqueta equivocada). No es problema de
+    este plan.
+  - **encargado → `customers`** (9, viejo 2-3 jul, `row_business_id=null`): tabla compartida legacy,
+    benigno.
+- Resto = `sin_claim` server-side (catálogo B3) + online orders/customers de browser convergiendo.
+- **Verdicto: leak-verde.** El único blocker que el shadow marcó era de Caja (print_jobs), fuera de
+  nuestro alcance. Para las tablas de Cadete OK: sin fugas.
+
+---
+
+## ORDEN DE FUEGO
+
+### FASE 0 — C3: la red de aislamiento (gate de todo)
+Pre-requisitos y pasos (nada se flipea sin ventana de local cerrado + rollback):
+1. **C0 · Backfill `orders.business_id`** (3147 NULL, todos 7Tres7 verificados — ver FRENO 2). HOY,
+   con Nico mirando, `SET LOCAL session_replication_role='replica'`. **`NOT NULL` NO va hoy** (FRENO 2).
+2. **C2 · Políticas RLS de aislamiento** por `business_id` sobre tablas de Cadete OK, **incluido
+   cerrar la RLS abierta de `staff`** — con la **RPC de login que no rompe el ingreso** (FRENO 1).
+   Escritas y probadas en SOMBRA antes de cualquier flip.
+3. **C3 · Flip a enforcing** tabla por tabla, en ventana de local cerrado, rollback por tabla.
+   - **`staff` es la única "tabla que mata" de Cadete OK → se flipea ÚLTIMA**, con su pre-req
+     verificado (la RPC de login probada en sombra contra logins reales).
+   - (`print_jobs` NO participa: fuera de alcance, Caja.)
+
+### FASE 1 — Primera puerta pública: NEGOCIO (a)
+El motor ya existe (`insert_merchant` + wizard `onboard.html`). Relink landing→`onboard` [S] +
+trial 60 [S] + auth del dueño con PIN [M] + captcha/rate-limit [M]. (Depende de captcha por ser
+público — por eso NO es el camino crítico GTM.)
+
+### FASE 2 — Segunda puerta: GRUPO (c) — **prioridad GTM, puede preceder a Fase 1**
+Reusa el motor de (a) + piezas de grupo. Alta manual de Nico (sin captcha). Los pibes del grupo
+real entran por acá, como cualquier grupo, con **membresía única v0** (cada cadete en un tenant).
+
+### FASE 3 — CADETE multi-negocio de verdad (b) = la tesis (Etapa E de F0)
+El refactor de identidad (separar persona de membresía, login multi-tenant, cablear
+`cadete_business_terms`). Va último; (a) y (c) abren con membresía única sin él.
+
+---
+
+## Blocker estructural que ordena (b) al final
+- **Identidad = fila = tenant.** `staff.business_id` es un solo uuid; un cadete en 2 negocios = 2
+  filas. El login `.in('phone').limit(1)` agarra un tenant arbitrario, y los guards
+  `.maybeSingle()` de `encargado.js` **explotan con 2 filas**. "Una cuenta, varios negocios" está
+  roto **por código**, no por schema.
+- **`staff.phone` NO es UNIQUE** (solo `staff_pkey`, `chk_encargado_email`, `staff_role_lowercase` +
+  índice plano `idx_staff_phone`). El CONTEXT-PACK decía "phone (UNIQUE)" — **corregido**.
+- **RLS de `staff` abierta de par en par:** `SELECT` público, `INSERT` público `WITH CHECK true`,
+  `UPDATE` anon. Cualquier anónimo lee/inserta staff de cualquier tenant. **Cerrarlo es parte de C2**
+  (con la RPC de login, FRENO 1).
+
+---
+
+## Inventario fino
+
+### Inventario-a — NEGOCIO
+- **EXISTE:** `insert_merchant(payload jsonb)` (`database/66`, `security definer`, anon) crea atómico
+  `business_config` + encargado `staff` + zonas scopeadas + primer cadete opcional. Wizard
+  `onboard.html` lo ejerce. B-thin `despacho.html` scopeado usable. Tab Perfil (`set_business_profile`,
+  mig 98) scopeada.
+- **FALTA (rojo):** landing manda leads no crea tenant [S relink]; sin auth del dueño [M PIN / L JWT];
+  sin captcha/rate-limit [M]; trial 14≠60 y nadie lo hace valer [S+M]; `_z2Save` no estampa
+  `business_id` + centro hardcodeado 7Tres7 → no edita zonas post-alta [M]; Perfil phone-gated a Nico
+  [M]; intake-key no auto-aprovisionada [M].
+
+### Inventario-c — GRUPO (prioridad GTM)
+- **EXISTE:** enum `courier_group` vivo; `insert_merchant` acepta `operator_type`; B-thin
+  `despacho.html` = panel de organizador funcional (login teléfono→`business_id`, pedidos/asignar/
+  flota/pozo v0); `merchant_integrations` (intake de pedidos); `business_config.origins`.
+- **FALTA (rojo, = camino crítico):** onboard.html no ofrece "Creá tu grupo" (fuerza
+  `restaurant_with_fleet`) [S]; sin rol/gating de organizador (cualquier `staff` con la URL entra al
+  B-thin) [M]; sin link/token de invitación de cadetes [M-L]; sin "agregar por teléfono" desde el
+  B-thin [S-M]; intake-key no auto [M]; `_z2Save` (compartido con a) [M].
+
+### Inventario-b — CADETE INDIVIDUAL
+- **EXISTE:** login por teléfono; `cadete_business_terms` (tabla de membresía, mig 70, **dormida**,
+  0 filas); funnel de leads (`interested_couriers`, `landing_leads type=courier`).
+- **FALTA (rojo):** no existe self-registro (login dead-end "pedile al encargado"); **modelo
+  identidad=fila=tenant** roto por código (login arbitrario + `.maybeSingle()` explota) [L refactor];
+  asociación bidireccional no operativa [L]. = **Etapa E de F0**.
+
+---
+
+## Los tres frenos (auditoría de Nico, incorporados)
+
+### FRENO 1 — `staff` sin romper login
+Al cerrar la RLS de `staff`, el ingreso NO puede romperse: hoy el front lee `staff` por teléfono con
+anon key ANTES de saber su tenant. Si cerramos staff "por tenant", no entra nadie.
+- **Reemplazo:** RPC `security definer` `login_por_telefono(p_phone, p_pin_hash)` rate-limited que
+  devuelve SOLO la(s) fila(s) del que llama (nunca `pin_hash`, nunca staff ajeno). El front ya
+  hashea el PIN con SHA-256 (`hashPin`, `index.html:1400`) → la RPC recibe el **hash**, no el PIN.
+- **`staff` y su RPC se prueban en SOMBRA contra logins reales** (Nico encargado con PIN + un cadete)
+  ANTES de que staff se flipee. **`staff` se flipea ÚLTIMA.**
+- (La otra "tabla que mata", `print_jobs`, es de Caja y está FUERA de alcance — no aplica.)
+
+### FRENO 2 — backfill separado de NOT NULL
+- **Pre-check (hecho, read-only):** de los 3147 `orders` con `business_id NULL`, **CERO no-7Tres7**
+  (todos 24-feb→24-jun; 0 con external_source/origin_label/external_order_id; 0 posteriores a
+  grupo-pico). No hay ni uno que no sea 7Tres7 → no freno (lección mig 88 respetada).
+- **Backfill:** HOY, con Nico, `SET LOCAL session_replication_role='replica'` (no dispara
+  reprints/stats/events). Ver SQL abajo.
+- **`NOT NULL`: NO hoy.** Va en la ventana de local cerrado junto al flip, O recién cuando la sombra
+  pruebe **cero INSERTs con `business_id NULL` en un período limpio** — y antes de proponerlo,
+  confirmar que **las 7 superficies de escritura estampan `business_id`**: Online, Caja, Admin, Mozo,
+  app Cadete (`index.html`), panel encargado (`encargado.js`), despacho B-thin (`despacho.html`) +
+  edges/crons. (print-server queda afuera: Caja.)
+
+### FRENO 3 — grupo-primero documentado
+Registrado arriba (§Prioridad GTM). El grupo va a producción antes del lanzamiento público de
+negocios; su camino crítico no depende de captcha/relink público.
+
+---
+
+## SQL propuesto (PROPUESTA — nada aplicado sin mostrar + commit previo)
+
+### P0 — Backfill C0 (candidato a aplicar HOY tras el OK)
+```sql
+BEGIN;
+  SET LOCAL session_replication_role = 'replica';   -- no dispara triggers (stats/events/reprints)
+  UPDATE orders
+     SET business_id = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5'  -- 7tres7 (único tenant de esos NULL)
+   WHERE business_id IS NULL;
+  -- verificación in-tx (debe dar 0):
+  -- SELECT count(*) FROM orders WHERE business_id IS NULL;
+COMMIT;
+-- NOT NULL: NO acá (FRENO 2). Va aparte, después.
+```
+
+### P1 — RPC de login (C2 · FRENO 1) — se prueba en sombra, NO flipea staff
+```sql
+-- rate-limit store
+CREATE TABLE IF NOT EXISTS public.login_attempts (
+  phone_norm text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_phone_at ON public.login_attempts(phone_norm, at DESC);
+
+CREATE OR REPLACE FUNCTION public.login_por_telefono(p_phone text, p_pin_hash text DEFAULT NULL)
+RETURNS TABLE(id uuid, name text, role text, business_id uuid, is_active boolean,
+              driver_status text, trip_fee numeric)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_norm text := regexp_replace(coalesce(p_phone,''), '\D', '', 'g');
+  v_recent int;
+BEGIN
+  IF length(v_norm) < 8 THEN RAISE EXCEPTION 'phone_invalido'; END IF;
+  -- rate limit: max 5 intentos / minuto por teléfono
+  SELECT count(*) INTO v_recent FROM login_attempts
+   WHERE phone_norm = v_norm AND at > now() - interval '1 minute';
+  IF v_recent >= 5 THEN RAISE EXCEPTION 'rate_limited'; END IF;
+  INSERT INTO login_attempts(phone_norm) VALUES (v_norm);
+
+  RETURN QUERY
+    SELECT s.id, s.name, s.role, s.business_id, s.is_active, s.driver_status, s.trip_fee
+    FROM staff s
+    WHERE right(regexp_replace(coalesce(s.phone,''),'\D','','g'), 10) = right(v_norm, 10)
+      AND s.is_active IS NOT FALSE
+      AND (
+        s.pin_hash IS NULL           -- cadete sin PIN → entra directo
+        OR s.pin_hash = p_pin_hash   -- con PIN → debe coincidir el SHA-256 que manda el front
+      );
+  -- Devuelve 0 filas si el PIN no coincide → el front muestra "PIN incorrecto".
+  -- Multi-fila (mismo teléfono en 2 tenants) → devuelve ambas = base del chooser (refactor Fase 3).
+  -- NUNCA devuelve pin_hash ni filas de otro que no matchee el teléfono del que llama.
+END; $$;
+REVOKE ALL ON FUNCTION public.login_por_telefono(text,text) FROM public;
+GRANT EXECUTE ON FUNCTION public.login_por_telefono(text,text) TO anon;
+```
+
+### P2 — Política RLS de `staff` (C2) — se ESCRIBE y prueba en sombra; `staff` se flipea ÚLTIMA
+Pendiente de redactar junto al cambio de front (que el login use la RPC en vez de leer `staff`
+directo). Patrón: SELECT/UPDATE restringidos al `business_id` del claim; INSERT controlado (no
+`WITH CHECK true`). No se aplica hasta que la RPC esté probada en sombra contra logins reales.
+
+---
+
+## Gates y guardrails (heredados de F0)
+- **Nada se aplica sin mostrar el SQL primero + commit previo del plan.**
+- Cambios de trigger/función con smoke transaccional (BEGIN→ROLLBACK), **cero pedidos sintéticos**
+  (regla `feedback_no_test_orders_en_7tres7`).
+- RLS enforcing solo en ventana de local cerrado + rollback por tabla.
+- `staff` = última tabla en flipear, con la RPC de login verificada en sombra.
+- Cross-repo se coordina con sus repos; al tocar función compartida, listar todos los llamadores (REGLA 4).
