@@ -178,4 +178,35 @@ filtro. Recomendado cerrar los P0/P1 y dejar los P2 como decisiones explícitas 
 
 **→ Paso 2 del GATE DEL PILOTO: ✅. Grupo Pico puede recibir datos reales.**
 
-*Fin del documento — generado 15-jul-2026; remediación cerrada el mismo día.*
+---
+
+## 7. BARRIDO SINGLE-ROW DEL ECOSISTEMA (16-jul) — clase CERRADA formalmente
+
+**Incidente 15-16-jul:** la sola EXISTENCIA de la fila `business_config` de Grupo Pico rompió toda query
+que asumía **1 sola fila** (`.single()` erra con 2 filas; `.select().limit(1)`/`[0]` sin `business_id`
+agarra la equivocada). La auditoría §1-6 cubrió solo 737-CADETE y solo lecturas de listas — **MISS: los
+otros 3 repos + los edges + el print-server + la clase single-row.** Barrido completo (los 4 repos + todas
+las funciones + print-server):
+
+| Ubicación | Query single-row | Veredicto | Fix |
+|---|---|---|---|
+| **Online** (`7tres7-app`) | `business_config.select('*').single()` → `deliveryFee` default $3000 | LEAK 💰 | ✅ `.eq('slug','7tres7')` (`ff2815a`) |
+| **Caja** | `business_config.limit(1)` (fee) + `.limit(1)` (_bid) + `delivery_zones` sin biz | LEAK 💰 | ✅ scoped (`1dc5b48`) |
+| **Admin** | `business_config .single()/.limit(1)` ×8 (config/horarios/updates) | LEAK (config rota) | ✅ scoped (`8bf3222`) |
+| **Mozo** | `business_config.select('id').limit(1)` | LEAK (tenant) | ✅ scoped (`906db1f`) |
+| **Panel + app cadete** (737-CADETE) | 20 lecturas de listas + `loadZones` | LEAK | ✅ v121-123 |
+| edge **cotizar-flete** | `.eq('id', businessId).limit(1)` | INOCUA (ya scoped, Etapa A) | — |
+| edge **merchant-intake** | scoped por `api_key`→business_id | INOCUA | — |
+| edge **auto-close-shifts** | staff/orders/settlement | LEAK 💰 (escribe) | ✅ scoped (batch F0) |
+| edges **vespa-resolve/ask/learn** | `loadBusiness().limit(1)` | LEAK (contexto negocio) | ✅ `.eq('slug')` (`d448977`) |
+| **print-server** `server.js` | `.limit(1).maybeSingle()` (header shadow) | LEAK cosmético | ✅ scoped (`8002895`, **deploy físico pendiente**) |
+| edges MP / geocode / snap / routes / autodeliver / landing-lead | NO leen `business_config` single-row | INOCUA | — |
+
+**Smoke de ecosistema (con GP existente):** query base scopeada → **1 fila = 7Tres7, delivery_fee $3.500**;
+los 4 apps sirven el fix en prod; **Online en vivo resolvió `deliveryFee=3500`.** La clase queda cerrada,
+no "hasta donde miramos".
+
+**GATE CORREGIDO:** la condición peligrosa NO es "GP con datos reales" — es **la EXISTENCIA de la fila del
+2º tenant**. Ver `feedback_segundo_tenant_rompe_single_row`.
+
+*Fin del documento — remediación de listas 15-jul + barrido single-row del ecosistema 16-jul, ambos cerrados.*

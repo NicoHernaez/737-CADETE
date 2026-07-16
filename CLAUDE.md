@@ -250,6 +250,27 @@ quedaba **inseguro para guardar** (su set `existing` mezclaba tenants → corrup
 - **Aplicado en:** `_loadZones` + carga inicial de zonas (v120). **Pendiente:** auditoría del resto
   (`docs/AUDITORIA-LECTURAS-PANEL-F0.md`) + el mismo barrido en la app cadete.
 
+### REGLA 7 — Toda query `.single()`/`.limit(1)` sobre una tabla COMPARTIDA lleva scope explícito
+
+**15-16 jul 2026 (incidente ecosistema: crear la fila `business_config` de Grupo Pico rompió 4 apps).**
+
+"Hay uno solo" es el supuesto que el **2º tenant rompe** — y lo rompe con su sola **fila**, sin datos.
+- **`.single()`** sobre una tabla compartida (`business_config`, …) **ERRA con 2 filas** (PostgREST 406) →
+  `data=null` → la app cae a su default hardcodeado (Online: envío $3000; Admin: config/horarios rotos).
+- **`.select().limit(1)` / `[0]`** sin `business_id` → **agarra la fila EQUIVOCADA** (orden físico arbitrario)
+  → Caja tomó `delivery_fee=0` de GP y cobró envío $0 / pidió el monto a mano.
+
+- **Regla:** toda lectura single-row de una tabla compartida lleva `.eq('slug', …)` / `.eq('business_id', …)`
+  ANTES del `.single()`/`.limit(1)`. No existe "el negocio" — existe "ESTE negocio".
+- **Alcance = ECOSISTEMA, no un repo:** el barrido es sobre los 4 repos (Online/Caja/Admin/Mozo) + panel +
+  edges + print-server. Un fix en un repo no cierra la clase. Barrido: `grep -rE "business_config[^;]*(\.single\(\)|\.limit\(1\))"`.
+- **GATE MULTI-TENANT CORREGIDO:** la condición peligrosa de dar de alta un 2º tenant **NO es "que tenga
+  datos reales"** (cadetes/pedidos) — es **la EXISTENCIA de su fila** en cualquier tabla compartida. Barrer
+  y arreglar TODAS las queries single-row ANTES de insertar la fila del tenant #2. Esto amplía la REGLA 6.
+- **Corolario build/deploy:** `build-id` (index.html) y la versión de `sw.js` se mueven SIEMPRE juntos —
+  desalinearlos hace que el version-checker lea "versión nueva" para siempre → reload-loop (expulsó al
+  encargado el 16-jul). Ver `feedback_segundo_tenant_rompe_single_row`.
+
 ## Fixes registrados
 
 ### 2026-05-02 — encargado.js trip_fee dinámico desde DB (commit `0e40446`)
