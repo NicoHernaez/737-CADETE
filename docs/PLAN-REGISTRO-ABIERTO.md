@@ -72,7 +72,14 @@ Pre-requisitos y pasos (nada se flipea sin ventana de local cerrado + rollback):
    que se OR-ean = nada enforcea) + 108 completa (RPC + rate-limit; nadie la llama aún). Prueba en
    sombra S1-S9b: **todas verdes** contra logins reales (Nico encargado + Manuel cadete + multi-fila
    + encargado-sin-pin, fixtures auto-revertidas, residuo cero, policies abiertas intactas).
-   **Paso ② (migrar el front a la RPC) = FRENADO, espera OK de Nico sobre los S1-S8.**
+   **✅ Paso ② COMPLETO 16-jul (dale de Nico):** login de `index.html` migrado a la RPC (build
+   **v125**, commit `a42e070`), con `USE_LOGIN_RPC=true` y el camino viejo INTACTO como fallback
+   automático (warn `[login] ⚠️ … FALLBACK` grepeable). El browser ya no recibe `pin_hash`.
+   Multi-fila prefiere 7Tres7 (TODO chooser = Etapa E). Probado en vivo: PIN tipeado E2E (fixture
+   temporal, keypad real), cadete sin PIN directo (suplente), fallback forzado con red rota — y
+   **cierre definitivo: Nico entró con su PIN real en producción (16-jul, confirmado por él).**
+   Pendiente antes de ③: un par de días de observación (grep del warn de fallback) → retirar el
+   fallback → recién ahí `staff` queda candidata a su flip (107 FLIP 2.6, ventana cerrada).
 
 ## GATE del registro público (decisión de Nico, 16-jul)
 **Registro público 100% abierto ⟶ requiere C1 (JWT).** C2 (header) mata bugs de scope, NO atacante
