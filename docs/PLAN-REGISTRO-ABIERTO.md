@@ -37,8 +37,16 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
     pedido intake con `origin` (aprende en `business_config.origins`) → asignación UI (REGLA 1)
     → 0 print_jobs → residuo cero. Detalle contrato edge: origen = `body.origin`/`origen`
     (NO `origin_label` top-level).
-- **📌 PRÓXIMO PASO: paso 4 — app.cadeteok.com** (subdominio para el despacho; config Vercel/DNS,
-  pasos de Nico). Nota: el proyecto Vercel ya tiene `cleanUrls` (los .html redirigen 308).
+- **✅ 16-jul noche — PASO 4 (lado código) APLICADO:** `vercel.json` con redirect `/`→`/despacho`
+  SOLO para host `app.cadeteok.com` (307, el dominio viejo intacto — verificado: /despacho 200,
+  app 200 v125, /onboard 200, query preservado) + onboarding emite
+  `https://app.cadeteok.com/despacho?intake_key=…`. **Pendiente: pasos manuales de Nico**
+  (Vercel→Settings→Domains agrega `app.cadeteok.com` + CNAME `app`→`cname.vercel-dns.com` en
+  name.com) → al confirmar "Valid Configuration", verificación final del subdominio y cierre:
+  **app del grupo operativa punta a punta (alta → key → cadetes por teléfono → pedidos → asignar),
+  aislada de 7Tres7.**
+  Aclaración histórica: `cleanUrls` NO fue cambio fantasma — está en `vercel.json` desde el commit
+  fundacional (`1affea2`, 15-abr-2026); los checks por curl deben usar URLs limpias.
 - **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo):** fix Online claim
   (resolver `business_id` antes del INSERT del checkout) + RPC definer para onboard-equipo +
   login RPC en despacho → recién ahí flipean `orders` y `staff`.
