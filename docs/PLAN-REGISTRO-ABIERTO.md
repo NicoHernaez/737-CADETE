@@ -48,11 +48,26 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
 
 ### FASE 0 — C3: la red de aislamiento (gate de todo)
 Pre-requisitos y pasos (nada se flipea sin ventana de local cerrado + rollback):
-1. **C0 · Backfill `orders.business_id`** (3147 NULL, todos 7Tres7 verificados — ver FRENO 2). HOY,
-   con Nico mirando, `SET LOCAL session_replication_role='replica'`. **`NOT NULL` NO va hoy** (FRENO 2).
-2. **C2 · Políticas RLS de aislamiento** por `business_id` sobre tablas de Cadete OK, **incluido
-   cerrar la RLS abierta de `staff`** — con la **RPC de login que no rompe el ingreso** (FRENO 1).
-   Escritas y probadas en SOMBRA antes de cualquier flip.
+1. **C0 · Backfill `orders.business_id` — ✅ HECHO 16-jul** (dale de Nico): 3147 NULL → 7Tres7 con
+   `SET LOCAL session_replication_role='replica'`. Verificado: 0 NULL restantes, total 7Tres7 = 4162
+   (cuadra exacto), 0 triggers disparados (`updated_at` intacto), 0 reprints (los únicos print_jobs
+   de la ventana eran del pedido #4232 en vivo). **`NOT NULL` sigue SIN aplicar** (FRENO 2) — va en
+   la ventana del flip. Hallazgo del Agente A que lo hace doblemente seguro: existe
+   **`trg_orders_stamp_business_id`** (BEFORE INSERT) que estampa `fn_singleton_business_id()`
+   cuando viene NULL → ningún INSERT vivo puede meter NULL. Las 12+ superficies auditadas: riesgo
+   cero (Mozo y merchant-intake estampan explícito; Online/Caja se apoyan en el trigger — hardening
+   white-label = estampar tenant de sesión, deuda post-NOT-NULL). Empírico: 0 NULL desde 25-jun
+   (970 pedidos).
+2. **C2 · Políticas RLS de aislamiento — ✅ REDACTADAS 16-jul (PROPUESTA, NO aplicadas):**
+   `database/107_c2_politicas_rls_PROPUESTA.sql` (extractor `fn_business_claim()` calcado de
+   `fn_rls_shadow_check`; PARTE 1 crear = inocua, PARTE 2 flip por tabla comentada, PARTE 3
+   rollback exacto) + `database/108_login_por_telefono_PROPUESTA.sql` (FRENO 1: RPC 2 pasos con
+   `login_status`, rate-limit 5/min, nunca devuelve `pin_hash`, prueba en sombra S1-S8).
+   **Riesgo mayor documentado: Realtime de `orders`** — el socket no lleva `request.headers`, así
+   que post-flip los eventos realtime al anon dejan de llegar hasta que el claim viaje en JWT.
+   Decidir ANTES del flip de orders (¿polling alcanza? ¿esperar doble-login C1?).
+   **Honestidad:** el header es spoofeable (anon key pública) — C2 protege contra la clase REGLA 6
+   (query sin scope), no contra un atacante; esa defensa llega con el JWT (C1).
 3. **C3 · Flip a enforcing** tabla por tabla, en ventana de local cerrado, rollback por tabla.
    - **`staff` es la única "tabla que mata" de Cadete OK → se flipea ÚLTIMA**, con su pre-req
      verificado (la RPC de login probada en sombra contra logins reales).
