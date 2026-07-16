@@ -159,3 +159,14 @@ mig **92** (`merchant_integrations` + `orders.external_source/external_order_id`
 `notify_merchant_status` de vuelta) + `orders.origin_label` + `orders.pickup_address`/`pickup_notes` +
 `business_config.origins jsonb '[]'`. El gate de mig 92 ("triggers de `orders` scopeados por tenant") estaba
 CUMPLIDO (Etapa A completa 14-jul). Los agentes NO tocan schema.
+
+## 8. Deudas CON GATE (ítems con dueño — no notas al pie)
+- **`handoff_monitor()` — RPC anon abierto sobre `order_handoffs`.** Creado el 16-jul para que la rutina
+  CLOUD del estreno del pase de mano (routine `trig_01BkekkTk5tQ4dkkDfsZmjxr`) lea la tabla protegida por
+  RLS vía REST sin MCP. Es `security definer`, anon-callable, devuelve las filas de las últimas 48h.
+  - **Gate de cierre:** al terminar el piloto del pase de mano (estreno + verificación de conservación), hay
+    que **restringir o borrar** el RPC (revocar `anon`, o `DROP FUNCTION handoff_monitor`). Mientras siga
+    vivo, cualquiera con la anon key puede listar los pases (driver_ids/order_ids internos, sin PII fuerte).
+  - **Dueño:** orquestador (Claude), en la sesión que cierre el estreno del pase. Disparador = pase verificado
+    y conservación cerrada, o Nico da por terminado el piloto del pase. Cross-ref: [[cadete_piloto_grupo]].
+    Borrar también la routine cloud (link en la memoria) una vez que no se necesite el monitoreo.
