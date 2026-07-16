@@ -170,3 +170,14 @@ CUMPLIDO (Etapa A completa 14-jul). Los agentes NO tocan schema.
   - **Dueño:** orquestador (Claude), en la sesión que cierre el estreno del pase. Disparador = pase verificado
     y conservación cerrada, o Nico da por terminado el piloto del pase. Cross-ref: [[cadete_piloto_grupo]].
     Borrar también la routine cloud (link en la memoria) una vez que no se necesite el monitoreo.
+- **`autodeliver_health()` — RPC anon sobre `order_status_history`.** Creado el 16-jul para la rutina CLOUD de
+  verificación de la mig 106 (routine `trig_017fgWTPGnzVEXiUHYLUyryE`, corre :27 cada hora 19-03 ART). Devuelve
+  conteos del turno (filas de status_history, actividad de pedidos) + los delivered con `notes.auto=true`. Es
+  `security definer`, anon-callable, solo agregados (no expone PII).
+  - **Gate de cierre:** una vez que la mig 106 quede verificada sana unas noches (hot path respira + primer
+    auto discriminado, sin alarmas), **restringir o borrar** el RPC (revocar `anon` o `DROP FUNCTION`), junto
+    con la routine `trig_017fgWTPGnzVEXiUHYLUyryE`. **Dueño:** orquestador (Claude), en la sesión que dé por
+    cerrada la verificación post-graduación del auto-entregado.
+  - **Rollback listo:** `database/106_ROLLBACK.sql` (un paste, aditivo-limpio) si el hot path tose — restaura
+    `fn_track_order_status_history` a su forma pre-106. La línea del motor (`set_config`) queda inerte sin el
+    trigger, no hace falta revertirla.
