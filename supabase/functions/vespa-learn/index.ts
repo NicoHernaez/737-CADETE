@@ -61,6 +61,7 @@ async function loadBusiness(supabase: any) {
   const { data } = await supabase
     .from("business_config")
     .select("id, business_name, address, city, province, country, timezone, address_system")
+    .eq("slug", "7tres7")   // SCOPE 16-jul: el 2do tenant rompía el .limit(1) (contexto de negocio equivocado)
     .limit(1);
   return (data && data[0]) ?? null;
 }
