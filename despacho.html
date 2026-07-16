@@ -420,11 +420,17 @@ $('loginPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter'
 $('logoutBtn').onclick = logout;
 $('refreshBtn').onclick = function () { loadAll(); };
 
-// El harness puede fijar la api_key completa del intake vía ?intake_key= (antes del restore).
+// La api_key del intake llega UNA vez vía ?intake_key= (del alta / onboarding, mig 109) y se
+// persiste en localStorage — el organizador pega el link una sola vez y la key sobrevive reloads.
 (function () {
   try {
     var m = /[?&]intake_key=([^&]*)/.exec(location.search);
-    if (m) INTAKE_KEY_OVERRIDE = decodeURIComponent(m[1]);
+    if (m) {
+      INTAKE_KEY_OVERRIDE = decodeURIComponent(m[1]);
+      try { localStorage.setItem('despacho_intake_key', INTAKE_KEY_OVERRIDE); } catch (e) {}
+    } else {
+      INTAKE_KEY_OVERRIDE = localStorage.getItem('despacho_intake_key') || null;
+    }
   } catch (e) {}
 })();
 
