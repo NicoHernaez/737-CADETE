@@ -2651,6 +2651,17 @@
     _z2SetDirty(); _z2Redraw(); _z2RenderList();
   }
 
+  // F0 fix multi-tenant (16-jul): centro de los anillos = el del TENANT logueado, no 7Tres7.
+  // 1) centro de sus anillos existentes (insert_merchant siempre crea zonas centradas en el
+  //    local del alta → todo tenant onboardeado tiene esto); 2) fallback: centro actual del
+  //    mapa (tenant sin zonas, caso raro); 3) último recurso: LOCAL_7TRES7 (solo aplica si
+  //    el mapa no está — en la práctica solo el tenant 7Tres7 llega acá).
+  function _z2Center() {
+    const withCenter = _zones.find(z => z.polygon?.type === 'circle' && Array.isArray(z.polygon.center));
+    if (withCenter) return withCenter.polygon.center;
+    try { const c = _map.getCenter(); return [c.lat, c.lng]; } catch (_) { return LOCAL_7TRES7; }
+  }
+
   async function _z2Save() {
     if (!_z2?.dirty) return;
     const rings = _z2.rings.slice().sort((a, b) => a.radius - b.radius);
@@ -2670,9 +2681,12 @@
           polygon: { ...existing[i].polygon, radius: r.radius }, is_active: true, sort_order: i + 1,
         }).eq('id', existing[i].id));
       } else {
+        // F0 fix multi-tenant (16-jul): estampar business_id (sin esto la zona nueva nace
+        // NULL → invisible para el propio tenant y rechazada post-RLS-enforcing) + centro
+        // del tenant (era LOCAL_7TRES7 hardcodeado → corrompía los anillos de otro negocio).
         ops.push(_db.from('delivery_zones').insert({
-          name: r.name, surcharge, color: r.color,
-          polygon: { type: 'circle', center: LOCAL_7TRES7, radius: r.radius }, is_active: true, sort_order: i + 1,
+          name: r.name, surcharge, color: r.color, business_id: _bizId,
+          polygon: { type: 'circle', center: _z2Center(), radius: r.radius }, is_active: true, sort_order: i + 1,
         }));
       }
     });

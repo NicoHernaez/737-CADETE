@@ -119,8 +119,21 @@ var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
 var SESSION_KEY = 'despacho_session_v0';
 
+// F0-C2 (16-jul): claim de tenant en TODA request (x-app + x-business-id dinámico).
+// Sin esto, el B-thin queda ciego cuando las tablas pasen a RLS enforcing.
+// El login por teléfono sigue leyendo staff directo — migrarlo a login_por_telefono
+// es PRE-REQUISITO del flip de staff (107 FLIP 2.6), igual que en index.html v125.
 var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: false }
+  auth: { persistSession: false },
+  global: {
+    fetch: function (url, options) {
+      options = options || {};
+      var headers = new Headers(options.headers || {});
+      headers.set('x-app', 'despacho');
+      if (BIZ) headers.set('x-business-id', BIZ);
+      return fetch(url, Object.assign({}, options, { headers: headers }));
+    }
+  }
 });
 
 // ── estado de sesión / scope ──

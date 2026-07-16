@@ -92,6 +92,24 @@ resolver **antes de flipear `orders`**, no antes.
    - **`staff` es la única "tabla que mata" de Cadete OK → se flipea ÚLTIMA**, con su pre-req
      verificado (la RPC de login probada en sombra contra logins reales).
    - (`print_jobs` NO participa: fuera de alcance, Caja.)
+   - **🟢 VENTANA 16-jul (local cerrado, Nico presente) — FLIPEADAS 4/6:**
+     `delivery_zones` ✅ (7Tres7=5/0 ajenas · GP=4/0 · sin claim=0 — el leak del 15-jul ya es
+     imposible a nivel DB) · `delivery_settlements` ✅ (129/129 con claim, 0 sin claim) ·
+     `delivery_events` ✅ (233/233, motor definer intacto) · `business_config` ✅ (SELECT público
+     queda, UPDATE propia=1/ajena=0). Pre-checks que lo habilitaron: cadena de zonificación
+     DEFINER, cero clientes llamando funcs de zona, Caja/cadete/encargado con claim dinámico.
+   - **🔴 `orders` NO FLIPEADA — blocker encontrado en el pre-check:** el 16-jul el **100% de los
+     INSERTs de Online entraron SIN claim** (9/9; 15-jul 6/10) — el wrapper arma `x-business-id`
+     desde `businessConfig.id` y no está resuelto al momento del checkout. Flipear = matar el
+     checkout de Online. **Pre-req nuevo:** fix en Online (resolver el claim antes del INSERT o
+     fetch de id por slug) + días de shadow limpio. El polling puente SÍ existe (CAD-01, 30s,
+     app cadete + Caja). Caja además tiene pestañas viejas sin header (26 UPDATEs el 16-jul) →
+     F5 en las 5 PCs antes del flip.
+   - **🔴 `staff` NO FLIPEADA — 2 lectores sin claim que se rompen:** `despacho.html` (login lee
+     staff directo — parcheado con headers 16-jul, pero el login necesita migrar a la RPC como
+     index.html v125) y **`onboard.html?equipo` (línea 528, fetch REST a staff sin claim) = el
+     wizard del KIT-BIRRA** que el grupo necesita ESTA SEMANA. Pre-req: RPC definer para esa
+     lista (o claim en el wizard) + migrar login del despacho. Recién ahí staff flipea.
 
 ### FASE 1 — Primera puerta pública: NEGOCIO (a)
 El motor ya existe (`insert_merchant` + wizard `onboard.html`). Relink landing→`onboard` [S] +
