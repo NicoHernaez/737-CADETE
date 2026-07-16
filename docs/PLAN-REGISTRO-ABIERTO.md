@@ -68,6 +68,19 @@ Pre-requisitos y pasos (nada se flipea sin ventana de local cerrado + rollback):
    Decidir ANTES del flip de orders (¿polling alcanza? ¿esperar doble-login C1?).
    **Honestidad:** el header es spoofeable (anon key pública) — C2 protege contra la clase REGLA 6
    (query sin scope), no contra un atacante; esa defensa llega con el JWT (C1).
+   **✅ APLICADO 16-jul (dale de Nico, paso ①):** 107 PARTE 0+1 (extractor + 15 policies permisivas
+   que se OR-ean = nada enforcea) + 108 completa (RPC + rate-limit; nadie la llama aún). Prueba en
+   sombra S1-S9b: **todas verdes** contra logins reales (Nico encargado + Manuel cadete + multi-fila
+   + encargado-sin-pin, fixtures auto-revertidas, residuo cero, policies abiertas intactas).
+   **Paso ② (migrar el front a la RPC) = FRENADO, espera OK de Nico sobre los S1-S8.**
+
+## GATE del registro público (decisión de Nico, 16-jul)
+**Registro público 100% abierto ⟶ requiere C1 (JWT).** C2 (header) mata bugs de scope, NO atacante
+spoofeando anon key. Grupo-first = alta manual, sin terceros hostiles todavía → C2-ahora/C1-después
+es válido; **abrir registro anónimo sin C1 es prematuro.**
+
+**Decisión pendiente pre-flip-orders:** Realtime post-flip: ¿polling puente o esperar C1? —
+resolver **antes de flipear `orders`**, no antes.
 3. **C3 · Flip a enforcing** tabla por tabla, en ventana de local cerrado, rollback por tabla.
    - **`staff` es la única "tabla que mata" de Cadete OK → se flipea ÚLTIMA**, con su pre-req
      verificado (la RPC de login probada en sombra contra logins reales).

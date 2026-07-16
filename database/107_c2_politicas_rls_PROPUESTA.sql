@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Migración 107 — F0 Etapa C2 · Políticas RLS de aislamiento por business_id
 --
--- *** PROPUESTA — NO APLICADA. Requiere dale explícito de Nico. ***
+-- *** PARTE 0+1 APLICADA 16-jul-2026 (dale de Nico, mig `c2_parte01_extractor_y_politicas_sombra`).
+-- *** PARTE 2 (FLIP) SIGUE SIN APLICAR — requiere ventana supervisada + dale por tabla. ***
 -- *** Parte de F0-C2 / PLAN-REGISTRO-ABIERTO.md + docs/PLAN-F0-MULTITENANT.md §Etapa C ***
 --
 -- QUÉ ES ESTE ARCHIVO

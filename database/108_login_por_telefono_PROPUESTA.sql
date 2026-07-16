@@ -1,7 +1,9 @@
 -- =============================================================================
 -- Migración 108 — F0 Etapa C2 · FRENO 1 · RPC de login por teléfono
 --
--- *** PROPUESTA — NO APLICADA. Requiere dale explícito de Nico. ***
+-- *** APLICADA COMPLETA 16-jul-2026 (dale de Nico, mig `login_por_telefono_freno1`).
+-- *** Prueba en sombra S1-S9b: TODAS VERDES (ver PLAN-REGISTRO-ABIERTO.md). El front AÚN NO la
+-- *** llama (paso ② frenado a la espera del OK de Nico) — el login actual sigue leyendo staff. ***
 -- *** Parte de F0-C2 / PLAN-REGISTRO-ABIERTO.md (§FRENO 1 y §P1) ***
 --
 -- POR QUÉ EXISTE
