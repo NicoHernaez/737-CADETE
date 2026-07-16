@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-16-panel-replay-scope-v123">
+    <meta name="build-id" content="2026-07-16-pase-de-mano-v124">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1202,6 +1202,42 @@
     </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL PASE DE MANO — A ofrece un pedido en curso a otro cadete
+     (mig 105 · RPC ofrecer_pedido). Lista cadetes online del MISMO
+     negocio ordenados por cercanía (Decisión 4) con distancia visible.
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-handoff" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">🤝 Pasar pedido</h3>
+            <button onclick="closeHandoffModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <p class="text-sm text-slate-400" id="handoff-order-label">—</p>
+        <p class="text-xs text-slate-500">El otro cadete tiene que <b>aceptar</b>. Al aceptar, el pedido (y su cobro) pasan a él. Si no responde en el tiempo del negocio, la oferta vence y el pedido queda tuyo.</p>
+        <div id="handoff-cadetes" class="space-y-1.5"></div>
+        <button onclick="closeHandoffModal()" class="btn-ghost w-full py-2.5 rounded-lg text-sm text-slate-400">Cancelar</button>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODAL OFERTA ENTRANTE — B recibe un pase para aceptar/rechazar
+     ═══════════════════════════════════════════════════════════ -->
+<div id="modal-handoff-in" class="modal-backdrop hidden">
+    <div class="modal-sheet p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">🤝 Te pasan un pedido</h3>
+            <span id="handoff-in-count" class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300"></span>
+        </div>
+        <p class="text-sm text-slate-300" id="handoff-in-from">—</p>
+        <div id="handoff-in-detail" class="text-sm text-slate-200 space-y-1 bg-black/20 rounded-lg p-3"></div>
+        <div class="flex gap-2 pt-1">
+            <button id="btn-handoff-reject" class="btn-ghost flex-1 py-3 rounded-lg font-semibold" style="color:#fca5a5">Rechazar</button>
+            <button id="btn-handoff-accept" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Aceptar</button>
+        </div>
+    </div>
+</div>
+
 <!-- Cobrar con QR (checkout unico por monto exacto: create-mp-preference + mp-webhook) -->
 <div id="modal-cobrar-qr" class="modal-backdrop hidden">
     <div class="modal-sheet p-5 space-y-4">
@@ -1735,6 +1771,7 @@ async function enterHome() {
     await loadOrders();
     subscribeRealtime();
     startOrdersPolling(); // CAD-01: backup si Realtime se cae
+    startHandoffPolling(); // mig 105: recibir ofertas de pase entrantes + desenlace de las propias
     showScreen('screen-home');
     _maybeShowFeedbackNudge(); // v111: recordatorio semanal discreto del botón de feedback
 }
@@ -1782,6 +1819,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     if (state.geofence) state.geofence.stop();
     stopBackgroundTracking();
     stopOrdersPolling(); // CAD-01
+    stopHandoffPolling(); // mig 105
     if (state.realtimeChannel) { try { await state.realtimeChannel.unsubscribe(); } catch(_){} }
     if (_fleetInterval) { clearInterval(_fleetInterval); _fleetInterval = null; }
     if (_fleetMap) { _fleetMap.remove(); _fleetMap = null; _fleetMarkers = {}; }
@@ -1981,8 +2019,10 @@ function subscribeRealtime() {
                 const paymentChanged = matchedNew && newRow && oldRow &&
                     newRow.payment_method !== oldRow.payment_method;
                 if (payload.eventType === 'INSERT' || justAssigned) {
-                    showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
-                    if (navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
+                    // Dedupe pase de mano: si YO acabo de aceptar este pedido, no mostrar "pedido nuevo".
+                    const _hoAcc = state._justAcceptedHandoff && state._justAcceptedHandoff.has((newRow||{}).id);
+                    if (!_hoAcc) showToast('🛵 Tenés un pedido nuevo', 'info', 3500);
+                    if (!_hoAcc && navigator.vibrate) { try { navigator.vibrate([220, 100, 220, 100, 220]); } catch(_){} }
                     setTimeout(() => {
                         const el = document.querySelector(`[data-order-id="${(newRow||{}).id}"]`);
                         if (el) el.classList.add('new-order-flash');
@@ -2394,6 +2434,7 @@ function renderDeliveryCard(o) {
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
         <button data-act="cobrar" class="w-full mt-2 py-2.5 rounded-lg text-sm font-semibold text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30">📲 Cobrar con QR</button>
+        <button data-act="handoff" class="w-full mt-2 py-2.5 rounded-lg text-sm font-semibold text-indigo-200 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30">🤝 Pasar pedido a otro cadete</button>
         <div class="grid grid-cols-2 gap-2 mt-2">
             <button data-act="problem" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">⚠️ Problema</button>
             <button data-act="edit" class="btn-ghost py-2 rounded-lg text-sm text-slate-300">✏️ Editar pedido</button>
@@ -2413,6 +2454,7 @@ function wireDeliveryCard(o) {
     card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
     card.querySelector('[data-act="edit"]').addEventListener('click', () => openEditOrderModal(o.id));
     card.querySelector('[data-act="cobrar"]').addEventListener('click', () => cobrarQR(o));
+    card.querySelector('[data-act="handoff"]').addEventListener('click', () => openHandoffModal(o));
     // Init mini map
     _initMinimap(o);
 }
@@ -2894,6 +2936,225 @@ async function markAsPickup(orderId) {
         showToast('No se pudo actualizar: ' + (e?.message || 'error'), 'error');
     }
 }
+
+// ─── Pase de mano (handoff) — mig 105 ────────────────────────
+// A ofrece un pedido EN CURSO a otro cadete del MISMO negocio; B acepta/rechaza.
+// Todo scopeado por _sessionBusinessId() (REGLA 6). Identidad (A/B) va como
+// parámetro a los RPC (la app cadete aún no tiene JWT propio — etapa 2).
+function _handoffHaversineM(lat1, lng1, lat2, lng2) {
+    if ([lat1, lng1, lat2, lng2].some(v => v == null || isNaN(v))) return null;
+    const R = 6371000, toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+function _fmtDist(m) {
+    if (m == null) return 'sin ubicación';
+    return m < 1000 ? `a ${m}m` : `a ${(m / 1000).toFixed(1)}km`;
+}
+
+async function openHandoffModal(o) {
+    state._handoffOrder = o;
+    document.getElementById('handoff-order-label').textContent =
+        `#${o.order_number || '—'} · ${getCustomerName(o)}`;
+    const list = document.getElementById('handoff-cadetes');
+    list.innerHTML = '<div class="text-xs text-slate-500 text-center py-2">Buscando cadetes online…</div>';
+    document.getElementById('modal-handoff').classList.remove('hidden');
+
+    const bid = _sessionBusinessId();
+    let q = db.from('staff')
+        .select('id, name, driver_status, last_location_lat, last_location_lng')
+        .in('role', ['cadete', 'Cadete'])
+        .eq('is_active', true)
+        .eq('driver_status', 'online')
+        .neq('id', state.session.id);
+    if (bid) q = q.eq('business_id', bid);   // SCOPE F0: solo del propio negocio
+    const { data, error } = await q;
+    if (error) { list.innerHTML = '<div class="text-xs text-red-400 text-center py-2">No se pudo cargar la lista</div>'; return; }
+
+    // Posición de A (última conocida en memoria) para ordenar por cercanía (Decisión 4)
+    const me = state.lastKnownPosition;
+    const cadetes = (data || []).map(c => {
+        const dist = (me && c.last_location_lat != null)
+            ? _handoffHaversineM(me.lat, me.lng, Number(c.last_location_lat), Number(c.last_location_lng))
+            : null;
+        return { ...c, _dist: dist };
+    }).sort((a, b) => {
+        if (a._dist == null && b._dist == null) return a.name.localeCompare(b.name);
+        if (a._dist == null) return 1;
+        if (b._dist == null) return -1;
+        return a._dist - b._dist;   // el que "va para ese lado" primero
+    });
+
+    if (!cadetes.length) {
+        list.innerHTML = '<div class="text-xs text-slate-500 text-center py-3">No hay otros cadetes online ahora.</div>';
+        return;
+    }
+    list.innerHTML = cadetes.map(c => `
+        <button data-offer="${c.id}" data-name="${escHtml(c.name)}" class="btn-ghost w-full py-2.5 px-3 rounded-lg text-sm flex items-center justify-between gap-2">
+            <span class="flex items-center gap-2">
+                <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block"></span>
+                <strong>${escHtml(c.name)}</strong>
+            </span>
+            <span class="text-xs text-slate-400">${_fmtDist(c._dist)}</span>
+        </button>`).join('');
+    list.querySelectorAll('[data-offer]').forEach(btn => {
+        btn.addEventListener('click', () => doOfferHandoff(o, btn.dataset.offer, btn.dataset.name));
+    });
+}
+function closeHandoffModal() {
+    document.getElementById('modal-handoff').classList.add('hidden');
+    state._handoffOrder = null;
+}
+
+async function doOfferHandoff(o, toId, toName) {
+    if (!confirm(`¿Ofrecer el pedido #${o.order_number || ''} a ${toName}? Él lo tiene que aceptar.`)) return;
+    const me = state.lastKnownPosition;
+    try {
+        const { data, error } = await db.rpc('ofrecer_pedido', {
+            p_order_id: o.id,
+            p_to_driver_id: toId,
+            p_business_id: _sessionBusinessId(),
+            p_from_driver_id: state.session.id,
+            p_from_lat: me ? me.lat : null,
+            p_from_lng: me ? me.lng : null
+        });
+        if (error) throw error;
+        if (data && data.ok === false) { showToast('No se pudo ofrecer: ' + (data.reason || ''), 'error'); return; }
+        closeHandoffModal();
+        showToast(`Ofrecido a ${toName}. Esperando que acepte…`, 'info', 4000);
+        startHandoffPolling();
+    } catch (e) {
+        showToast('No se pudo ofrecer: ' + (e?.message || 'error'), 'error');
+    }
+}
+
+// ── Polling handoff (B ve ofertas entrantes; A se entera del desenlace) ──
+let _handoffPollTimer = null;
+let _handoffCountdown = null;
+function startHandoffPolling() {
+    if (_handoffPollTimer) return;
+    _pollHandoffs();
+    _handoffPollTimer = setInterval(_pollHandoffs, 6000);
+}
+function stopHandoffPolling() {
+    if (_handoffPollTimer) { clearInterval(_handoffPollTimer); _handoffPollTimer = null; }
+    if (_handoffCountdown) { clearInterval(_handoffCountdown); _handoffCountdown = null; }
+}
+async function _pollHandoffs() {
+    if (!state.session || !state.session.id || !_isOnline) return;
+    const bid = _sessionBusinessId();
+    if (!bid) return;
+    // B: ofertas entrantes pendientes
+    try {
+        const { data, error } = await db.rpc('handoff_pendientes', {
+            p_to_driver_id: state.session.id, p_business_id: bid
+        });
+        if (!error) {
+            const offers = data || [];
+            if (offers.length) _showIncomingHandoff(offers[0]);
+            else if (state._handoffShownId) _hideIncomingHandoff(); // ya no hay oferta viva
+        }
+    } catch (_) {}
+    // A: desenlace de lo que ofrecí (toast una vez por handoff resuelto)
+    try {
+        if (!state._handoffSeen) state._handoffSeen = new Set();
+        const { data } = await db.rpc('handoff_mis_ofertas', {
+            p_from_driver_id: state.session.id, p_business_id: bid
+        });
+        let anyLive = false;
+        (data || []).forEach(h => {
+            if (h.status === 'ofrecido') { anyLive = true; return; }
+            if (state._handoffSeen.has(h.handoff_id)) return;
+            state._handoffSeen.add(h.handoff_id);
+            if (h.status === 'aceptado') showToast(`✅ ${h.to_name || 'El cadete'} aceptó el pedido #${h.order_number || ''}`, 'success', 4000);
+            else if (h.status === 'rechazado') showToast(`${h.to_name || 'El cadete'} rechazó el pase del #${h.order_number || ''} — sigue tuyo`, 'info', 4000);
+            else if (h.status === 'expirado') showToast(`El pase del #${h.order_number || ''} venció — sigue tuyo`, 'info', 4000);
+            loadOrders().catch(() => {});
+        });
+        // NOTA: el polling queda vivo toda la sesión — B necesita seguir escuchando
+        // ofertas entrantes aunque A no tenga ninguna propia en curso. Se corta en logout.
+        void anyLive;
+    } catch (_) {}
+}
+
+function _showIncomingHandoff(offer) {
+    // Ya se está mostrando esta misma oferta → solo refrescar el contador
+    const modal = document.getElementById('modal-handoff-in');
+    if (state._handoffShownId !== offer.handoff_id) {
+        state._handoffShownId = offer.handoff_id;
+        state._handoffShownOffer = offer;
+        document.getElementById('handoff-in-from').textContent =
+            `${offer.from_name || 'Otro cadete'} te ofrece este pedido:`;
+        const pay = getPayStyle(offer.payment_method);
+        document.getElementById('handoff-in-detail').innerHTML = `
+            <div class="flex justify-between"><span class="font-bold">#${offer.order_number || '—'}</span><span class="font-bold">${formatMoney(offer.total)}</span></div>
+            <div>${escHtml(offer.customer_name || '')}</div>
+            <div class="text-slate-400">📍 ${escHtml(offer.delivery_address || 'Sin dirección')}</div>
+            <div style="color:${pay.color}">${pay.icon} ${pay.label}</div>`;
+        modal.classList.remove('hidden');
+        if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (_) {} }
+    }
+    // Countdown
+    if (_handoffCountdown) clearInterval(_handoffCountdown);
+    let secs = Math.max(0, Number(offer.expira_en_seg) || 0);
+    const cEl = document.getElementById('handoff-in-count');
+    const tick = () => {
+        cEl.textContent = secs > 0 ? `${secs}s` : 'venciendo…';
+        if (secs <= 0) { clearInterval(_handoffCountdown); _handoffCountdown = null; }
+        secs--;
+    };
+    tick();
+    _handoffCountdown = setInterval(tick, 1000);
+}
+function _hideIncomingHandoff() {
+    document.getElementById('modal-handoff-in').classList.add('hidden');
+    state._handoffShownId = null;
+    state._handoffShownOffer = null;
+    if (_handoffCountdown) { clearInterval(_handoffCountdown); _handoffCountdown = null; }
+}
+
+async function _resolveIncoming(accept) {
+    const offer = state._handoffShownOffer;
+    if (!offer) return;
+    const me = state.lastKnownPosition;
+    const rpc = accept ? 'aceptar_pase' : 'rechazar_pase';
+    const btnA = document.getElementById('btn-handoff-accept');
+    const btnR = document.getElementById('btn-handoff-reject');
+    btnA.disabled = true; btnR.disabled = true;
+    try {
+        const { data, error } = await db.rpc(rpc, {
+            p_handoff_id: offer.handoff_id,
+            p_business_id: _sessionBusinessId(),
+            p_caller_id: state.session.id,
+            p_to_lat: me ? me.lat : null,
+            p_to_lng: me ? me.lng : null
+        });
+        if (error) throw error;
+        _hideIncomingHandoff();
+        if (accept) {
+            if (data && data.ok === false) { showToast('La oferta ya no estaba disponible', 'info'); }
+            else {
+                showToast('¡Pedido aceptado! Ya es tuyo.', 'success');
+                // Dedupe: el realtime verá el driver_id flipeado a mí como "pedido nuevo" → suprimir ese toast (ya tengo el de aceptación).
+                if (offer.order_id) {
+                    state._justAcceptedHandoff = state._justAcceptedHandoff || new Set();
+                    state._justAcceptedHandoff.add(offer.order_id);
+                    setTimeout(() => { try { state._justAcceptedHandoff.delete(offer.order_id); } catch(_){} }, 10000);
+                }
+            }
+            await loadOrders();
+        } else {
+            showToast('Pase rechazado', 'info');
+        }
+    } catch (e) {
+        showToast('No se pudo procesar: ' + (e?.message || 'error'), 'error');
+    } finally {
+        btnA.disabled = false; btnR.disabled = false;
+    }
+}
+document.getElementById('btn-handoff-accept').addEventListener('click', () => _resolveIncoming(true));
+document.getElementById('btn-handoff-reject').addEventListener('click', () => _resolveIncoming(false));
 
 // ─── Settlement / Cierre ─────────────────────────────────────
 // Tres categorías de pago con colores
