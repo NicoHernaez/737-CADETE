@@ -894,7 +894,8 @@ async function finish() {
     document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
     // mig 109: la intake_key viaja SOLO en esta respuesta — mostrarla UNA vez con el link del despacho.
     if (data.intake_key) {
-      var despachoUrl = location.origin + '/despacho.html?intake_key=' + encodeURIComponent(data.intake_key);
+      // Paso 4 (16-jul): dominio canónico del despacho = app.cadeteok.com (URL limpia, cleanUrls)
+      var despachoUrl = 'https://app.cadeteok.com/despacho?intake_key=' + encodeURIComponent(data.intake_key);
       var el = document.getElementById('done-intake');
       if (el) {
         el.style.display = 'block';
