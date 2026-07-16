@@ -37,7 +37,15 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
     pedido intake con `origin` (aprende en `business_config.origins`) → asignación UI (REGLA 1)
     → 0 print_jobs → residuo cero. Detalle contrato edge: origen = `body.origin`/`origen`
     (NO `origin_label` top-level).
-- **✅ 16-jul noche — PASO 4 (lado código) APLICADO:** `vercel.json` con redirect `/`→`/despacho`
+- **🏁 PASO 4 COMPLETO (16-jul noche) — app.cadeteok.com VIVO: la app del grupo está operativa
+  punta a punta (alta → key → cadetes por teléfono → pedidos → asignar), aislada de 7Tres7.**
+  Verificación final: `app.cadeteok.com/` → 307 → `/despacho` · 200 con SSL válido
+  (`ssl_verify: 0`) · login organizador por el dominio nuevo OK (browser real) · dominio viejo
+  200 en paralelo · captura tomada. Nota de origen: la intake_key persiste en localStorage POR
+  ORIGEN — el organizador real la recibe en el link del onboarding (que ya emite el dominio
+  nuevo), no hay bug. **Mejoras de la primera prueba de Nico → `docs/REDISENO-DESPACHO-V2.md`
+  (CONCEPTO, 3 cajones: A UX / B producto-bloqueado-por-charla / C estética).**
+- **(histórico) 16-jul — PASO 4 (lado código) APLICADO:** `vercel.json` con redirect `/`→`/despacho`
   SOLO para host `app.cadeteok.com` (307, el dominio viejo intacto — verificado: /despacho 200,
   app 200 v125, /onboard 200, query preservado) + onboarding emite
   `https://app.cadeteok.com/despacho?intake_key=…`. **Pendiente: pasos manuales de Nico**

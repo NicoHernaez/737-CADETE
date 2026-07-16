@@ -224,7 +224,7 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ### Sesión 16 jul 2026 (noche) — CAMINO DEL GRUPO pasos 1-2-3 + RLS enforcing 4/6 + login RPC v125
 
-**PRÓXIMO PASO: cierre del paso 4 — Nico agrega `app.cadeteok.com` en Vercel Domains + CNAME `app`→`cname.vercel-dns.com` en name.com → verificación final del subdominio. El lado código YA está aplicado (redirect 307 host-scoped + onboarding emite el dominio canónico; dominio viejo verificado intacto). Fuente de verdad: `docs/PLAN-REGISTRO-ABIERTO.md`.**
+**🏁 PASO 4 COMPLETO — app.cadeteok.com VIVO, app del grupo operativa punta a punta (alta → key → cadetes por teléfono → pedidos → asignar), aislada de 7Tres7.** Verificado 16-jul noche: 307→/despacho, SSL válido, login organizador por dominio nuevo, dominio viejo en paralelo. **PRÓXIMO: rediseño despacho v2 (`docs/REDISENO-DESPACHO-V2.md`, CONCEPTO — cajón A UX tras aprobar diseño · cajón B bloqueado por charla con los 8 · cajón C estética al final) + próxima ventana corta orders/staff (pre-req registro público). Fuente de verdad: `docs/PLAN-REGISTRO-ABIERTO.md`.**
 
 - **C3 parcial (ventana supervisada):** RLS **ENFORCING en 4 tablas** — `delivery_zones`, `delivery_settlements`, `delivery_events`, `business_config` (escritura; SELECT público queda). `orders` y `staff` NO (blockers documentados en el plan: Online inserta sin claim 100% + onboard-equipo/despacho leen staff sin claim → próxima ventana corta). Rollback por tabla en `database/107_...sql` PARTE 3.
 - **Login por RPC (v125):** `index.html` usa `login_por_telefono` (2 pasos, hash SHA-256, nunca `pin_hash` al browser), camino viejo de fallback tras flag `USE_LOGIN_RPC`. Nico entró con su PIN real en prod. `login_attempts` = rate-limit 5/min.
