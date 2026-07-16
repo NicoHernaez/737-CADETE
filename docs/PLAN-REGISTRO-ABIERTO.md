@@ -27,6 +27,18 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
   camino real del browser): GP insertó SU zona con SU business_id y SU centro (201) · cross-tenant
   RECHAZADO por RLS (42501) · regresión 7Tres7 OK (201, su centro) · cada tenant lee 0 ajenas ·
   residuo 0. **Paso 1 del camino crítico del grupo: CERRADO.**
+- **✅ 16-jul noche — PASOS 2 y 3 del grupo CERRADOS (flujo probado en el deploy real sobre GP):**
+  - **Paso 2:** intake-key auto-provisionada (mig 109: `provision_intake_integration` sin grant a
+    clientes + `insert_merchant` v3 devuelve la key UNA vez + despacho la persiste). Probado: alta
+    courier_group en rollback (hash autentica) + E2E real GP vía edge (pedido nace GP, 0 print_jobs).
+  - **Paso 3:** onboard con "Creá tu grupo / cadetería" (courier_group) + éxito muestra key/link ·
+    despacho gatea organizador (encargado/a; cadete rebota con mensaje) + Equipo por teléfono
+    (alta scopeada, duplicado rechazado). Flujo browser completo: org entra → 2 cadetes por tel →
+    pedido intake con `origin` (aprende en `business_config.origins`) → asignación UI (REGLA 1)
+    → 0 print_jobs → residuo cero. Detalle contrato edge: origen = `body.origin`/`origen`
+    (NO `origin_label` top-level).
+- **📌 PRÓXIMO PASO: paso 4 — app.cadeteok.com** (subdominio para el despacho; config Vercel/DNS,
+  pasos de Nico). Nota: el proyecto Vercel ya tiene `cleanUrls` (los .html redirigen 308).
 - **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo):** fix Online claim
   (resolver `business_id` antes del INSERT del checkout) + RPC definer para onboard-equipo +
   login RPC en despacho → recién ahí flipean `orders` y `staff`.

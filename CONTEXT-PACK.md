@@ -222,6 +222,18 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Sesión 16 jul 2026 (noche) — CAMINO DEL GRUPO pasos 1-2-3 + RLS enforcing 4/6 + login RPC v125
+
+**PRÓXIMO PASO: paso 4 — app.cadeteok.com como subdominio del despacho (config Vercel/DNS, pasos de Nico). Fuente de verdad: `docs/PLAN-REGISTRO-ABIERTO.md`.**
+
+- **C3 parcial (ventana supervisada):** RLS **ENFORCING en 4 tablas** — `delivery_zones`, `delivery_settlements`, `delivery_events`, `business_config` (escritura; SELECT público queda). `orders` y `staff` NO (blockers documentados en el plan: Online inserta sin claim 100% + onboard-equipo/despacho leen staff sin claim → próxima ventana corta). Rollback por tabla en `database/107_...sql` PARTE 3.
+- **Login por RPC (v125):** `index.html` usa `login_por_telefono` (2 pasos, hash SHA-256, nunca `pin_hash` al browser), camino viejo de fallback tras flag `USE_LOGIN_RPC`. Nico entró con su PIN real en prod. `login_attempts` = rate-limit 5/min.
+- **Paso 1 grupo — `_z2Save` multi-tenant:** estampa `business_id` + centro del tenant (`_z2Center()`). Probado REST: GP guarda su zona (201), cross-tenant rechazado por RLS (42501), regresión 7Tres7 OK.
+- **Paso 2 grupo — intake-key auto-provisionada (mig 109):** `provision_intake_integration()` (sin grant a clientes) + `insert_merchant` v3 devuelve `intake_key` UNA vez. `despacho.html` la persiste de `?intake_key=` en localStorage. OJO pgcrypto: en funciones con `search_path=public`, calificar `extensions.digest`/`extensions.gen_random_bytes`.
+- **Paso 3 grupo — alta + organizador + equipo:** `onboard.html` con opción "Creá tu grupo / cadetería" (`operator_type=courier_group` a `insert_merchant`) + éxito muestra la key con link del despacho; `despacho.html` gatea por rol organizador (encargado/a) + sección **Equipo** (sumar cadete por teléfono, guard duplicado con `.limit`). **Flujo completo probado en el deploy real sobre Grupo Pico:** org entra / cadete rebota / 2 altas por teléfono / duplicado rechazado / pedido por intake con `origin` (→ `origin_label` + GP aprende el origen en `business_config.origins`) / asignado por UI (REGLA 1: driver_id → assigned_to derivado) / 0 print_jobs / residuo cero.
+- **Vercel del proyecto ahora tiene `cleanUrls`**: `/despacho.html` → 308 → `/despacho`. Los checks por curl deben usar URLs limpias.
+- Monitores cloud de la noche: pase de mano (`trig_01Bkekk...`) + verificación mig 106 (`trig_017fgW...`), logs en `docs/`.
+
 ### Sesión 14 jul 2026 — AUTO-ENTREGADO GRADUADO A REAL (gate 10-jul leído) + lever pendrive confirmado
 
 **Solo DB (business_config.autodeliver), sin cambio de código. App v112 en prod ya trae los guardrails del cadete.**
