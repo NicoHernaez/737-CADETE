@@ -91,6 +91,21 @@
     </section>
 
     <!-- 4 · FLEET (scopeado) -->
+    <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano -->
+    <section class="card p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-sm">Equipo</h2>
+        <span id="teamCount" class="text-xs text-neutral-400"></span>
+      </div>
+      <div id="teamList" class="space-y-1 text-sm"></div>
+      <div class="flex gap-2">
+        <input id="newCadName" placeholder="Nombre" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
+        <input id="newCadPhone" placeholder="Teléfono" inputmode="tel" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
+        <button id="addCadBtn" class="px-3 py-2 rounded-lg bg-red-600 text-white text-sm font-bold whitespace-nowrap" onclick="addCadete()">+ Sumar</button>
+      </div>
+      <p id="teamErr" class="text-xs text-red-400 hidden"></p>
+    </section>
+
     <section class="card p-3 space-y-2">
       <h2 class="font-semibold text-sm">Flota</h2>
       <div id="fleetMap"></div>
@@ -212,6 +227,13 @@ async function doLogin(phoneRaw) {
     if (!staff) { err.textContent = 'No encontramos ese teléfono. Pedí el alta al admin.'; err.classList.remove('hidden'); return; }
     if (staff.is_active === false) { err.textContent = 'Tu usuario está desactivado.'; err.classList.remove('hidden'); return; }
     if (!staff.business_id) { err.textContent = 'Tu usuario no tiene comercio asignado.'; err.classList.remove('hidden'); return; }
+    // Paso 3 (16-jul): el despacho es del ORGANIZADOR (rol encargado/a = quien creó el grupo,
+    // insert_merchant lo da de alta así). Un cadete común usa la app cadete, no este panel.
+    var roleLower = String(staff.role || '').toLowerCase();
+    if (roleLower !== 'encargado' && roleLower !== 'encargada') {
+      err.textContent = 'Solo el organizador del grupo puede entrar al despacho. Vos usá la app de cadetes.';
+      err.classList.remove('hidden'); return;
+    }
     // Resolver el nombre del comercio (scopeado por su id).
     var bc = await db.from('business_config').select('id, business_name, slug').eq('id', staff.business_id).limit(1);
     var bizName = (bc.data && bc.data[0] && bc.data[0].business_name) || 'Mi cadetería';
@@ -277,6 +299,51 @@ async function loadCadetes() {
     .eq('is_active', true)
     .order('name', { ascending: true });
   CADETES = (res.data || []);
+  renderTeam();
+}
+
+// ── Paso 3 (16-jul): EQUIPO — sumar cadetes por teléfono, scopeado a BIZ ──
+function renderTeam() {
+  var list = $('teamList'); if (!list) return;
+  $('teamCount').textContent = CADETES.length + (CADETES.length === 1 ? ' cadete' : ' cadetes');
+  if (!CADETES.length) { list.innerHTML = '<p class="text-neutral-500 text-xs">Todavía no sumaste cadetes. Agregalos por teléfono acá abajo.</p>'; return; }
+  list.innerHTML = CADETES.map(function (c) {
+    var st = c.driver_status === 'online' ? '🟢' : '⚪';
+    return '<div class="flex items-center justify-between border-b border-neutral-800 pb-1">'
+      + '<span>' + st + ' ' + c.name + '</span>'
+      + '<span class="text-neutral-500 text-xs">' + (c.phone || '—') + '</span></div>';
+  }).join('');
+}
+
+async function addCadete() {
+  var errEl = $('teamErr'); errEl.classList.add('hidden');
+  var name = ($('newCadName').value || '').trim();
+  var digits = normalizePhone($('newCadPhone').value);
+  if (!name) { errEl.textContent = 'Poné el nombre del cadete.'; errEl.classList.remove('hidden'); return; }
+  if (digits.length < 8) { errEl.textContent = 'Teléfono inválido (8+ dígitos).'; errEl.classList.remove('hidden'); return; }
+  var btn = $('addCadBtn'); btn.disabled = true; btn.textContent = '…';
+  try {
+    // Guard de duplicado DENTRO del tenant (.limit, nunca maybeSingle — multi-fila no explota).
+    var dup = await db.from('staff').select('id, name')
+      .eq('business_id', BIZ).in('phone', phoneVariants(digits)).limit(5);
+    if (dup.error) throw dup.error;
+    if (dup.data && dup.data.length) {
+      errEl.textContent = 'Ese teléfono ya está en tu equipo (' + dup.data[0].name + ').';
+      errEl.classList.remove('hidden'); return;
+    }
+    // REGLA: business_id explícito del scope de sesión. role cadete, sin PIN (login directo).
+    var ins = await db.from('staff').insert({
+      name: name, phone: digits, role: 'cadete', is_active: true, business_id: BIZ, trip_fee: 0
+    });
+    if (ins.error) throw ins.error;
+    $('newCadName').value = ''; $('newCadPhone').value = '';
+    await loadCadetes(); renderFleet();
+  } catch (e) {
+    console.error('[equipo]', e);
+    errEl.textContent = 'No se pudo sumar. Reintentá.'; errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false; btn.textContent = '+ Sumar';
+  }
 }
 function cadeteName(id) {
   if (!id) return null;

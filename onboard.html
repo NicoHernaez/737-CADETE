@@ -189,11 +189,19 @@
       <h1 style="font-size:22px; font-weight:800; text-align:center; margin:0 0 4px">Sumá tu local a Cadete OK</h1>
       <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 22px">Gestioná tus repartos en minutos. ¿Qué sos?</p>
 
-      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goStep(2)">
+      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goLocal()">
         <div style="font-size:30px">🏪</div>
         <div style="font-weight:700; font-size:16px; margin-top:6px">Dueño de un local</div>
         <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Tengo un comercio y quiero gestionar mis cadetes y entregas.</div>
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Empezar →</div>
+      </div>
+
+      <!-- Paso 3 camino grupo (16-jul): cadetería = tenant courier_group; quien la crea es el ORGANIZADOR -->
+      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goGroup()">
+        <div style="font-size:30px">🛵🛵</div>
+        <div style="font-weight:700; font-size:16px; margin-top:6px">Grupo de cadetes / cadetería</div>
+        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Somos varios cadetes y repartimos para uno o más negocios. El que crea el grupo queda como organizador.</div>
+        <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Creá tu grupo →</div>
       </div>
 
       <div class="card opt-card" style="padding:18px" onclick="openCourier()">
@@ -270,6 +278,7 @@
       <h2 style="font-size:23px; font-weight:800; margin:10px 0 6px">¡Bienvenido a Cadete OK!</h2>
       <p style="color:#a3a3a3; font-size:14px; margin:0 0 20px">Tu local quedó configurado. Te contactamos para activar tu cuenta.</p>
       <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu local</div><div id="done-name" style="font-weight:700; font-size:16px"></div><div id="done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
+      <div id="done-intake" class="card" style="padding:16px; text-align:left; margin-top:12px; display:none"></div>
     </section>
   </div>
 </div>
@@ -851,6 +860,18 @@ function resetZones() {
   initMap3();
 }
 
+// ── Camino grupo (paso 3, 16-jul): mismo wizard, operator_type courier_group ──
+function goLocal() { state.operatorType = null; adaptGroupTexts(false); goStep(2); }
+function goGroup() { state.operatorType = 'courier_group'; adaptGroupTexts(true); goStep(2); }
+function adaptGroupTexts(isGroup) {
+  var h2 = document.querySelector('#p2 h2');
+  if (h2) h2.textContent = isGroup ? 'Datos de tu cadetería' : 'Datos de tu local';
+  var nameLbl = document.querySelector('#p2 .lbl');
+  if (nameLbl) nameLbl.textContent = isGroup ? 'Nombre del grupo / cadetería *' : 'Nombre del local *';
+  var fname = document.getElementById('f-name');
+  if (fname) fname.placeholder = isGroup ? 'Ej: Cadetes del Centro' : 'Ej: Pizzería Don José';
+}
+
 // ── P4 finish → insert_merchant ──
 async function finish() {
   const btn=document.getElementById('finish-btn'); btn.disabled=true; btn.textContent='Creando...';
@@ -862,6 +883,7 @@ async function finish() {
     manager: { name: val('f-name'), phone: val('f-phone') },
     zones: state.zones.map((z,i) => ({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
   };
+  if (state.operatorType) payload.operator_type = state.operatorType;  // grupo → courier_group
   const cName=val('c-name'), cPhone=val('c-phone');
   if (cName && cPhone) payload.first_courier = { name:cName, phone:cPhone, require_pin: document.getElementById('c-pin').checked };
   try {
@@ -870,6 +892,18 @@ async function finish() {
     if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'error');
     document.getElementById('done-name').textContent = payload.business_name;
     document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
+    // mig 109: la intake_key viaja SOLO en esta respuesta — mostrarla UNA vez con el link del despacho.
+    if (data.intake_key) {
+      var despachoUrl = location.origin + '/despacho.html?intake_key=' + encodeURIComponent(data.intake_key);
+      var el = document.getElementById('done-intake');
+      if (el) {
+        el.style.display = 'block';
+        el.innerHTML = '<div class="lbl" style="color:#f59e0b">⚠️ Guardá este link — se muestra UNA sola vez</div>'
+          + '<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel de despacho</b> (cargar pedidos, asignar cadetes, ver la flota). Entrá con tu teléfono. El link lleva tu clave de intake y el panel la recuerda.</div>'
+          + '<input readonly value="' + despachoUrl + '" onclick="this.select()" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(245,158,11,.5);border-radius:8px;padding:8px;color:#fff;font-size:12px">'
+          + '<button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'✅ Copiado\'})" class="btn-primary" style="margin-top:8px;width:100%">Copiar link</button>';
+      }
+    }
     [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display='none');
     document.getElementById('done').style.display='block';
     document.querySelectorAll('#steps .step-dot').forEach(d => d.classList.add('on'));
