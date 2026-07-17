@@ -1,0 +1,6 @@
+# Verificacion mig 106 - hot path + discriminador auto-entregado
+
+Una linea por hito y por fecha ART.
+
+- 2026-07-16 | HOT-PATH OK | hist_rows=29 primer registro 2026-07-16T23:07:35.906014+00:00
+- 2026-07-16 | DISCRIMINADOR OK | primer auto order 6ae4f517-1173-4e0e-8eb0-ab456508c6af at 2026-07-16T23:42:16.889495+00:00
