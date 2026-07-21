@@ -1,0 +1,132 @@
+# SPEC — Onboarding + Navegación
+
+> **Fuente de verdad de DISEÑO de la entrada al producto (login, alta, navegación, grupos,
+> intake del cadete solo).** Cerrada por Nico + Claude el 21-jul-2026. Vive en el repo
+> (lección de la spec fantasma). Ante conflicto entre esta spec y lo construido, manda la
+> spec — lo construido se lista como divergencia en el Apéndice A y se converge por etapas.
+> **NO construir UI desde este doc sin dale explícito.**
+>
+> **ALCANCE (separación de superficies, 21-jul):** los rediseños de esta spec aplican a la
+> **superficie SaaS** (app.cadeteok.com: despacho/onboard). La experiencia de 7Tres7
+> (737-cadete.vercel.app: index/encargado) NO se toca salvo decisión explícita de Nico —
+> 7Tres7 = primer cliente del producto, no banco de pruebas de UI.
+
+---
+
+## 1. ENTRADA — dos puertas
+
+1. **"Ya tengo cuenta"** → SOLO teléfono (+ PIN si el rol lo pide). **NO pregunta tipo de
+   usuario.** Un tenant → entra directo. Varios → **chooser "¿a cuál entrás?"** (la RPC
+   multi-fila de `login_por_telefono` ya lo soporta — prueba S9).
+2. **"Soy nuevo"** → DOS opciones, no tres: **"Tengo un negocio"** / **"Soy cadete"**.
+   **El GRUPO NO es un tipo de cuenta — es un modo de trabajo** (ver §2).
+
+## 2. MODELO DE GRUPOS (definición de Nico)
+
+- **Cualquier cadete puede crear un grupo.** El creador = **administrador** (puede haber
+  más de uno).
+- El grupo es **ENTIDAD PERSISTENTE** (tenant con su config); **la participación es POR
+  TURNO**.
+- **Roster de turno:** lista de disponibles con **TILDE** de quiénes trabajan hoy. Sumar
+  uno nuevo = fácil, y queda en la memoria de disponibles para futuros turnos.
+- **Fase 2 (no ahora):** el cadete busca grupo y pide permiso para entrar.
+- **Precios del grupo:** HEREDA los del admin al crearse; si los modifica, modifica los
+  del **GRUPO**, no los de su cuenta individual.
+
+## 3. PRINCIPIO DE DISEÑO — "HEREDAR PARA ARRANCAR, SEPARAR PARA PERSONALIZAR"
+
+- El cadete solo **hereda zonas del negocio que lo contrata** (luego override propio).
+- El grupo **hereda precios del admin** (luego config propia).
+- **El override nunca contamina la fuente.**
+
+## 4. CADETE SOLO — dos bocas de intake
+
+1. **Manual asistida:** pega texto de WhatsApp o sube captura → el agente desglosa
+   (origen / destino / monto) → **TODO editable antes de confirmar** ("se lee un pedido de
+   envío en vez de una factura" — reusa la maquinaria de lectura de Vespa).
+2. **Directa:** su **enlace de intake** (la intake-key ya construida) que le da a los
+   negocios que le mandan laburo seguido → el pedido llega desglosado.
+
+- **Zonas / cobro:** círculos **sugeridos desde el negocio de ORIGEN del pedido** (cobro
+  por origen móvil — Modelo A decidido de facto); luego puede definir su propia manera.
+
+## 5. NAVEGACIÓN CADETE — tabs POR ROL (no fijos)
+
+- **Todos:** Envíos (principal) · Mi Turno/Cierre · Perfil · Historial.
+- **Online/Offline:** estado SIEMPRE visible arriba — **no es tab**.
+- **Solo dueño de tenant** (cadete solo / admin de grupo): tab **Precios/Zonas**.
+  Empleado o miembro de grupo NO lo ve (los pone su negocio/organizador).
+- **"Extra" y "Pasar pedido":** ya existen — ubicarlos en el rediseño.
+- **Historial premium / estadísticas pagas:** futuro. NO rompe **"el cadete no paga
+  nunca"** — lo operativo es gratis siempre; las stats avanzadas son opt-in.
+
+## 6. ONBOARDING NEGOCIO — dos velocidades
+
+- **Mínimo para operar (3 pantallas):**
+  1. nombre + rubro + teléfono
+  2. dirección (a mano o GPS)
+  3. zonas automáticas (círculos) + precio base sugerido
+- **Decisiones finas CON DEFAULT preseleccionado y explicado en una línea**
+  (confirmá-o-cambiá, no decidí-de-cero):
+  - Extra por zona y QUIÉN lo paga — default **cliente**: *"el que vive lejos paga un poco
+    más"* / opción **comercio**: *"precio único de envío, lo pago yo"* (persiste en
+    `zone_surcharge_paid_by`, ya existe).
+  - Medios de pago aceptados.
+- **Mostrar en el onboarding:** preview del cierre de turno (formas de pago, que no
+  confunda) · trial **60 días** · PIN del dueño mostrado **UNA vez** · pantalla final
+  **"así te queda"** (mapa + resumen).
+- **Palabras simples y agradables en todo.**
+
+## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
+
+- Mecánica fina del roster (quién tilda, qué pasa con el que llega tarde).
+- Reparto del pozo.
+- Pulido del despacho según uso real.
+
+---
+---
+
+# Apéndice A — Auditoría de coincidencia (SNAPSHOT 21-jul-2026, no es parte de la spec)
+
+> Contraste spec ↔ construido al día del registro. Este apéndice ENVEJECE; la spec de
+> arriba no. Divergencias conocidas también anotadas en `PLAN-REGISTRO-ABIERTO.md`.
+
+## ✅ COINCIDE (ya está así)
+
+| Spec | Lo construido |
+|---|---|
+| §1 "Ya tengo cuenta" = solo teléfono, sin preguntar tipo | Login app (v125) y despacho (v1): teléfono primero, cero pregunta de tipo de usuario |
+| §1 "+ PIN si el rol lo pide" | Política por rol de la RPC `login_por_telefono`: cadete sin PIN directo, encargado/a siempre PIN (app v125 + despacho v1 21-jul) |
+| §2 grupo = entidad persistente con su config | Tenant `courier_group` en `business_config` (zonas, orígenes, intake propios) |
+| §5 Online/Offline siempre visible arriba, no-tab | Header de la app cadete: status Online/Offline sticky |
+| §5 "Extra" existe | Plus Fase 2: botón "➕ Extra" + modal declarar (migs 69/70, 3 modos) |
+| §5 "Pasar pedido" existe | Pase de mano (mig 105 + `docs/PASE-DE-MANO-DISENO.md` + UI en app) |
+| §6 quién-paga-el-recargo con default cliente + una línea | Onboard P3: radio `zone_surcharge_paid_by`, default `customer`, explicación breve — patrón confirmá-o-cambiá |
+| §6 PIN del dueño una vez | Desde 21-jul: PIN obligatorio en el alta, "no se muestra de nuevo" (matiz: la spec dice *mostrado* una vez; hoy es *elegido* una vez — decidir en el rediseño) |
+| §6 zonas automáticas al alta | `insert_merchant`: 5 círculos default si el wizard no manda zonas |
+| §4 boca 2 (enlace intake directo) | intake-key auto-provisionada (mig 109) + `intake-form.html` + orígenes que aprenden (`business_config.origins`) |
+
+## 🟡 LO SOPORTA PERO FALTA UI
+
+| Spec | Qué existe / qué falta |
+|---|---|
+| §1 chooser "¿a cuál entrás?" | La RPC devuelve TODAS las filas del teléfono (multi-fila S9). Falta el chooser: hoy el front elige solo (ver PENSAMOS DISTINTO) |
+| §2 roster de turno con tilde | `driver_status` online/offline + sección Equipo del despacho (alta por teléfono, queda en memoria). Falta el tilde "trabaja hoy" y la noción participación-por-turno (mecánica fina bloqueada por la charla con los 8, §7) |
+| §2 grupo hereda precios del admin | Piezas: `staff.trip_fee` + `cadete_business_terms.base_trip_fee` (mig 70, dormida). Falta el copiar-al-crear y el editor de precios del grupo |
+| §3 cadete hereda zonas del negocio que lo contrata | Zonas por tenant + `fn_detect_zone_for_business` existen. Falta el mecanismo de herencia con override que no contamina |
+| §4 boca 1 (pegar texto/captura → agente desglosa → editable) | PoC LLM de intake validado (roadmap F4, "engancha con límites") + maquinaria Vespa de direcciones + form editable. Falta el flujo integrado en producto |
+| §5 tab Historial | "Mis cierres 30d" existe como modal — falta como tab |
+| §5 tab Perfil (cadete) | Perfil del NEGOCIO existe (panel, mig 98). Falta perfil del cadete |
+| §5 Precios/Zonas solo dueño de tenant | Editor de zonas multi-tenant existe (`_z2Save` estampa `business_id`) pero vive en el panel gated por teléfono de Nico. Falta gating por rol dueño-de-tenant generalizado (despacho no tiene editor) |
+
+## 🔴 PENSAMOS DISTINTO (hoy vs spec)
+
+| Hoy | La spec dice |
+|---|---|
+| Onboard P1 con TRES puertas y "Creá tu grupo / cadetería" como **tipo de alta**; el creador nace rol `encargado` | El grupo NO es tipo de cuenta: es un **modo de trabajo** que un **cadete** crea desde su cuenta; el creador es cadete + admin (puede haber varios admins) |
+| "Soy cadete" en onboard = **lead** (`interested_couriers`, "te avisamos") — dead-end | "Soy cadete" es una puerta REAL de alta (cuenta operativa del cadete solo) |
+| Login multi-tenant elige **solo**: app prefiere 7Tres7 (`LOGIN_PREFER_BIZ`), despacho prefiere `courier_group` (21-jul) | **Chooser**: el usuario elige a cuál entra. Ambas preferencias = **PARCHE TEMPORAL** anotado (→ chooser Etapa E) |
+| `insert_merchant` setea trial **14 días** | Trial **60 días** (ya estaba anotado como brecha en el plan; ahora es decisión de spec) |
+| Onboarding negocio: 4 pantallas con decisiones abiertas; sin rubro, sin precio base sugerido, sin preview de cierre, sin pantalla "así te queda" | Mínimo de 3 pantallas + decisiones finas con default preseleccionado + preview cierre + "así te queda". (La maquinaria de datos coincide; el FLUJO es el que difiere) |
+| Zonas con **centro fijo del tenant** | Cadete solo: círculos sugeridos desde el **negocio de ORIGEN de cada pedido** (cobro por origen móvil, Modelo A). El intake ya lleva `origin` por pedido; la zonificación desde origen no existe |
+| Membresía del grupo = fila `staff` permanente (`is_active`) | Participación **POR TURNO** sobre un roster persistente de disponibles |
