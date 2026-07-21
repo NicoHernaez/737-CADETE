@@ -223,6 +223,35 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 21 jul 2026 (tarde 3) — ENLACES CORTOS con nombre + página de intake que invita (v134-v135)
+
+**Dale de Nico al diseño completo (alias = credencial de solo-carga; superior a traducir la key). E2E prod + residuo cero.**
+
+- **Mig 116 APLICADA (3 partes):** tabla `intake_aliases` (slug PK → `integration_id`; N alias
+  activos por integración = período de gracia en renombres; rotación de key inmune; nombres
+  reservados + formato por CHECK; RLS cerrada) · `resolve_intake_alias` (público mínimo: SOLO
+  `display_name`) · `fn_generar_intake_alias` (colisiones nunca-error: base → -1..-9 → hash) ·
+  `business_config.referred_by_business_id` (atribución) · `insert_cadete_solo` v2 (genera alias,
+  devuelve `intake_alias`, acepta `ref_slug`) · `insert_merchant` v5 (`ref_slug`).
+- **Edge `merchant-intake` v3 DEPLOYADO:** acepta `intake_slug` como alternativa a la api_key —
+  misma capacidad exacta (crear pedido / list_origins), la key hasheada nunca viaja. Repo y deploy
+  verificados sincronizados antes de pisar (lección Vespa).
+- **Routing (2 lecciones de Vercel cazadas con rewrites de control):** (1) el patrón `{1,58}` de
+  path-to-regexp NO matchea → regex simple en el source, la validación fina vive en el CHECK de la
+  DB; (2) con `cleanUrls`, el destination de un rewrite debe ir SIN `.html` (la URL interna con
+  extensión no resuelve). Y el `?c=` del rewrite es SERVER-SIDE → el form deriva el slug del
+  pathname (bonus: la URL visible queda solo el nombre).
+- **Página del intake:** header sobrio "{Nombre} usa Cadete OK" (vía resolver) + invitación suave
+  bajo el form y en el éxito → `/onboard?ref=<slug>`. Principio registrado en la spec: **"el link
+  del cadete es SU herramienta primero, nuestra puerta después"**. CS4 del alta cadete muestra el
+  LINK CORTO como protagonista (key larga = fallback si el alias no se generó).
+- **E2E prod completo:** alta ZZTEST → alias `envio-para-zztest-manuel` → `app.cadeteok.com/<alias>`
+  200 con header con nombre → pedido real enviado por el alias → cayó en el tenant correcto,
+  `confirmed`, **0 print_jobs** → atribución verificada (alta con `ref_slug` → `referred_by` correcto,
+  rollback) → limpieza total (2 tenants, 0 alias, 0 pedidos ZZTEST). `/despacho` y `/onboard` intactos.
+- **Deuda nueva:** negocios y grupos adoptan el alias después (mismo molde, hoy solo cadete solo) ·
+  email-capture sentinel sigue pendiente.
+
 ### Jornada 21 jul 2026 (tarde 2) — BLOQUE B: onboarding negocio 3 pantallas + "Crear grupo" del cadete (v132-v133)
 
 **B1 y B2 EJECUTADOS con dale de Nico (ajustes B1-1 email opcional + B1-2 cascada). E2E browser en prod + residuo cero en ambos.**

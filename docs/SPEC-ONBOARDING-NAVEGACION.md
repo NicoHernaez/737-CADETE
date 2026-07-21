@@ -50,6 +50,19 @@
 - **Zonas / cobro:** círculos **sugeridos desde el negocio de ORIGEN del pedido** (cobro
   por origen móvil — Modelo A decidido de facto); luego puede definir su propia manera.
 
+### Enlace corto con nombre + página que invita (Nico, 21-jul)
+
+- El enlace de intake es **CON NOMBRE** (`app.cadeteok.com/envio-para-manuel`) — la key
+  larga asusta; el nombre invita. El slug es la puerta con nombre; por atrás es una
+  **credencial de solo-carga** que apunta a la integración (la key hasheada nunca se expone;
+  rotación de key e historial de renombres con período de gracia soportados por diseño).
+- La página del intake lleva **header sobrio** ("{Nombre} usa Cadete OK") e **invitación
+  suave** al negocio que la abre (bajo el form y en el éxito): *"¿Tenés tu propio delivery?
+  Organizá tus envíos gratis 60 días"* — sin pop-ups, sin datos. La atribución del alta se
+  guarda (`referred_by`), sin programa de referidos todavía.
+- **PRINCIPIO: "el link del cadete es SU herramienta primero, nuestra puerta después"** —
+  la invitación jamás degrada la experiencia de carga. Convivencia, no venta agresiva.
+
 ## 4-bis. ALTA DEL CADETE SOLO — el alta ES la venta (ajustes de Nico, 21-jul)
 
 **Espíritu:** cada pantalla del alta le muestra al cadete una **PÉRDIDA DE TIEMPO que ya
