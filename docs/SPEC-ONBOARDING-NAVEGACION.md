@@ -50,6 +50,43 @@
 - **Zonas / cobro:** círculos **sugeridos desde el negocio de ORIGEN del pedido** (cobro
   por origen móvil — Modelo A decidido de facto); luego puede definir su propia manera.
 
+## 4-bis. ALTA DEL CADETE SOLO — el alta ES la venta (ajustes de Nico, 21-jul)
+
+**Espíritu:** cada pantalla del alta le muestra al cadete una **PÉRDIDA DE TIEMPO que ya
+sufre** y cómo la app se la saca. **El alta vende mientras configura.** Palabras de calle,
+cero jerga. Recorrido dolores→soluciones, 4 pantallas, todas confirmá-o-seguí:
+
+1. **Existir** (30 seg): teléfono + nombre + PIN **opcional-recomendado** (ver §PIN).
+2. **"Así cobrás":** zonas/anillos con precios base YA cargados (defaults sugeridos).
+   Explicación en una línea, palabras de calle: los envíos se cobran según la distancia
+   **DESDE DONDE TE PIDEN el envío** (origen del pedido, no un local fijo). En esa MISMA
+   pantalla modifica precio base + arrastra anillos (**precios y anillos juntos, nunca en
+   pantallas separadas**). Puede seguir de largo sin tocar nada y editar después desde su
+   tab Precios/Zonas — **misma pantalla reusada como tab: un solo componente, dos entradas**.
+   - *Nota honesta:* hoy la pantalla configura base+anillos del cadete (reales, se usan);
+     el **MOTOR de cálculo por origen móvil pedido-a-pedido es la obra aparte ya anotada
+     (Modelo A)**. La pantalla ya habla ese idioma para no reeducarlo después.
+3. **"Así cerrás el día":** PREVIEW del cierre de turno con datos de EJEMPLO — división
+   por forma de pago (efectivo/MP/transferencia) y balance "Cuadrado / estamos a mano".
+   Reusar la pantalla real del cierre en modo demo (no construir cierre nuevo). Una línea:
+   *"al final del turno la app te hace las cuentas — se acabó el 'cuánto te debo' a las 2 AM"*.
+4. **"Así te llegan los pedidos":** SU enlace de intake (auto-provisionado) con copy simple
+   (*"mandáselo una vez al negocio y cada pedido te llega armado"*) + copiar/compartir por
+   WhatsApp. Mencionar (sin construir) que también podrá pegar el texto del pedido y la app
+   lo lee — la boca 1 es obra aparte (§4).
+
+Estructural: el alta crea tenant propio (`independent_courier`) + su fila `staff` como dueño.
+
+## PRINCIPIO PIN — "el PIN aparece cuando aparece la responsabilidad sobre otros" (Nico, 21-jul)
+
+- **Cadete común** (empleado / miembro de grupo): **SIN PIN** — entra con teléfono solo.
+- **Negocio y admin de grupo:** PIN **OBLIGATORIO** (ven plata y config de otros — no se
+  reabre el agujero cerrado en v126).
+- **Cadete solo** (dueño de su tenant): PIN **OPCIONAL con invitación** en el alta —
+  "¿Querés proteger tu cuenta con un PIN? (recomendado)", salteable.
+- **REGLA DE ESCALADA:** si más adelante suma cadetes o crea un grupo (pasa a admin), el
+  PIN se vuelve **OBLIGATORIO y se le pide EN ESE momento**, antes de completar esa acción.
+
 ## 5. NAVEGACIÓN CADETE — tabs POR ROL (no fijos)
 
 - **Todos:** Envíos (principal) · Mi Turno/Cierre · Perfil · Historial.

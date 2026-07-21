@@ -204,11 +204,13 @@
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Creá tu grupo →</div>
       </div>
 
-      <div class="card opt-card" style="padding:18px" onclick="openCourier()">
+      <!-- A2 (21-jul): "Soy cadete" dejó de ser lead/dead-end — es puerta REAL de alta
+           (spec SPEC-ONBOARDING-NAVEGACION §1). El modal de lead quedó jubilado. -->
+      <div class="card opt-card" style="padding:18px" onclick="csStart()">
         <div style="font-size:30px">🛵</div>
-        <div style="font-weight:700; font-size:16px; margin-top:6px">Cadete independiente</div>
-        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Hago repartos por mi cuenta y me quiero anotar.</div>
-        <div style="color:#737373; font-weight:600; font-size:13px; margin-top:10px">Anotarme en la lista →</div>
+        <div style="font-weight:700; font-size:16px; margin-top:6px">Soy cadete</div>
+        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Hago repartos por mi cuenta. Pedidos armados, cuentas claras, sin planillas.</div>
+        <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Crear mi cuenta →</div>
       </div>
     </section>
 
@@ -286,6 +288,94 @@
       <p style="color:#a3a3a3; font-size:14px; margin:0 0 20px">Quedó configurado. Entrás al panel con tu <b>teléfono + el PIN que elegiste</b>.</p>
       <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu local</div><div id="done-name" style="font-weight:700; font-size:16px"></div><div id="done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
       <div id="done-intake" class="card" style="padding:16px; text-align:left; margin-top:12px; display:none"></div>
+    </section>
+
+    <!-- ════════ CADETE SOLO (A2, 21-jul) — el alta VENDE mientras configura ════════
+         Espíritu (spec §4-bis): cada pantalla muestra una pérdida de tiempo que el
+         cadete ya sufre y cómo la app se la saca. Palabras de calle, cero jerga. -->
+
+    <!-- CS1 · Existir (30 seg) -->
+    <section id="cs1" style="display:none">
+      <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:130px;height:auto;border-radius:1.25rem;margin:4px auto 8px;display:block">
+      <h2 style="font-size:21px; font-weight:800; text-align:center; margin:0 0 4px">Tu app de repartos</h2>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 18px">30 segundos y ya existís. Después te mostramos cómo te saca laburo de encima.</p>
+      <div class="card" style="padding:16px; margin-bottom:12px">
+        <div style="margin-bottom:12px"><div class="lbl">Tu nombre *</div><input id="cs-name" class="inp" placeholder="Ej: Juan" autocomplete="off"></div>
+        <div><div class="lbl">Tu teléfono *</div><input id="cs-phone" class="inp" inputmode="tel" placeholder="2302..." autocomplete="off"></div>
+      </div>
+      <!-- PIN OPCIONAL-recomendado: "el PIN aparece cuando aparece la responsabilidad
+           sobre otros" — si después suma cadetes o crea grupo, ahí se vuelve obligatorio. -->
+      <div class="card" style="padding:16px; margin-bottom:12px">
+        <div class="lbl">¿Querés proteger tu cuenta con un PIN? (recomendado)</div>
+        <input id="cs-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="4 a 6 dígitos — o dejalo vacío" autocomplete="new-password">
+        <div style="font-size:12px; color:#a3a3a3; margin-top:6px">Podés saltearlo y entrar solo con tu teléfono. Si más adelante sumás gente, ahí sí te vamos a pedir uno.</div>
+      </div>
+      <div id="cs1-hint" style="font-size:12px; color:#f87171; margin-bottom:10px"></div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="csBackToStart()">Atrás</button>
+        <button class="btn-primary" onclick="csGo2()">Seguir</button>
+      </div>
+    </section>
+
+    <!-- CS2 · Así cobrás (zonas + precios JUNTOS, confirmá-o-seguí; misma pieza que será el tab Precios/Zonas) -->
+    <section id="cs2" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así cobrás</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Los envíos se cobran según la distancia <b>desde donde te piden el envío</b> — no desde un local fijo. Esto ya viene cargado: seguí de largo o ajustalo acá mismo.</p>
+      <div class="card" style="padding:14px 16px; margin-bottom:12px">
+        <div class="lbl">Tu precio base por envío</div>
+        <div style="display:flex; align-items:center; gap:8px">
+          <span style="font-size:16px; color:#a3a3a3">$</span>
+          <input id="cs-fee" class="inp" inputmode="numeric" value="3500" style="max-width:140px">
+        </div>
+        <div style="font-size:12px; color:#a3a3a3; margin-top:6px">Es tu mínimo. Los anillos del mapa le suman extra cuando el viaje es más largo.</div>
+      </div>
+      <div id="cs-map" style="height:240px; border-radius:12px; margin-bottom:12px"></div>
+      <div id="cs-zones-list" class="card" style="padding:6px 14px; margin-bottom:10px"></div>
+      <button class="btn-ghost" style="margin-bottom:10px" onclick="resetCsZones()">↺ Volver a los valores sugeridos</button>
+      <p style="font-size:12px; color:#737373; margin:0 0 12px">Después vive en tu pestaña <b>Precios/Zonas</b> — lo cambiás cuando quieras.</p>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow(1)">Atrás</button>
+        <button class="btn-primary" onclick="csShow(3)">Me cierra, seguir</button>
+      </div>
+    </section>
+
+    <!-- CS3 · Así cerrás el día (preview del cierre con datos de EJEMPLO — la pantalla real, modo demo) -->
+    <section id="cs3" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así cerrás el día</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Al final del turno la app te hace las cuentas — se acabó el "¿cuánto te debo?" a las 2 de la mañana.</p>
+      <div class="card" style="padding:16px; margin-bottom:12px; position:relative">
+        <span style="position:absolute; top:10px; right:12px; font-size:10px; font-weight:700; letter-spacing:.06em; color:#fbbf24; border:1px solid rgba(245,158,11,.5); border-radius:999px; padding:2px 8px">EJEMPLO</span>
+        <div style="font-weight:800; font-size:15px; margin-bottom:10px">Cierre de turno · noche</div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🛵 Entregas</span><b>9</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>💵 Efectivo</span><b>$54.000</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>📱 MercadoPago</span><b>$27.000</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🏦 Transferencia</span><b>$9.000</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:15px; padding:10px 0 2px"><span style="font-weight:700">Balance</span><b style="color:#34d399">🟰 Cuadrado — estamos a mano</b></div>
+      </div>
+      <div id="cs3-hint" style="font-size:12px; color:#f87171; margin-bottom:10px"></div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow(2)">Atrás</button>
+        <button class="btn-primary" id="cs3-crear" onclick="csCreate()">Crear mi cuenta</button>
+      </div>
+    </section>
+
+    <!-- CS4 · Así te llegan los pedidos (su enlace de intake, ya provisionado) -->
+    <section id="cs4" style="display:none; text-align:center; padding-top:16px">
+      <div style="font-size:52px">🎉</div>
+      <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Ya tenés tu app!</h2>
+      <p style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Una cosa más — así te llegan los pedidos:</p>
+      <div id="cs-intake-card" class="card" style="padding:16px; text-align:left; margin-bottom:12px">
+        <div class="lbl" style="color:#f59e0b">Tu enlace para recibir envíos</div>
+        <div style="font-size:13px; color:#a3a3a3; margin:4px 0 8px">Mandáselo <b>una vez</b> al negocio que te pasa envíos y cada pedido te llega armado: dirección, monto, todo. Sin dictados por teléfono.</div>
+        <input id="cs-intake-url" readonly onclick="this.select()" style="width:100%; box-sizing:border-box; background:rgba(255,255,255,.06); border:1px solid rgba(245,158,11,.5); border-radius:8px; padding:8px; color:#fff; font-size:12px">
+        <div style="display:flex; gap:8px; margin-top:8px">
+          <button onclick="navigator.clipboard.writeText(document.getElementById('cs-intake-url').value).then(()=>{this.textContent='✅ Copiado'})" class="btn-primary" style="flex:1">Copiar</button>
+          <a id="cs-intake-wa" target="_blank" rel="noopener" class="btn-primary" style="flex:1; display:block; text-decoration:none; box-sizing:border-box; background:#25D366">💬 WhatsApp</a>
+        </div>
+      </div>
+      <p style="font-size:12px; color:#737373; margin:0 0 14px">Pronto también vas a poder <b>pegar el texto del pedido</b> (WhatsApp) y la app lo lee sola.</p>
+      <a href="/" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; margin-bottom:8px">Entrar a mi app</a>
+      <p id="cs4-login-hint" style="font-size:12px; color:#a3a3a3"></p>
     </section>
   </div>
 </div>
@@ -962,6 +1052,124 @@ function val(id){ return (document.getElementById(id).value || '').trim(); }
 // Mismo hash que hashPin() de index.html (v125): SHA-256 hex del PIN.
 // La RPC login_por_telefono compara contra staff.pin_hash — deben coincidir byte a byte.
 async function sha256Hex(s){ const d=new TextEncoder().encode(String(s)); const b=await crypto.subtle.digest('SHA-256',d); return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
+
+// ════ CADETE SOLO (A2, 21-jul) — 4 pantallas, todas confirmá-o-seguí ════
+// RPC insert_cadete_solo (mig 113): tenant independent_courier + staff dueño rol
+// cadete (PIN opcional — política por rol de login_por_telefono) + zonas + intake-key.
+// El centro de los anillos es NOMINAL (GPS o centro de la ciudad): el motor de cobro
+// por origen móvil pedido-a-pedido (Modelo A) es obra aparte — la pantalla ya habla ese idioma.
+const csState = { zones: JSON.parse(JSON.stringify(ZONE_DEFAULTS)), lat:null, lng:null, gpsTried:false, creating:false };
+let csMap, csCircles=[], csHandles=[];
+
+function csShow(n) {
+  [1,2,3,4].forEach(s => { const el=document.getElementById('p'+s); if (el) el.style.display='none'; });
+  document.getElementById('done').style.display='none';
+  [1,2,3,4].forEach(s => document.getElementById('cs'+s).style.display = (s===n?'block':'none'));
+  document.getElementById('steps').style.display='none';
+  window.scrollTo(0,0);
+  if (n===2) setTimeout(initCsMap, 60);
+}
+function csStart(){ csShow(1); }
+function csBackToStart(){
+  [1,2,3,4].forEach(s => document.getElementById('cs'+s).style.display='none');
+  document.getElementById('steps').style.display='flex';
+  goStep(1);
+}
+function csHint(id,t){ document.getElementById(id).textContent = t; }
+
+function csGo2(){
+  const name=val('cs-name'), digits=(val('cs-phone')||'').replace(/\D/g,''), pin=val('cs-pin');
+  if(!name) return csHint('cs1-hint','Poné tu nombre.');
+  if(digits.length<8) return csHint('cs1-hint','Teléfono inválido (8+ dígitos).');
+  if(pin && !/^\d{4,6}$/.test(pin)) return csHint('cs1-hint','El PIN es de 4 a 6 dígitos (o dejalo vacío).');
+  csHint('cs1-hint','');
+  csShow(2);
+  // GPS silencioso para centrar los anillos donde está él; si no comparte, centro de la ciudad.
+  if (!csState.gpsTried && navigator.geolocation) {
+    csState.gpsTried = true;
+    navigator.geolocation.getCurrentPosition(pos => {
+      csState.lat = pos.coords.latitude; csState.lng = pos.coords.longitude;
+      initCsMap();
+    }, ()=>{}, { timeout:6000 });
+  }
+}
+function csCenter(){ return (csState.lat && csState.lng) ? [csState.lat, csState.lng] : GP_CENTER; }
+function initCsMap() {
+  const c = csCenter();
+  if (csMap) { csMap.remove(); csMap=null; }
+  csCircles=[]; csHandles=[];
+  csMap = L.map('cs-map', { zoomControl:true }).setView(c, 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(csMap);
+  L.marker(c).addTo(csMap).bindTooltip('Vos', {permanent:false});
+  csState.zones.forEach((z, i) => {
+    const circle = L.circle(c, { radius:z.radius, color:z.color, weight:2, fillOpacity:0.06 }).addTo(csMap);
+    const hIcon = L.divIcon({ className:'radius-handle', iconSize:[18,18] });
+    const handle = L.marker(eastPoint(c, z.radius), { draggable:true, icon:hIcon, zIndexOffset:1000+i }).addTo(csMap);
+    handle.on('drag', () => {
+      let rad = csMap.distance(c, handle.getLatLng());
+      rad = Math.max(200, Math.min(8000, Math.round(rad/50)*50));
+      z.radius = rad; circle.setRadius(rad);
+      handle.setLatLng(eastPoint(c, rad));
+      renderCsZones();
+    });
+    csCircles.push(circle); csHandles.push(handle);
+  });
+  renderCsZones();
+  setTimeout(() => { csMap.invalidateSize(); csMap.fitBounds(csCircles[csCircles.length-1].getBounds().pad(0.15)); }, 80);
+}
+function renderCsZones() {
+  document.getElementById('cs-zones-list').innerHTML = csState.zones.map((z,i) => `
+    <div class="zrow">
+      <span style="width:11px;height:11px;border-radius:50%;background:${z.color};flex:0 0 auto"></span>
+      <span style="flex:1;font-size:13px">${z.name}</span>
+      <span style="font-size:12px;color:#737373;min-width:62px;text-align:right">${z.radius} m</span>
+      <span style="font-size:12px;color:#a3a3a3">+$</span>
+      <input type="number" value="${z.surcharge}" onchange="csState.zones[${i}].surcharge=parseInt(this.value)||0"
+        style="width:66px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:6px;color:#fff;font-size:13px;text-align:right">
+    </div>`).join('');
+}
+function resetCsZones(){ csState.zones = JSON.parse(JSON.stringify(ZONE_DEFAULTS)); initCsMap(); }
+
+async function csCreate() {
+  if (csState.creating) return;
+  const btn = document.getElementById('cs3-crear');
+  csState.creating = true; btn.disabled = true; btn.textContent = 'Creando tu cuenta...';
+  csHint('cs3-hint','');
+  try {
+    const pin = val('cs-pin');
+    const c = csCenter();
+    const payload = {
+      name: val('cs-name'), phone: val('cs-phone'),
+      lat: c[0], lng: c[1],
+      base_fee: parseInt(val('cs-fee'),10) || 3500,
+      zones: csState.zones.map((z,i)=>({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
+    };
+    if (pin) payload.pin_hash = await sha256Hex(pin);
+    const { data, error } = await db.rpc('insert_cadete_solo', { payload });
+    if (error) throw error;
+    if (!data || !data.ok) {
+      if (data && data.error === 'ya_tenes_cuenta') { csHint('cs3-hint','Ese teléfono ya tiene cuenta de cadete. Entrá directo desde la app con tu teléfono.'); return; }
+      throw new Error((data && data.error) || 'error');
+    }
+    // CS4: SU enlace de intake (misma pieza que el despacho del grupo, mig 109) — se muestra UNA vez.
+    if (data.intake_key) {
+      const intakeUrl = 'https://app.cadeteok.com/intake-form?comercio=' + encodeURIComponent(data.intake_key) + '&nombre=' + encodeURIComponent(payload.name);
+      document.getElementById('cs-intake-url').value = intakeUrl;
+      document.getElementById('cs-intake-wa').href = 'https://wa.me/?text=' + encodeURIComponent('¡Hola! Para mandarme envíos usá este enlace (lo cargás una vez y queda): ' + intakeUrl);
+    } else {
+      document.getElementById('cs-intake-card').style.display='none';
+    }
+    document.getElementById('cs4-login-hint').textContent = pin
+      ? 'Entrás con tu teléfono y el PIN que elegiste.'
+      : 'Entrás con tu teléfono, directo. Podés sumar un PIN cuando quieras.';
+    csShow(4);
+  } catch(e) {
+    console.error('[cadete-solo]', e);
+    csHint('cs3-hint','No se pudo crear. Revisá los datos y probá de nuevo.');
+  } finally {
+    csState.creating = false; btn.disabled = false; btn.textContent = 'Crear mi cuenta';
+  }
+}
 
 // ── Google Places opcional (browser key) ──
 function initPlaces() {
