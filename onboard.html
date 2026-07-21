@@ -197,14 +197,6 @@
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Empezar →</div>
       </div>
 
-      <!-- Paso 3 camino grupo (16-jul): cadetería = tenant courier_group; quien la crea es el ORGANIZADOR -->
-      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goGroup()">
-        <div style="font-size:30px">🛵🛵</div>
-        <div style="font-weight:700; font-size:16px; margin-top:6px">Grupo de cadetes / cadetería</div>
-        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Somos varios cadetes y repartimos para uno o más negocios. El que crea el grupo queda como organizador.</div>
-        <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Creá tu grupo →</div>
-      </div>
-
       <!-- A2 (21-jul): "Soy cadete" dejó de ser lead/dead-end — es puerta REAL de alta
            (spec SPEC-ONBOARDING-NAVEGACION §1). El modal de lead quedó jubilado. -->
       <div class="card opt-card" style="padding:18px" onclick="csStart()">
@@ -213,6 +205,11 @@
         <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Hago repartos por mi cuenta. Pedidos armados, cuentas claras, sin planillas.</div>
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Crear mi cuenta →</div>
       </div>
+
+      <!-- B2 (21-jul): el GRUPO ya NO es un tipo de cuenta (spec §1/§2) — lo crea un
+           cadete logueado desde su app ("Crear grupo", con PIN por escalada). La puerta
+           vieja goGroup() y el flujo p2-p4 quedan DORMIDOS (sin referencia) → limpieza aparte. -->
+      <p style="text-align:center; color:#737373; font-size:12px; margin-top:14px">¿Grupo de cadetes? El grupo se crea desde la cuenta del cadete: entrá a tu app → <b>Crear grupo</b>.</p>
     </section>
 
     <!-- ════ P2 ════ -->

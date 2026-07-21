@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-21-onboard-b1-v132">
+    <meta name="build-id" content="2026-07-21-crear-grupo-v133">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -787,11 +787,46 @@
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
+        <!-- B2 (21-jul): "Crear grupo" = acción del cadete (spec §2). Interino acá hasta
+             que exista el tab Perfil. Solo visible para rol cadete (lo togglea enterHome). -->
+        <button id="btn-crear-grupo" onclick="openGrupoModal()" class="hidden text-xs text-violet-300/80 hover:text-violet-200 px-3 py-1.5 rounded-lg bg-violet-500/10 mb-2 mr-1">👥 Crear grupo</button>
         <!-- Plus Fase 2: declarar extra (mismo patrón discreto que el botón de feedback v94) -->
         <button onclick="openPlusModal()" class="text-xs text-sky-300/80 hover:text-sky-200 px-3 py-1.5 rounded-lg bg-sky-500/10 mb-2 mr-1">➕ Extra</button>
         <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
         <div>Cadete OK · deploy 7Tres7</div>
     </footer>
+
+    <!-- B2 (21-jul): modal Crear grupo — la RPC autentica por teléfono+PIN; escalada de
+         PIN si el cadete no tiene (spec: "el PIN aparece cuando aparece la responsabilidad"). -->
+    <div id="modal-grupo" class="modal-backdrop hidden">
+        <div class="glass-card max-w-md w-full p-5 space-y-3" style="max-height:90vh;overflow-y:auto">
+            <div class="flex items-start justify-between">
+                <h3 class="text-lg font-bold">👥 Creá tu grupo</h3>
+                <button onclick="closeGrupoModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            </div>
+            <div id="grupo-paso-form" class="space-y-3">
+                <p class="text-xs text-slate-400">Armá tu cadetería: vos quedás como <b>administrador</b>, sumás cadetes por teléfono y manejás todo desde el panel de despacho. El grupo arranca con <b>tus precios</b>.</p>
+                <div>
+                    <label class="text-xs uppercase tracking-wider text-slate-500" for="grupo-nombre">Nombre del grupo</label>
+                    <input id="grupo-nombre" class="w-full mt-1 px-3 py-2.5 rounded-lg bg-slate-800/60 border border-white/10 text-sm" placeholder="Ej: Cadetes del Centro" autocomplete="off">
+                </div>
+                <div id="grupo-pin-wrap" class="hidden">
+                    <label id="grupo-pin-label" class="text-xs uppercase tracking-wider text-slate-500" for="grupo-pin">Tu PIN</label>
+                    <input id="grupo-pin" type="password" inputmode="numeric" maxlength="6" class="w-full mt-1 px-3 py-2.5 rounded-lg bg-slate-800/60 border border-white/10 text-sm" placeholder="4 a 6 dígitos">
+                    <p id="grupo-pin-nota" class="text-[11px] text-slate-500 mt-1"></p>
+                </div>
+                <p id="grupo-hint" class="text-xs text-red-400"></p>
+                <button id="grupo-crear-btn" onclick="submitCrearGrupo()" class="w-full py-3 rounded-lg font-semibold bg-violet-600 hover:bg-violet-500 text-white">Crear grupo</button>
+            </div>
+            <div id="grupo-paso-exito" class="hidden space-y-3">
+                <p class="text-sm text-emerald-300 font-semibold">🎉 ¡Grupo creado! Vos sos el administrador.</p>
+                <p class="text-xs text-amber-300">⚠️ Guardá este link — se muestra UNA sola vez. Es tu panel de despacho (cargar pedidos, asignar cadetes, ver la flota).</p>
+                <input id="grupo-link" readonly onclick="this.select()" class="w-full px-3 py-2 rounded-lg bg-slate-800/60 border border-amber-500/50 text-xs">
+                <button onclick="navigator.clipboard.writeText(document.getElementById('grupo-link').value).then(()=>{this.textContent='✅ Copiado'})" class="w-full py-2.5 rounded-lg font-semibold bg-slate-700/60 text-slate-200">Copiar link</button>
+                <p class="text-[11px] text-slate-500">Entrás al despacho con tu teléfono + tu PIN. Ahí sumás cadetes por teléfono.</p>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Modal de cierre de turno exitoso (Brand: mascot-helmet con thumbs up).
@@ -1858,6 +1893,8 @@ function _showEmailCapture() {
 // ─── Home / orders ───────────────────────────────────────────
 async function enterHome() {
     const s = state.session;
+    // B2 (21-jul): "Crear grupo" solo para rol cadete (el encargado no lo necesita acá).
+    document.getElementById('btn-crear-grupo')?.classList.toggle('hidden', (s.role || '').toLowerCase() !== 'cadete');
     // Sprint 6.1: email-capture forzado para encargados sin email (necesario para recovery de PIN).
     // Bloquea el acceso al panel hasta cargar el email; al guardar, re-llama enterHome.
     if (['encargado', 'encargada'].includes((s.role || '').toLowerCase()) && !s._emailOk) {
@@ -4651,6 +4688,72 @@ async function submitFeedback() {
 // balance del cierre es Fase 3 — acá NADA toca la fórmula de renderSettlement.
 let _plusTipo = null;
 let _plusInfoCache = { at: 0, total: 0, count: 0 };
+
+// ── B2 (21-jul): Crear grupo desde la cuenta del cadete (spec §2, RPC mig 115) ──
+// Dos fases con la MISMA RPC: el primer intento va sin PIN y la respuesta dice qué
+// falta ('pin_requerido' = elegir uno / 'pin_incorrecto' = confirmar el existente).
+let _grupoPinMode = null; // null | 'existing' | 'new'
+function openGrupoModal() {
+    if (!state.session?.id) return;
+    _grupoPinMode = null;
+    document.getElementById('grupo-nombre').value = '';
+    document.getElementById('grupo-pin').value = '';
+    document.getElementById('grupo-pin-wrap').classList.add('hidden');
+    document.getElementById('grupo-hint').textContent = '';
+    document.getElementById('grupo-paso-form').classList.remove('hidden');
+    document.getElementById('grupo-paso-exito').classList.add('hidden');
+    const btn = document.getElementById('grupo-crear-btn'); btn.disabled = false; btn.textContent = 'Crear grupo';
+    document.getElementById('modal-grupo').classList.remove('hidden');
+}
+function closeGrupoModal() { document.getElementById('modal-grupo').classList.add('hidden'); }
+async function submitCrearGrupo() {
+    const hint = document.getElementById('grupo-hint');
+    hint.textContent = '';
+    const nombre = (document.getElementById('grupo-nombre').value || '').trim();
+    if (!nombre) { hint.textContent = 'Poné el nombre del grupo.'; return; }
+    const pin = (document.getElementById('grupo-pin').value || '').trim();
+    if (_grupoPinMode && !/^\d{4,6}$/.test(pin)) { hint.textContent = 'El PIN es de 4 a 6 dígitos.'; return; }
+    const btn = document.getElementById('grupo-crear-btn');
+    btn.disabled = true; btn.textContent = 'Creando…';
+    try {
+        const payload = { phone: state.session.phone, group_name: nombre };
+        if (_grupoPinMode === 'existing') payload.pin_hash = await hashPin(pin);
+        if (_grupoPinMode === 'new') payload.new_pin_hash = await hashPin(pin);
+        const { data, error } = await db.rpc('crear_grupo_desde_cadete', { payload });
+        if (error) throw error;
+        if (!data?.ok) {
+            const pinWrap = document.getElementById('grupo-pin-wrap');
+            if (data?.error === 'pin_requerido') {
+                _grupoPinMode = 'new'; pinWrap.classList.remove('hidden');
+                document.getElementById('grupo-pin-label').textContent = 'Elegí tu PIN de administrador';
+                document.getElementById('grupo-pin-nota').textContent = 'Manejar un grupo pide PIN. Elegilo acá (4 a 6 dígitos) — de ahora en más también entrás con él.';
+                document.getElementById('grupo-pin').focus();
+                return;
+            }
+            if (data?.error === 'pin_incorrecto') {
+                if (_grupoPinMode !== 'existing') {
+                    _grupoPinMode = 'existing'; pinWrap.classList.remove('hidden');
+                    document.getElementById('grupo-pin-label').textContent = 'Tu PIN';
+                    document.getElementById('grupo-pin-nota').textContent = 'Confirmá con el PIN de tu cuenta.';
+                    document.getElementById('grupo-pin').focus();
+                } else hint.textContent = 'PIN incorrecto.';
+                return;
+            }
+            if (data?.error === 'ya_tenes_grupo') { hint.textContent = 'Ya creaste un grupo con este teléfono.'; return; }
+            if (data?.error === 'rate_limited') { hint.textContent = 'Demasiados intentos. Esperá un minuto.'; return; }
+            throw new Error(data?.error || 'error');
+        }
+        const url = 'https://app.cadeteok.com/despacho' + (data.intake_key ? ('?intake_key=' + encodeURIComponent(data.intake_key)) : '');
+        document.getElementById('grupo-link').value = url;
+        document.getElementById('grupo-paso-form').classList.add('hidden');
+        document.getElementById('grupo-paso-exito').classList.remove('hidden');
+    } catch (e) {
+        console.error('[grupo]', e);
+        hint.textContent = 'No se pudo crear. Probá de nuevo.';
+    } finally {
+        btn.disabled = false; btn.textContent = 'Crear grupo';
+    }
+}
 
 function openPlusModal() {
     if (!state.session?.id) return;
