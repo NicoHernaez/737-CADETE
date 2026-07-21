@@ -258,7 +258,14 @@
       <!-- Marca v2: casco 3D (mismo asset que el modal "¡Turno cerrado!" y el paso 0 del wizard) -->
       <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:110px;height:110px;object-fit:cover;border-radius:50%;margin:4px auto 6px;display:block">
       <h2 style="font-size:21px; font-weight:800; text-align:center; margin:0 0 4px">¡Casi listo!</h2>
-      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 20px">Sumá tu primer cadete ahora (opcional, lo podés hacer después).</p>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 20px">Elegí tu PIN de acceso y, si querés, sumá tu primer cadete.</p>
+      <!-- PIN del organizador (21-jul): el login (app y despacho) exige PIN a encargados/as
+           (RPC login_por_telefono, mig 108). Sin esto, el dueño nacía bloqueado. -->
+      <div class="card" style="padding:16px; margin-bottom:14px">
+        <div class="lbl">Tu PIN de acceso al panel *</div>
+        <input id="f-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="4 a 6 dígitos" autocomplete="new-password">
+        <div style="font-size:12px; color:#a3a3a3; margin-top:6px">Entrás con tu teléfono + este PIN. Elegilo fácil de recordar — no se muestra de nuevo.</div>
+      </div>
       <div class="card" style="padding:16px; margin-bottom:14px">
         <div style="margin-bottom:12px"><div class="lbl">Nombre del cadete</div><input id="c-name" class="inp" placeholder="Ej: Juan" autocomplete="off"></div>
         <div style="margin-bottom:12px"><div class="lbl">Teléfono</div><input id="c-phone" class="inp" inputmode="tel" placeholder="2302..." autocomplete="off"></div>
@@ -276,7 +283,7 @@
     <section id="done" style="display:none; text-align:center; padding-top:30px">
       <div style="font-size:60px">🎉</div>
       <h2 style="font-size:23px; font-weight:800; margin:10px 0 6px">¡Bienvenido a Cadete OK!</h2>
-      <p style="color:#a3a3a3; font-size:14px; margin:0 0 20px">Tu local quedó configurado. Te contactamos para activar tu cuenta.</p>
+      <p style="color:#a3a3a3; font-size:14px; margin:0 0 20px">Quedó configurado. Entrás al panel con tu <b>teléfono + el PIN que elegiste</b>.</p>
       <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu local</div><div id="done-name" style="font-weight:700; font-size:16px"></div><div id="done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
       <div id="done-intake" class="card" style="padding:16px; text-align:left; margin-top:12px; display:none"></div>
     </section>
@@ -532,10 +539,25 @@
   }
 
   // ── Paso 3: quién sos + prueba de GPS ──────────────────────────────────────
+  // 21-jul (pre-req flip de staff, 107 FLIP 2.6): la lista va por la RPC definer
+  // wizard_equipo_staff (mig 110) — devuelve SOLO id/name/business_id, scopeada por
+  // ?staff_id= (QR por cadete) o ?biz= (QR general; sin él cae al negocio fundador).
+  // Si la RPC no está aplicada aún (o falla), cae al SELECT directo de siempre — ese
+  // camino muere solo el día del flip de staff y este wizard ya no depende de él.
+  function fetchStaffList() {
+    var biz = qs.get('biz') || DEFAULT_BUSINESS_ID;
+    var body = JSON.stringify({ p_staff_id: state.staffId || null, p_business_id: biz });
+    return fetch(SB + '/rest/v1/rpc/wizard_equipo_staff', { method: 'POST', headers: sbHeaders(), body: body })
+      .then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); })
+      .then(function (list) { if (!Array.isArray(list)) throw new Error('rpc bad'); return list; })
+      .catch(function () {
+        return fetch(SB + '/rest/v1/staff?select=id,name,business_id&role=eq.cadete&is_active=eq.true&order=name.asc', { headers: sbHeaders() })
+          .then(function (r) { return r.json(); });
+      });
+  }
   function loadStaff() {
     var sel = $('eq-staff');
-    fetch(SB + '/rest/v1/staff?select=id,name,business_id&role=eq.cadete&is_active=eq.true&order=name.asc', { headers: sbHeaders() })
-      .then(function (r) { return r.json(); })
+    fetchStaffList()
       .then(function (list) {
         if (!Array.isArray(list)) throw new Error('bad');
         state.staffList = list;
@@ -874,13 +896,18 @@ function adaptGroupTexts(isGroup) {
 
 // ── P4 finish → insert_merchant ──
 async function finish() {
-  const btn=document.getElementById('finish-btn'); btn.disabled=true; btn.textContent='Creando...';
+  const btn=document.getElementById('finish-btn');
+  // PIN del organizador (21-jul): obligatorio — el login de encargados/as exige PIN
+  // (RPC login_por_telefono). Se manda el SHA-256 (mismo hashPin de index.html), nunca el PIN.
+  const pin = val('f-pin');
+  if (!/^\d{4,6}$/.test(pin)) { alert('Elegí un PIN numérico de 4 a 6 dígitos para entrar al panel.'); return; }
+  btn.disabled=true; btn.textContent='Creando...';
   const paidby = document.querySelector('input[name="paidby"]:checked').value;
   const payload = {
     business_name: val('f-name'), email: val('f-email'), phone: val('f-phone'),
     cuit: val('f-cuit') || null, address: state.address || val('f-addr'),
     lat: state.lat, lng: state.lng, zone_surcharge_paid_by: paidby,
-    manager: { name: val('f-name'), phone: val('f-phone') },
+    manager: { name: val('f-name'), phone: val('f-phone'), pin_hash: await sha256Hex(pin) },
     zones: state.zones.map((z,i) => ({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
   };
   if (state.operatorType) payload.operator_type = state.operatorType;  // grupo → courier_group
@@ -900,7 +927,7 @@ async function finish() {
       if (el) {
         el.style.display = 'block';
         el.innerHTML = '<div class="lbl" style="color:#f59e0b">⚠️ Guardá este link — se muestra UNA sola vez</div>'
-          + '<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel de despacho</b> (cargar pedidos, asignar cadetes, ver la flota). Entrá con tu teléfono. El link lleva tu clave de intake y el panel la recuerda.</div>'
+          + '<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel de despacho</b> (cargar pedidos, asignar cadetes, ver la flota). Entrá con tu teléfono + tu PIN. El link lleva tu clave de intake y el panel la recuerda.</div>'
           + '<input readonly value="' + despachoUrl + '" onclick="this.select()" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(245,158,11,.5);border-radius:8px;padding:8px;color:#fff;font-size:12px">'
           + '<button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'✅ Copiado\'})" class="btn-primary" style="margin-top:8px;width:100%">Copiar link</button>';
       }
@@ -931,6 +958,10 @@ async function submitCourier() {
 }
 
 function val(id){ return (document.getElementById(id).value || '').trim(); }
+
+// Mismo hash que hashPin() de index.html (v125): SHA-256 hex del PIN.
+// La RPC login_por_telefono compara contra staff.pin_hash — deben coincidir byte a byte.
+async function sha256Hex(s){ const d=new TextEncoder().encode(String(s)); const b=await crypto.subtle.digest('SHA-256',d); return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
 
 // ── Google Places opcional (browser key) ──
 function initPlaces() {

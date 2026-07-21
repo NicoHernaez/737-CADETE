@@ -4185,7 +4185,9 @@
     try { await _loadQrLib(); } catch (_) { window.showToast?.('No se pudo cargar el generador de QR', 'error'); return; }
     // Sin ".html": vercel.json tiene cleanUrls → /onboard.html 308-redirige a /onboard.
     // El QR apunta directo al destino final (cero hops para WebViews viejos).
-    const url = location.origin + '/onboard?equipo=1' + (staffId ? '&staff_id=' + staffId : '');
+    // &biz= (21-jul): scope del tenant para la lista del wizard (RPC wizard_equipo_staff,
+    // mig 110) — el QR general lista SOLO los cadetes de este negocio post-flip de staff.
+    const url = location.origin + '/onboard?equipo=1' + (staffId ? '&staff_id=' + staffId : '') + (_bizId ? '&biz=' + _bizId : '');
     let qr;
     try {
       qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();

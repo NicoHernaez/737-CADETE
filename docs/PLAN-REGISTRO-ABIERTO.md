@@ -59,9 +59,21 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
   el alta en `/onboard` → "Creá tu grupo" y suma a los 8 por teléfono desde `app.cadeteok.com/despacho`
   (+ charla con los 8 = destraba cajón B del rediseño); (2) `docs/REDISENO-DESPACHO-V2.md` cajón A
   (diseño primero); (3) la ventana corta de abajo para flipear `orders`/`staff`.
-- **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo):** fix Online claim
-  (resolver `business_id` antes del INSERT del checkout) + RPC definer para onboard-equipo +
-  login RPC en despacho → recién ahí flipean `orders` y `staff`.
+- **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo) — AVANCE 21-jul:**
+  - **Online claim: EVIDENCIA DE RESUELTO.** Shadow 17→20-jul: **cero** INSERTs `online/orders/sin_claim`
+    con tráfico real (13-25 pedidos web_app/día). El 16-jul eran 9/9 sin claim. Confirmar en el repo
+    Online qué commit lo cerró; para el flip alcanza la evidencia de días limpios.
+  - **Login RPC en despacho: ✅ HECHO 21-jul** (`despacho.html` v1: 2 pasos vía `login_por_telefono`,
+    PIN obligatorio del organizador, preferencia de tenant `courier_group`, SELECT directo a staff RETIRADO del login).
+  - **RPC definer para onboard-equipo: escrita + front cableado con fallback** —
+    `database/110_wizard_equipo_staff_rpc_PROPUESTA.sql` (pendiente dale + apply). El wizard ya
+    llama la RPC y cae al SELECT directo hasta que se aplique.
+  - **PIN del organizador en el alta: ✅ HECHO 21-jul** (`onboard.html`: campo obligatorio en P4 →
+    `manager.pin_hash`; cerraba el agujero de encargados self-service que nacían sin PIN = bloqueados por la RPC).
+  - **Diagnóstico pre-flip de `orders`: propuesta** `database/111_shadow_rol_diagnostico_PROPUESTA.sql`
+    (agrega `rol` al contador shadow → distingue service_role benigno vs anon-que-se-rompe en los
+    40-70 UPDATEs/día sin claim). Aplicar + leer al día siguiente = veredicto flip-ready.
+  → con 110 aplicada + lectura de 111 verde, `orders` y `staff` quedan listas para su ventana de flip.
 - **Camino crítico del grupo (c):** C3 (aislamiento) + fix edición de zonas (`_z2Save` con
   `business_id`) + auto-provisionar intake-key + rol de organizador + agregar-cadete-por-teléfono.
   (Ver inventario §Inventario-c.)
@@ -144,11 +156,12 @@ resolver **antes de flipear `orders`**, no antes.
      fetch de id por slug) + días de shadow limpio. El polling puente SÍ existe (CAD-01, 30s,
      app cadete + Caja). Caja además tiene pestañas viejas sin header (26 UPDATEs el 16-jul) →
      F5 en las 5 PCs antes del flip.
-   - **🔴 `staff` NO FLIPEADA — 2 lectores sin claim que se rompen:** `despacho.html` (login lee
-     staff directo — parcheado con headers 16-jul, pero el login necesita migrar a la RPC como
-     index.html v125) y **`onboard.html?equipo` (línea 528, fetch REST a staff sin claim) = el
-     wizard del KIT-BIRRA** que el grupo necesita ESTA SEMANA. Pre-req: RPC definer para esa
-     lista (o claim en el wizard) + migrar login del despacho. Recién ahí staff flipea.
+   - **🟡 `staff` — los 2 lectores sin claim, RESUELTOS EN CÓDIGO 21-jul:** `despacho.html`
+     migrado a la RPC `login_por_telefono` (2 pasos + PIN, SELECT directo retirado del login) y
+     **`onboard.html?equipo`** cableado a la RPC definer `wizard_equipo_staff` (mig 110 PROPUESTA,
+     falta dale + apply; mientras tanto cae al SELECT directo, que muere solo el día del flip).
+     Pre-req restante para flipear staff: aplicar mig 110 + decidir el retiro del fallback legacy
+     del login de `index.html` (observación del warn desde el 16-jul).
 
 ### FASE 1 — Primera puerta pública: NEGOCIO (a)
 El motor ya existe (`insert_merchant` + wizard `onboard.html`). Relink landing→`onboard` [S] +

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-bthin-2026-07-15-v0">
+<meta name="build-id" content="despacho-bthin-2026-07-21-v1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -39,16 +39,26 @@
 </head>
 <body class="min-h-screen">
 
-  <!-- LOGIN — por teléfono, sin PIN (patrón cadete). Resuelve staff.business_id → scope de TODO. -->
+  <!-- LOGIN — teléfono + PIN vía RPC login_por_telefono (mig 108). El organizador (rol
+       encargado/a) SIEMPRE autentica con PIN; la RPC nunca manda pin_hash al browser.
+       Resuelve staff.business_id → scope de TODO. -->
   <div id="loginScreen" class="max-w-md mx-auto px-4 py-12 space-y-6">
     <div class="flex items-center gap-2 justify-center">
       <div class="w-10 h-10 rounded-lg bg-red-600 grid place-items-center font-black text-white">C</div>
       <div class="font-bold text-lg">Cadete OK · Despacho</div>
     </div>
     <div class="card p-5 space-y-3">
-      <label class="text-sm text-gray-400">Ingresá con tu teléfono</label>
-      <input id="loginPhone" inputmode="tel" class="w-full px-3 py-3 rounded-lg text-base" placeholder="Teléfono (ej. 2302...)">
-      <button id="loginBtn" class="w-full py-3 rounded-xl bg-red-600 text-white font-bold">Entrar</button>
+      <div id="phoneBlock" class="space-y-3">
+        <label class="text-sm text-gray-400">Ingresá con tu teléfono</label>
+        <input id="loginPhone" inputmode="tel" class="w-full px-3 py-3 rounded-lg text-base" placeholder="Teléfono (ej. 2302...)">
+        <button id="loginBtn" class="w-full py-3 rounded-xl bg-red-600 text-white font-bold">Entrar</button>
+      </div>
+      <div id="pinBlock" class="hidden space-y-3">
+        <label class="text-sm text-gray-400">Hola <span id="pinHello" class="text-gray-200 font-semibold">—</span> 👋 · ingresá tu PIN</label>
+        <input id="loginPin" type="password" inputmode="numeric" maxlength="6" class="w-full px-3 py-3 rounded-lg text-base tracking-widest" placeholder="••••">
+        <button id="pinBtn" class="w-full py-3 rounded-xl bg-red-600 text-white font-bold">Confirmar</button>
+        <button id="pinBackBtn" class="w-full py-2 text-xs text-gray-500">← Cambiar teléfono</button>
+      </div>
       <div id="loginErr" class="hidden text-xs text-red-400 text-center"></div>
       <p class="text-[11px] text-gray-600 text-center">Solo ves y operás lo de tu cadetería. Sin acceso a otros comercios.</p>
     </div>
@@ -136,8 +146,8 @@ var SESSION_KEY = 'despacho_session_v0';
 
 // F0-C2 (16-jul): claim de tenant en TODA request (x-app + x-business-id dinámico).
 // Sin esto, el B-thin queda ciego cuando las tablas pasen a RLS enforcing.
-// El login por teléfono sigue leyendo staff directo — migrarlo a login_por_telefono
-// es PRE-REQUISITO del flip de staff (107 FLIP 2.6), igual que en index.html v125.
+// 21-jul: el login YA NO lee staff directo — va por la RPC login_por_telefono (mig 108,
+// security definer). Pre-requisito del flip de staff (107 FLIP 2.6) CUMPLIDO en este archivo.
 var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false },
   global: {
@@ -210,42 +220,107 @@ function payBadge(method, status) {
 }
 
 // ─── LOGIN ───────────────────────────────────────────────────────────────────
-// Resuelve staff por teléfono → business_id. Sin PIN (patrón cadete). El business_id
-// resuelto acá es el ÚNICO scope de toda la app; si falta, no se entra.
+// 21-jul (pre-req flip de staff): login en 2 pasos vía RPC login_por_telefono (mig 108).
+// Paso 1 (sin hash) → la RPC contesta requiere_pin (organizador siempre tiene PIN,
+// política Sprint 6.1). Paso 2 (SHA-256 del PIN, mismo hashPin de index.html) → fila
+// completa. El browser nunca ve pin_hash y la RPC (definer) sobrevive al flip de staff.
+// Gate de rol: el despacho es del ORGANIZADOR (encargado/a); un cadete común rebota.
+var loginState = { phone: null };
+
+async function sha256Hex(s) {
+  var data = new TextEncoder().encode(String(s));
+  var buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+function loginError(msg) {
+  var err = $('loginErr'); err.textContent = msg; err.classList.remove('hidden');
+}
+function organizerRows(rows) {
+  return (rows || []).filter(function (r) {
+    var role = String(r.role || '').toLowerCase();
+    return role === 'encargado' || role === 'encargada';
+  });
+}
+function backToPhone() {
+  $('pinBlock').classList.add('hidden');
+  $('phoneBlock').classList.remove('hidden');
+  $('loginPin').value = '';
+}
+
 async function doLogin(phoneRaw) {
-  var err = $('loginErr'); err.classList.add('hidden');
+  $('loginErr').classList.add('hidden');
   var digits = normalizePhone(phoneRaw);
-  if (digits.length < 8) { err.textContent = 'Ingresá un teléfono válido (8+ dígitos).'; err.classList.remove('hidden'); return; }
+  if (digits.length < 8) { loginError('Ingresá un teléfono válido (8+ dígitos).'); return; }
   var btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Buscando…';
   try {
-    var res = await db.from('staff')
-      .select('id, name, phone, role, is_active, business_id')
-      .in('phone', phoneVariants(digits))
-      .limit(1);
+    var res = await db.rpc('login_por_telefono', { p_phone: digits });
     if (res.error) throw res.error;
-    var staff = res.data && res.data[0];
-    if (!staff) { err.textContent = 'No encontramos ese teléfono. Pedí el alta al admin.'; err.classList.remove('hidden'); return; }
-    if (staff.is_active === false) { err.textContent = 'Tu usuario está desactivado.'; err.classList.remove('hidden'); return; }
-    if (!staff.business_id) { err.textContent = 'Tu usuario no tiene comercio asignado.'; err.classList.remove('hidden'); return; }
-    // Paso 3 (16-jul): el despacho es del ORGANIZADOR (rol encargado/a = quien creó el grupo,
-    // insert_merchant lo da de alta así). Un cadete común usa la app cadete, no este panel.
-    var roleLower = String(staff.role || '').toLowerCase();
-    if (roleLower !== 'encargado' && roleLower !== 'encargada') {
-      err.textContent = 'Solo el organizador del grupo puede entrar al despacho. Vos usá la app de cadetes.';
-      err.classList.remove('hidden'); return;
+    var rows = res.data || [];
+    if (!rows.length) { loginError('No encontramos ese teléfono. Pedí el alta al admin.'); return; }
+    var orgs = organizerRows(rows);
+    if (!orgs.length) { loginError('Solo el organizador del grupo puede entrar al despacho. Vos usá la app de cadetes.'); return; }
+    var activos = orgs.filter(function (r) { return r.login_status !== 'inactivo'; });
+    if (!activos.length) { loginError('Tu usuario está desactivado.'); return; }
+    if (activos.every(function (r) { return r.login_status === 'pin_no_configurado'; })) {
+      loginError('Tu usuario no tiene PIN configurado. Escribí a soporte para activarlo.'); return;
     }
-    // Resolver el nombre del comercio (scopeado por su id).
-    var bc = await db.from('business_config').select('id, business_name, slug').eq('id', staff.business_id).limit(1);
-    var bizName = (bc.data && bc.data[0] && bc.data[0].business_name) || 'Mi cadetería';
-    SESSION = { id: staff.id, name: staff.name, phone: staff.phone, business_id: staff.business_id, business_name: bizName };
-    BIZ = staff.business_id;
-    try { localStorage.setItem(SESSION_KEY, JSON.stringify(SESSION)); } catch (e) {}
-    enterApp();
+    // Organizador activo con PIN → paso 2.
+    loginState.phone = digits;
+    $('pinHello').textContent = activos[0].name || '—';
+    $('phoneBlock').classList.add('hidden');
+    $('pinBlock').classList.remove('hidden');
+    $('loginPin').value = ''; $('loginPin').focus();
   } catch (e) {
-    err.textContent = 'Error de conexión. Reintentá.'; err.classList.remove('hidden');
-    console.error('[login]', e);
+    var msg = String((e && e.message) || '');
+    if (msg.indexOf('demasiados intentos') !== -1) loginError('Demasiados intentos. Esperá un minuto.');
+    else { loginError('Error de conexión. Reintentá.'); console.error('[login]', e); }
   } finally {
     btn.disabled = false; btn.textContent = 'Entrar';
+  }
+}
+
+async function confirmPin() {
+  $('loginErr').classList.add('hidden');
+  var pin = ($('loginPin').value || '').trim();
+  if (pin.length < 4) { loginError('Ingresá tu PIN (4+ dígitos).'); return; }
+  var btn = $('pinBtn'); btn.disabled = true; btn.textContent = 'Verificando…';
+  try {
+    var hash = await sha256Hex(pin);
+    var res = await db.rpc('login_por_telefono', { p_phone: loginState.phone, p_pin_hash: hash });
+    if (res.error) throw res.error;
+    var ok = organizerRows(res.data).filter(function (r) { return r.login_status === 'ok'; });
+    if (!ok.length) {
+      var first = organizerRows(res.data)[0];
+      loginError(first && first.login_status === 'pin_incorrecto' ? 'PIN incorrecto.' : 'No se pudo verificar. Reintentá.');
+      return;
+    }
+    // Multi-tenant (mismo teléfono organizador en 2 negocios): preferir la cadetería
+    // (operator_type courier_group) — este panel es el del grupo. Si no hay, la primera.
+    var ids = ok.map(function (r) { return r.business_id; });
+    var bc = await db.from('business_config').select('id, business_name, slug, operator_type').in('id', ids);
+    var bizRows = bc.data || [];
+    var chosen = null;
+    for (var i = 0; i < ok.length; i++) {
+      var meta = null;
+      for (var j = 0; j < bizRows.length; j++) if (bizRows[j].id === ok[i].business_id) meta = bizRows[j];
+      if (meta && meta.operator_type === 'courier_group') { chosen = { row: ok[i], meta: meta }; break; }
+      if (!chosen) chosen = { row: ok[i], meta: meta };
+    }
+    var row = chosen.row;
+    SESSION = {
+      id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,
+      business_name: (chosen.meta && chosen.meta.business_name) || 'Mi cadetería'
+    };
+    BIZ = row.business_id;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(SESSION)); } catch (e) {}
+    backToPhone();
+    enterApp();
+  } catch (e) {
+    var msg = String((e && e.message) || '');
+    if (msg.indexOf('demasiados intentos') !== -1) loginError('Demasiados intentos. Esperá un minuto.');
+    else { loginError('Error de conexión. Reintentá.'); console.error('[login pin]', e); }
+  } finally {
+    btn.disabled = false; btn.textContent = 'Confirmar';
   }
 }
 
@@ -484,6 +559,9 @@ async function loadPozo() {
 // ─── WIRING ──────────────────────────────────────────────────────────────────
 $('loginBtn').onclick = function () { doLogin($('loginPhone').value); };
 $('loginPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin($('loginPhone').value); });
+$('pinBtn').onclick = confirmPin;
+$('pinBackBtn').onclick = backToPhone;
+$('loginPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') confirmPin(); });
 $('logoutBtn').onclick = logout;
 $('refreshBtn').onclick = function () { loadAll(); };
 

@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-07-04** (detector de pin sospechoso VIVO —mig 91, tab Inteligencia— + "Navegar" del cadete usa el pin corregido a mano; build v109. Antes en el día: quick wins 10x v107 + wizard alta de teléfono v108).
+> Última actualización: **2026-07-21** (ventana corta pre-flip `orders`/`staff`: despacho login por RPC + PIN organizador en el alta + wizard→RPC con fallback + migs 110/111 PROPUESTA; build v126).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -20,7 +20,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v109 (sw.js + meta build-id — 4 jul 2026, detector pin sospechoso + navegar al pin corregido; v107/v108 mismo día: quick wins 10x + wizard dispositivos).
+- **Build actual:** v126 (sw.js + meta build-id — 21 jul 2026, ventana corta pre-flip; v125 = login RPC 16-jul).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -221,6 +221,38 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Sesión 21 jul 2026 — VENTANA CORTA pre-flip `orders`/`staff` (build v126, sin flip)
+
+**Objetivo: dejar `orders` y `staff` listas para su ventana de RLS enforcing. Nada flipeado.**
+Fuente de verdad del estado: `docs/PLAN-REGISTRO-ABIERTO.md` (§PRÓXIMA VENTANA CORTA, actualizado).
+
+- **Lectura de datos vivos que ordenó la sesión:** (a) shadow 17→20-jul SIN INSERTs `online/orders/sin_claim`
+  con Online vendiendo 13-25 pedidos/día → **el blocker del flip de orders (checkout Online sin claim)
+  tiene evidencia de resuelto** (el 16-jul era 9/9; confirmar commit en repo Online). (b) El grupo real
+  AÚN NO fue dado de alta (solo 7Tres7 + sandbox Grupo Pico con 0 staff). (c) `login_attempts` muestra
+  el login RPC en uso real (19/20-jul).
+- **`despacho.html` v1 (`despacho-bthin-2026-07-21-v1`):** login migrado a `login_por_telefono` (mig 108)
+  en 2 pasos con **PIN obligatorio del organizador** (política Sprint 6.1: encargado/a siempre PIN; antes
+  entraba cualquiera con el teléfono = agujero). Multi-tenant: si el mismo teléfono es organizador en 2
+  negocios, prefiere el `courier_group`. El SELECT directo a `staff` quedó RETIRADO del login → pre-req
+  del flip de staff cumplido en este archivo.
+- **`onboard.html` — PIN del organizador en el alta:** campo obligatorio (4-6 dígitos) en P4 → SHA-256
+  (mismo `hashPin` de index.html) → `manager.pin_hash` de `insert_merchant` (que ya lo aceptaba y nadie
+  mandaba). **Cerraba un agujero vivo:** todo encargado self-service nacía sin PIN = bloqueado por la RPC
+  (`pin_no_configurado`) en app y despacho. Como el grupo real todavía no existe, cero deuda de migración.
+- **`onboard.html?equipo` (wizard):** la lista de cadetes va RPC-first (`wizard_equipo_staff`, mig 110)
+  con fallback al SELECT directo hasta que la mig se aplique; scopeada por `?staff_id=` o `?biz=`.
+  `encargado.js` suma `&biz=<_bizId>` a los QR de alta. ES5-safe (sin arrows en el bloque conservador).
+- **Migs PROPUESTA (NO aplicadas, esperan dale):** `110_wizard_equipo_staff_rpc` (RPC definer, solo
+  id/name/business_id, sin enumeración global) y `111_shadow_rol_diagnostico` (agrega `rol` del JWT al
+  contador shadow → distingue service_role benigno vs anon-que-se-rompe en los 40-70 UPDATEs/día sin
+  claim de `orders`; su lectura al día siguiente = veredicto flip-ready).
+- **Pendientes para el flip (ventana con Nico, local cerrado):** aplicar 110 + 111 → leer 111 → F5 en
+  las 5 PCs de Caja → decidir Realtime post-flip (polling puente CAD-01 existe) → retirar fallback legacy
+  del login de index.html → FLIP 107 de `orders` y después `staff` (última), rollback por tabla.
+- Verificación: 0 mojibake (REGLA 5) · node --check encargado.js/sw.js · vm compile de los inline de
+  despacho (1) y onboard (3) OK · bump sw v125→**v126** + build-id (`2026-07-21-qr-biz-v126`).
 
 ### Sesión 16 jul 2026 (noche) — CAMINO DEL GRUPO pasos 1-2-3 + RLS enforcing 4/6 + login RPC v125
 
