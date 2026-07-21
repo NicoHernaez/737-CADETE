@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-21-sin-scroll-v128">
+    <meta name="build-id" content="2026-07-21-sin-scroll-v129">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -215,7 +215,20 @@
             #empty-state img { width: 72px !important; border-radius: .75rem !important; margin-bottom: .25rem !important; }
             #empty-state .text-slate-300 { font-size: .85rem; }
             #section-my-settlement { padding: .75rem; }
-            #section-my-settlement > * + * { margin-top: .5rem; }
+            #section-my-settlement > * + * { margin-top: .45rem; }
+            #shift-tabs { padding: .15rem; }
+            #shift-tabs button { padding-top: .3rem; padding-bottom: .3rem; }
+            #payment-breakdown { font-size: .8rem; }
+            #settlement-calc { font-size: .8rem; padding-top: .5rem; }
+            #settlement-calc > * + * { margin-top: .25rem; }
+            #btn-mis-cierres, #btn-download-map { padding-top: .35rem; padding-bottom: .35rem; margin-top: .35rem; font-size: .8rem; }
+            footer { padding-top: .4rem; padding-bottom: .4rem; }
+            footer > div { font-size: .6rem; }
+        }
+        @media (max-height: 700px) {
+            /* Celu petiso: la mascota del inicio se va — manda ver TODO sin scrollear. */
+            #empty-state { padding: .5rem; }
+            #empty-state img { display: none !important; }
         }
 
         .shake { animation: shake 0.4s; }
