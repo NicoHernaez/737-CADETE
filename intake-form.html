@@ -200,7 +200,18 @@ function qp(name) {
 var COMERCIO_KEY = qp('comercio');           // api_key / slug de merchant_integrations
 // 21-jul (enlaces cortos, mig 116): ?c=<alias> — credencial pública de SOLO-CARGA.
 // El edge resuelve alias→integración server-side; la key nunca aparece.
+// OJO rewrite de Vercel: el ?c= viaja solo SERVER-SIDE — el browser ve
+// app.cadeteok.com/<alias> con search vacío → el slug también se deriva del pathname.
 var COMERCIO_SLUG = (qp('c') || '').toLowerCase();
+if (!COMERCIO_SLUG) {
+  try {
+    var _seg = location.pathname.replace(/^\/+|\/+$/g, '');
+    if (_seg && _seg.indexOf('/') === -1 && _seg !== 'intake-form' && _seg !== 'intake-form.html'
+        && /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(_seg)) {
+      COMERCIO_SLUG = _seg;
+    }
+  } catch (e) {}
+}
 var COMERCIO_NOMBRE = qp('nombre') || 'tu comercio';
 var COMERCIO_ORIGEN = qp('origen');          // dirección de retiro guardada del negocio
 var COMERCIO_TEL = qp('tel');                // teléfono del comercio (opcional)
