@@ -249,6 +249,15 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 - **C1 · Lectura 111:** hoy sin tráfico de `orders` aún (martes; el instrumento SÍ funciona — los
   writes del propio test aparecieron desglosados `anon` vs `(interno)`). **Veredicto flip: leer con
   el servicio de esta noche / mañana.**
+- **UI sin scroll (pedido de Nico en vivo, v128→v131):** nueva dirección del dueño (reemplaza la del
+  4-jul): **SIN SCROLL manda sobre "marca grande"**. Login: mascota 150/128/104px por altura + keypad
+  40px. Inicio: mascota 96px y **oculta en ≤760px de alto** (celu común = inicio limpio sin logo),
+  MI TURNO compacto. **Medido en browser real:** PIN 360×640 = 640/640 · inicio 360×640 = 640/640 ·
+  360×740 = 740/740. Screenshots `login-pin-360x640-v128.png` + `inicio-cadete-360x740-v131.png`.
+- **📌 PRÓXIMO PASO (cierre de jornada):** (1) dale de Nico a los mockups B1 (onboard negocio
+  3 pantallas) y B2 (crear-grupo se muda a acción del cadete) → recién ahí se codean; (2) lectura
+  111 con el servicio nocturno → veredicto flip de `orders`; (3) ventana de flip `orders`+`staff`
+  (checklist completo en PLAN-REGISTRO-ABIERTO); (4) alta del grupo real (Nico, /onboard).
 
 ### Sesión 21 jul 2026 — VENTANA CORTA pre-flip `orders`/`staff` (build v126, sin flip)
 
