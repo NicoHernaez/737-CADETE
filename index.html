@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-21-alta-cadete-v127">
+    <meta name="build-id" content="2026-07-21-sin-scroll-v128">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -162,23 +162,24 @@
            header (~390px) + py-8 + card del PIN (~390-500px con teclas cuadradas
            aspect-ratio:1 de 82-106px) ≈ 770-900px → no entra ni en 360x640 ni en
            1366x768, y con justify-center el excedente se corta por ARRIBA.
-           DIRECCIÓN DEL DUEÑO: la MARCA (mascota + wordmark) queda GRANDE y
-           protagonista — el presupuesto se gana del NUMPAD (denso, teclas más
-           bajas, max-width contenido) y de paddings/márgenes/textos utilitarios.
-           La mascota NO se toca salvo viewports extremos (<560px = teclado abierto). */
-        .login-hero { width: 180px; }   /* mascota a tamaño v107 original (270px de alto), SIN achicar */
+           DIRECCIÓN DEL DUEÑO (21-jul, reemplaza la del 4-jul): SIN SCROLL manda
+           sobre "marca grande". En el celu real el paso PIN seguía scrolleando →
+           mascota más chica + números del keypad más chicos + espacios mínimos.
+           El keypad no baja de 40px de alto (target táctil). */
+        .login-hero { width: 150px; }   /* 21-jul: 180 → 150 (era 270px de alto en v107) */
         @media (max-height: 820px) {
             #screen-login > .flex-1 { padding-top: .5rem; padding-bottom: .5rem; justify-content: flex-start; }
             #screen-login .login-brand { margin-bottom: .5rem; }
+            #screen-login .login-hero { width: 128px; }
             #screen-login .login-sub { font-size: .7rem; margin-top: .125rem; }
             /* Card utilitario compacto */
             #login-card { padding: .9rem 1.25rem; }
             #btn-back-phone { font-size: .72rem; }
             #pin-greeting { font-size: .78rem; margin-bottom: .4rem; }
             #pin-dots { padding-top: .35rem; padding-bottom: .35rem; margin-bottom: .25rem; }
-            /* Numpad denso: grid contenido y teclas bajas (44px = target táctil mínimo estándar) */
-            #step-pin .grid { gap: .35rem; max-width: 264px; margin-left: auto; margin-right: auto; }
-            .keypad-btn { aspect-ratio: auto; height: 44px; font-size: 1.3rem; border-radius: .65rem; }
+            /* Numpad denso: números más chicos (21-jul), 40px = target táctil mínimo */
+            #step-pin .grid { gap: .35rem; max-width: 248px; margin-left: auto; margin-right: auto; }
+            .keypad-btn { aspect-ratio: auto; height: 40px; font-size: 1.15rem; border-radius: .6rem; }
             #btn-forgot-pin { margin-top: .4rem; font-size: .68rem; }
             /* Paso teléfono: mismos recortes utilitarios */
             #btn-next-phone { margin-top: .75rem; }
@@ -186,23 +187,35 @@
             #screen-login > .flex-1 > p.mt-8 { margin-top: .5rem; font-size: .65rem; }
         }
         @media (max-height: 660px) {
-            /* Móvil petiso (ej. 360x640): más recortes UTILITARIOS — la mascota sigue a 270px.
-               Solo se afinan espacios alrededor de la marca, no su tamaño. */
+            /* Móvil petiso (ej. 360x640): todo mínimo, cero scroll. */
             #screen-login .login-sub { display: none; }
             #screen-login > .flex-1 { padding-top: .25rem; padding-bottom: .25rem; }
             #screen-login .login-brand { margin-bottom: .25rem; }
-            #screen-login .login-hero { margin-bottom: .25rem; }
+            #screen-login .login-hero { width: 104px; margin-bottom: .25rem; }
             #login-card { padding: .7rem 1.1rem; }
             #btn-back-phone { margin-bottom: 0; }
             #pin-greeting { font-size: .72rem; margin-bottom: .25rem; }
             #pin-dots { padding-top: .2rem; padding-bottom: .2rem; margin-bottom: 0; }
             #pin-dots .pin-dot { width: 10px; height: 10px; }
             #step-pin .grid { gap: .3rem; }
-            .keypad-btn { height: 42px; font-size: 1.25rem; }
+            .keypad-btn { height: 40px; font-size: 1.1rem; }
             #btn-forgot-pin { margin-top: .25rem; }
         }
         @media (max-height: 560px) {
-            #screen-login .login-hero { width: 110px; }
+            #screen-login .login-hero { width: 88px; }
+        }
+
+        /* ── Inicio del cadete sin scroll (21-jul, misma dirección) ──────────────
+           En el home el que comía pantalla era el empty-state (mascota 150px) +
+           paddings. La card MI TURNO entra entera en un celu común sin scrollear. */
+        @media (max-height: 800px) {
+            main.flex-1 { padding-top: .6rem; padding-bottom: .6rem; }
+            main.flex-1 > :not(.hidden) + * { margin-top: .6rem; }
+            #empty-state { padding: .7rem; }
+            #empty-state img { width: 72px !important; border-radius: .75rem !important; margin-bottom: .25rem !important; }
+            #empty-state .text-slate-300 { font-size: .85rem; }
+            #section-my-settlement { padding: .75rem; }
+            #section-my-settlement > * + * { margin-top: .5rem; }
         }
 
         .shake { animation: shake 0.4s; }
@@ -611,7 +624,9 @@
 
         <!-- Empty state — Cadete OK mascot v2 (fondo negro se integra al dark theme) -->
         <div id="empty-state" class="glass-card p-6 text-center">
-            <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:150px;height:auto;border-radius:1.25rem;margin:0 auto 0.5rem;display:block">
+            <!-- 21-jul: 150 → 96px (dirección del dueño: inicio sin scroll; en pantallas
+                 petisas la media query lo baja a 72px) -->
+            <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:96px;height:auto;border-radius:1.25rem;margin:0 auto 0.5rem;display:block">
             <div class="text-slate-300 font-medium" id="empty-state-title">Sin pedidos asignados</div>
             <div class="text-xs text-slate-500 mt-1" id="empty-state-sub">Poneté online para empezar a recibir entregas.</div>
         </div>
