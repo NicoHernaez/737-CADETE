@@ -223,6 +223,38 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 21 jul 2026 (tarde 2) — BLOQUE B: onboarding negocio 3 pantallas + "Crear grupo" del cadete (v132-v133)
+
+**B1 y B2 EJECUTADOS con dale de Nico (ajustes B1-1 email opcional + B1-2 cascada). E2E browser en prod + residuo cero en ambos.**
+
+- **B1 · Onboarding negocio dos velocidades (mig 114 APLICADA + flujo n1-n3, v132):**
+  `insert_merchant` v4 con **email OPCIONAL** (teléfono = identidad, email = rescate; sin email →
+  sentinel `negocio-<tel>@alta.cadeteok.com`) + columnas aditivas `payment_methods jsonb` (dale) y
+  `rubro text` (⚠️ agregada sin dale explícito — necesaria para el chip aprobado de P1; avisada).
+  Flujo: **"Tu negocio"** (nombre + chips rubro + tel + email opcional con línea de rescate) →
+  **"Dónde estás"** con REVELACIÓN PROGRESIVA (dirección/GPS/mapa → al confirmar: anillos+base en el
+  MISMO mapa → quién paga (default cliente) → medios de pago chips default todos) → **"Así te queda"**
+  (mapa read-only + resumen + preview cierre demo + PIN una vez + trial 60 visible) → éxito con link
+  del panel. "Primer cadete" mudado a post-alta. **E2E prod:** alta ZZTEST sin email → sentinel ✓,
+  rubro comida ✓, débito destildado persistió ✓, 60 días ✓, login dueño requiere_pin→ok ✓.
+- **B2 · "Crear grupo" = acción del cadete (mig 115 APLICADA + botón/modal en la app, v133):**
+  onboard público quedó con **DOS puertas** (negocio/cadete; el flujo viejo p2-p4 + modal lead =
+  DORMIDOS sin referencias → limpieza aparte). RPC `crear_grupo_desde_cadete`: autentica tel+PIN con
+  **ESCALADA** (sin PIN → debe elegir uno = primera aplicación real del principio), reusa
+  `insert_merchant` (courier_group, sentinel `grupo-<tel>@`, un grupo por creador v0), **HEREDA
+  zonas + trip_fee** del tenant propio del creador. Botón "👥 Crear grupo" en el footer de la app
+  (solo rol cadete; interino hasta tab Perfil), modal de 2 fases (la RPC dice qué falta).
+  **E2E prod:** cadete solo sin PIN → botón → modal → pidió PIN de admin (9999) → grupo creado con
+  zonas Cerca/Lejos y fee 4200 HEREDADOS · su fila cadete quedó con el MISMO pin (un solo PIN) ·
+  link del despacho con intake_key mostrado una vez.
+- **⚠️ CONSECUENCIA CONOCIDA (anotar en la charla del chooser):** el creador de grupo es
+  **multi-fila REAL desde ya** (fila cadete + fila admin, mismo teléfono). El despacho prefiere
+  `courier_group` (el parche juega a favor), pero la app cadete elige fila arbitraria fuera de
+  7Tres7 → **el chooser de Etapa E subió de prioridad**.
+- **Deudas nuevas registradas:** limpieza del flujo viejo p2-p4/lead modal de onboard ·
+  email-capture suave que reconozca los sentinels `@alta.cadeteok.com` (hoy el capture de
+  encargados no dispara si hay sentinel) · pantalla CS2 reusada como tab Precios/Zonas (spec).
+
 ### Jornada 21 jul 2026 (tarde) — BLOQUE A: trial 60 + "Soy cadete" puerta real (v127)
 
 **Método del día: preparar en paralelo, aplicar en serie con gate. A1+A2 EJECUTADOS y verificados; B1/B2 (rediseño onboard negocio + mudanza "crear grupo") esperan dale sobre mockups.**
@@ -254,10 +286,13 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   40px. Inicio: mascota 96px y **oculta en ≤760px de alto** (celu común = inicio limpio sin logo),
   MI TURNO compacto. **Medido en browser real:** PIN 360×640 = 640/640 · inicio 360×640 = 640/640 ·
   360×740 = 740/740. Screenshots `login-pin-360x640-v128.png` + `inicio-cadete-360x740-v131.png`.
-- **📌 PRÓXIMO PASO (cierre de jornada):** (1) dale de Nico a los mockups B1 (onboard negocio
-  3 pantallas) y B2 (crear-grupo se muda a acción del cadete) → recién ahí se codean; (2) lectura
-  111 con el servicio nocturno → veredicto flip de `orders`; (3) ventana de flip `orders`+`staff`
-  (checklist completo en PLAN-REGISTRO-ABIERTO); (4) alta del grupo real (Nico, /onboard).
+- **📌 PRÓXIMO PASO (cierre de jornada, actualizado tarde 2 — B1/B2 YA EJECUTADOS):**
+  (1) **lectura 111 con el servicio nocturno → veredicto flip de `orders`** (query en la mig);
+  (2) ventana de flip `orders`+`staff` (checklist en PLAN-REGISTRO-ABIERTO);
+  (3) **alta del grupo real — ahora por el camino nuevo:** el cadete que lidera los 8 se registra
+  en "Soy cadete" (o Nico le da el alta) → botón "👥 Crear grupo" en su app → suma a los demás por
+  teléfono desde el despacho; (4) charla con los 8 (destraba roster/pozo/rediseño despacho);
+  (5) deudas nuevas: limpieza flujo viejo onboard · email-capture sentinel · CS2 como tab Precios/Zonas · chooser Etapa E (prioridad subida).
 
 ### Sesión 21 jul 2026 — VENTANA CORTA pre-flip `orders`/`staff` (build v126, sin flip)
 

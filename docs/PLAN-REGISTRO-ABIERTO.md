@@ -178,14 +178,19 @@ resolver **antes de flipear `orders`**, no antes.
      Pre-req restante para flipear staff: aplicar mig 110 + decidir el retiro del fallback legacy
      del login de `index.html` (observación del warn desde el 16-jul).
 
-### FASE 1 — Primera puerta pública: NEGOCIO (a)
-El motor ya existe (`insert_merchant` + wizard `onboard.html`). Relink landing→`onboard` [S] +
-trial 60 [S] + auth del dueño con PIN [M] + captcha/rate-limit [M]. (Depende de captcha por ser
-público — por eso NO es el camino crítico GTM.)
+### FASE 1 — Primera puerta pública: NEGOCIO (a) — **motor COMPLETO 21-jul (B1)**
+Flujo dos velocidades vivo (n1-n3: rubro + email opcional + cascada + PIN + trial 60 + payment_methods).
+Falta SOLO para abrirla al público: relink landing→`onboard` [S] + captcha/rate-limit [M] (y C1/JWT
+según el GATE del registro público).
 
-### FASE 2 — Segunda puerta: GRUPO (c) — **prioridad GTM, puede preceder a Fase 1**
-Reusa el motor de (a) + piezas de grupo. Alta manual de Nico (sin captcha). Los pibes del grupo
-real entran por acá, como cualquier grupo, con **membresía única v0** (cada cadete en un tenant).
+### FASE 2 — Segunda puerta: GRUPO (c) — **REDISEÑADA 21-jul (B2): ya no es puerta del onboard**
+El grupo se crea desde la cuenta del CADETE ("👥 Crear grupo" en su app, RPC
+`crear_grupo_desde_cadete`): PIN por escalada + herencia de precios + un grupo por creador v0.
+El grupo real entra así: el cadete que lidera se registra en "Soy cadete" → crea el grupo → suma
+a los 8 por teléfono desde el despacho. Membresía única v0 sigue igual.
+**⚠️ Consecuencia:** el creador de grupo es multi-fila REAL desde el día uno (fila cadete + fila
+admin) → la divergencia del chooser (abajo) quedó AGRAVADA: la app cadete elige fila arbitraria
+fuera de 7Tres7. El chooser de Etapa E sube de prioridad.
 
 ### FASE 3 — CADETE multi-negocio de verdad (b) = la tesis (Etapa E de F0)
 El refactor de identidad (separar persona de membresía, login multi-tenant, cablear
