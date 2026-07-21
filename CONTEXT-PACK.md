@@ -223,6 +223,33 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 21 jul 2026 (tarde) — BLOQUE A: trial 60 + "Soy cadete" puerta real (v127)
+
+**Método del día: preparar en paralelo, aplicar en serie con gate. A1+A2 EJECUTADOS y verificados; B1/B2 (rediseño onboard negocio + mudanza "crear grupo") esperan dale sobre mockups.**
+
+- **A1 · Trial 60 días (mig 112 APLICADA):** `insert_merchant` seteaba 14 días desde la mig 66;
+  la promesa es 60. Verificado transaccional: alta nueva nace `dias_trial=60`, rollback, residuo cero.
+- **A2 · "Soy cadete" dejó de ser dead-end (mig 113 + onboard v127):** alta REAL del cadete solo,
+  4 pantallas dolores→soluciones (spec §4-bis: **el alta vende mientras configura**): existir (30s,
+  PIN opcional-recomendado) → "Así cobrás" (base+anillos JUNTOS, editables ahí mismo, idioma
+  "desde donde te piden"; misma pieza que será el tab Precios/Zonas) → "Así cerrás el día" (preview
+  demo del cierre) → "Así te llegan los pedidos" (SU intake-link + WhatsApp + mención boca 1 futura).
+  RPC `insert_cadete_solo`: tenant `independent_courier` trial 60 + staff dueño **rol cadete** (la
+  política por rol de la RPC de login da el PIN opcional exacto de la spec — principio **"el PIN
+  aparece cuando aparece la responsabilidad sobre otros"**, escalada al sumar gente) + zonas +
+  intake-key. Email = sentinel `cadete-<tel>@alta.cadeteok.com` (columna NOT NULL, alta sin email).
+  **E2E verificado en PROD (browser real):** alta ZZTEST con PIN → login teléfono+PIN → app vacía
+  con **su** base $4.000 rigiendo la rendición (screenshot `screenshots/alta-cadete-solo-app-vacia.png`)
+  · camino SIN PIN por RPC anon → `ok` directo · duplicado → `ya_tenes_cuenta` · **residuo cero**
+  (solo quedan 7Tres7 + Grupo Pico). Nota: "entra logueado" quedó como login de 1 paso con teléfono
+  (inyectar la sesión de index.html desde onboard = acople frágil entre superficies; pulido futuro).
+- **C2 · Commit de Online IDENTIFICADO (ítem obligatorio pre-flip, RESUELTO):** `ff2815a` 16-jul —
+  scope de `business_config` por slug; el claim caído era colateral del incidente REGLA 7 (GP rompió
+  el `.single()`). Riesgo de regresión anotado en el plan: el claim DEPENDE de que config cargue.
+- **C1 · Lectura 111:** hoy sin tráfico de `orders` aún (martes; el instrumento SÍ funciona — los
+  writes del propio test aparecieron desglosados `anon` vs `(interno)`). **Veredicto flip: leer con
+  el servicio de esta noche / mañana.**
+
 ### Sesión 21 jul 2026 — VENTANA CORTA pre-flip `orders`/`staff` (build v126, sin flip)
 
 **Objetivo: dejar `orders` y `staff` listas para su ventana de RLS enforcing. Nada flipeado.**

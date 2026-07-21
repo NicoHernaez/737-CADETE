@@ -62,9 +62,17 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
 - **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo) — AVANCE 21-jul:**
   - **Online claim: EVIDENCIA DE RESUELTO.** Shadow 17→20-jul: **cero** INSERTs `online/orders/sin_claim`
     con tráfico real (13-25 pedidos web_app/día). El 16-jul eran 9/9 sin claim.
-    - **📋 CHECKLIST PRE-FLIP — ÍTEM OBLIGATORIO (decisión Nico 21-jul):** identificar QUÉ commit
-      del repo Online cerró los INSERTs sin claim. **No es opcional:** si no sabemos qué lo arregló,
-      no sabemos qué lo puede romper de nuevo. Sin este ítem, `orders` no se flipea.
+    - **📋 CHECKLIST PRE-FLIP — ÍTEM OBLIGATORIO: ✅ RESUELTO 21-jul.** El commit es **`ff2815a`
+      de 7Tres7-Online (16-jul 10:19 ART)** — "fix(P1): scope business_config por slug". Root del
+      claim caído: el alta de Grupo Pico (15-jul) rompió el `.single()` sin filtro de
+      `business_config` → `businessConfig = null` → el wrapper no tenía `id` para armar
+      `x-business-id` → checkout sin claim. El fix scopeó por slug y el claim volvió de rebote
+      (shadow limpio desde el 17-jul, día UTC).
+      **QUÉ LO PUEDE ROMPER DE NUEVO:** el claim de Online DEPENDE de que `businessConfig` cargue —
+      cualquier falla de carga de config (otro tenant nuevo + query sin scope, 406, blip de red en
+      la pre-carga) vuelve a dejar INSERTs sin claim. Post-flip esa clase de regresión **ROMPE el
+      checkout visible** (RLS rechaza el INSERT), no degrada silencioso → razón extra para el
+      monitoreo post-flip y para decidir el fallback ANTES del flip.
   - **Login RPC en despacho: ✅ HECHO 21-jul** (`despacho.html` v1: 2 pasos vía `login_por_telefono`,
     PIN obligatorio del organizador, SELECT directo a staff RETIRADO del login).
     - **⚠️ PARCHE TEMPORAL (divergencia conocida, decisión Nico 21-jul):** ante un teléfono organizador
