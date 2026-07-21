@@ -10,17 +10,9 @@
   ],
   "rewrites": [
     {
-      "source": "/zz-probe/:x",
-      "destination": "/probe-deploy.txt"
-    },
-    {
       "source": "/:slug([a-z0-9-]+)",
       "has": [{ "type": "host", "value": "app.cadeteok.com" }],
-      "destination": "/intake-form.html?c=:slug"
-    },
-    {
-      "source": "/e/:slug",
-      "destination": "/intake-form.html?c=:slug"
+      "destination": "/intake-form?c=:slug"
     }
   ],
   "headers": [
