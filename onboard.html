@@ -189,10 +189,11 @@
       <h1 style="font-size:22px; font-weight:800; text-align:center; margin:0 0 4px">Sumá tu local a Cadete OK</h1>
       <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 22px">Gestioná tus repartos en minutos. ¿Qué sos?</p>
 
-      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="goLocal()">
+      <!-- B1 (21-jul): negocio va al flujo dos-velocidades nuevo (n1-n3, cascada). -->
+      <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="nStart()">
         <div style="font-size:30px">🏪</div>
-        <div style="font-weight:700; font-size:16px; margin-top:6px">Dueño de un local</div>
-        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Tengo un comercio y quiero gestionar mis cadetes y entregas.</div>
+        <div style="font-weight:700; font-size:16px; margin-top:6px">Tengo un negocio</div>
+        <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Quiero gestionar mis envíos y cadetes. En 3 pantallas estás operando.</div>
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Empezar →</div>
       </div>
 
@@ -376,6 +377,131 @@
       <p style="font-size:12px; color:#737373; margin:0 0 14px">Pronto también vas a poder <b>pegar el texto del pedido</b> (WhatsApp) y la app lo lee sola.</p>
       <a href="/" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; margin-bottom:8px">Entrar a mi app</a>
       <p id="cs4-login-hint" style="font-size:12px; color:#a3a3a3"></p>
+    </section>
+
+    <!-- ════════ NEGOCIO dos velocidades (B1, 21-jul) — 3 pantallas, cascada ════════ -->
+    <style>
+      .chip-opt { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); color:#d4d4d4;
+                  border-radius:999px; padding:8px 14px; font-size:13px; cursor:pointer; }
+      .chip-on  { background:rgba(220,38,38,.18); border-color:var(--rojo); color:#fff; font-weight:700; }
+    </style>
+
+    <!-- N1 · Tu local -->
+    <section id="n1" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Tu negocio</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 14px">Lo básico y arrancás. Todo lo demás viene con valores sugeridos.</p>
+      <div class="card" style="padding:16px; margin-bottom:12px">
+        <div style="margin-bottom:12px"><div class="lbl">Nombre del negocio *</div><input id="n-name" class="inp" placeholder="Ej: Pizzería Don José" autocomplete="off"></div>
+        <div style="margin-bottom:12px">
+          <div class="lbl">¿Qué vendés?</div>
+          <div id="n1-rubros" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px">
+            <button type="button" class="chip-opt" data-rubro="comida" onclick="nPickRubro(this)">🍕 Comida</button>
+            <button type="button" class="chip-opt" data-rubro="almacen" onclick="nPickRubro(this)">🛒 Almacén / Kiosco</button>
+            <button type="button" class="chip-opt" data-rubro="farmacia" onclick="nPickRubro(this)">💊 Farmacia</button>
+            <button type="button" class="chip-opt" data-rubro="otro" onclick="nPickRubro(this)">📦 Otro</button>
+          </div>
+        </div>
+        <div style="margin-bottom:12px"><div class="lbl">Teléfono *</div><input id="n-phone" class="inp" inputmode="tel" placeholder="2302..." autocomplete="off"></div>
+        <!-- B1-1: email OPCIONAL — el teléfono es la identidad; el email es rescate, no puerta. -->
+        <div><div class="lbl">Email</div><input id="n-email" class="inp" type="email" placeholder="tu@email.com (opcional)" autocomplete="off">
+          <div style="font-size:12px; color:#a3a3a3; margin-top:5px">Si lo cargás, podés recuperar tu acceso si perdés el PIN.</div></div>
+      </div>
+      <div id="n1-hint" style="font-size:12px; color:#f87171; margin-bottom:10px"></div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="nBackHome()">Atrás</button>
+        <button class="btn-primary" onclick="nGo2()">Seguir</button>
+      </div>
+    </section>
+
+    <!-- N2 · Dónde estás y hasta dónde llegás (B1-2: revelación progresiva) -->
+    <section id="n2" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Dónde estás</h2>
+      <div id="n2-addr-block">
+        <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Escribí la dirección, usá tu ubicación o tocá el mapa.</p>
+        <div style="margin-bottom:8px"><input id="n-addr" class="inp" placeholder="Dirección del negocio..." autocomplete="off"></div>
+        <button class="btn-ghost" style="margin-bottom:10px" onclick="nUseGps(this)">📍 Usar mi ubicación actual</button>
+      </div>
+      <div id="n2-addr-done" style="display:none; font-size:13px; color:#34d399; margin:0 0 8px"></div>
+      <div id="n2-map" style="height:230px; border-radius:12px; margin-bottom:10px"></div>
+      <div id="n2-hint" style="font-size:12px; color:#f87171; margin-bottom:8px"></div>
+      <button class="btn-primary" id="n2-confirm" style="margin-bottom:12px" onclick="nConfirmAddr()">Confirmar dirección</button>
+
+      <!-- bloque 1: anillos + precio base (aparece al confirmar la dirección) -->
+      <div id="n2-b1" style="display:none">
+        <div class="card" style="padding:14px 16px; margin-bottom:10px">
+          <div class="lbl">Precio base del envío</div>
+          <div style="display:flex; align-items:center; gap:8px"><span style="color:#a3a3a3">$</span>
+            <input id="n-fee" class="inp" inputmode="numeric" value="3500" style="max-width:140px"></div>
+          <div style="font-size:12px; color:#a3a3a3; margin-top:5px">Sugerido. Los anillos del mapa suman extra cuando el envío es más lejos — arrastralos si querés.</div>
+        </div>
+        <div id="n2-zones-list" class="card" style="padding:6px 14px; margin-bottom:10px"></div>
+        <button class="btn-primary" id="n2-b1-next" style="margin-bottom:12px" onclick="nReveal(2)">Sigo →</button>
+      </div>
+
+      <!-- bloque 2: quién paga el extra -->
+      <div id="n2-b2" style="display:none">
+        <div class="card" style="padding:14px 16px; margin-bottom:10px">
+          <div class="lbl" style="margin-bottom:8px">¿Quién paga el extra por zona?</div>
+          <label style="display:flex; align-items:center; gap:9px; padding:5px 0; cursor:pointer">
+            <input type="radio" name="n-paidby" value="customer" checked style="width:18px;height:18px;accent-color:var(--rojo)">
+            <span style="font-size:14px">El cliente <span style="color:#737373">— el que vive lejos paga un poco más</span></span></label>
+          <label style="display:flex; align-items:center; gap:9px; padding:5px 0; cursor:pointer">
+            <input type="radio" name="n-paidby" value="business" style="width:18px;height:18px;accent-color:var(--rojo)">
+            <span style="font-size:14px">Mi negocio <span style="color:#737373">— precio único de envío, lo pago yo</span></span></label>
+        </div>
+        <button class="btn-primary" id="n2-b2-next" style="margin-bottom:12px" onclick="nReveal(3)">Sigo →</button>
+      </div>
+
+      <!-- bloque 3: medios de pago -->
+      <div id="n2-b3" style="display:none">
+        <div class="card" style="padding:14px 16px; margin-bottom:12px">
+          <div class="lbl" style="margin-bottom:8px">¿Cómo te pagan tus clientes?</div>
+          <div id="n2-pm" style="display:flex; flex-wrap:wrap; gap:8px">
+            <button type="button" class="chip-opt chip-on" data-pm="cash" onclick="nTogglePm(this)">💵 Efectivo</button>
+            <button type="button" class="chip-opt chip-on" data-pm="mercadopago" onclick="nTogglePm(this)">📱 MercadoPago</button>
+            <button type="button" class="chip-opt chip-on" data-pm="transfer" onclick="nTogglePm(this)">🏦 Transferencia</button>
+            <button type="button" class="chip-opt chip-on" data-pm="debito" onclick="nTogglePm(this)">💳 Débito</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px">
+          <button class="btn-ghost" style="flex:0 0 90px" onclick="nShow(1)">Atrás</button>
+          <button class="btn-primary" onclick="nGo3()">Seguir</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- N3 · Así te queda -->
+    <section id="n3" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así te queda</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Mirá que esté todo bien y elegí tu PIN. <b>Trial de 60 días</b>, sin tarjeta.</p>
+      <div id="n3-map" style="height:170px; border-radius:12px; margin-bottom:10px"></div>
+      <div id="n3-resumen" class="card" style="padding:12px 16px; margin-bottom:10px; font-size:13px; line-height:1.9"></div>
+      <div class="card" style="padding:14px 16px; margin-bottom:10px; position:relative">
+        <span style="position:absolute; top:10px; right:12px; font-size:10px; font-weight:700; letter-spacing:.06em; color:#fbbf24; border:1px solid rgba(245,158,11,.5); border-radius:999px; padding:2px 8px">EJEMPLO</span>
+        <div style="font-weight:800; font-size:14px; margin-bottom:8px">Así vas a ver el cierre del día</div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🛵 Envíos</span><b>14</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>💵 Efectivo</span><b>$86.000</b></div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0"><span>📱 MercadoPago</span><b>$52.000</b></div>
+      </div>
+      <div class="card" style="padding:16px; margin-bottom:10px">
+        <div class="lbl">Tu PIN de acceso *</div>
+        <input id="n-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="4 a 6 dígitos" autocomplete="new-password">
+        <div style="font-size:12px; color:#a3a3a3; margin-top:5px">Entrás con tu teléfono + este PIN. Guardalo — no se muestra de nuevo.</div>
+      </div>
+      <div id="n3-hint" style="font-size:12px; color:#f87171; margin-bottom:10px"></div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="nShow(2)">Atrás</button>
+        <button class="btn-primary" id="n3-crear" onclick="nCreate()">Crear mi negocio</button>
+      </div>
+    </section>
+
+    <!-- N-DONE · éxito negocio -->
+    <section id="n-done" style="display:none; text-align:center; padding-top:24px">
+      <div style="font-size:52px">🎉</div>
+      <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Tu negocio está en Cadete OK!</h2>
+      <p style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Entrás al panel con tu <b>teléfono + el PIN que elegiste</b>.</p>
+      <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu negocio</div><div id="n-done-name" style="font-weight:700; font-size:16px"></div><div id="n-done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
+      <div id="n-done-panel" class="card" style="padding:16px; text-align:left; margin-top:12px; display:none"></div>
     </section>
   </div>
 </div>
@@ -1168,6 +1294,208 @@ async function csCreate() {
     csHint('cs3-hint','No se pudo crear. Revisá los datos y probá de nuevo.');
   } finally {
     csState.creating = false; btn.disabled = false; btn.textContent = 'Crear mi cuenta';
+  }
+}
+
+// ════ NEGOCIO dos velocidades (B1, 21-jul) — 3 pantallas con cascada (B1-2):
+// el usuario nunca ve más de un bloque nuevo a la vez. Email OPCIONAL (B1-1):
+// el teléfono es la identidad, el email es rescate (sentinel server-side si falta).
+const nState = { rubro:null, lat:null, lng:null, address:'', zones:JSON.parse(JSON.stringify(ZONE_DEFAULTS)), addrOk:false, creating:false };
+let nMap, nMarker, nCircles=[], nHandles=[], nSumMap;
+
+function nAllSections(){ return ['n1','n2','n3','n-done']; }
+function nShow(k){
+  ['p1','p2','p3','p4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
+  ['cs1','cs2','cs3','cs4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
+  const dn=document.getElementById('done'); if(dn) dn.style.display='none';
+  nAllSections().forEach(id=>document.getElementById(id).style.display='none');
+  document.getElementById(typeof k==='number' ? 'n'+k : k).style.display='block';
+  const st=document.getElementById('steps'); if(st) st.style.display='none';
+  window.scrollTo(0,0);
+  if(k===2) setTimeout(nInitMap, 60);
+  if(k===3) setTimeout(nInitSumMap, 60);
+}
+function nStart(){ nShow(1); }
+function nBackHome(){
+  nAllSections().forEach(id=>document.getElementById(id).style.display='none');
+  const st=document.getElementById('steps'); if(st) st.style.display='flex';
+  goStep(1);
+}
+function nHint(id,t){ document.getElementById(id).textContent=t; }
+function nPickRubro(btn){
+  nState.rubro = btn.getAttribute('data-rubro');
+  document.querySelectorAll('#n1-rubros button').forEach(b=>b.classList.toggle('chip-on', b===btn));
+}
+function nTogglePm(btn){ btn.classList.toggle('chip-on'); }
+function nPmList(){
+  return Array.from(document.querySelectorAll('#n2-pm .chip-on')).map(b=>b.getAttribute('data-pm'));
+}
+function nGo2(){
+  const name=val('n-name'), digits=(val('n-phone')||'').replace(/\D/g,''), email=val('n-email');
+  if(!name) return nHint('n1-hint','Poné el nombre del negocio.');
+  if(digits.length<8) return nHint('n1-hint','Teléfono inválido (8+ dígitos).');
+  if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return nHint('n1-hint','Ese email no parece válido (o dejalo vacío).');
+  nHint('n1-hint','');
+  nShow(2);
+}
+function nInitMap(){
+  const c=(nState.lat&&nState.lng)?[nState.lat,nState.lng]:GP_CENTER;
+  if(nMap){ nMap.remove(); nMap=null; } nCircles=[]; nHandles=[];
+  nMap=L.map('n2-map',{zoomControl:true}).setView(c, nState.lat?15:13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(nMap);
+  nMarker=L.marker(c,{draggable:true}).addTo(nMap);
+  nMarker.on('dragend',()=>{ const ll=nMarker.getLatLng(); nState.lat=ll.lat; nState.lng=ll.lng; });
+  nMap.on('click',e=>{ if(nState.addrOk) return; nMarker.setLatLng(e.latlng); nState.lat=e.latlng.lat; nState.lng=e.latlng.lng; });
+  if(nState.addrOk) nDrawRings();
+  setTimeout(()=>nMap.invalidateSize(),80);
+}
+function nUseGps(btn){
+  if(!navigator.geolocation){ nHint('n2-hint','Tu navegador no permite ubicación.'); return; }
+  btn.disabled=true; btn.textContent='📍 Ubicando...';
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    nState.lat=pos.coords.latitude; nState.lng=pos.coords.longitude;
+    nMarker.setLatLng([nState.lat,nState.lng]); nMap.setView([nState.lat,nState.lng],16);
+    try {
+      const r=await fetch(SUPABASE_URL+'/functions/v1/geocode-reverse',{method:'POST',
+        headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},
+        body:JSON.stringify({lat:nState.lat,lng:nState.lng})});
+      const j=await r.json(); const a=j.address||j.formatted_address;
+      if(a && !val('n-addr')) document.getElementById('n-addr').value=a;
+    } catch(_){}
+    btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual';
+  }, ()=>{ nHint('n2-hint','No pudimos ubicarte. Tocá el mapa para marcar el punto.'); btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual'; },
+  {enableHighAccuracy:true,timeout:10000});
+}
+async function nGeocode(addr){
+  try {
+    const r=await fetch(SUPABASE_URL+'/functions/v1/geocode',{method:'POST',
+      headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},
+      body:JSON.stringify({address:addr})});
+    const j=await r.json();
+    if(j && j.found && j.lat){ nState.lat=j.lat; nState.lng=j.lng; nMarker.setLatLng([j.lat,j.lng]); nMap.setView([j.lat,j.lng],15); return true; }
+  } catch(_){}
+  return false;
+}
+async function nConfirmAddr(){
+  const addr=val('n-addr'); nState.address=addr;
+  const btn=document.getElementById('n2-confirm'); btn.disabled=true; btn.textContent='Verificando...';
+  if((!nState.lat||!nState.lng)&&addr) await nGeocode(addr);
+  btn.disabled=false; btn.textContent='Confirmar dirección';
+  if(!nState.lat||!nState.lng){ nHint('n2-hint','Marcá el punto: escribí la dirección, usá 📍 o tocá el mapa.'); return; }
+  nHint('n2-hint','');
+  nState.addrOk=true;
+  try { nMarker.dragging.disable(); } catch(_){}
+  document.getElementById('n2-addr-block').style.display='none';
+  btn.style.display='none';
+  const done=document.getElementById('n2-addr-done');
+  done.textContent='📍 ' + (nState.address || 'Punto marcado en el mapa') + ' — listo';
+  done.style.display='block';
+  nDrawRings();
+  document.getElementById('n2-b1').style.display='block';
+  document.getElementById('n2-b1').scrollIntoView({behavior:'smooth'});
+}
+function nDrawRings(){
+  const c=[nState.lat,nState.lng];
+  nCircles.forEach(x=>nMap.removeLayer(x)); nHandles.forEach(x=>nMap.removeLayer(x));
+  nCircles=[]; nHandles=[];
+  nState.zones.forEach((z,i)=>{
+    const circle=L.circle(c,{radius:z.radius,color:z.color,weight:2,fillOpacity:0.06}).addTo(nMap);
+    const hIcon=L.divIcon({className:'radius-handle',iconSize:[18,18]});
+    const handle=L.marker(eastPoint(c,z.radius),{draggable:true,icon:hIcon,zIndexOffset:1000+i}).addTo(nMap);
+    handle.on('drag',()=>{
+      let rad=nMap.distance(c,handle.getLatLng());
+      rad=Math.max(200,Math.min(8000,Math.round(rad/50)*50));
+      z.radius=rad; circle.setRadius(rad);
+      handle.setLatLng(eastPoint(c,rad));
+      renderNZones();
+    });
+    nCircles.push(circle); nHandles.push(handle);
+  });
+  renderNZones();
+  setTimeout(()=>{ nMap.invalidateSize(); nMap.fitBounds(nCircles[nCircles.length-1].getBounds().pad(0.15)); },80);
+}
+function renderNZones(){
+  document.getElementById('n2-zones-list').innerHTML = nState.zones.map((z,i)=>`
+    <div class="zrow">
+      <span style="width:11px;height:11px;border-radius:50%;background:${z.color};flex:0 0 auto"></span>
+      <span style="flex:1;font-size:13px">${z.name}</span>
+      <span style="font-size:12px;color:#737373;min-width:62px;text-align:right">${z.radius} m</span>
+      <span style="font-size:12px;color:#a3a3a3">+$</span>
+      <input type="number" value="${z.surcharge}" onchange="nState.zones[${i}].surcharge=parseInt(this.value)||0"
+        style="width:66px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:6px;color:#fff;font-size:13px;text-align:right">
+    </div>`).join('');
+}
+function nReveal(step){
+  document.getElementById('n2-b'+(step-1)+'-next').style.display='none';
+  document.getElementById('n2-b'+step).style.display='block';
+  document.getElementById('n2-b'+step).scrollIntoView({behavior:'smooth'});
+}
+const N_RUBROS={comida:'🍕 Comida',almacen:'🛒 Almacén / Kiosco',farmacia:'💊 Farmacia',otro:'📦 Otro'};
+const N_PM={cash:'Efectivo',mercadopago:'MercadoPago',transfer:'Transferencia',debito:'Débito'};
+function nGo3(){
+  const paidby=document.querySelector('input[name="n-paidby"]:checked').value;
+  const pm=nPmList();
+  document.getElementById('n3-resumen').innerHTML =
+    '<b>'+esc2(val('n-name'))+'</b>' + (nState.rubro?' · '+N_RUBROS[nState.rubro]:'') + '<br>' +
+    '📞 '+esc2(val('n-phone')) + (val('n-email')?' · ✉️ '+esc2(val('n-email')):' · ✉️ sin email (lo podés sumar después)') + '<br>' +
+    '📍 '+esc2(nState.address||'Punto marcado en el mapa') + '<br>' +
+    '🛵 Envío base $'+(parseInt(val('n-fee'),10)||3500).toLocaleString('es-AR') + ' · ' + nState.zones.length + ' anillos hasta ' + nState.zones[nState.zones.length-1].radius + ' m<br>' +
+    '➕ Extra por zona: lo paga ' + (paidby==='customer'?'el cliente':'tu negocio') + '<br>' +
+    '💰 ' + (pm.length ? pm.map(k=>N_PM[k]).join(' · ') : 'sin medios elegidos');
+  nShow(3);
+}
+function esc2(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function nInitSumMap(){
+  const c=[nState.lat,nState.lng];
+  if(nSumMap){ nSumMap.remove(); nSumMap=null; }
+  nSumMap=L.map('n3-map',{zoomControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,tap:false}).setView(c,12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(nSumMap);
+  L.marker(c).addTo(nSumMap);
+  let last=null;
+  nState.zones.forEach(z=>{ last=L.circle(c,{radius:z.radius,color:z.color,weight:2,fillOpacity:0.05}).addTo(nSumMap); });
+  setTimeout(()=>{ nSumMap.invalidateSize(); if(last) nSumMap.fitBounds(last.getBounds().pad(0.1)); },80);
+}
+async function nCreate(){
+  if(nState.creating) return;
+  const pin=val('n-pin');
+  if(!/^\d{4,6}$/.test(pin)){ nHint('n3-hint','Elegí un PIN numérico de 4 a 6 dígitos.'); return; }
+  const btn=document.getElementById('n3-crear');
+  nState.creating=true; btn.disabled=true; btn.textContent='Creando...';
+  nHint('n3-hint','');
+  try {
+    const paidby=document.querySelector('input[name="n-paidby"]:checked').value;
+    const payload={
+      business_name: val('n-name'), phone: val('n-phone'),
+      address: nState.address||null, lat: nState.lat, lng: nState.lng,
+      rubro: nState.rubro, zone_surcharge_paid_by: paidby,
+      payment_methods: nPmList(),
+      zones: nState.zones.map((z,i)=>({name:z.name,radius:z.radius,surcharge:z.surcharge,sort_order:i+1})),
+      manager: { name: val('n-name'), phone: val('n-phone'), pin_hash: await sha256Hex(pin) },
+    };
+    const email=val('n-email'); if(email) payload.email=email;
+    const { data, error } = await db.rpc('insert_merchant', { payload });
+    if(error) throw error;
+    if(!data || !data.ok){
+      if(data && data.error==='email_en_uso'){ nHint('n3-hint','Ese email (o este teléfono) ya está registrado.'); return; }
+      throw new Error((data&&data.error)||'error');
+    }
+    document.getElementById('n-done-name').textContent=payload.business_name;
+    document.getElementById('n-done-slug').textContent='cadeteok.app/'+data.slug;
+    if(data.intake_key){
+      const url='https://app.cadeteok.com/despacho?intake_key='+encodeURIComponent(data.intake_key);
+      const el=document.getElementById('n-done-panel');
+      el.style.display='block';
+      el.innerHTML='<div class="lbl" style="color:#f59e0b">⚠️ Guardá este link — se muestra UNA sola vez</div>'
+        +'<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel</b> (cargar envíos, asignar cadetes, ver la flota). Entrá con tu teléfono + tu PIN.</div>'
+        +'<input readonly value="'+url+'" onclick="this.select()" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(245,158,11,.5);border-radius:8px;padding:8px;color:#fff;font-size:12px">'
+        +'<button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'✅ Copiado\'})" class="btn-primary" style="margin-top:8px;width:100%">Copiar link</button>';
+    }
+    nShow('n-done');
+  } catch(e){
+    console.error('[negocio]', e);
+    nHint('n3-hint','No se pudo crear. Revisá los datos y probá de nuevo.');
+  } finally {
+    nState.creating=false; btn.disabled=false; btn.textContent='Crear mi negocio';
   }
 }
 
