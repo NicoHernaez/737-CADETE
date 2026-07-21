@@ -17,6 +17,7 @@
 **Cadete OK** es la app de delivery del ecosistema gastronómico de Nico Hernáez.
 
 - **Repo:** `NicoHernaez/737-CADETE` · **Deploy:** `737-cadete.vercel.app`
+- **⚖️ SEPARACIÓN DE SUPERFICIES (regla, 21-jul):** `737-cadete.vercel.app` (app de 7Tres7: index/encargado) y `app.cadeteok.com` (producto SaaS: despacho/onboard) son DOS EXPERIENCIAS distintas que hoy comparten repo+deploy+base por decisión (separación física = post-masa). Los rediseños de la spec `docs/SPEC-ONBOARDING-NAVEGACION.md` aplican a la superficie SaaS; la experiencia de 7Tres7 NO se toca salvo decisión explícita de Nico. **7Tres7 = primer cliente del producto, no banco de pruebas de UI.**
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
@@ -244,12 +245,20 @@ Fuente de verdad del estado: `docs/PLAN-REGISTRO-ABIERTO.md` (§PRÓXIMA VENTANA
 - **`onboard.html?equipo` (wizard):** la lista de cadetes va RPC-first (`wizard_equipo_staff`, mig 110)
   con fallback al SELECT directo hasta que la mig se aplique; scopeada por `?staff_id=` o `?biz=`.
   `encargado.js` suma `&biz=<_bizId>` a los QR de alta. ES5-safe (sin arrows en el bloque conservador).
-- **Migs PROPUESTA (NO aplicadas, esperan dale):** `110_wizard_equipo_staff_rpc` (RPC definer, solo
-  id/name/business_id, sin enumeración global) y `111_shadow_rol_diagnostico` (agrega `rol` del JWT al
-  contador shadow → distingue service_role benigno vs anon-que-se-rompe en los 40-70 UPDATEs/día sin
-  claim de `orders`; su lectura al día siguiente = veredicto flip-ready).
-- **Pendientes para el flip (ventana con Nico, local cerrado):** aplicar 110 + 111 → leer 111 → F5 en
-  las 5 PCs de Caja → decidir Realtime post-flip (polling puente CAD-01 existe) → retirar fallback legacy
+- **Migs 110 + 111 APLICADAS mismo día (dale de Nico):** `wizard_equipo_staff_rpc` (smoke W1-W5 verde,
+  el wizard ya la consume) y `shadow_rol_diagnostico` (`rol` del JWT en el contador shadow → distingue
+  service_role benigno vs anon-que-se-rompe en los 40-70 UPDATEs/día sin claim de `orders`).
+  **Lectura del veredicto flip de orders: 22-jul.**
+- **⚠️ PARCHE TEMPORAL anotado (decisión Nico):** la preferencia automática de tenant en el login
+  (despacho→`courier_group`, app→7Tres7) DIVERGE de la spec (manda chooser). Se resuelve con el
+  chooser de Etapa E, no hoy. Detalle en `PLAN-REGISTRO-ABIERTO.md`.
+- **📐 SPEC registrada: `docs/SPEC-ONBOARDING-NAVEGACION.md`** (fuente de verdad de DISEÑO de
+  entrada/onboarding/navegación/grupos/intake cadete solo, cerrada Nico+Claude 21-jul) + **Apéndice A =
+  auditoría de coincidencia** spec↔construido (COINCIDE / SOPORTA-FALTA-UI / PENSAMOS DISTINTO).
+  Alcance: superficie SaaS (despacho/onboard); la experiencia 7Tres7 no se toca (regla §1 del pack).
+- **Pendientes para el flip (ventana con Nico, local cerrado):** leer 111 (22-jul) → **identificar el
+  commit de Online que cerró los INSERTs sin claim (ÍTEM OBLIGATORIO, decisión Nico)** → F5 en las
+  5 PCs de Caja → decidir Realtime post-flip (polling puente CAD-01 existe) → retirar fallback legacy
   del login de index.html → FLIP 107 de `orders` y después `staff` (última), rollback por tabla.
 - Verificación: 0 mojibake (REGLA 5) · node --check encargado.js/sw.js · vm compile de los inline de
   despacho (1) y onboard (3) OK · bump sw v125→**v126** + build-id (`2026-07-21-qr-biz-v126`).

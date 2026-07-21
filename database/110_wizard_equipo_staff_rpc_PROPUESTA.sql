@@ -1,7 +1,10 @@
 -- =============================================================================
 -- Migración 110 — RPC wizard_equipo_staff (pre-req del flip de staff, 107 FLIP 2.6)
 --
--- *** PROPUESTA — NO APLICADA. Se aplica con dale de Nico (patrón mostrar → confirmar). ***
+-- *** APLICADA 21-jul-2026 (dale de Nico, mig `wizard_equipo_staff_rpc`). ***
+-- *** Smoke W1-W5 verificado el mismo día: W1 fila única de Manuel sin phone · W2 los 6
+-- *** cadetes activos de 7Tres7 · W3 sin params = 0 filas · W4 Grupo Pico = 0 filas
+-- *** (sin staff aún) · W5 como rol anon = 6 filas. El wizard ya la consume (front 21-jul). ***
 --
 -- POR QUÉ EXISTE
 --   El wizard de alta de dispositivos (`onboard.html?equipo=1`, paso 3 "Probar mi GPS")

@@ -1,7 +1,9 @@
 -- =============================================================================
 -- Migración 111 — Shadow RLS: registrar el ROL de cada write sin claim
 --
--- *** PROPUESTA — NO APLICADA. Se aplica con dale de Nico (patrón mostrar → confirmar). ***
+-- *** APLICADA 21-jul-2026 (dale de Nico, mig `shadow_rol_diagnostico`). ***
+-- *** Verificada: columna `rol` viva, PK (dia,tbl,op,app,rol), vista responde; el histórico
+-- *** quedó '(interno)' por el default. LECTURA DEL VEREDICTO (flip de orders): 22-jul. ***
 --
 -- POR QUÉ EXISTE (diagnóstico pre-flip de `orders`)
 --   El shadow muestra 40-70 UPDATEs/día sobre `orders` con "(sin header x-app)"

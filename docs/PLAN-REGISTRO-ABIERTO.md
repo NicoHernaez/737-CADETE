@@ -61,19 +61,26 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
   (diseño primero); (3) la ventana corta de abajo para flipear `orders`/`staff`.
 - **📋 PRÓXIMA VENTANA CORTA (pre-req del registro PÚBLICO, NO del grupo) — AVANCE 21-jul:**
   - **Online claim: EVIDENCIA DE RESUELTO.** Shadow 17→20-jul: **cero** INSERTs `online/orders/sin_claim`
-    con tráfico real (13-25 pedidos web_app/día). El 16-jul eran 9/9 sin claim. Confirmar en el repo
-    Online qué commit lo cerró; para el flip alcanza la evidencia de días limpios.
+    con tráfico real (13-25 pedidos web_app/día). El 16-jul eran 9/9 sin claim.
+    - **📋 CHECKLIST PRE-FLIP — ÍTEM OBLIGATORIO (decisión Nico 21-jul):** identificar QUÉ commit
+      del repo Online cerró los INSERTs sin claim. **No es opcional:** si no sabemos qué lo arregló,
+      no sabemos qué lo puede romper de nuevo. Sin este ítem, `orders` no se flipea.
   - **Login RPC en despacho: ✅ HECHO 21-jul** (`despacho.html` v1: 2 pasos vía `login_por_telefono`,
-    PIN obligatorio del organizador, preferencia de tenant `courier_group`, SELECT directo a staff RETIRADO del login).
-  - **RPC definer para onboard-equipo: escrita + front cableado con fallback** —
-    `database/110_wizard_equipo_staff_rpc_PROPUESTA.sql` (pendiente dale + apply). El wizard ya
-    llama la RPC y cae al SELECT directo hasta que se aplique.
+    PIN obligatorio del organizador, SELECT directo a staff RETIRADO del login).
+    - **⚠️ PARCHE TEMPORAL (divergencia conocida, decisión Nico 21-jul):** ante un teléfono organizador
+      en 2 negocios, el despacho hoy PREFIERE el tenant `courier_group` automáticamente (y la app
+      prefiere 7Tres7 vía `LOGIN_PREFER_BIZ`). La spec `SPEC-ONBOARDING-NAVEGACION` §1 manda
+      **CHOOSER** ("¿a cuál entrás?") — el usuario elige, no la app. Se resuelve con el chooser de
+      **Etapa E**; NO cambiar hoy.
+  - **RPC definer para onboard-equipo: ✅ APLICADA 21-jul** (mig `wizard_equipo_staff_rpc`, smoke
+    W1-W5 verde). El wizard ya la consume RPC-first; el fallback al SELECT directo muere solo con el flip.
   - **PIN del organizador en el alta: ✅ HECHO 21-jul** (`onboard.html`: campo obligatorio en P4 →
     `manager.pin_hash`; cerraba el agujero de encargados self-service que nacían sin PIN = bloqueados por la RPC).
-  - **Diagnóstico pre-flip de `orders`: propuesta** `database/111_shadow_rol_diagnostico_PROPUESTA.sql`
-    (agrega `rol` al contador shadow → distingue service_role benigno vs anon-que-se-rompe en los
-    40-70 UPDATEs/día sin claim). Aplicar + leer al día siguiente = veredicto flip-ready.
-  → con 110 aplicada + lectura de 111 verde, `orders` y `staff` quedan listas para su ventana de flip.
+  - **Diagnóstico pre-flip de `orders`: ✅ mig 111 APLICADA 21-jul** (`shadow_rol_diagnostico`:
+    `rol` del JWT en el contador shadow → distingue service_role benigno vs anon-que-se-rompe en los
+    40-70 UPDATEs/día sin claim). **Lectura del veredicto: 22-jul** (query en el archivo de la mig).
+  → restan para la ventana de flip: lectura 111 verde + commit Online identificado (obligatorio) +
+    F5 en las 5 PCs de Caja + decisión Realtime + retiro del fallback legacy de index.html.
 - **Camino crítico del grupo (c):** C3 (aislamiento) + fix edición de zonas (`_z2Save` con
   `business_id`) + auto-provisionar intake-key + rol de organizador + agregar-cadete-por-teléfono.
   (Ver inventario §Inventario-c.)
