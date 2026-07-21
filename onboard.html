@@ -968,6 +968,9 @@ const PLACES_KEY = '';
 const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const GP_CENTER = [-35.6606, -63.7539];
+// 21-jul (extensión enlaces cortos): atribución de alta — si llegó desde la invitación
+// de un intake (?ref=<slug>), el alta guarda de qué tenant vino (referred_by, fail-soft).
+const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get('ref') || '').toLowerCase() || null; } catch (_) { return null; } })();
 const ZONE_DEFAULTS = [
   { name:'Zona 0', radius:1000, surcharge:-500, color:'#a78bfa' },
   { name:'Zona 1 (sin agregado)', radius:1500, surcharge:0, color:'#22c55e' },
@@ -1268,15 +1271,22 @@ async function csCreate() {
       zones: csState.zones.map((z,i)=>({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
     };
     if (pin) payload.pin_hash = await sha256Hex(pin);
+    if (REF_SLUG) payload.ref_slug = REF_SLUG;
     const { data, error } = await db.rpc('insert_cadete_solo', { payload });
     if (error) throw error;
     if (!data || !data.ok) {
       if (data && data.error === 'ya_tenes_cuenta') { csHint('cs3-hint','Ese teléfono ya tiene cuenta de cadete. Entrá directo desde la app con tu teléfono.'); return; }
       throw new Error((data && data.error) || 'error');
     }
-    // CS4: SU enlace de intake (misma pieza que el despacho del grupo, mig 109) — se muestra UNA vez.
-    if (data.intake_key) {
-      const intakeUrl = 'https://app.cadeteok.com/intake-form?comercio=' + encodeURIComponent(data.intake_key) + '&nombre=' + encodeURIComponent(payload.name);
+    // CS4 (21-jul enlaces cortos): el LINK CON NOMBRE es el protagonista
+    // (app.cadeteok.com/envio-para-manuel). La key larga queda de fallback si el
+    // alias no se pudo generar — nunca se muestran los dos.
+    const shortUrl = data.intake_alias ? ('https://app.cadeteok.com/' + data.intake_alias) : null;
+    const longUrl = data.intake_key
+      ? ('https://app.cadeteok.com/intake-form?comercio=' + encodeURIComponent(data.intake_key) + '&nombre=' + encodeURIComponent(payload.name))
+      : null;
+    const intakeUrl = shortUrl || longUrl;
+    if (intakeUrl) {
       document.getElementById('cs-intake-url').value = intakeUrl;
       document.getElementById('cs-intake-wa').href = 'https://wa.me/?text=' + encodeURIComponent('¡Hola! Para mandarme envíos usá este enlace (lo cargás una vez y queda): ' + intakeUrl);
     } else {
@@ -1470,6 +1480,7 @@ async function nCreate(){
       manager: { name: val('n-name'), phone: val('n-phone'), pin_hash: await sha256Hex(pin) },
     };
     const email=val('n-email'); if(email) payload.email=email;
+    if(REF_SLUG) payload.ref_slug=REF_SLUG;
     const { data, error } = await db.rpc('insert_merchant', { payload });
     if(error) throw error;
     if(!data || !data.ok){

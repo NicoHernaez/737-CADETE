@@ -135,7 +135,11 @@ Deno.serve(async (req: Request) => {
     (typeof body.api_key === "string" ? body.api_key.trim() : "") ||
     bearer
   ).trim();
-  if (!apiKey) {
+  // MIG 116: alias público de SOLO-CARGA (app.cadeteok.com/<slug>). Segunda credencial:
+  // el slug resuelve a la INTEGRACIÓN server-side — la key hasheada nunca viaja ni se expone.
+  // Permite exactamente lo mismo que la key vía form (crear pedido / list_origins), nada más.
+  const intakeSlug = (typeof body.intake_slug === "string" ? body.intake_slug.trim().toLowerCase() : "");
+  if (!apiKey && !intakeSlug) {
     return json({ ok: false, error: "api_key_required" }, 401);
   }
 
@@ -146,21 +150,47 @@ Deno.serve(async (req: Request) => {
   });
 
   try {
-    // ── 1) autenticar la api_key contra merchant_integrations ──
-    const apiKeyHash = await sha256Hex(apiKey);
-    const { data: integ, error: integErr } = await supabase
-      .from("merchant_integrations")
-      .select("id, business_id, source, activo")
-      .eq("api_key_hash", apiKeyHash)
-      .eq("activo", true)
-      .limit(1);
-    if (integErr) {
-      return json({ ok: false, error: "auth_lookup_failed", detail: integErr.message }, 500);
+    // ── 1) autenticar: api_key (hash) o alias de solo-carga (mig 116) ──
+    let integration: Record<string, unknown> | null = null;
+    if (apiKey) {
+      const apiKeyHash = await sha256Hex(apiKey);
+      const { data: integ, error: integErr } = await supabase
+        .from("merchant_integrations")
+        .select("id, business_id, source, activo")
+        .eq("api_key_hash", apiKeyHash)
+        .eq("activo", true)
+        .limit(1);
+      if (integErr) {
+        return json({ ok: false, error: "auth_lookup_failed", detail: integErr.message }, 500);
+      }
+      if (integ && integ[0]) integration = integ[0];
     }
-    if (!integ || !integ[0]) {
-      return json({ ok: false, error: "api_key_invalid" }, 401);
+    if (!integration && intakeSlug) {
+      const { data: ali, error: aliErr } = await supabase
+        .from("intake_aliases")
+        .select("integration_id")
+        .eq("slug", intakeSlug)
+        .eq("is_active", true)
+        .limit(1);
+      if (aliErr) {
+        return json({ ok: false, error: "alias_lookup_failed", detail: aliErr.message }, 500);
+      }
+      if (ali && ali[0]) {
+        const { data: integ2, error: integ2Err } = await supabase
+          .from("merchant_integrations")
+          .select("id, business_id, source, activo")
+          .eq("id", ali[0].integration_id as string)
+          .eq("activo", true)
+          .limit(1);
+        if (integ2Err) {
+          return json({ ok: false, error: "auth_lookup_failed", detail: integ2Err.message }, 500);
+        }
+        if (integ2 && integ2[0]) integration = integ2[0];
+      }
     }
-    const integration = integ[0];
+    if (!integration) {
+      return json({ ok: false, error: apiKey ? "api_key_invalid" : "alias_invalid" }, 401);
+    }
     const businessId = integration.business_id as string;
     const source = integration.source as string; // fuente de verdad = la integración, no el body
 

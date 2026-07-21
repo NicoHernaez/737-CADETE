@@ -40,10 +40,12 @@
 <body class="min-h-screen">
   <div id="app" class="max-w-md mx-auto px-4 py-4 space-y-4">
 
+    <!-- Header sobrio (21-jul, extensión enlaces cortos): con alias muestra
+         "{Nombre} usa Cadete OK". El formulario sigue siendo EL protagonista. -->
     <header class="flex items-center gap-2">
       <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black text-white">C</div>
       <div>
-        <div class="font-bold leading-tight">Cadete OK · Pedir un cadete</div>
+        <div id="brandTitle" class="font-bold leading-tight">Cadete OK · Pedir un cadete</div>
         <div id="comercioTag" class="text-[11px] text-gray-500">Pedido para el comercio</div>
       </div>
     </header>
@@ -158,6 +160,9 @@
 
     <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
 
+    <!-- Invitación SUAVE (principio spec: "el link del cadete es SU herramienta primero,
+         nuestra puerta después"). Un cartel, no una trampa: sin pop-ups, sin datos. -->
+    <p id="inviteUnder" class="text-[11px] text-gray-600 pb-2 text-center">¿Tenés tu propio delivery? <a id="inviteUnderLink" href="/onboard" class="text-red-400 underline">Organizá tus envíos gratis 60 días</a></p>
     <p class="text-[11px] text-gray-600 pb-8 text-center">Cadete OK · última milla para tu comercio · el pedido lo confirma el negocio antes de salir</p>
   </div>
 
@@ -168,6 +173,7 @@
     <p id="doneMsg" class="text-sm text-gray-400">El comercio lo va a confirmar y sale un cadete. Podés cerrar esta página.</p>
     <div id="doneRef" class="text-[11px] text-gray-600"></div>
     <button id="another" type="button" class="mt-4 w-full py-3 rounded-xl bg-[#1f1f2b] text-gray-200 font-semibold">Cargar otro pedido</button>
+    <p class="text-[11px] text-gray-600 pt-2">¿Tenés tu propio delivery? <a id="inviteDoneLink" href="/onboard" class="text-red-400 underline">Organizá tus envíos gratis 60 días</a></p>
   </div>
 
 <script>
@@ -192,9 +198,34 @@ function qp(name) {
   } catch (e) { return ''; }
 }
 var COMERCIO_KEY = qp('comercio');           // api_key / slug de merchant_integrations
+// 21-jul (enlaces cortos, mig 116): ?c=<alias> — credencial pública de SOLO-CARGA.
+// El edge resuelve alias→integración server-side; la key nunca aparece.
+var COMERCIO_SLUG = (qp('c') || '').toLowerCase();
 var COMERCIO_NOMBRE = qp('nombre') || 'tu comercio';
 var COMERCIO_ORIGEN = qp('origen');          // dirección de retiro guardada del negocio
 var COMERCIO_TEL = qp('tel');                // teléfono del comercio (opcional)
+
+// Header con nombre + invitación con atribución (?ref=<slug>) cuando entra por alias.
+(function () {
+  if (COMERCIO_SLUG) {
+    var refUrl = '/onboard?ref=' + encodeURIComponent(COMERCIO_SLUG);
+    var a1 = document.getElementById('inviteUnderLink'); if (a1) a1.href = refUrl;
+    var a2 = document.getElementById('inviteDoneLink'); if (a2) a2.href = refUrl;
+    fetch(SUPABASE_URL + '/rest/v1/rpc/resolve_intake_alias', {
+      method: 'POST',
+      headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + ANON, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: COMERCIO_SLUG })
+    }).then(function (r) { return r.json(); }).then(function (rows) {
+      if (Array.isArray(rows) && rows[0] && rows[0].display_name) {
+        COMERCIO_NOMBRE = String(rows[0].display_name);
+        var t = document.getElementById('brandTitle');
+        if (t) t.textContent = COMERCIO_NOMBRE + ' usa Cadete OK';
+        var tag = document.getElementById('comercioTag');
+        if (tag) tag.textContent = 'Cargá el pedido y sale un cadete';
+      }
+    }).catch(function () { /* fail-soft: queda el header genérico */ });
+  }
+})();
 
 // external_id estable para idempotencia (UNIQUE business_id+source+external_id en el intake).
 // Se genera una vez por carga y se reusa en reintentos; se regenera tras un envío OK.
@@ -332,16 +363,16 @@ function renderOrigins(origins) {
 
 function loadOrigins() {
   var sel = document.getElementById('originSelect');
-  if (!sel || !COMERCIO_KEY) return; // sin comercio no hay lista propia; queda solo "Otro…"
+  if (!sel || (!COMERCIO_KEY && !COMERCIO_SLUG)) return; // sin comercio no hay lista propia
   fetch(INTAKE_ENDPOINT, {
     method: 'POST',
     headers: {
       'Authorization': 'Bearer ' + ANON,
       'apikey': ANON,
       'Content-Type': 'application/json',
-      'x-merchant-key': COMERCIO_KEY
+      'x-merchant-key': COMERCIO_KEY || ''
     },
-    body: JSON.stringify({ action: 'list_origins', api_key: COMERCIO_KEY })
+    body: JSON.stringify({ action: 'list_origins', api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
   }).then(function (r) { return r.json(); }).then(function (data) {
     if (!data || !data.ok || !Array.isArray(data.origins)) return;
     renderOrigins(data.origins);
@@ -364,6 +395,7 @@ function submit() {
     source: 'form',
     external_id: externalId,
     api_key: COMERCIO_KEY || null,        // el intake resuelve business_id desde acá
+    intake_slug: COMERCIO_SLUG || null,   // alias corto (mig 116) — misma resolución, sin key
     origin: currentOrigin(),              // pizzería/origen elegido → orders.origin_label
     customer: {
       name: document.getElementById('cName').value.trim() || null,
