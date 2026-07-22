@@ -179,6 +179,17 @@ Todo desglose de cierre (demos Y cierres REALES) usa este formato:
 - ⏳ **Los cierres REALES lo adoptan en la obra de tabs** (tab Mi Turno del cadete /
   Pozo-cierres del despacho) — pendiente, no construido aún.
 
+### 📥 REGLA DEL INTAKE — "no preguntar lo que el canal ya sabe" (Nico, 22-jul)
+
+El form de intake solo pide lo que NO puede deducir del alias/origen:
+- **Origen GUARDADO** (dropdown de aprendidos): dirección y teléfono ya los tiene el
+  canal → NO se piden. Cero fricción para el recurrente.
+- **Origen NUEVO** (a mano o chip Casa/Depto/Oficina): teléfono de contacto OPCIONAL
+  con hint "si lo cargás, el cadete puede llamar al llegar a buscar el pedido" — y se
+  guarda JUNTO al origen que aprende: la próxima carga del mismo origen no lo pide.
+- Espejo del principio en el destinatario: teléfono opcional pero visible (llave del
+  botón Llamar y del reconocimiento por tenant).
+
 ### 💳 QR en el momento — SINCERADO (22-jul)
 
 - **Evidencia #4395 (foto de Nico, J7 de Manuel):** el modal de cobro abría pero el QR
