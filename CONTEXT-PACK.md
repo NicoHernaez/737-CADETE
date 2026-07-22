@@ -6,7 +6,7 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-07-21** (ventana corta pre-flip `orders`/`staff`: despacho login por RPC + PIN organizador en el alta + wizard→RPC con fallback + migs 110/111 PROPUESTA; build v126).
+> Última actualización: **2026-07-22** (🔒 **FLIP EJECUTADO: `orders` y `staff` con RLS ENFORCING** + NOT NULL en `orders.business_id` + login RPC-only + fixes de claim en Mozo/Admin/Brigada; build v136).
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v126 (sw.js + meta build-id — 21 jul 2026, ventana corta pre-flip; v125 = login RPC 16-jul).
+- **Build actual:** v136 (sw.js + meta build-id — 22 jul 2026, flip staff: login RPC-only + claim en restore; v126-v135 = jornada 21-jul).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,33 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 22 jul 2026 — 🔒 FLIP: `orders` y `staff` con RLS ENFORCING (v136)
+
+**La ventana que venía preparándose desde el 16-jul, ejecutada completa con dale de Nico (PCs de
+Caja apagadas). El aislamiento multi-tenant a nivel DB quedó VIVO en las 6 tablas de Cadete OK.**
+Detalle fino y deudas: `docs/PLAN-REGISTRO-ABIERTO.md` §VENTANA EJECUTADA 22-jul.
+
+- **Lectura 111 VERDE** (servicio real de 25 pedidos el 21-jul): todo `sin_claim` de `orders` era
+  `service_role`/(interno), cero `anon` → el fix de Online (`ff2815a`) confirmado con datos.
+- **Flips aplicados** (`c3_flip_orders_enforcing` + `c3_flip_staff_enforcing`): DROP de las policies
+  abiertas; rigen las scopeadas `*_tenant_*` de la 107. **NOT NULL en `orders.business_id`**
+  (FRENO 2 cerrado). Rollback por tabla en 107 PARTE 3 sigue disponible.
+- **Smokes todos verdes** (anon simulado + rollback): claim propio ve lo suyo, sin claim ve 0,
+  cross-tenant ve 0, UPDATEs de entrega/GPS pasan con claim y rebotan sin claim, login RPC anda
+  como anon. **E2E prod browser: login v136 → "Hola Nico, ingresá tu PIN".**
+- **v136:** fallback legacy del login RETIRADO (RPC-only) + `initFromSession` siembra el claim de
+  la sesión guardada ANTES del SELECT de restore (sin eso, post-flip todos los cadetes re-logueaban
+  en cada apertura).
+- **El flip destapó 3 lectores/escritores sin claim en OTROS repos (fixeados y deployados):**
+  Mozo v2.0.7 (`loadAll` leía `orders`/`staff` antes de resolver `businessId` → salón vacío en la
+  primera carga) · Admin (alta de mozo sin `business_id` → rebotaría el INSERT) · Brigada AI
+  (`getBusinessId` sin scope de slug = REGLA 7). Brigada lee `orders` con service_role → inmune.
+- **Decisión Realtime:** polling puente CAD-01 (30s) alcanza; no se espera C1/JWT.
+- **⚠️ Deuda nueva:** REVOKE de `pin_hash` (y de la columna `pin` plana) DIFERIDO — 3 apps hacen
+  `select('*')` sobre staff y el REVOKE por columna les rompe la query. Pasada dedicada cross-repo.
+- **Manuel 21-jul:** el 1er delivery sin auto-entrega fue porque se olvidó el teléfono (0 puntos
+  GPS en el viaje) — comportamiento esperado, no bug; a la noche el GPS volvió (13-18 pts/viaje).
 
 ### Jornada 21 jul 2026 (tarde 3) — ENLACES CORTOS con nombre + página de intake que invita (v134-v135)
 

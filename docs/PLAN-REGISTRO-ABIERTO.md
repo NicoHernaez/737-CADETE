@@ -89,6 +89,30 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
     40-70 UPDATEs/día sin claim). **Lectura del veredicto: 22-jul** (query en el archivo de la mig).
   → restan para la ventana de flip: lectura 111 verde + commit Online identificado (obligatorio) +
     F5 en las 5 PCs de Caja + decisión Realtime + retiro del fallback legacy de index.html.
+- **🟢🟢 VENTANA EJECUTADA 22-jul (dale de Nico, PCs de Caja apagadas) — `orders` Y `staff` ENFORCING:**
+  - **Lectura 111 = VERDE con servicio real** (25 pedidos 21-jul): todo sin_claim de `orders` fue
+    `service_role`/(interno), **cero anon** → flip habilitado por datos.
+  - **Migs aplicadas:** `c3_flip_orders_enforcing` (DROP de las 4 abiertas + **NOT NULL de
+    `orders.business_id`** — FRENO 2 cerrado, 0 NULL sobre 4396) y `c3_flip_staff_enforcing`
+    (DROP de las 4 abiertas). Rollback por tabla = 107 PARTE 3, intacto.
+  - **Smokes (rol anon simulado + rollback en writes):** orders con claim 7Tres7 = 4396 / sin claim
+    = 0 / claim GP = 0 · UPDATE con claim 1 fila, sin claim 0 · staff con claim = 11 / sin claim = 0 /
+    GP = 0 · `login_por_telefono` como anon → `requiere_pin` · **E2E browser prod: login v136 →
+    "Hola Nico, ingresá tu PIN"**.
+  - **Decisión Realtime: polling puente CAD-01 alcanza** (30s app cadete + Caja; Mozo 45s). No se
+    espera C1/JWT para esto.
+  - **Fixes de lectores/escritores sin claim que el flip destapó (4 repos, pusheados y vivos):**
+    Cadete v136 (fallback legacy del login RETIRADO — RPC-only — + `initFromSession` siembra el claim
+    antes del SELECT de restore) · Mozo v2.0.7 (`businessId` se resuelve ANTES del `Promise.all` de
+    `loadAll` — el primer load leía orders/staff sin claim) · Admin (`addWaiter` estampa `business_id`
+    — staff no tiene trigger de estampado) · Brigada AI (`getBusinessId` scopeado por slug, REGLA 7).
+  - **⚠️ DEUDA NUEVA — REVOKE de `pin_hash` DIFERIDO:** Caja(:7210)/Mozo(:531)/Admin(:2672) hacen
+    `select('*')` sobre staff → el column-level REVOKE les rompería la query entera. Además existe la
+    columna **`pin` plana** (Caja/Admin la leen) que habría que revocar junta. Pasada dedicada
+    cross-repo: select explícito en las 3 apps → REVOKE `pin` + `pin_hash`. Mientras tanto ambos
+    quedan legibles SOLO dentro del tenant (igual que ayer; cross-tenant ya es imposible).
+  - **Monitoreo post-flip:** servicio de esta noche = primera prueba real (Caja F5 implícito al
+    prender, Online checkout, Manuel login). Ante emergencia: rollback por tabla en 107 PARTE 3.
 - **Camino crítico del grupo (c):** C3 (aislamiento) + fix edición de zonas (`_z2Save` con
   `business_id`) + auto-provisionar intake-key + rol de organizador + agregar-cadete-por-teléfono.
   (Ver inventario §Inventario-c.)
