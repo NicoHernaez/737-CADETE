@@ -372,7 +372,9 @@
         </div>
       </div>
       <p style="font-size:12px; color:#737373; margin:0 0 14px">Pronto también vas a poder <b>pegar el texto del pedido</b> (WhatsApp) y la app lo lee sola.</p>
-      <a href="/" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; margin-bottom:8px">Entrar a mi app</a>
+      <!-- Obra 22-jul: en app.cadeteok.com la raíz redirige a /despacho (organizador) →
+           la app del cadete vive en /app (rewrite). En el dominio de 7Tres7, / sigue siendo la app. -->
+      <a id="cs4-app-link" href="/" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; margin-bottom:8px">Entrar a mi app</a>
       <p id="cs4-login-hint" style="font-size:12px; color:#a3a3a3"></p>
     </section>
 
@@ -1298,6 +1300,8 @@ async function csCreate() {
     document.getElementById('cs4-login-hint').textContent = pin
       ? 'Entrás con tu teléfono y el PIN que elegiste.'
       : 'Entrás con tu teléfono, directo. Podés sumar un PIN cuando quieras.';
+    // Obra 22-jul: en el host SaaS la app del cadete es /app (la raíz es el despacho).
+    if (location.hostname === 'app.cadeteok.com') document.getElementById('cs4-app-link').href = '/app';
     csShow(4);
   } catch(e) {
     console.error('[cadete-solo]', e);

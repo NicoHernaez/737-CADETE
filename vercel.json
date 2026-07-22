@@ -10,6 +10,11 @@
   ],
   "rewrites": [
     {
+      "source": "/app",
+      "has": [{ "type": "host", "value": "app.cadeteok.com" }],
+      "destination": "/index"
+    },
+    {
       "source": "/:slug([a-z0-9-]+)",
       "has": [{ "type": "host", "value": "app.cadeteok.com" }],
       "destination": "/intake-form?c=:slug"
