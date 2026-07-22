@@ -106,6 +106,11 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
     antes del SELECT de restore) · Mozo v2.0.7 (`businessId` se resuelve ANTES del `Promise.all` de
     `loadAll` — el primer load leía orders/staff sin claim) · Admin (`addWaiter` estampa `business_id`
     — staff no tiene trigger de estampado) · Brigada AI (`getBusinessId` scopeado por slug, REGLA 7).
+  - **⚠️ DEUDA NOMBRADA (22-jul, rediseño intake): `customers` → RLS enforcing** — red doble
+    del lookup por teléfono del form público (hoy la garantía es el WHERE por tenant del edge)
+    + cierre del legacy `Anon select customers` (cualquier anon del ecosistema puede leer la
+    tabla). Misma familia que el REVOKE de `pin_hash`: no urgente, no olvidable. Pre-req del
+    flip: barrer lectores/escritores de `customers` en los 4 repos (Caja/Online la usan VIVA).
   - **⚠️ DEUDA NUEVA — REVOKE de `pin_hash` DIFERIDO:** Caja(:7210)/Mozo(:531)/Admin(:2672) hacen
     `select('*')` sobre staff → el column-level REVOKE les rompería la query entera. Además existe la
     columna **`pin` plana** (Caja/Admin la leen) que habría que revocar junta. Pasada dedicada
