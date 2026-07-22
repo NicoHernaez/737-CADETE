@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-2026-07-22-v3">
+<meta name="build-id" content="intake-form-2026-07-22-v4">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -30,6 +30,11 @@
   .cobro-green { border:1px solid #10b981; background:#059669; color:#fff; }
   .cobro-amber { border:1px solid #f59e0b; background:#f59e0b; color:#111; }
   .cobro-blue { border:1px solid #3b82f6; background:#1e3a5f; color:#dbeafe; }
+  /* Rediseño 22-jul: chips de tipo de origen + comentarios desplegables + reconocimiento. */
+  .tchip { border:1px solid #2b2b36; background:#0f0f16; color:#cbd5e1; border-radius:999px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+  .tchip.on { border-color:#dc2626; background:rgba(220,38,38,.12); color:#fecaca; }
+  .cmtBtn { font-size:12px; color:#9ca3af; border:1px dashed #2b2b36; border-radius:8px; padding:5px 10px; cursor:pointer; background:transparent; }
+  .reco { background:rgba(34,197,94,.10); border:1px solid rgba(34,197,94,.4); border-radius:9px; padding:7px 10px; font-size:12px; color:#86efac; }
   /* Intake por foto/visión — atajo, nunca obligatorio. JS/CSS conservador (WebView viejo). */
   .ai-read { border-color:#a855f7 !important; }
   .ai-tag { display:inline-block; font-size:10px; color:#c4b5fd; margin-top:3px; }
@@ -67,66 +72,68 @@
       </div>
     </section>
 
-    <!-- ORIGEN (retiro) — fijo del comercio, editable si hace falta -->
+    <!-- RETIRO — UN SOLO BLOQUE, DOS ESTADOS (rediseño 22-jul, dale de Nico):
+         guardado (dropdown de aprendidos → cero fricción, sin teléfono) / nuevo (dirección
+         + teléfono OPCIONAL que se aprende con el origen). Chips de tipo abren el uso a
+         mandados. Regla spec: "no preguntar lo que el canal ya sabe". -->
     <section class="card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-o"></span><h2 class="font-semibold">Dónde se retira</h2></div>
 
-      <!-- PIZZERÍA / ORIGEN — dropdown configurable por comercio + válvula "➕ Otro…".
-           Se puebla desde el edge (action:list_origins) con la lista del tenant. Un valor nuevo
-           por "Otro…" se manda como `origin` y el edge lo agrega a la lista para la próxima vez. -->
-      <div id="originWrap" class="space-y-2">
-        <label class="text-xs text-gray-400">Pizzería / origen del pedido</label>
-        <select id="originSelect" class="w-full px-3 py-2 rounded-lg text-sm">
-          <option value="">Elegí el origen…</option>
-          <option value="__other__">➕ Otro…</option>
-        </select>
-        <input id="originOther" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre del nuevo origen (ej. La Napolitana)">
+      <div class="flex flex-wrap gap-1.5" id="tipoChips">
+        <button type="button" data-tipo="comercio" class="tchip on">🏪 Comercio</button>
+        <button type="button" data-tipo="casa" class="tchip">🏠 Casa</button>
+        <button type="button" data-tipo="depto" class="tchip">🏢 Depto</button>
+        <button type="button" data-tipo="oficina" class="tchip">💼 Oficina</button>
       </div>
 
-      <div id="savedOrigin" class="text-sm">
+      <div id="originWrap" class="space-y-2">
+        <select id="originSelect" class="w-full px-3 py-2 rounded-lg text-sm">
+          <option value="">Elegí un origen guardado…</option>
+          <option value="__other__">➕ Origen nuevo…</option>
+        </select>
+        <div id="savedHint" class="hidden text-[11px] text-emerald-300/80">✓ Origen conocido — dirección y teléfono ya los tenemos.</div>
+        <input id="originOther" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre del origen (ej. La Napolitana / Casa de Marta)">
+      </div>
+
+      <div id="savedOrigin" class="text-sm hidden">
         <button id="useSaved" type="button" class="w-full text-left px-3 py-2 rounded-lg bg-[#0f1a12] border border-emerald-800/60">
           <div class="text-emerald-300 text-xs font-semibold">📌 Dirección del comercio</div>
           <div id="savedOriginLabel" class="text-gray-200">—</div>
         </button>
-        <button id="newOrigin" type="button" class="mt-2 text-xs text-gray-400 underline">+ usar otra dirección de retiro</button>
       </div>
-      <div id="originInputs" class="hidden space-y-2">
-        <input id="oAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Calle y altura del retiro (ej. 25 648)">
+      <div id="originInputs" class="space-y-2">
+        <input id="oAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de retiro (ej. 25 648)">
         <button data-geo="o" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar retiro</button>
+        <input id="oPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono de contacto (opcional)">
+        <p class="text-[11px] text-gray-500" style="margin:0">Si lo cargás, el cadete puede llamar al llegar a buscar el pedido. Queda guardado con el origen — la próxima vez no se pide.</p>
       </div>
       <div id="oResult" class="hidden text-xs"></div>
-      <textarea id="oNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario del retiro (ej. retirar en mostrador, preguntar por Ana)"></textarea>
+      <div class="flex justify-end"><button type="button" class="cmtBtn" data-cmt="oNote">+ comentario</button></div>
+      <textarea id="oNote" rows="2" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario del retiro (ej. retirar en mostrador, preguntar por Ana)"></textarea>
     </section>
 
-    <!-- CLIENTE -->
-    <section class="card p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Para quién es</h2>
-      <input id="cName" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre del cliente">
-      <input id="cPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Teléfono (ej. 2302...)">
-    </section>
-
-    <!-- DESTINO (entrega) -->
+    <!-- ENTREGA FUSIONADA (rediseño 22-jul): teléfono PRIMERO — cliente conocido = la
+         sección se resuelve en UN campo (lookup por tenant vía edge, jamás cross-tenant).
+         El comentario desplegable absorbe el "qué se lleva" (el campo desapareció, el dato no). -->
     <section class="card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-d"></span><h2 class="font-semibold">Dónde se entrega</h2></div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="cPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono (opcional)">
+        <input id="cName" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre (opcional)">
+      </div>
+      <div id="recoBanner" class="reco hidden"></div>
+      <p class="text-[11px] text-gray-500" style="margin:0">Si cargás el teléfono, el cadete lo puede llamar — y si ya le mandaste antes, te completamos el resto.</p>
       <input id="dAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de entrega (ej. 14 e/13 y 15)">
       <button data-geo="d" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar entrega</button>
       <div id="dResult" class="hidden text-xs"></div>
-      <textarea id="dNote" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario de la entrega (ej. timbre 2, portería, llamar antes)"></textarea>
-    </section>
-
-    <!-- MAPA -->
-    <section class="card p-3 space-y-2">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-sm">Mapa</h2>
-        <span class="text-[11px] text-gray-500">arrastrá el pin si cayó en la cuadra y no en la puerta</span>
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] text-gray-500">arrastrá el pin si cayó en la cuadra y no en la puerta</span>
+          <button type="button" class="cmtBtn" data-cmt="dNote">+ comentario</button>
+        </div>
+        <div id="map" class="mt-2"></div>
       </div>
-      <div id="map"></div>
-    </section>
-
-    <!-- ITEMS -->
-    <section class="card p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Qué se lleva</h2>
-      <textarea id="items" rows="2" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Texto libre — ej. una caja de remedios / 2 docenas empanadas"></textarea>
+      <textarea id="dNote" rows="2" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Qué se lleva + indicaciones — ej. 2 docenas de empanadas, timbre 2, llamar antes"></textarea>
     </section>
 
     <!-- PAGO -->
@@ -248,7 +255,9 @@ function newExternalId() {
 var externalId = newExternalId();
 
 var state = {
-  o: { addr: COMERCIO_ORIGEN || '', geoAddr: COMERCIO_ORIGEN || '', lat: null, lng: null, precision: null, formatted: null, saved: true },
+  // saved solo si el link trae dirección fija (?origen=) — si no, arranca en modo NUEVO
+  // (los inputs visibles) hasta que elija un origen guardado con meta (22-jul).
+  o: { addr: COMERCIO_ORIGEN || '', geoAddr: COMERCIO_ORIGEN || '', lat: null, lng: null, precision: null, formatted: null, saved: !!COMERCIO_ORIGEN },
   d: { addr: '', geoAddr: '', lat: null, lng: null, precision: null, formatted: null }
 };
 
@@ -340,9 +349,11 @@ function renderCobro() {
   else { bad.className = 'badge b-none'; bad.textContent = '—'; }
 }
 
-// ── Pizzería / origen: dropdown poblado desde el edge (list_origins) + "➕ Otro…" ──
-// La lista vive en business_config.origins del tenant; el edge la devuelve y la hace crecer sola
-// cuando llega un `origin` nuevo por "Otro…". Fail-soft: sin lista, queda el "Otro…" para tipear.
+// ── Origen: dropdown de aprendidos + meta {address, phone, tipo} (22-jul) ──
+// UN SOLO BLOQUE, DOS ESTADOS: guardado (meta conocida → cero fricción) / nuevo
+// (dirección + teléfono opcional que el edge aprende junto al origen).
+var originsMeta = {};
+var originTipo = 'comercio';
 function currentOrigin() {
   var sel = document.getElementById('originSelect');
   if (!sel) return null;
@@ -351,6 +362,26 @@ function currentOrigin() {
     return v || null;
   }
   return sel.value || null;
+}
+function setOriginMode(mode) {
+  var inputs = document.getElementById('originInputs');
+  var hint = document.getElementById('savedHint');
+  var other = document.getElementById('originOther');
+  if (mode === 'saved') {
+    inputs.classList.add('hidden');
+    hint.classList.remove('hidden');
+    other.classList.add('hidden');
+  } else {
+    inputs.classList.remove('hidden');
+    hint.classList.add('hidden');
+  }
+}
+function setTipoChip(tipo) {
+  originTipo = tipo || 'comercio';
+  var chips = document.querySelectorAll('#tipoChips .tchip');
+  for (var i = 0; i < chips.length; i++) {
+    chips[i].className = 'tchip' + (chips[i].getAttribute('data-tipo') === originTipo ? ' on' : '');
+  }
 }
 
 function renderOrigins(origins) {
@@ -388,9 +419,54 @@ function loadOrigins() {
     body: JSON.stringify({ action: 'list_origins', api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
   }).then(function (r) { return r.json(); }).then(function (data) {
     if (!data || !data.ok || !Array.isArray(data.origins)) return;
+    originsMeta = (data.origins_meta && typeof data.origins_meta === 'object') ? data.origins_meta : {};
     renderOrigins(data.origins);
   }).catch(function () { /* fail-soft: queda el "Otro…" para cargar a mano */ });
 }
+
+// ── Reconocimiento por teléfono (22-jul, diseño aprobado): TENANT-scopeado vía edge.
+// Dispara con ≥8 dígitos, debounced; cliente conocido → autocompleta nombre + dirección
+// (todo editable) y la sección se resuelve en UN campo. Jamás cross-tenant.
+var _lookupTimer = null, _lookupSeq = 0;
+function wireLookup() {
+  var phoneEl = document.getElementById('cPhone');
+  if (!phoneEl || (!COMERCIO_KEY && !COMERCIO_SLUG)) return;
+  phoneEl.addEventListener('input', function () {
+    if (_lookupTimer) clearTimeout(_lookupTimer);
+    var digits = (phoneEl.value || '').replace(/\D/g, '');
+    var banner = document.getElementById('recoBanner');
+    if (digits.length < 8) { banner.classList.add('hidden'); return; }
+    _lookupTimer = setTimeout(function () { doLookup(digits); }, 450);
+  });
+}
+function doLookup(digits) {
+  var seq = ++_lookupSeq;
+  fetch(INTAKE_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json',
+      'x-merchant-key': COMERCIO_KEY || ''
+    },
+    body: JSON.stringify({ action: 'lookup_customer', phone: digits, api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
+  }).then(function (r) { return r.json(); }).then(function (data) {
+    if (seq !== _lookupSeq) return; // llegó tarde: ya hay otra consulta más nueva
+    var banner = document.getElementById('recoBanner');
+    if (data && data.ok && data.found) {
+      var nm = data.name || '';
+      var ad = data.address || '';
+      banner.innerHTML = '✓ Ya le mandaste antes: <b>' + escHtml(nm || 'este cliente') + '</b>' +
+        (ad ? ' · ' + escHtml(ad) : '') + ' — se autocompletó, tocá para editar';
+      banner.classList.remove('hidden');
+      var nameEl = document.getElementById('cName');
+      if (nm && !nameEl.value.trim()) nameEl.value = nm;
+      var dEl = document.getElementById('dAddr');
+      if (ad && !dEl.value.trim()) { dEl.value = ad; try { geocode('d'); } catch (e) {} }
+    } else {
+      banner.classList.add('hidden');
+    }
+  }).catch(function () { /* fail-soft: el form sigue a mano */ });
+}
+function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 
 function submit() {
   var errEl = document.getElementById('formErr');
@@ -418,16 +494,22 @@ function submit() {
       address: oAddr || null,
       lat: state.o.lat, lng: state.o.lng,
       precision: state.o.precision,
-      notes: document.getElementById('oNote').value.trim() || null
+      notes: document.getElementById('oNote').value.trim() || null,
+      // 22-jul: teléfono de contacto del retiro (opcional, solo orígenes nuevos) + tipo (chip).
+      // El edge los aprende junto al origen — la próxima carga no los pide.
+      phone: (document.getElementById('oPhone').value || '').replace(/\D/g, '') || null,
+      tipo: originTipo
     },
     delivery: {
       address: dAddr,
       lat: state.d.lat, lng: state.d.lng,
       precision: state.d.precision,
-      notes: document.getElementById('dNote').value.trim() || null,
+      notes: null,
       scheduled_for: null
     },
-    items_text: document.getElementById('items').value.trim() || null,
+    // 22-jul: "Qué se lleva" desapareció como campo — el comentario de la entrega lo absorbe
+    // (viaja como items para que el cadete lo vea en 📦, el dato no se pierde).
+    items_text: document.getElementById('dNote').value.trim() || null,
     total: totalRaw ? parseInt(totalRaw, 10) : null,
     payment: { method: payMethod, status: cobro || null }
   };
@@ -460,6 +542,16 @@ function submit() {
     btn.disabled = false; btn.textContent = 'Enviar pedido';
     showErr('Sin conexión. Revisá la red y reintentá.');
   });
+}
+
+// Comentario desplegable: abre el textarea (y esconde su botón) — vacío por default (22-jul).
+function openCmt(id) {
+  var ta = document.getElementById(id);
+  if (!ta) return;
+  ta.classList.remove('hidden');
+  var btn = document.querySelector('.cmtBtn[data-cmt="' + id + '"]');
+  if (btn) btn.classList.add('hidden');
+  try { ta.focus(); } catch (e) {}
 }
 
 function showErr(msg) {
@@ -515,9 +607,11 @@ function applyVision(d) {
   if (!d) return;
   setField('cName', d.cliente_nombre);
   setField('cPhone', d.cliente_telefono);
-  setField('items', d.items_texto);
+  // 22-jul: el campo "items" desapareció — items + notas van juntos al comentario de la
+  // entrega (desplegable): si la visión trae algo, lo abrimos para que se vea.
+  var fused = [d.items_texto, d.notas].filter ? [d.items_texto, d.notas].filter(Boolean).join(' · ') : (d.items_texto || d.notas || '');
+  if (fused && setField('dNote', fused)) { openCmt('dNote'); }
   if (d.monto != null) setField('total', String(d.monto));
-  setField('dNote', d.notas);
 
   // Destino (entrega) — lo más importante. Geocodeamos para ubicar el pin.
   if (d.destino_texto) {
@@ -628,26 +722,65 @@ function init() {
   var oAddrEl = document.getElementById('oAddr');
   oAddrEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); geocode('o'); } });
 
-  document.getElementById('useSaved').onclick = function () {
-    state.o.saved = true;
-    document.getElementById('originInputs').classList.add('hidden');
-    if (state.o.geoAddr) geocode('o');
-  };
-  document.getElementById('newOrigin').onclick = function () {
-    state.o.saved = false;
-    document.getElementById('originInputs').classList.remove('hidden');
-  };
+  // Retiro con dirección fija del comercio (?origen= del link viejo): estado guardado clásico.
+  var useSavedBtn = document.getElementById('useSaved');
+  if (COMERCIO_ORIGEN) {
+    document.getElementById('savedOrigin').classList.remove('hidden');
+    setOriginMode('saved');
+  }
+  if (useSavedBtn) {
+    useSavedBtn.onclick = function () {
+      state.o.saved = true;
+      setOriginMode('saved');
+      if (state.o.geoAddr) geocode('o');
+    };
+  }
 
-  // Pizzería / origen: mostrar el input libre al elegir "➕ Otro…", y cargar la lista del comercio.
+  // Chips de tipo de origen (22-jul): comercio/casa/depto/oficina.
+  var chips = document.querySelectorAll('#tipoChips .tchip');
+  for (var c = 0; c < chips.length; c++) {
+    (function (ch) { ch.onclick = function () { setTipoChip(ch.getAttribute('data-tipo')); }; })(chips[c]);
+  }
+
+  // Comentarios desplegables (22-jul): chicos, vacíos por default.
+  var cmts = document.querySelectorAll('.cmtBtn');
+  for (var m = 0; m < cmts.length; m++) {
+    (function (b) { b.onclick = function () { openCmt(b.getAttribute('data-cmt')); }; })(cmts[m]);
+  }
+
+  // Origen: guardado (meta conocida → cero fricción) vs nuevo (dirección + tel opcional).
   var originSel = document.getElementById('originSelect');
   if (originSel) {
     originSel.addEventListener('change', function () {
       var other = document.getElementById('originOther');
-      if (originSel.value === '__other__') { other.classList.remove('hidden'); try { other.focus(); } catch (e) {} }
-      else { other.classList.add('hidden'); }
+      if (originSel.value === '__other__') {
+        state.o.saved = false;
+        setOriginMode('new');
+        other.classList.remove('hidden');
+        try { other.focus(); } catch (e) {}
+      } else if (originSel.value) {
+        var meta = originsMeta[originSel.value] || {};
+        if (meta.tipo) setTipoChip(String(meta.tipo));
+        if (meta.address) {
+          // Origen conocido: su dirección (y teléfono) ya viven con él — no se piden.
+          state.o.saved = true;
+          state.o.addr = String(meta.address);
+          state.o.geoAddr = String(meta.address);
+          setOriginMode('saved');
+          geocode('o');
+        } else {
+          state.o.saved = false;
+          setOriginMode('new');
+        }
+      } else {
+        state.o.saved = false;
+        setOriginMode('new');
+        other.classList.add('hidden');
+      }
     });
   }
   loadOrigins();
+  wireLookup();
 
   var cobroBtns = document.querySelectorAll('.cobroBtn');
   for (var j = 0; j < cobroBtns.length; j++) {

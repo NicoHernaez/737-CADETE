@@ -103,6 +103,24 @@ function mapPaymentStatus(v: string): string | null {
   return map[s] ?? null;
 }
 
+// Rate-limit in-memory por IP para lookup_customer (20/min por instance; se resetea en cold start).
+const LOOKUP_WINDOW_MS = 60_000;
+const LOOKUP_MAX = 20;
+const lookupBuckets = new Map<string, number[]>();
+function checkLookupRate(ip: string): boolean {
+  const now = Date.now();
+  const fresh = (lookupBuckets.get(ip) ?? []).filter((t) => now - t < LOOKUP_WINDOW_MS);
+  if (fresh.length >= LOOKUP_MAX) { lookupBuckets.set(ip, fresh); return false; }
+  fresh.push(now);
+  lookupBuckets.set(ip, fresh);
+  if (lookupBuckets.size > 1000) {
+    for (const [k, v] of lookupBuckets) {
+      if (v.every((t) => now - t >= LOOKUP_WINDOW_MS)) lookupBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -196,18 +214,78 @@ Deno.serve(async (req: Request) => {
 
     // ── 2) read-path liviano: list_origins ──
     // El form (intake-form.html) llama esto al cargar con la api_key del ?comercio=<key> para poblar
-    // el dropdown de pizzería/origen. Devuelve el array business_config.origins del tenant.
+    // el dropdown de pizzería/origen. Devuelve origins (labels) + origins_meta (label →
+    // {address, phone, tipo}) — regla "no preguntar lo que el canal ya sabe".
     if (String(body.action ?? "").trim() === "list_origins") {
       const { data: bc, error: bcErr } = await supabase
         .from("business_config")
-        .select("origins")
+        .select("origins, origins_meta")
         .eq("id", businessId)
         .limit(1);
       if (bcErr) {
         return json({ ok: false, error: "origins_lookup_failed", detail: bcErr.message }, 500);
       }
       const origins = bc && bc[0] && Array.isArray(bc[0].origins) ? bc[0].origins : [];
-      return json({ ok: true, origins });
+      const originsMeta = bc && bc[0] && bc[0].origins_meta && typeof bc[0].origins_meta === "object"
+        ? bc[0].origins_meta
+        : {};
+      return json({ ok: true, origins, origins_meta: originsMeta });
+    }
+
+    // ── 2-bis) lookup_customer (rediseño intake 22-jul, diseño aprobado por Nico) ──
+    // Reconocimiento del destinatario por teléfono, SCOPEADO AL TENANT de la credencial.
+    // La garantía de privacidad es el WHERE business_id explícito (customers NO está en RLS
+    // enforcing — deuda nombrada aparte). Guardas: ≥8 dígitos (un teléfono completo = a lo
+    // sumo UN match, sin búsqueda parcial ni listas) + rate-limit por IP + log observable.
+    // Fuente: intake_recipients (libreta por tenant) con fallback SOLO-LECTURA a customers
+    // del MISMO tenant (7Tres7 arranca con memoria). Devuelve el mínimo: name/address/notes.
+    if (String(body.action ?? "").trim() === "lookup_customer") {
+      const digits = String(body.phone ?? "").replace(/\D/g, "");
+      if (digits.length < 8) {
+        return json({ ok: false, error: "phone_too_short" }, 400);
+      }
+      const ip =
+        req.headers.get("cf-connecting-ip") ||
+        (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() ||
+        "unknown";
+      if (!checkLookupRate(ip)) {
+        return json({ ok: false, error: "too_many_requests" }, 429);
+      }
+      const last8 = digits.slice(-8);
+      let found = false, name: string | null = null, address: string | null = null,
+        notes: string | null = null, src: string | null = null;
+      const { data: rec } = await supabase
+        .from("intake_recipients")
+        .select("name, address, notes")
+        .eq("business_id", businessId)
+        .like("phone_digits", `%${last8}`)
+        .limit(1);
+      if (rec && rec[0]) {
+        found = true; src = "libreta";
+        name = rec[0].name as string | null;
+        address = rec[0].address as string | null;
+        notes = rec[0].notes as string | null;
+      } else {
+        const { data: cust } = await supabase
+          .from("customers")
+          .select("name, address, address_notes")
+          .eq("business_id", businessId)
+          .ilike("phone", `%${last8}`)
+          .limit(1);
+        if (cust && cust[0]) {
+          found = true; src = "historial";
+          name = cust[0].name as string | null;
+          address = cust[0].address as string | null;
+          notes = cust[0].address_notes as string | null;
+        }
+      }
+      // Log observable (pedido de Nico): tenant + match + IP + últimos 4 (privacidad). Fail-soft.
+      try {
+        await supabase.from("intake_lookup_log").insert({
+          business_id: businessId, matched: found, ip, phone_last4: digits.slice(-4),
+        });
+      } catch (_e) { /* el lookup no se cae por el log */ }
+      return json({ ok: true, found, name, address, notes, source: src });
     }
 
     // A partir de acá es alta de pedido → external_order_id es obligatorio (idempotencia).
@@ -274,6 +352,10 @@ Deno.serve(async (req: Request) => {
     const pickupNotes = String(
       pickup.nota ?? pickup.note ?? pickup.notas ?? pickup.notes ?? "",
     ).trim() || null;
+    // 22-jul: teléfono de contacto del retiro (opcional, solo orígenes nuevos) + tipo (chip).
+    // Se aprenden junto al origen (origins_meta) — regla "no preguntar lo que el canal ya sabe".
+    const pickupPhone = String(pickup.telefono ?? pickup.phone ?? "").replace(/\D/g, "") || null;
+    const pickupTipo = String(pickup.tipo ?? body.origin_tipo ?? "").trim().toLowerCase() || null;
 
     // FIX 3: origen/pizzería elegida → orders.origin_label. Si es un valor nuevo que no está en
     // business_config.origins de ese tenant, se APPENDlea para que la lista crezca sola.
@@ -372,30 +454,60 @@ Deno.serve(async (req: Request) => {
 
     const order = inserted![0];
 
-    // Origen nuevo para el tenant → crecé la lista business_config.origins (service role). Va DESPUÉS
-    // del insert exitoso (un pedido que no se insertó no debe ensuciar la lista). Fail-soft.
+    // Origen nuevo para el tenant → crecé origins + origins_meta (label → {address, phone, tipo}).
+    // Va DESPUÉS del insert exitoso (un pedido que no se insertó no ensucia la lista). Fail-soft.
     if (originLabel) {
       try {
         const { data: bc } = await supabase
           .from("business_config")
-          .select("origins")
+          .select("origins, origins_meta")
           .eq("id", businessId)
           .limit(1);
         const current: string[] = bc && bc[0] && Array.isArray(bc[0].origins)
           ? (bc[0].origins as string[])
           : [];
+        const meta: Record<string, unknown> = bc && bc[0] && bc[0].origins_meta && typeof bc[0].origins_meta === "object"
+          ? { ...(bc[0].origins_meta as Record<string, unknown>) }
+          : {};
         const already = current.some(
           (o) => String(o).trim().toLowerCase() === originLabel.toLowerCase(),
         );
-        if (!already) {
-          await supabase
-            .from("business_config")
-            .update({ origins: [...current, originLabel] })
-            .eq("id", businessId);
-        }
+        const prevMeta = (meta[originLabel] ?? {}) as Record<string, unknown>;
+        meta[originLabel] = {
+          address: pickupAddress ?? prevMeta.address ?? null,
+          phone: pickupPhone ?? prevMeta.phone ?? null,
+          tipo: pickupTipo ?? prevMeta.tipo ?? null,
+        };
+        await supabase
+          .from("business_config")
+          .update({
+            origins: already ? current : [...current, originLabel],
+            origins_meta: meta,
+          })
+          .eq("id", businessId);
       } catch (_e) {
         // ignorar: el pedido ya está; la lista se recupera en el próximo alta con ese origen.
       }
+    }
+
+    // 22-jul: LIBRETA por tenant — upsert del destinatario (clave compuesta nativa
+    // business_id+phone_digits: dos tenants con el mismo teléfono = dos filas; customers,
+    // la identidad global del ecosistema, NO se toca). Fail-soft: el pedido ya está.
+    const custDigits = custPhone.replace(/\D/g, "");
+    if (custDigits.length >= 8) {
+      try {
+        await supabase.from("intake_recipients").upsert(
+          {
+            business_id: businessId,
+            phone_digits: custDigits,
+            name: custName || null,
+            address: custAddress,
+            notes: notas,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "business_id,phone_digits" },
+        );
+      } catch (_e) { /* la libreta no frena el pedido */ }
     }
 
     return json({
