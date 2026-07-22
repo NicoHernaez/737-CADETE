@@ -11,3 +11,4 @@ Una linea por hito y por fecha ART.
 - 2026-07-19 | HOT-PATH OK | hist_rows=15 primer registro 2026-07-19T22:50:33.4263+00:00
 - 2026-07-21 | HOT-PATH OK | hist_rows=1 primer registro 2026-07-21T22:14:24.303045+00:00
 - 2026-07-21 | DISCRIMINADOR OK | primer auto order 97388544-703b-45b7-ac69-060542507800 at 2026-07-22T00:08:57.437164+00:00
+- 2026-07-22 | HOT-PATH OK | hist_rows=3 primer registro 2026-07-22T22:08:59.03767+00:00
