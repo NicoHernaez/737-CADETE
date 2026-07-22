@@ -171,8 +171,20 @@ Todo desglose de cierre (demos Y cierres REALES) usa este formato:
   (por negocio en la vista del cadete / por cadete en la vista del negocio).
 - **"Total ganado" (viajes+extras) y "Total cobrado" (medios) son dos historias
   distintas que el Balance conecta al final.**
+- **🔴 REGLA (corrección Nico 22-jul): la rendición SIEMPRE se desglosa POR CONTRAPARTE**
+  — negocio por negocio en la vista del cadete ("cobré $X · lo mío $Y → le rindo $Z"),
+  cadete por cadete en la vista del negocio. Cada contraparte es una cuenta individual;
+  **los totales del final son SUMAS de esas cuentas, jamás una bolsa consolidada.**
+  (El demo del negocio ya cumplía — balance por cadete; el del cadete se corrigió.)
 - ⏳ **Los cierres REALES lo adoptan en la obra de tabs** (tab Mi Turno del cadete /
   Pozo-cierres del despacho) — pendiente, no construido aún.
+
+### 👁️ Observación ABIERTA (Nico, 22-jul — NO tocar todavía)
+
+La pantalla 1 del alta cadete ("Existir") **"no convence, no sé qué le falta"**. Hipótesis
+de trabajo: es la única pantalla ABSTRACTA (campos + promesa) entre pantallas concretas
+(tu link con tu nombre, tus números). No se ajusta ahora — se resuelve observando los
+primeros registros reales (dónde abandonan, qué preguntan).
 
 ## 8. MAPA DE SUPERFICIES — quién navega a dónde (obra tabs 22-jul; respetar SIEMPRE)
 
