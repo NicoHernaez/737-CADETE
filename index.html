@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-21-enlaces-cortos-v135">
+    <meta name="build-id" content="2026-07-22-flip-staff-v136">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1558,12 +1558,11 @@ inputPhone.addEventListener('keydown', e => {
 });
 btnNextPhone.disabled = true;
 
-// ─── F0-C2 paso ② (16-jul): login vía RPC login_por_telefono (mig 108) ─────────
+// ─── F0-C3 (22-jul): login SOLO vía RPC login_por_telefono (mig 108) ───────────
 // La RPC (security definer, rate-limited) devuelve SOLO las filas del teléfono
-// que llama y NUNCA pin_hash. USE_LOGIN_RPC=false (o error no controlado de la
-// RPC) → cae al camino viejo (SELECT directo a staff), que queda INTACTO abajo
-// como fallback hasta que el flip de staff (107 FLIP 2.6) lo jubile.
-const USE_LOGIN_RPC = true;
+// que llama y NUNCA pin_hash. El fallback legacy (SELECT directo a staff) se
+// retiró con el flip de staff (107 FLIP 2.6): post-RLS ese SELECT sin claim
+// devuelve 0 filas — mantenerlo solo enmascararía errores reales de la RPC.
 // TODO(Etapa E): chooser real de negocio cuando un teléfono viva en 2+ tenants.
 // v0: preferimos 7Tres7 si está; si no, la primera fila (la RPC ordena por business_id).
 const LOGIN_PREFER_BIZ = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';
@@ -1623,74 +1622,20 @@ async function rpcPhoneLookup() {
     }
 }
 
-// Camino VIEJO (fallback, intacto — se retira cuando el flip de staff llegue).
-async function legacyPhoneLookup() {
-    const variants = phoneVariants(state.phoneDraft);
-    const { data, error } = await db
-        .from('staff')
-        .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
-        .in('phone', variants)
-        .limit(1);
-    if (error) throw error;
-    if (!data || !data.length) {
-        showToast('No encontramos ese teléfono. Pedíle al encargado que te dé de alta.', 'error', 4000);
-        return;
-    }
-    const staff = data[0];
-    if (staff.is_active === false) { showToast('Tu usuario está desactivado.', 'error'); return; }
-    // Comparacion case-insensitive — la DB tiene roles en minuscula ('encargado',
-    // 'cadete') y los chequeos previos asumian capitalizacion exacta.
-    const staffRoleLower = (staff.role || '').toLowerCase();
-    if (staff.role && !ALLOWED_LOGIN_ROLES.includes(staffRoleLower)) {
-        showToast('Tu rol "' + staff.role + '" no tiene acceso a la app cadete.', 'error', 4000); return;
-    }
-
-    state.staffCandidate = staff;
-
-    // Sprint 6.1: política de PIN por rol.
-    //  - Encargado/a: SIEMPRE pide PIN (accede a audit, settlements, datos sensibles).
-    //    Sin pin_hash configurado → bloquear (no login directo).
-    //  - Cadete: directo si no tiene PIN; con PIN solo si el encargado se lo activó.
-    const isEncargadoRole = ['encargado', 'encargada'].includes(staffRoleLower);
-
-    if (isEncargadoRole && !staff.pin_hash) {
-        showToast('PIN no configurado para tu usuario. Contactá a soporte.', 'error', 4500);
-        return;
-    }
-
-    if (!isEncargadoRole && !staff.pin_hash) {
-        // Cadete sin PIN → login directo (persistimos sesión, sin fricción)
-        state.session = { id: staff.id, name: staff.name, phone: staff.phone, role: staff.role, trip_fee: parseFloat(staff.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: staff.business_id || null };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
-        await enterHome();
-        return;
-    }
-
-    // Resto → pedir PIN (cadete con PIN activado, o cualquier encargado/a)
-    _showPinStep(staff.name, isEncargadoRole);
-}
-
 btnNextPhone.addEventListener('click', async () => {
     if (state.phoneDraft.length < 8) return;
     btnNextPhone.disabled = true;
     btnNextPhone.textContent = 'Buscando…';
     try {
-        if (USE_LOGIN_RPC) {
-            try {
-                await rpcPhoneLookup();
-                return;
-            } catch (rpcErr) {
-                const msg = String(rpcErr?.message || '');
-                if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); return; }
-                if (msg.includes('teléfono inválido') || msg.includes('telefono invalido')) { showToast('Teléfono inválido.', 'error'); return; }
-                // Error NO controlado (red / 500) → fallback al camino viejo, con log para saber que pasó.
-                console.warn('[login] ⚠️ RPC login_por_telefono falló — FALLBACK al camino viejo (SELECT staff):', rpcErr);
-            }
-        }
-        await legacyPhoneLookup();
+        await rpcPhoneLookup();
     } catch (err) {
-        console.error('[login] phone lookup', err);
-        showToast('Error de conexión. Probá de nuevo.', 'error');
+        const msg = String(err?.message || '');
+        if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); }
+        else if (msg.includes('teléfono inválido') || msg.includes('telefono invalido')) { showToast('Teléfono inválido.', 'error'); }
+        else {
+            console.error('[login] phone lookup', err);
+            showToast('Error de conexión. Probá de nuevo.', 'error');
+        }
     } finally {
         btnNextPhone.disabled = false;
         btnNextPhone.textContent = 'Continuar';
@@ -1819,40 +1764,17 @@ async function verifyPin() {
     try {
         const attemptHash = await hashPin(state.pinDraft);
 
-        // F0-C2 paso ②: candidato venido de la RPC → verificar vía RPC (el front NO tiene pin_hash).
-        if (USE_LOGIN_RPC && staff._viaRpc) {
-            try {
-                const { data, error } = await db.rpc('login_por_telefono', { p_phone: state.phoneDraft, p_pin_hash: attemptHash });
-                if (error) throw error;
-                const row = _pickLoginRow(data || []);
-                if (row && row.login_status === 'ok') { await _finishPinLogin(row); return; }
-                if (row && row.login_status === 'pin_incorrecto') { _pinFail(); return; }
-                if (row && row.login_status === 'inactivo') { showToast('Tu usuario está desactivado.', 'error'); return; }
-                throw new Error('respuesta inesperada de la RPC: ' + (row ? row.login_status : 'sin filas'));
-            } catch (rpcErr) {
-                const msg = String(rpcErr?.message || '');
-                if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); return; }
-                // Fallback: re-buscar staff por el camino viejo y comparar el hash como siempre.
-                console.warn('[login] ⚠️ RPC verify falló — FALLBACK al camino viejo (SELECT staff):', rpcErr);
-                const variants = phoneVariants(state.phoneDraft);
-                const { data: d2, error: e2 } = await db
-                    .from('staff')
-                    .select('id, name, phone, pin_hash, role, driver_status, is_active, trip_fee, business_id')
-                    .in('phone', variants)
-                    .limit(1);
-                if (e2) throw e2;
-                const legacy = d2 && d2[0];
-                if (!legacy) { showToast('Error de conexión. Probá de nuevo.', 'error'); return; }
-                if (attemptHash !== legacy.pin_hash) { _pinFail(); return; }
-                await _finishPinLogin(legacy);
-                return;
-            }
-        }
-
-        // Camino viejo (candidato con pin_hash del SELECT directo — fallback / USE_LOGIN_RPC=false)
-        if (attemptHash !== staff.pin_hash) { _pinFail(); return; }
-        await _finishPinLogin(staff);
+        // F0-C3: verificación SOLO vía RPC (security definer) — el front nunca ve pin_hash.
+        const { data, error } = await db.rpc('login_por_telefono', { p_phone: state.phoneDraft, p_pin_hash: attemptHash });
+        if (error) throw error;
+        const row = _pickLoginRow(data || []);
+        if (row && row.login_status === 'ok') { await _finishPinLogin(row); return; }
+        if (row && row.login_status === 'pin_incorrecto') { _pinFail(); return; }
+        if (row && row.login_status === 'inactivo') { showToast('Tu usuario está desactivado.', 'error'); return; }
+        throw new Error('respuesta inesperada de la RPC: ' + (row ? row.login_status : 'sin filas'));
     } catch (err) {
+        const msg = String(err?.message || '');
+        if (msg.includes('demasiados intentos')) { showToast('Demasiados intentos. Esperá un minuto.', 'error', 4000); return; }
         console.error('[login] verify', err);
         showToast('Error verificando PIN', 'error');
     }
@@ -4863,22 +4785,30 @@ function _waitForDeferredScripts() {
         const saved = JSON.parse(raw);
         if (!saved?.id) return;
         await _waitForDeferredScripts();
+        // F0-C3 (flip de staff): este SELECT necesita el claim x-business-id. Se siembra
+        // la sesión guardada ANTES del read (el fetch wrapper la lee de state.session);
+        // abajo se pisa con datos frescos. Sesión pre-claim sin business_id → el read
+        // vuelve vacío y se re-loguea una vez (la RPC persiste business_id desde v125).
+        state.session = saved;
         const { data, error } = await db
             .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
+            state.session = null;
             localStorage.removeItem(SESSION_KEY); return;
         }
         // Sprint 6.1: NUNCA auto-restaurar sesión de encargado/a — deben re-autenticar con
         // PIN en cada apertura del browser (fix del bug "entra con cache"). Solo los cadetes
         // mantienen sesión persistida (sin datos sensibles, sin fricción).
         if (['encargado', 'encargada'].includes((data.role || '').toLowerCase())) {
+            state.session = null;
             localStorage.removeItem(SESSION_KEY); return;
         }
         state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
+        state.session = null;
         localStorage.removeItem(SESSION_KEY);
     }
 })();
