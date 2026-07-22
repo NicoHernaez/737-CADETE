@@ -223,6 +223,29 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 22 jul 2026 (tarde 6-7, CIERRE DEL DÍA) — 🍽️ dogfooding ACTIVADO + 📤 compartir cierre por WhatsApp (v141)
+
+- **Dogfooding de Nico ACTIVADO:** staff "Nico (prueba tabs)" tel **2302999999** (7Tres7, rol
+  cadete SIN PIN, `ui_tabs=true`) — verificado en prod: tabs ON (primer flag real en 7Tres7).
+  Reversión: `UPDATE staff SET ui_tabs=false WHERE phone='2302999999'`. Aparece en el dropdown
+  de Caja (avisado). Secuencia sigue: Manuel con dale tras 1-2 servicios OK de Nico.
+- **Tenant "nico" (`cadete-nico-424ba0`) SE CONSERVA** = dogfooding cadete-solo/intake de Nico
+  (alias `envio-para-nico`). 2º caso real multi-fila → **chooser Etapa E sube otro escalón**
+  (detalle en PLAN-REGISTRO-ABIERTO).
+- **📤 PIEZA A CONSTRUIDA (v140→v141):** "Mandar por WhatsApp" en el cierre + 📤 por fila en
+  Mi historial. Formato estándar POR CONTRAPARTE (chooser si hay varias) · **wa directo al
+  número del negocio si el origen lo aprendió** (`origins_meta`) · navigator.share secundario.
+  **REGLA cazada por Nico, explícita en el mensaje: el cadete SOLO rinde efectivo − lo suyo**
+  (MP/transf no pasan por él; la fórmula va en la línea del balance). E2E: texto íntegro
+  encode/decode + generación real en prod. Captura `screenshots/share-cierre-boton-v141.png`.
+  Deuda menor: settlements no guardan cantidades por medio → share del historial sin paréntesis.
+  **Pieza B (imprimir vía print_jobs `_raw_text`) = plan aprobado en spec, construir con dale.**
+- Intake v5: geocode al salir del campo (patrón único de dirección con el onboarding).
+- **⏳ AL RETOMAR:** (1) veredicto del PRIMER SERVICIO con flip RLS (noche 22-jul: shadow +
+  Caja/Online/Manuel) · (2) corrida del monitor de la MADRUGADA DEL 23 (valida mig 117) ·
+  (3) pass de Nico en celu (alta + share WhatsApp real + un pago QR real para des-sincerar el
+  chip) · (4) dale Manuel tabs · (5) Pieza B · (6) charla con los 8 / alta grupo real.
+
 ### Jornada 22 jul 2026 (tarde 5) — 📥 INTAKE REDISEÑADO con reconocimiento por teléfono (intake-form-v4, edge merchant-intake v4, mig intake_recipients)
 
 **Pasada de consistencia COMPLETA (3 tandas deployadas) + rediseño del form del alias, todo con
