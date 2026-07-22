@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-22-consistencia-v139">
+    <meta name="build-id" content="2026-07-22-share-cierre-v140">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -776,6 +776,11 @@
             <!-- Botón cierre -->
             <button id="btn-close-settlement" class="btn-glow-amber w-full py-3 rounded-lg font-semibold mt-2 hidden">
                 Cerrar turno
+            </button>
+            <!-- Pieza A (22-jul): compartir el cierre por WhatsApp — formato estándar §6-ter,
+                 wa.me primario (funciona en toda la flota), por contraparte cuando hay varias. -->
+            <button id="btn-share-cierre" onclick="openShareCierre()" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 text-sm">
+                📤 Mandar por WhatsApp
             </button>
             <!-- Sprint 2.2: Mis cierres (últimos 30 días) -->
             <button id="btn-mis-cierres" class="w-full py-2.5 rounded-lg font-medium mt-2 bg-slate-700/50 text-slate-200 hover:bg-slate-700 text-sm hidden">
@@ -2160,7 +2165,7 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
@@ -3675,6 +3680,7 @@ async function loadMisCierres() {
     const { data, error } = await q;
     if (error) { body.innerHTML = `<div class="text-red-400 text-sm">${error.message}</div>`; return; }
     if (!data?.length) { body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Sin cierres en este filtro.</div>'; return; }
+    _mcData = data; // Pieza A: compartir un cierre guardado (📤 por fila)
 
     // Totales del rango — TODOS los campos salen de la fila del cierre → cuadran EXACTO con el bolsillo.
     let tDel=0, tBase=0, tExtras=0, tBruto=0;
@@ -3710,7 +3716,8 @@ async function loadMisCierres() {
           <div class="text-[10px] text-slate-500">cobrado 💵${_mcMoney(s.cash_collected)} · 💳${_mcMoney(s.transfer_collected)} · 📱${_mcMoney(s.mp_collected)}</div>
           <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
             <span class="text-xs ${balColor}">${balLabel}</span>
-            <span class="font-bold ${balColor}">${_mcMoney(Math.abs(bal))}</span>
+            <span class="flex items-center gap-2"><button onclick="shareCierreHistorial(${data.indexOf(s)})" class="text-xs px-2 py-1 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-500/30">📤</button>
+            <span class="font-bold ${balColor}">${_mcMoney(Math.abs(bal))}</span></span>
           </div>
         </div>`;
     }).join('');
@@ -4911,6 +4918,156 @@ function _waitForDeferredScripts() {
             setTimeout(resolve, 50);
         }
     });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PIEZA A (22-jul, dale de Nico): COMPARTIR CIERRE POR WHATSAPP.
+// Formato estándar de rendición (spec §6-ter): por contraparte, cantidades entre
+// paréntesis que suman las entregas, Total ganado / Total cobrado / Balance.
+// wa.me PRIMARIO (toda la flota); si el origen aprendió el teléfono del negocio,
+// el chat abre DIRECTO a ese número. navigator.share solo secundario.
+// ═══════════════════════════════════════════════════════════════════════════
+function _cierreDelivered() {
+    const all = state.orders.filter(o => o.delivered_at);
+    return (!state.shiftView || state.shiftView === 'all') ? all : all.filter(o => _shiftForOrder(o) === state.shiftView);
+}
+function _fmtM0(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
+function _cierreFechaLinea() {
+    const f = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const t = state.shiftView === 'mediodia' ? 'mediodía' : state.shiftView === 'noche' ? 'noche' : 'día completo';
+    return f + ' · ' + t;
+}
+function _pmCierre(orders) {
+    const cats = { efectivo: { icon: '💵', label: 'Efectivo', n: 0, t: 0 }, mercadopago: { icon: '📱', label: 'MercadoPago', n: 0, t: 0 }, transferencia: { icon: '🏦', label: 'Transferencia', n: 0, t: 0 } };
+    orders.forEach(o => { const c = cats[getPayCategory(o.payment_method)]; c.n++; c.t += Number(o.total) || 0; });
+    const lines = []; let cobrado = 0;
+    Object.values(cats).forEach(c => { if (c.n) { lines.push(c.icon + ' ' + c.label + ' (' + c.n + '): ' + _fmtM0(c.t)); cobrado += c.t; } });
+    return { lines, cobrado, efectivo: cats.efectivo.t };
+}
+function _bloqueRendicion(orders) {
+    const fee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
+    let extras = 0;
+    orders.forEach(o => { const z = _zoneForOrder(o); if (z) extras += Number(z.surcharge || 0); });
+    const ganado = orders.length * fee + extras;
+    const pm = _pmCierre(orders);
+    const bal = pm.efectivo - ganado;
+    const balLinea = bal > 0 ? '➡️ TE RINDO: ' + _fmtM0(bal)
+        : bal < 0 ? '➡️ ME DEBÉS: ' + _fmtM0(-bal)
+        : '🟰 Balance: Cuadrado ✓';
+    const text = [
+        'Viajes (' + orders.length + ' × ' + _fmtM0(fee) + '): ' + _fmtM0(orders.length * fee),
+        '➕ Extras por distancia: ' + (extras >= 0 ? '+' : '−') + _fmtM0(Math.abs(extras)),
+        'Total ganado: ' + _fmtM0(ganado),
+        '',
+        'Cobrado por sus pedidos:'
+    ].concat(pm.lines.length ? pm.lines : ['(sin cobros)'])
+     .concat(['Total cobrado: ' + _fmtM0(pm.cobrado), '', balLinea]).join('\n');
+    return { text, ganado, cobrado: pm.cobrado, rinde: Math.max(0, bal) };
+}
+function _cierreTexto(contraparte) {
+    const delivered = _cierreDelivered();
+    const yo = state.session?.name || 'Cadete';
+    if (contraparte != null) {
+        const propios = delivered.filter(o => (o.origin_label || '__local__') === contraparte);
+        const label = contraparte === '__local__' ? 'el local' : contraparte;
+        return '🛵 RENDICIÓN — ' + _cierreFechaLinea() + '\n' + yo + ' → ' + label + '\n\n'
+            + _bloqueRendicion(propios).text + '\n\nCadete OK · generado por la app';
+    }
+    const grupos = {};
+    delivered.forEach(o => { const k = o.origin_label || '__local__'; (grupos[k] = grupos[k] || []).push(o); });
+    const claves = Object.keys(grupos);
+    const partes = ['📋 CIERRE DE TURNO — ' + _cierreFechaLinea(), '🛵 ' + yo + ' — ' + delivered.length + (delivered.length === 1 ? ' envío' : ' envíos'), ''];
+    let ganadoT = 0, cobradoT = 0, rindeT = 0;
+    claves.forEach(k => {
+        const b = _bloqueRendicion(grupos[k]);
+        if (claves.length > 1) partes.push('🏪 ' + (k === '__local__' ? 'El local' : k));
+        partes.push(b.text, '');
+        ganadoT += b.ganado; cobradoT += b.cobrado; rindeT += b.rinde;
+    });
+    if (claves.length > 1) {
+        partes.push('TOTALES (suma de cuentas)');
+        partes.push('Ganado: ' + _fmtM0(ganadoT) + ' · Cobrado: ' + _fmtM0(cobradoT) + ' · A rendir: ' + _fmtM0(rindeT));
+        partes.push('');
+    }
+    partes.push('Cadete OK · generado por la app');
+    return partes.join('\n');
+}
+async function _origenPhone(label) {
+    if (!label || label === '__local__') return null;
+    try {
+        const { data } = await db.from('business_config').select('origins_meta').eq('id', state.session.business_id).limit(1);
+        const meta = (data && data[0] && data[0].origins_meta) || {};
+        const ph = meta[label] && meta[label].phone ? String(meta[label].phone).replace(/\D/g, '') : '';
+        return ph.length >= 8 ? ph : null;
+    } catch (_) { return null; }
+}
+async function shareCierre(contraparte) {
+    const texto = _cierreTexto(contraparte);
+    // Agregado de Nico: si el origen aprendió el teléfono del negocio, chat DIRECTO.
+    const tel = contraparte ? await _origenPhone(contraparte) : null;
+    const url = tel
+        ? 'https://wa.me/549' + tel.slice(-10) + '?text=' + encodeURIComponent(texto)
+        : 'https://wa.me/?text=' + encodeURIComponent(texto);
+    window.open(url, '_blank');
+}
+function openShareCierre() {
+    const delivered = _cierreDelivered();
+    if (!delivered.length) { showToast('Sin entregas en este turno todavía', 'error'); return; }
+    const claves = [...new Set(delivered.map(o => o.origin_label || '__local__'))];
+    if (claves.length <= 1) { shareCierre(null); return; }
+    let m = document.getElementById('modal-share-cierre');
+    if (m) m.remove();
+    m = document.createElement('div');
+    m.id = 'modal-share-cierre';
+    m.className = 'modal-backdrop';
+    m.style.cssText = 'display:flex;align-items:center;justify-content:center;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:2500;padding:1rem';
+    const rows = claves.map(k =>
+        `<button data-share-c="${escHtml(k)}" class="w-full text-left px-3 py-2.5 rounded-lg bg-slate-700/40 hover:bg-slate-700 text-sm">🏪 ${escHtml(k === '__local__' ? 'El local' : k)} — solo SU rendición</button>`).join('');
+    m.innerHTML = `<div class="glass-card max-w-md w-full p-5 space-y-2">
+        <div class="flex items-start justify-between"><h3 class="text-lg font-bold">📤 Mandar por WhatsApp</h3>
+        <button class="text-slate-400 text-2xl leading-none" data-share-close>×</button></div>
+        <button data-share-full class="w-full text-left px-3 py-2.5 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-200 text-sm font-semibold">📋 Cierre completo</button>
+        ${rows}
+        ${navigator.share ? '<button data-share-native class="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-400">Otras apps…</button>' : ''}
+    </div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', (e) => {
+        const t = e.target;
+        if (t === m || t.hasAttribute('data-share-close')) { m.remove(); return; }
+        if (t.hasAttribute('data-share-full')) { shareCierre(null); m.remove(); }
+        else if (t.hasAttribute('data-share-native')) { try { navigator.share({ text: _cierreTexto(null) }); } catch (_) {} m.remove(); }
+        else if (t.hasAttribute('data-share-c')) { shareCierre(t.getAttribute('data-share-c')); m.remove(); }
+    });
+}
+// Historial: comparte un cierre GUARDADO (formato estándar con lo que la fila tiene —
+// los settlements no guardan cantidades por medio, solo montos; deuda menor anotada).
+let _mcData = [];
+function shareCierreHistorial(i) {
+    const s = _mcData[i];
+    if (!s) return;
+    const fecha = new Date(s.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const turno = s.shift === 'mediodia' ? 'mediodía' : s.shift === 'noche' ? 'noche' : 'turno';
+    const base = Number(s.base_pay) || 0, zon = Number(s.zone_bonuses) || 0, plus = Number(s.plus_total) || 0;
+    const bal = Number(s.balance) || 0;
+    const texto = [
+        '📋 CIERRE DE TURNO — ' + fecha + ' · ' + turno,
+        '🛵 ' + (state.session?.name || 'Cadete') + ' — ' + s.total_deliveries + (s.total_deliveries === 1 ? ' envío' : ' envíos'),
+        '',
+        'Viajes: ' + _fmtM0(base),
+        '➕ Extras por distancia: +' + _fmtM0(zon + plus),
+        'Total ganado: ' + _fmtM0(base + zon + plus),
+        '',
+        'Cobrado:',
+        '💵 Efectivo: ' + _fmtM0(s.cash_collected),
+        '🏦 Transferencia: ' + _fmtM0(s.transfer_collected),
+        '📱 MercadoPago: ' + _fmtM0(s.mp_collected),
+        'Total cobrado: ' + _fmtM0((Number(s.cash_collected) || 0) + (Number(s.transfer_collected) || 0) + (Number(s.mp_collected) || 0) + (Number(s.other_collected) || 0)),
+        '',
+        bal > 0 ? '➡️ A RENDIR: ' + _fmtM0(bal) : bal < 0 ? '➡️ A MI FAVOR: ' + _fmtM0(-bal) : '🟰 Balance: Cuadrado ✓',
+        '',
+        'Cadete OK · generado por la app'
+    ].join('\n');
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

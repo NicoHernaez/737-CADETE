@@ -106,6 +106,12 @@ El objetivo comercial es el **grupo de cadetes**, no el negocio. El grupo se da 
     antes del SELECT de restore) · Mozo v2.0.7 (`businessId` se resuelve ANTES del `Promise.all` de
     `loadAll` — el primer load leía orders/staff sin claim) · Admin (`addWaiter` estampa `business_id`
     — staff no tiene trigger de estampado) · Brigada AI (`getBusinessId` scopeado por slug, REGLA 7).
+  - **⚠️ CHOOSER ETAPA E — PRIORIDAD SUBE OTRO ESCALÓN (22-jul):** SEGUNDO caso real
+    multi-fila: el teléfono de Nico (2302515656) ahora vive en 7Tres7 (encargado) Y en el
+    tenant "nico" (`cadete-nico-424ba0`, cadete-solo, SE CONSERVA como dogfooding suyo del
+    lado intake). Hoy: la app lo prefiere encargado-7Tres7 (panel) · el despacho lo rebota
+    (rol cadete) · su sombrero "dueño nico" solo opera por el alias `envio-para-nico`. La
+    vista cadete del tenant "nico" queda INACCESIBLE hasta el chooser.
   - **⚠️ DEUDA NOMBRADA (22-jul, rediseño intake): `customers` → RLS enforcing** — red doble
     del lookup por teléfono del form público (hoy la garantía es el WHERE por tenant del edge)
     + cierre del legacy `Anon select customers` (cualquier anon del ecosistema puede leer la
