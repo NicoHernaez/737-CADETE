@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-22-share-cierre-v140">
+    <meta name="build-id" content="2026-07-22-share-cierre-v141">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -4950,10 +4950,15 @@ function _bloqueRendicion(orders) {
     orders.forEach(o => { const z = _zoneForOrder(o); if (z) extras += Number(z.surcharge || 0); });
     const ganado = orders.length * fee + extras;
     const pm = _pmCierre(orders);
+    // REGLA (Nico 22-jul): el cadete SOLO rinde efectivo − lo suyo. MP/transferencia/cta cte
+    // no pasan por sus manos → no entran en su cuenta. La fórmula va EXPLÍCITA en el mensaje
+    // para que el que lo lee no haga la cuenta con el total cobrado.
     const bal = pm.efectivo - ganado;
-    const balLinea = bal > 0 ? '➡️ TE RINDO: ' + _fmtM0(bal)
-        : bal < 0 ? '➡️ ME DEBÉS: ' + _fmtM0(-bal)
-        : '🟰 Balance: Cuadrado ✓';
+    const balLinea = bal > 0
+        ? '➡️ TE RINDO: ' + _fmtM0(bal) + '\n(efectivo ' + _fmtM0(pm.efectivo) + ' − lo mío ' + _fmtM0(ganado) + ' — MP/transf. no pasan por mí)'
+        : bal < 0
+        ? '➡️ ME DEBÉS: ' + _fmtM0(-bal) + '\n(lo mío ' + _fmtM0(ganado) + ' − efectivo ' + _fmtM0(pm.efectivo) + ')'
+        : '🟰 Balance: Cuadrado ✓ (efectivo = lo mío)';
     const text = [
         'Viajes (' + orders.length + ' × ' + _fmtM0(fee) + '): ' + _fmtM0(orders.length * fee),
         '➕ Extras por distancia: ' + (extras >= 0 ? '+' : '−') + _fmtM0(Math.abs(extras)),
@@ -5063,7 +5068,7 @@ function shareCierreHistorial(i) {
         '📱 MercadoPago: ' + _fmtM0(s.mp_collected),
         'Total cobrado: ' + _fmtM0((Number(s.cash_collected) || 0) + (Number(s.transfer_collected) || 0) + (Number(s.mp_collected) || 0) + (Number(s.other_collected) || 0)),
         '',
-        bal > 0 ? '➡️ A RENDIR: ' + _fmtM0(bal) : bal < 0 ? '➡️ A MI FAVOR: ' + _fmtM0(-bal) : '🟰 Balance: Cuadrado ✓',
+        bal > 0 ? '➡️ A RENDIR: ' + _fmtM0(bal) + '\n(solo el efectivo entra en la rendición)' : bal < 0 ? '➡️ A MI FAVOR: ' + _fmtM0(-bal) : '🟰 Balance: Cuadrado ✓',
         '',
         'Cadete OK · generado por la app'
     ].join('\n');
