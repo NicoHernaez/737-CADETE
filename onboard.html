@@ -339,24 +339,24 @@
       </div>
     </section>
 
-    <!-- CS2 · Así cobrás (zonas + precios JUNTOS, confirmá-o-seguí; misma pieza que será el tab Precios/Zonas) -->
+    <!-- CS2 · Así cobrás (zonas + precios JUNTOS, confirmá-o-seguí; misma pieza que será
+         el tab Precios/Zonas). 22-jul: COMPACTA — mapa bajo (ilustrativo), reset como
+         link, filas finas. Objetivo: sin scroll en celu común (vara login v128-v131). -->
     <section id="cs2" style="display:none">
-      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así cobrás</h2>
-      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Los envíos se cobran según la distancia <b>desde donde te piden el envío</b> — no desde un local fijo. Esto ya viene cargado: seguí de largo o ajustalo acá mismo.</p>
-      <div class="card" style="padding:14px 16px; margin-bottom:12px">
-        <div class="lbl">Tu precio base por envío</div>
+      <style>#cs2 .zrow{padding:3px 0}#cs2 .zrow input{padding:4px 6px;font-size:12px}</style>
+      <h2 style="font-size:19px; font-weight:800; margin:0 0 2px">Así cobrás</h2>
+      <p style="color:#a3a3a3; font-size:12px; margin:0 0 8px">Se cobra según la distancia <b>desde donde te piden el envío</b>. Ya viene cargado — seguí o ajustalo acá.</p>
+      <div class="card" style="padding:10px 14px; margin-bottom:8px">
         <div style="display:flex; align-items:center; gap:8px">
-          <span style="font-size:16px; color:#a3a3a3">$</span>
-          <input id="cs-fee" class="inp" inputmode="numeric" value="3500" style="max-width:140px">
+          <span class="lbl" style="margin:0; flex:1">Tu precio base por envío</span>
+          <span style="font-size:15px; color:#a3a3a3">$</span>
+          <input id="cs-fee" class="inp" inputmode="numeric" value="3500" style="max-width:110px">
         </div>
-        <div style="font-size:12px; color:#a3a3a3; margin-top:6px">Es tu mínimo. Los anillos del mapa le suman extra cuando el viaje es más largo.</div>
+        <div style="font-size:11px; color:#a3a3a3; margin-top:4px">Es tu mínimo — los anillos suman extra si el viaje es más largo.</div>
       </div>
-      <!-- 22-jul: mapa más bajo (acá es ILUSTRATIVO) — objetivo: la pantalla entra sin
-           scroll en un celu común, misma vara que el login v128-v131. -->
-      <div id="cs-map" style="height:140px; border-radius:12px; margin-bottom:10px"></div>
-      <div id="cs-zones-list" class="card" style="padding:6px 14px; margin-bottom:8px"></div>
-      <button class="btn-ghost" style="margin-bottom:8px" onclick="resetCsZones()">↺ Volver a los valores sugeridos</button>
-      <p style="font-size:12px; color:#737373; margin:0 0 10px">Después vive en tu pestaña <b>Precios/Zonas</b> — lo cambiás cuando quieras.</p>
+      <div id="cs-map" style="height:96px; border-radius:12px; margin-bottom:8px"></div>
+      <div id="cs-zones-list" class="card" style="padding:2px 12px; margin-bottom:6px"></div>
+      <p style="font-size:11px; color:#737373; margin:0 0 8px">Después vive en tu pestaña <b>Precios/Zonas</b> · <a onclick="resetCsZones()" style="color:#a3a3a3; text-decoration:underline; cursor:pointer">↺ valores sugeridos</a></p>
       <div style="display:flex; gap:10px">
         <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow('A')">Atrás</button>
         <button class="btn-primary" onclick="csShow(3)">Me cierra, seguir</button>
