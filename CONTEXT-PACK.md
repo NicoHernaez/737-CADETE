@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v136 (sw.js + meta build-id — 22 jul 2026, flip staff: login RPC-only + claim en restore; v126-v135 = jornada 21-jul).
+- **Build actual:** v137 (sw.js + meta build-id — 22 jul 2026, tabs SaaS; v136 = flip staff + login RPC-only). Otras superficies: despacho-tabs-v2 · onboard-v4 (¡desde hoy TODO archivo bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,42 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 22 jul 2026 (tarde) — 🧭 NAVEGACIÓN POR TABS (obra cajón A + spec §5) + ajustes onboarding del recorrido de Nico (v137, despacho-v2, onboard-v4)
+
+**La obra que venía pedida hace una semana, CONSTRUIDA con dale sobre mockup. Solo
+reorganización de lo que existe; gating POR TENANT (7Tres7 = Manuel/Fernando/Nico intactos).
+E2E prod completo con ZZTEST (2 tenants de prueba + pedidos por alias, 0 print_jobs) + residuo cero.**
+
+- **App del cadete (SaaS): 3 tabs** — 🛵 Envíos (cards colapsadas dirección+timer, UNA
+  expandida a la vez con todos los botones incl. ✏️ Editar y 💬 WhatsApp) · 💰 Mi Turno
+  (cierre + Extra + Mi historial) · 👤 Perfil (link corto de intake vía localStorage —
+  patrón intake_key, lo persiste el alta — + Crear grupo mudado del footer + **Mi PIN**
+  + **💲 Precios y zonas SOLO dueño** con base+recargos editables [radio read-only v1] +
+  mapa offline + feedback). Online/Offline sigue en el header. Screenshots en `screenshots/`.
+- **Despacho: 4 tabs** — 📦 Pedidos (intake arriba + lista colapsada con Asignar SIEMPRE
+  visible) · 👥 Equipo (con fila fantasma del roster bloqueado) · 🗺️ Flota · 💰 Pozo.
+- **🐛 Bug de navegación cazado en la obra:** en app.cadeteok.com la raíz redirige al
+  despacho → "Entrar a mi app" y "← Volver al login" del onboarding caían en el login del
+  despacho (que rechaza rol cadete). **Fix: `/app` = la app del cadete en el host SaaS**
+  (rewrite antes del alias) + links `class="applink"` por host + **MAPA DE SUPERFICIES en
+  la spec §8** (regla: al despacho solo DESPUÉS de loguearse como organizador).
+- **Ajustes del recorrido real de Nico sobre el onboarding negocio (onboard-v4):**
+  Zona 0 FUERA del alta (4 anillos positivos; la promo "premiar cercanos" va al Perfil
+  del negocio — spec §6-bis) · medios de pago sin Débito y con **"QR en el momento"**
+  (key `qr`) · pin del mapa ARRASTRABLE siempre (red de corrección) + geocode al salir
+  del input + texto nuevo re-geocodifica (antes coords viejas pisaban la dirección nueva)
+  · **preview del cierre = DOS rendiciones calculadas con la config del dueño** (te debe /
+  Cuadrado ✓, extras por distancia en línea separada, 2ª colapsada, recalcula al volver
+  Atrás — verificado E2E). Nota: camino texto→geocode verificado en browser (es
+  device-independent, edge por texto); el pass en celu físico queda para el próximo
+  recorrido de Nico.
+- **Deudas/spec nuevas registradas (§7-bis, NO construir sin dale):** variante negocio
+  del despacho · pase con aceptación del receptor · co-admins · ventanas de turno ·
+  Zona 0 como promo en Perfil del negocio · radio de anillos editable en Precios/zonas.
+- **Protocolo nuevo (permanente):** todo "deployado" se prueba con **curl EXTERNO a prod
+  + string único del build** — y el build-id de TODO archivo tocado se bumpea (la causa
+  del "no veo cambios" de la mañana fue el build-id de onboard congelado desde el 4-jul).
 
 ### Jornada 22 jul 2026 — 🔒 FLIP: `orders` y `staff` con RLS ENFORCING (v136)
 
