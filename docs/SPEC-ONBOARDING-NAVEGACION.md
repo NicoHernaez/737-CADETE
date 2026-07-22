@@ -127,11 +127,53 @@ Estructural: el alta crea tenant propio (`independent_courier`) + su fila `staff
   **"así te queda"** (mapa + resumen).
 - **Palabras simples y agradables en todo.**
 
+## 6-bis. AJUSTES DEL RECORRIDO REAL DE NICO (22-jul)
+
+- **Zona 0 FUERA del alta** (negocio Y cadete solo): el alta queda base + 4 anillos de
+  recargo, todo positivo, sin números negativos que explicar. **La Zona 0 con descuento
+  vuelve como feature de PROMOCIÓN en el Perfil del negocio:** *"¿Querés premiar a los
+  clientes cercanos?"* — se presenta como beneficio, no como configuración. (Pendiente
+  de construir en el Perfil del negocio.)
+- **Medios de pago del alta negocio:** Efectivo · MercadoPago · Transferencia ·
+  **"QR en el momento"** (key `qr` — mismo concepto y nombre que el botón "Cobrar con QR"
+  de la app del cadete). Débito FUERA (no aplica a domicilio). Default: todos tildados.
+- **Preview del cierre ("Así te queda") = DOS rendiciones de ejemplo** calculadas con la
+  config que el dueño acaba de cargar (su base, sus extras por anillo, sus medios
+  tildados): extras por distancia SIEMPRE en línea separada de la base; un cadete
+  "te debe $X" y otro "Cuadrado ✓" (enseña ambas situaciones); segunda rendición
+  colapsada. Volver Atrás y cambiar la base recalcula.
+- **Pin del mapa arrastrable SIEMPRE** (también post-confirmar) = red de corrección si
+  el geocode pinta mal; geocodificar al salir del input para que el punto se VEA antes
+  de confirmar; el texto nuevo re-geocodifica (nunca coords viejas pisando dirección nueva).
+
+## 8. MAPA DE SUPERFICIES — quién navega a dónde (obra tabs 22-jul; respetar SIEMPRE)
+
+| Desde | "Volver" / salida lleva a | Nunca a |
+|---|---|---|
+| Onboarding (cualquier pantalla, cualquier puerta) | **Login general de la app** (`/app` en app.cadeteok.com; `/` en el dominio 7Tres7) | Despacho |
+| Login general de la app | — (es la puerta "Ya tengo cuenta": teléfono → el sistema te manda donde pertenecés) | — |
+| App del cadete (tabs) | Logout → login general | Despacho |
+| Despacho | Logout → login del despacho | — |
+| Página de intake/alias | Invitación → `/onboard?ref=` | Despacho |
+
+**Regla:** al despacho se llega DESPUÉS de loguearse siendo organizador, jamás como
+"volver" desde un alta. Links de onboard usan `class="applink"` (href por host).
+**Adopción de los tabs por 7Tres7 = flag por tenant, decisión de Nico** (hoy: gating
+`business_id ≠ 7Tres7`; la experiencia de Manuel/Fernando no cambia hasta ese dale).
+
 ## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
 
 - Mecánica fina del roster (quién tilda, qué pasa con el que llega tarde).
 - Reparto del pozo.
 - Pulido del despacho según uso real.
+
+### 7-bis. Agregados de spec registrados 22-jul (obra futura, NO construir sin dale)
+
+- **Variante negocio del despacho** (el despacho hoy habla idioma cadetería).
+- **Pase de pedido con ACEPTACIÓN del que recibe** (hoy el pase ya existe; falta el
+  consentimiento explícito del receptor).
+- **Co-admins de grupo** (la spec §2 ya dice "puede haber más de uno"; falta UI/RPC).
+- **Ventanas de turno** (definición de horarios de turno por tenant).
 
 ---
 ---

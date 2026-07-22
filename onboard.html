@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-2026-07-22-v3">
+<meta name="build-id" content="onboard-2026-07-22-v4">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -78,7 +78,7 @@
   <div style="padding:18px 18px 8px; display:flex; align-items:center; justify-content:space-between">
     <!-- Marca v2: wordmark blanco transparente (mismo patrón que el hero del login), fundido en el header oscuro -->
     <img src="/assets/brand/wordmark-v2-trans.png" alt="Cadete OK" style="height:24px;width:auto;display:block">
-    <a href="/" style="font-size:12px; color:#737373; text-decoration:none">Abrir la app →</a>
+    <a href="/" class="applink" style="font-size:12px; color:#737373; text-decoration:none">Abrir la app →</a>
   </div>
   <div id="eq-steps" style="display:flex; gap:6px; padding:6px 18px 14px; justify-content:center">
     <div class="step-dot on" data-e="0"></div><div class="step-dot" data-e="1"></div>
@@ -159,7 +159,7 @@
       <p id="eq-final-sub" style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Avisale al encargado que ya terminaste, así te ve en el panel.</p>
       <div id="eq-resumen" class="card" style="padding:14px 16px; text-align:left; margin-bottom:14px"></div>
       <a id="eq-wa-btn" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; background:#25D366; margin-bottom:10px" target="_blank" rel="noopener">💬 Avisarle al encargado</a>
-      <a href="/" class="btn-ghost" style="display:block; text-decoration:none; box-sizing:border-box">Abrir Cadete OK</a>
+      <a href="/" class="applink btn-ghost" style="display:block; text-decoration:none; box-sizing:border-box">Abrir Cadete OK</a>
       <button class="btn-ghost" style="margin-top:10px; border:none; background:transparent; color:#737373; font-size:12px" onclick="eqGo(3)">Repetir la prueba de GPS</button>
     </section>
   </div>
@@ -172,7 +172,7 @@
   <div style="padding:18px 18px 8px; display:flex; align-items:center; justify-content:space-between">
     <!-- Marca v2: wordmark blanco transparente (mismo patrón que el hero del login), fundido en el header oscuro -->
     <img src="/assets/brand/wordmark-v2-trans.png" alt="Cadete OK" style="height:24px;width:auto;display:block">
-    <a href="/" style="font-size:12px; color:#737373; text-decoration:none">← Volver al login</a>
+    <a href="/" class="applink" style="font-size:12px; color:#737373; text-decoration:none">← Volver al login</a>
   </div>
   <!-- Progreso -->
   <div id="steps" style="display:flex; gap:6px; padding:6px 18px 14px; justify-content:center">
@@ -459,7 +459,9 @@
             <button type="button" class="chip-opt chip-on" data-pm="cash" onclick="nTogglePm(this)">💵 Efectivo</button>
             <button type="button" class="chip-opt chip-on" data-pm="mercadopago" onclick="nTogglePm(this)">📱 MercadoPago</button>
             <button type="button" class="chip-opt chip-on" data-pm="transfer" onclick="nTogglePm(this)">🏦 Transferencia</button>
-            <button type="button" class="chip-opt chip-on" data-pm="debito" onclick="nTogglePm(this)">💳 Débito</button>
+            <!-- 22-jul: Débito fuera (no aplica a domicilio) · "QR en el momento" = el mismo
+                 concepto que el botón "Cobrar con QR" de la app del cadete (key 'qr'). -->
+            <button type="button" class="chip-opt chip-on" data-pm="qr" onclick="nTogglePm(this)">📲 QR en el momento</button>
           </div>
         </div>
         <div style="display:flex; gap:10px">
@@ -475,12 +477,14 @@
       <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Mirá que esté todo bien y elegí tu PIN. <b>Trial de 60 días</b>, sin tarjeta.</p>
       <div id="n3-map" style="height:170px; border-radius:12px; margin-bottom:10px"></div>
       <div id="n3-resumen" class="card" style="padding:12px 16px; margin-bottom:10px; font-size:13px; line-height:1.9"></div>
+      <!-- 22-jul (pedido de Nico): el preview son DOS rendiciones de cadetes de ejemplo,
+           calculadas con LA CONFIG QUE EL DUEÑO ACABA DE CARGAR (su base + sus extras +
+           sus medios tildados) — nGo3 lo rearma en cada pasada, así que volver Atrás y
+           cambiar la base recalcula los números. -->
       <div class="card" style="padding:14px 16px; margin-bottom:10px; position:relative">
         <span style="position:absolute; top:10px; right:12px; font-size:10px; font-weight:700; letter-spacing:.06em; color:#fbbf24; border:1px solid rgba(245,158,11,.5); border-radius:999px; padding:2px 8px">EJEMPLO</span>
         <div style="font-weight:800; font-size:14px; margin-bottom:8px">Así vas a ver el cierre del día</div>
-        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🛵 Envíos</span><b>14</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>💵 Efectivo</span><b>$86.000</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:13px; padding:4px 0"><span>📱 MercadoPago</span><b>$52.000</b></div>
+        <div id="n3-demo"></div>
       </div>
       <div class="card" style="padding:16px; margin-bottom:10px">
         <div class="lbl">Tu PIN de acceso *</div>
@@ -973,8 +977,16 @@ const GP_CENTER = [-35.6606, -63.7539];
 // 21-jul (extensión enlaces cortos): atribución de alta — si llegó desde la invitación
 // de un intake (?ref=<slug>), el alta guarda de qué tenant vino (referred_by, fail-soft).
 const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get('ref') || '').toLowerCase() || null; } catch (_) { return null; } })();
+// 22-jul (bug cazado por Nico): en app.cadeteok.com la raíz es el DESPACHO → todo link
+// "volver al login / abrir la app" del onboarding debe ir al login GENERAL de la app
+// (/app en el host SaaS). Al despacho se llega DESPUÉS de loguearse siendo organizador,
+// jamás como "volver" desde un alta. Mapa de superficies: SPEC-ONBOARDING-NAVEGACION §8.
+try { if (location.hostname === 'app.cadeteok.com') document.querySelectorAll('a.applink').forEach(a => { a.href = '/app'; }); } catch (_) {}
+// 22-jul (recorrido real de Nico): la Zona 0 con DESCUENTO sale del alta — quedan base
+// + 4 anillos de recargo, todo positivo, sin números negativos que explicar. La Zona 0
+// vuelve como feature de PROMOCIÓN en el Perfil del negocio ("¿Querés premiar a los
+// clientes cercanos?") — anotado en SPEC-ONBOARDING-NAVEGACION.
 const ZONE_DEFAULTS = [
-  { name:'Zona 0', radius:1000, surcharge:-500, color:'#a78bfa' },
   { name:'Zona 1 (sin agregado)', radius:1500, surcharge:0, color:'#22c55e' },
   { name:'Zona 2', radius:2200, surcharge:500, color:'#f59e0b' },
   { name:'Zona 3', radius:2800, surcharge:1000, color:'#06b6d4' },
@@ -1358,8 +1370,15 @@ function nInitMap(){
   nMap=L.map('n2-map',{zoomControl:true}).setView(c, nState.lat?15:13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(nMap);
   nMarker=L.marker(c,{draggable:true}).addTo(nMap);
-  nMarker.on('dragend',()=>{ const ll=nMarker.getLatLng(); nState.lat=ll.lat; nState.lng=ll.lng; });
+  // 22-jul: el pin queda ARRASTRABLE también después de confirmar (red de corrección si
+  // el geocode pintó mal el punto — caso real de Nico en desktop). Si ya hay anillos,
+  // se re-centran al soltar.
+  nMarker.on('dragend',()=>{ const ll=nMarker.getLatLng(); nState.lat=ll.lat; nState.lng=ll.lng; if(nState.addrOk) nDrawRings(); });
   nMap.on('click',e=>{ if(nState.addrOk) return; nMarker.setLatLng(e.latlng); nState.lat=e.latlng.lat; nState.lng=e.latlng.lng; });
+  // 22-jul: geocodificar al salir del input (blur/Enter) → el dueño VE el pin moverse
+  // ANTES de confirmar, en vez de confirmar a ciegas.
+  const addrInp=document.getElementById('n-addr');
+  if(addrInp && !addrInp._geoWired){ addrInp._geoWired=true; addrInp.addEventListener('change',()=>{ const a=val('n-addr'); if(a && a.length>=6) nGeocode(a); }); }
   if(nState.addrOk) nDrawRings();
   setTimeout(()=>nMap.invalidateSize(),80);
 }
@@ -1374,7 +1393,9 @@ function nUseGps(btn){
         headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},
         body:JSON.stringify({lat:nState.lat,lng:nState.lng})});
       const j=await r.json(); const a=j.address||j.formatted_address;
-      if(a && !val('n-addr')) document.getElementById('n-addr').value=a;
+      // El texto viene DEL punto GPS → marcarlo como ya-geocodificado para que el
+      // confirm no lo re-geocodifique pisando el punto real (22-jul).
+      if(a && !val('n-addr')){ document.getElementById('n-addr').value=a; nState._geoAddr=a; }
     } catch(_){}
     btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual';
   }, ()=>{ nHint('n2-hint','No pudimos ubicarte. Tocá el mapa para marcar el punto.'); btn.disabled=false; btn.textContent='📍 Usar mi ubicación actual'; },
@@ -1386,19 +1407,22 @@ async function nGeocode(addr){
       headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},
       body:JSON.stringify({address:addr})});
     const j=await r.json();
-    if(j && j.found && j.lat){ nState.lat=j.lat; nState.lng=j.lng; nMarker.setLatLng([j.lat,j.lng]); nMap.setView([j.lat,j.lng],15); return true; }
+    if(j && j.found && j.lat){ nState.lat=j.lat; nState.lng=j.lng; nState._geoAddr=addr; nMarker.setLatLng([j.lat,j.lng]); nMap.setView([j.lat,j.lng],15); return true; }
   } catch(_){}
   return false;
 }
 async function nConfirmAddr(){
   const addr=val('n-addr'); nState.address=addr;
   const btn=document.getElementById('n2-confirm'); btn.disabled=true; btn.textContent='Verificando...';
+  // 22-jul: re-geocodificar si el TEXTO cambió desde el último geocode (antes: coords
+  // viejas de un tap/GPS previo pisaban la dirección nueva → pin corrido).
+  if(addr && (addr!==nState._geoAddr) ) await nGeocode(addr);
   if((!nState.lat||!nState.lng)&&addr) await nGeocode(addr);
   btn.disabled=false; btn.textContent='Confirmar dirección';
   if(!nState.lat||!nState.lng){ nHint('n2-hint','Marcá el punto: escribí la dirección, usá 📍 o tocá el mapa.'); return; }
   nHint('n2-hint','');
   nState.addrOk=true;
-  try { nMarker.dragging.disable(); } catch(_){}
+  // El pin sigue arrastrable a propósito (red de corrección) — ver nInitMap.
   document.getElementById('n2-addr-block').style.display='none';
   btn.style.display='none';
   const done=document.getElementById('n2-addr-done');
@@ -1445,10 +1469,47 @@ function nReveal(step){
   document.getElementById('n2-b'+step).scrollIntoView({behavior:'smooth'});
 }
 const N_RUBROS={comida:'🍕 Comida',almacen:'🛒 Almacén / Kiosco',farmacia:'💊 Farmacia',otro:'📦 Otro'};
-const N_PM={cash:'Efectivo',mercadopago:'MercadoPago',transfer:'Transferencia',debito:'Débito'};
+const N_PM={cash:'Efectivo',mercadopago:'MercadoPago',transfer:'Transferencia',qr:'QR en el momento'};
+const N_PM_ICON={cash:'💵',mercadopago:'📱',transfer:'🏦',qr:'📲'};
+// 22-jul: demo del cierre con DOS rendiciones calculadas desde la config recién cargada.
+// Base = n-fee · extras = los recargos de SUS anillos · medios = solo los tildados.
+// "Ale" queda debiendo (enseña el caso a-rendir) y "Cami" cuadra exacto — los números de
+// Cami salen 100% de la fórmula (5×base + 1 extra = efectivo) para que siempre dé ✓.
+function nDemoCierre(){
+  const base=parseInt(val('n-fee'),10)||3500;
+  const pm=nPmList();
+  const pos=nState.zones.filter(z=>(parseInt(z.surcharge,10)||0)>0);
+  const zA=pos.length?(parseInt(pos[0].surcharge,10)||0):0;
+  const zB=pos.length>1?(parseInt(pos[1].surcharge,10)||0):zA;
+  const fmt=n=>'$'+Math.round(n).toLocaleString('es-AR');
+  const row=(l,v)=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>${l}</span><b>${v}</b></div>`;
+  const sep='<div style="border-top:1px solid rgba(255,255,255,.08);margin:6px 0"></div>';
+  const conCash=pm.includes('cash');
+  function rendicion(nombre,envios,extras,deuda){
+    const baseSub=envios*base;
+    const cobradoEf=baseSub+extras+deuda;
+    const pmLines=[];
+    if(conCash) pmLines.push(row('💵 Efectivo',fmt(cobradoEf)));
+    if(pm.includes('mercadopago')) pmLines.push(row('📱 MercadoPago',fmt(26000)));
+    if(pm.includes('transfer')) pmLines.push(row('🏦 Transferencia',fmt(8000)));
+    if(pm.includes('qr')) pmLines.push(row('📲 QR en el momento',fmt(12000)));
+    const balance=deuda>0
+      ? `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#fbbf24"><span><b>Te debe</b></span><b>${fmt(deuda)}</b></div>`
+      : `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#34d399"><span><b>Balance</b></span><b>Cuadrado ✓</b></div>`;
+    return `<div style="font-weight:700;font-size:13px;margin-bottom:2px">🛵 ${nombre} — ${envios} envíos</div>`
+      + row('Envíos ('+envios+' × '+fmt(base)+')',fmt(baseSub))
+      + row('➕ Extras por distancia','+'+fmt(extras))
+      + sep + pmLines.join('') + sep + balance;
+  }
+  const r1=rendicion('Ale',8,2*zA+zB,conCash?12000:0);
+  const r2=rendicion('Cami',5,zA,0);
+  return `<div>${r1}</div>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#a3a3a3">Ver otra rendición (Cami — Cuadrado ✓)</summary><div style="margin-top:6px">${r2}</div></details>`;
+}
 function nGo3(){
   const paidby=document.querySelector('input[name="n-paidby"]:checked').value;
   const pm=nPmList();
+  document.getElementById('n3-demo').innerHTML = nDemoCierre();
   document.getElementById('n3-resumen').innerHTML =
     '<b>'+esc2(val('n-name'))+'</b>' + (nState.rubro?' · '+N_RUBROS[nState.rubro]:'') + '<br>' +
     '📞 '+esc2(val('n-phone')) + (val('n-email')?' · ✉️ '+esc2(val('n-email')):' · ✉️ sin email (lo podés sumar después)') + '<br>' +
