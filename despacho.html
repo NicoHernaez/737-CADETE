@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-tabs-2026-07-22-v4">
+<meta name="build-id" content="despacho-tabs-2026-07-22-v5">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -508,7 +508,14 @@ async function loadOrders() {
   var orders = res.data || [];
   $('ordersCount').textContent = orders.length;
   var box = $('ordersList');
-  if (!orders.length) { box.innerHTML = '<div class="text-xs text-gray-500 text-center py-4">Sin pedidos hoy.</div>'; return; }
+  if (!orders.length) {
+    // Tanda 2 (fila 6): el vacío de Pedidos es el ÚNICO con mascota (los demás son listas de laburo).
+    box.innerHTML = '<div class="text-center py-4">' +
+      '<img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block">' +
+      '<div class="text-sm text-gray-300 font-semibold">Todavía nada por hoy</div>' +
+      '<div class="text-xs text-gray-500 mt-1">Cargá el primero con el botón verde de arriba 👆</div></div>';
+    return;
+  }
   box.innerHTML = orders.map(renderOrder).join('');
   // Wire de los dropdowns de asignación.
   var sels = box.querySelectorAll('.assignSel');
@@ -612,7 +619,7 @@ function renderFleet() {
 
   // Lista textual (fallback + detalle).
   var list = $('fleetList');
-  if (!CADETES.length) { list.innerHTML = '<div class="text-gray-500">Sin cadetes cargados.</div>'; return; }
+  if (!CADETES.length) { list.innerHTML = '<div class="text-gray-500">Todavía no hay cadetes — sumá el primero desde la pestaña 👥 Equipo.</div>'; return; }
   list.innerHTML = CADETES.map(function (c) {
     var has = c.last_location_lat != null && c.last_location_lng != null;
     var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
@@ -643,7 +650,7 @@ async function loadPozo() {
     '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totCollected) + '</div><div class="text-[10px] text-gray-500">cobrado</div></div>' +
     '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totBalance) + '</div><div class="text-[10px] text-gray-500">balance</div></div>';
   var byC = $('pozoByCadete');
-  if (!rows.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres hoy todavía.</div>'; return; }
+  if (!rows.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos cuando los cadetes cierran su turno.</div>'; return; }
   byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno</div>' + rows.map(function (r) {
     var collected = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
     var shift = r.shift === 'mediodia' ? 'mediodía' : r.shift === 'noche' ? 'noche' : (r.shift || 'manual');

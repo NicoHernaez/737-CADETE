@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-2026-07-22-v8">
+<meta name="build-id" content="onboard-2026-07-22-v9">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -398,7 +398,13 @@
     <!-- CS4 · ÉXITO (22-jul: corto y de pura acción — la teoría del enlace ya la vio en
          csA; acá solo el link REAL + compartir. El momento caliente se conserva.) -->
     <section id="cs4" style="display:none; text-align:center; padding-top:16px">
-      <div style="font-size:52px">🎉</div>
+      <!-- Tanda 2 (fila 3): la mascota festeja el éxito — mismo patrón casco+glow del login del despacho. -->
+      <div style="position:relative; display:inline-block; margin-bottom:2px">
+        <div style="position:absolute; inset:-30px; background:radial-gradient(circle, rgba(220,38,38,.30) 0%, transparent 62%); filter:blur(10px); pointer-events:none"></div>
+        <div style="position:relative; width:96px; height:96px; background:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 12px 36px rgba(220,38,38,.35)">
+          <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:106%; height:106%; object-fit:cover">
+        </div>
+      </div>
       <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Ya tenés tu app!</h2>
       <div id="cs-intake-card" class="card" style="padding:16px; text-align:left; margin-bottom:12px">
         <div class="lbl" style="color:#f59e0b">Tu enlace quedó listo — mandáselo a los negocios</div>
@@ -423,6 +429,9 @@
 
     <!-- N1 · Tu local -->
     <section id="n1" style="display:none">
+      <!-- Tanda 2 (fila 4): el flujo negocio no tenía mascota en NINGUNA pantalla — entra
+           acá, en la puerta (las pantallas del medio quedan de laburo, sin decorar). -->
+      <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:96px;height:auto;border-radius:1.1rem;margin:2px auto 10px;display:block">
       <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Tu negocio</h2>
       <p style="color:#a3a3a3; font-size:13px; margin:0 0 14px">Lo básico y arrancás. Todo lo demás viene con valores sugeridos.</p>
       <div class="card" style="padding:16px; margin-bottom:12px">
@@ -538,7 +547,13 @@
 
     <!-- N-DONE · éxito negocio -->
     <section id="n-done" style="display:none; text-align:center; padding-top:24px">
-      <div style="font-size:52px">🎉</div>
+      <!-- Tanda 2 (fila 4): éxito con casco+glow, mismo patrón que el éxito del cadete. -->
+      <div style="position:relative; display:inline-block; margin-bottom:2px">
+        <div style="position:absolute; inset:-30px; background:radial-gradient(circle, rgba(220,38,38,.30) 0%, transparent 62%); filter:blur(10px); pointer-events:none"></div>
+        <div style="position:relative; width:96px; height:96px; background:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 12px 36px rgba(220,38,38,.35)">
+          <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:106%; height:106%; object-fit:cover">
+        </div>
+      </div>
       <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Tu negocio está en Cadete OK!</h2>
       <p style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Entrás al panel con tu <b>teléfono + el PIN que elegiste</b>.</p>
       <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu negocio</div><div id="n-done-name" style="font-weight:700; font-size:16px"></div><div id="n-done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
