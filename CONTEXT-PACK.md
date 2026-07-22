@@ -223,6 +223,39 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 22 jul 2026 (tarde 5) — 📥 INTAKE REDISEÑADO con reconocimiento por teléfono (intake-form-v4, edge merchant-intake v4, mig intake_recipients)
+
+**Pasada de consistencia COMPLETA (3 tandas deployadas) + rediseño del form del alias, todo con
+dale por captura. E2E prod + residuo cero (quedó el tenant "nico" = alta de prueba del PROPIO
+Nico con su teléfono, 13:13 ART — no se tocó, decisión suya).**
+
+- **Consistencia visual SaaS (3 tandas):** selector con glow + "Arranquemos. ¿Qué sos?" + íconos
+  SVG de línea rojos (chau emojis) · éxitos de ambos altas con casco+glow · mascota en n1 ·
+  vacíos amables (Pedidos del despacho con casco) · wordmark en headers de despacho e intake
+  (el "C" genérico MURIÓ en toda la superficie) · hints "Sin 0 y sin 15" en los 3 campos ·
+  **punto 2 resuelto sin tocar**: el login de la app YA usaba las letras sueltas (correcciones
+  honestas de auditoría documentadas en el hilo).
+- **📥 Form de intake v4 (estructura final de Nico):** Foto → **Retiro UN bloque DOS estados**
+  (chips 🏪🏠🏢💼; guardado = cero fricción sin teléfono; nuevo = dirección + tel opcional que
+  el origen APRENDE en `business_config.origins_meta`) → **Entrega fusionada teléfono-primero**
+  (cliente conocido = la sección se resuelve en un campo) → Pago → Enviar. Comentarios
+  desplegables; el de entrega ABSORBE "qué se lleva" (viaja como items).
+- **Reconocimiento por teléfono (freno correcto + opción b):** `customers` tiene UNIQUE GLOBAL
+  por teléfono (identidad del ecosistema, dedup 4-jul) → NO se tocó. Nace **`intake_recipients`**
+  = LIBRETA por tenant (UNIQUE compuesto `business_id+phone_digits`, RLS cerrada, solo edge) +
+  **`intake_lookup_log`** (tenant/match/IP/last4). Edge v4: acción `lookup_customer` (≥8 dígitos,
+  rate-limit 20/min/IP, scope explícito por tenant) con **fallback SOLO-LECTURA a `customers`
+  del MISMO tenant** (7Tres7 arranca con memoria) + upsert de la libreta al crear pedido.
+- **E2E prod completo:** 1ª carga aprende origen (meta con addr+tel+tipo) y destinatario → 2ª
+  carga: dropdown con el origen (guardado, sin re-pedir tel, chip restaurado) + banner verde
+  autocompletando · **privacidad: tel de cliente 7Tres7 desde alias ZZTEST = NO reconocido y
+  LOGUEADO como matched=false** · clave compuesta: mismo tel en 2 tenants = 2 filas ·
+  fallback historial con credencial temporal de 7Tres7 = `source:"historial"` ✓ · customers
+  intacta (la única alta nueva fue "laura", cliente real de Caja en vivo) · 0 print_jobs ·
+  limpieza total. Captura: `screenshots/intake-form-v4-rediseno-390x844.png`.
+- Spec: regla "no preguntar lo que el canal ya sabe" + separación identidad/libreta registradas.
+  Deuda nombrada en plan: customers → RLS enforcing (red doble del lookup).
+
 ### Jornada 22 jul 2026 (tarde 4) — 🍽️ DOGFOODING: 7Tres7 adopta tabs por persona + QR fail-loudly (v138, onboard-v7)
 
 - **Decisión de Nico:** se levanta "no tocar 7Tres7" para los tabs — adopción ESCALONADA
