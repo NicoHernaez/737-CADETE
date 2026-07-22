@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-tabs-2026-07-22-v5">
+<meta name="build-id" content="despacho-tabs-2026-07-22-v6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -91,8 +91,9 @@
 
     <header class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-9 h-9 rounded-lg bg-red-600 grid place-items-center font-black text-white shrink-0">C</div>
-        <div class="min-w-0">
+        <!-- Tanda 3 (fila 5): el cuadrado "C" genérico → wordmark de letras (misma pieza del login). -->
+        <img src="/assets/brand/wordmark-v2-trans.png" alt="Cadete OK" class="shrink-0" style="height:20px;width:auto">
+        <div class="min-w-0 border-l border-[#26262f] pl-2">
           <div id="bizName" class="font-bold leading-tight truncate">—</div>
           <div id="dispatcherName" class="text-[11px] text-gray-500 truncate">—</div>
         </div>
@@ -134,6 +135,7 @@
           <input id="newCadPhone" placeholder="Teléfono" inputmode="tel" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
           <button id="addCadBtn" class="px-3 py-2 rounded-lg bg-red-600 text-white text-sm font-bold whitespace-nowrap" onclick="addCadete()">+ Sumar</button>
         </div>
+        <p class="text-[11px] text-gray-600">Teléfono sin 0 y sin 15 · Ej: 2302515656 — igual lo corregimos solos.</p>
         <p id="teamErr" class="text-xs text-red-400 hidden"></p>
         <div class="flex items-center justify-between border-t border-[#26262f] pt-2">
           <h2 class="font-semibold text-sm">Equipo</h2>
