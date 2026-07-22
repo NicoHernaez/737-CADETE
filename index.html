@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-22-flip-staff-v136">
+    <meta name="build-id" content="2026-07-22-saas-tabs-v137">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -471,6 +471,25 @@
                 flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto;
             }
         }
+
+        /* ═══ Tabs SaaS (obra 22-jul, spec §5) — SOLO tenants ≠ 7Tres7 (gating por
+           tenant en initSaasTabs; Manuel/Fernando conservan su app exacta). ═══ */
+        .saas-tabbar { position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex;
+            background:#0d0d13; border-top:1px solid #26262f; padding-bottom:env(safe-area-inset-bottom); }
+        .saas-tabbar button { flex:1; background:none; border:none; color:#9ca3af; font-size:11px;
+            font-weight:600; padding:7px 0 9px; cursor:pointer; position:relative; }
+        .saas-tabbar button .tic { display:block; font-size:19px; margin-bottom:2px; }
+        .saas-tabbar button.on { color:#dc2626; }
+        .saas-tabbar button.on::before { content:''; position:absolute; top:0; left:25%; right:25%;
+            height:2px; background:#dc2626; border-radius:2px; }
+        /* .tab-hide es ORTOGONAL a .hidden (que maneja la lógica de la app): compone sin pisarla. */
+        .tab-hide { display:none !important; }
+        body.saas-tabs-on main { padding-bottom: 76px; }
+        body.saas-tabs-on footer { padding-bottom: 64px; }
+        /* Card de envío colapsada (un expandido a la vez) */
+        .saas-order-head { cursor:pointer; -webkit-user-select:none; user-select:none; }
+        .saas-chev { color:#9ca3af; font-size:11px; transition:transform .15s; }
+        .order-card.saas-open .saas-chev { transform:rotate(180deg); }
     </style>
 </head>
 <body>
@@ -784,6 +803,32 @@
                 <div id="history-container" class="px-4 pb-4 space-y-1.5 max-h-64 overflow-y-auto"></div>
             </details>
         </section>
+
+        <!-- ═══ Sección PERFIL (SOLO tabs SaaS — obra 22-jul, spec §5). Ensambla piezas
+             EXISTENTES; initSaasTabs muda acá los botones del footer y el mapa offline.
+             Para 7Tres7 queda .hidden siempre (gating por tenant). ═══ -->
+        <section id="section-perfil" class="hidden space-y-3">
+            <div class="glass-card p-5 text-center">
+                <div class="w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-xl font-bold mx-auto mb-2" id="perfil-avatar">–</div>
+                <div class="font-bold text-lg" id="perfil-name">—</div>
+                <div class="text-xs text-slate-400" id="perfil-sub">—</div>
+            </div>
+            <div class="glass-card p-4 space-y-2">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Tu link de pedidos</h3>
+                <div id="perfil-link-box" class="rounded-lg px-3 py-2.5 text-sm text-cyan-300 bg-black/40 border border-dashed border-slate-600 break-all" style="font-family:ui-monospace,Consolas,monospace">—</div>
+                <div class="grid grid-cols-2 gap-2" id="perfil-link-btns">
+                    <button onclick="perfilCopyLink()" class="btn-ghost py-2.5 rounded-lg text-sm font-semibold">📋 Copiar</button>
+                    <a id="perfil-link-wa" href="#" target="_blank" class="btn-glow-green py-2.5 rounded-lg text-sm font-semibold text-center">💬 WhatsApp</a>
+                </div>
+                <p id="perfil-link-missing" class="hidden text-xs text-slate-500">Tu link se mostró al crear la cuenta. Si no lo tenés a mano, escribinos por Soporte y te lo reenviamos.</p>
+            </div>
+            <div class="space-y-2">
+                <div id="perfil-row-grupo"></div>
+                <button onclick="openPinModal()" class="glass-card w-full p-4 flex items-center gap-3 text-left text-sm font-semibold">🔐 Mi PIN<span class="flex-1"></span><span class="text-slate-500">›</span></button>
+                <button id="perfil-row-zonas" onclick="openZonasModal()" class="hidden glass-card w-full p-4 flex items-center gap-3 text-left text-sm font-semibold">💲 Precios y zonas<span class="flex-1"></span><span class="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full px-2 py-0.5">dueño</span><span class="text-slate-500">›</span></button>
+            </div>
+            <div id="perfil-tools" class="space-y-2"></div>
+        </section>
     </main>
 
     <footer class="px-4 py-3 text-center text-xs text-slate-600">
@@ -791,10 +836,58 @@
              que exista el tab Perfil. Solo visible para rol cadete (lo togglea enterHome). -->
         <button id="btn-crear-grupo" onclick="openGrupoModal()" class="hidden text-xs text-violet-300/80 hover:text-violet-200 px-3 py-1.5 rounded-lg bg-violet-500/10 mb-2 mr-1">👥 Crear grupo</button>
         <!-- Plus Fase 2: declarar extra (mismo patrón discreto que el botón de feedback v94) -->
-        <button onclick="openPlusModal()" class="text-xs text-sky-300/80 hover:text-sky-200 px-3 py-1.5 rounded-lg bg-sky-500/10 mb-2 mr-1">➕ Extra</button>
-        <button onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
+        <button id="btn-plus-footer" onclick="openPlusModal()" class="text-xs text-sky-300/80 hover:text-sky-200 px-3 py-1.5 rounded-lg bg-sky-500/10 mb-2 mr-1">➕ Extra</button>
+        <button id="btn-feedback-footer" onclick="openFeedbackModal('app_cadete')" class="text-xs text-amber-300/80 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 mb-2">💬 Ayudanos a mejorar</button>
         <div>Cadete OK · deploy 7Tres7</div>
     </footer>
+
+    <!-- ═══ Barra de tabs SaaS (obra 22-jul) — la muestra initSaasTabs SOLO para tenants ≠ 7Tres7 ═══ -->
+    <nav id="saas-tabbar" class="saas-tabbar hidden">
+        <button id="saastab-envios" class="on" onclick="switchSaasTab('envios')"><span class="tic">🛵</span>Envíos</button>
+        <button id="saastab-turno" onclick="switchSaasTab('turno')"><span class="tic">💰</span>Mi Turno</button>
+        <button id="saastab-perfil" onclick="switchSaasTab('perfil')"><span class="tic">👤</span>Perfil</button>
+    </nav>
+
+    <!-- Modal Mi PIN (tabs SaaS): setear/cambiar el PIN propio. Mismo mecanismo que usa el
+         panel (UPDATE staff.pin_hash, hash SHA-256 client-side); RLS scopea al tenant. -->
+    <div id="modal-pin" class="modal-backdrop hidden">
+        <div class="glass-card max-w-md w-full p-5 space-y-3">
+            <div class="flex items-start justify-between">
+                <h3 class="text-lg font-bold">🔐 Mi PIN</h3>
+                <button onclick="closePinModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            </div>
+            <p class="text-xs text-slate-400">Con PIN, nadie entra a tu cuenta solo con tu teléfono.</p>
+            <label class="block text-xs uppercase tracking-wider text-slate-400">Nuevo PIN (4 dígitos)</label>
+            <input id="pin-new" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+            <label class="block text-xs uppercase tracking-wider text-slate-400">Repetilo</label>
+            <input id="pin-new2" type="password" inputmode="numeric" maxlength="4" class="input-dark w-full px-4 py-3 rounded-lg text-center text-lg tracking-widest">
+            <p id="pin-modal-err" class="text-xs text-red-400 hidden"></p>
+            <div class="flex gap-2">
+                <button onclick="closePinModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">‹ Volver</button>
+                <button id="pin-save-btn" onclick="saveOwnPin()" class="btn-glow-blue flex-1 py-3 rounded-lg font-semibold">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Precios y zonas (tabs SaaS, SOLO dueño de tenant): base por viaje + recargo por
+         anillo, editables juntos (spec §4-bis.2). El radio queda read-only en esta v1. -->
+    <div id="modal-zonas" class="modal-backdrop hidden">
+        <div class="glass-card max-w-md w-full p-5 space-y-3" style="max-height:90vh;overflow-y:auto">
+            <div class="flex items-start justify-between">
+                <h3 class="text-lg font-bold">💲 Precios y zonas</h3>
+                <button onclick="closeZonasModal()" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+            </div>
+            <p class="text-xs text-slate-400">Lo que cobrás por viaje, según qué tan lejos te manden. Los envíos se cobran desde donde te piden.</p>
+            <label class="block text-xs uppercase tracking-wider text-slate-400">Base por viaje</label>
+            <input id="zonas-base" type="number" inputmode="numeric" class="input-dark w-full px-4 py-3 rounded-lg text-lg font-bold">
+            <div id="zonas-list" class="space-y-2"></div>
+            <p id="zonas-err" class="text-xs text-red-400 hidden"></p>
+            <div class="flex gap-2">
+                <button onclick="closeZonasModal()" class="btn-ghost flex-1 py-3 rounded-lg font-semibold">‹ Volver</button>
+                <button id="zonas-save-btn" onclick="saveZonas()" class="btn-glow-green flex-1 py-3 rounded-lg font-semibold">Guardar</button>
+            </div>
+        </div>
+    </div>
 
     <!-- B2 (21-jul): modal Crear grupo — la RPC autentica por teléfono+PIN; escalada de
          PIN si el cadete no tiene (spec: "el PIN aparece cuando aparece la responsabilidad"). -->
@@ -1875,6 +1968,7 @@ async function enterHome() {
     startOrdersPolling(); // CAD-01: backup si Realtime se cae
     startHandoffPolling(); // mig 105: recibir ofertas de pase entrantes + desenlace de las propias
     showScreen('screen-home');
+    initSaasTabs(); // obra 22-jul: tabs SOLO para tenants ≠ 7Tres7 (no-op para Manuel/Fernando)
     _maybeShowFeedbackNudge(); // v111: recordatorio semanal discreto del botón de feedback
 }
 
@@ -1937,6 +2031,9 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     inputPhone.value = '';
     stepPin.classList.add('hidden'); stepPhone.classList.remove('hidden');
     renderPinDots();
+    // Tabs SaaS: apagar al salir (si no, la barra queda flotando sobre el login).
+    document.body.classList.remove('saas-tabs-on');
+    document.getElementById('saas-tabbar')?.classList.add('hidden');
     showScreen('screen-login');
 });
 
@@ -2206,6 +2303,10 @@ function renderOrders() {
     if (undelivered.length) {
         document.getElementById('section-deliveries').classList.remove('hidden');
         countEl.textContent = undelivered.length;
+        // Tabs SaaS: siempre hay UNA card expandida — default la primera del recorrido.
+        if (_saasTabsMode() && !undelivered.some(o => o.id === state._expandedOrderId)) {
+            state._expandedOrderId = undelivered[0].id;
+        }
         // Sprint 4: botón "Ordenar viajes" cuando hay 2+ pendientes
         const orderBtn = undelivered.length >= 2
             ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">📍 Ordenar viajes (${undelivered.length})</button>`
@@ -2474,6 +2575,18 @@ async function _qrCheckoutGen() {
 }
 
 function renderDeliveryCard(o) {
+    // Obra 22-jul (tabs SaaS): card COLAPSADA = dirección + timer; una expandida a la
+    // vez (renderOrders fija el default). Para 7Tres7 este branch nunca corre.
+    if (_saasTabsMode() && state._expandedOrderId !== o.id) {
+        return `
+      <div class="glass-card-amber order-card p-3" data-order-id="${o.id}">
+        <div class="saas-order-head flex items-center gap-2" data-act="toggle">
+            <div class="flex-1 min-w-0 font-bold text-[15px] leading-tight truncate">📍 ${escHtml(o.delivery_address || 'Sin dirección')}</div>
+            <span class="font-mono text-xs text-amber-200" data-timer-from="${o.created_at}">0:00</span>
+            <span class="saas-chev">▼</span>
+        </div>
+      </div>`;
+    }
     const name = escHtml(getCustomerName(o));
     const phone = getCustomerPhone(o);
     const addr = escHtml(o.delivery_address || 'Sin dirección');
@@ -2526,7 +2639,9 @@ function renderDeliveryCard(o) {
                 <div class="text-xs font-medium" style="color:${payStyle.color}">${payStyle.icon} ${payStyle.label}</div>
             </div>
         </div>
-        <div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>
+        ${_saasTabsMode()
+            ? `<div class="text-sm text-slate-200 mb-1 saas-order-head flex items-center gap-2" data-act="toggle"><span class="flex-1 min-w-0">📍 ${addr}</span><span class="saas-chev" style="transform:rotate(180deg)">▼</span></div>`
+            : `<div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>`}
         ${dirWarningHtml}${hintHtml}
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
@@ -2551,14 +2666,20 @@ let _minimaps = {};
 function wireDeliveryCard(o) {
     const card = document.querySelector(`[data-order-id="${o.id}"]`);
     if (!card) return;
-    card.querySelector('[data-act="navigate"]').addEventListener('click', () => openNavigation(o));
-    card.querySelector('[data-act="delivered"]').addEventListener('click', () => triggerDelivery(o.id));
-    card.querySelector('[data-act="problem"]').addEventListener('click', () => openProblemModal(o));
-    card.querySelector('[data-act="edit"]').addEventListener('click', () => openEditOrderModal(o.id));
-    card.querySelector('[data-act="cobrar"]').addEventListener('click', () => cobrarQR(o));
-    card.querySelector('[data-act="handoff"]').addEventListener('click', () => openHandoffModal(o));
-    // Init mini map
-    _initMinimap(o);
+    // Tabs SaaS: el encabezado expande/colapsa. La card colapsada no tiene los otros
+    // botones ni minimapa → todos los wires van con optional chaining.
+    card.querySelector('[data-act="toggle"]')?.addEventListener('click', () => {
+        state._expandedOrderId = state._expandedOrderId === o.id ? null : o.id;
+        renderOrders();
+    });
+    card.querySelector('[data-act="navigate"]')?.addEventListener('click', () => openNavigation(o));
+    card.querySelector('[data-act="delivered"]')?.addEventListener('click', () => triggerDelivery(o.id));
+    card.querySelector('[data-act="problem"]')?.addEventListener('click', () => openProblemModal(o));
+    card.querySelector('[data-act="edit"]')?.addEventListener('click', () => openEditOrderModal(o.id));
+    card.querySelector('[data-act="cobrar"]')?.addEventListener('click', () => cobrarQR(o));
+    card.querySelector('[data-act="handoff"]')?.addEventListener('click', () => openHandoffModal(o));
+    // Init mini map — solo si la card está expandida (la colapsada no lo tiene)
+    if (document.getElementById('minimap-' + o.id)) _initMinimap(o);
 }
 
 async function _initMinimap(o) {
@@ -4776,6 +4897,201 @@ function _waitForDeferredScripts() {
             setTimeout(resolve, 50);
         }
     });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TABS SaaS (obra 22-jul — cajón A + spec §5). Reorganiza lo que EXISTE en
+// 3 tabs (Envíos · Mi Turno · Perfil). GATING POR TENANT: solo sesiones con
+// business_id ≠ 7Tres7. La experiencia 7Tres7 (Manuel/Fernando/Nico) NO cambia.
+// ═══════════════════════════════════════════════════════════════════════════
+function _saasTabsMode() {
+    try { return !!(state.session && state.session.business_id && state.session.business_id !== LOGIN_PREFER_BIZ); } catch (_) { return false; }
+}
+
+const _SAAS_TAB_SECTIONS = {
+    envios: ['section-deliveries', 'empty-state', 'auto-delivered-strip'],
+    turno:  ['section-my-settlement', 'section-history'],
+    perfil: ['section-perfil'],
+};
+
+let _saasMoved = false;
+function initSaasTabs() {
+    const on = _saasTabsMode();
+    document.body.classList.toggle('saas-tabs-on', on);
+    document.getElementById('saas-tabbar').classList.toggle('hidden', !on);
+    if (!on) return;
+    document.getElementById('section-perfil').classList.remove('hidden');
+    if (!_saasMoved) {
+        _saasMoved = true;
+        // Mudanzas SOLO en modo SaaS (para 7Tres7 el DOM no se toca):
+        // mapa offline + feedback → Perfil · Extra → Mi Turno · Crear grupo → Perfil.
+        const tools = document.getElementById('perfil-tools');
+        const dl = document.getElementById('btn-download-map');
+        const dlp = document.getElementById('map-download-progress');
+        if (dl) tools.appendChild(dl);
+        if (dlp) tools.appendChild(dlp);
+        const fb = document.getElementById('btn-feedback-footer');
+        if (fb) { fb.className = 'glass-card w-full p-4 text-left text-sm font-semibold text-amber-200'; tools.appendChild(fb); }
+        const plus = document.getElementById('btn-plus-footer');
+        const closeBtn = document.getElementById('btn-close-settlement');
+        if (plus && closeBtn) {
+            plus.className = 'w-full py-2.5 rounded-lg font-medium mt-2 bg-sky-500/15 text-sky-200 border border-sky-500/30 text-sm';
+            closeBtn.parentNode.insertBefore(plus, closeBtn);
+        }
+        const grupo = document.getElementById('btn-crear-grupo');
+        if (grupo) {
+            const wasHidden = grupo.classList.contains('hidden');
+            grupo.className = 'glass-card w-full p-4 flex items-center gap-3 text-left text-sm font-semibold text-violet-200' + (wasHidden ? ' hidden' : '');
+            grupo.innerHTML = '👥 Crear grupo<span class="flex-1"></span><span class="text-slate-500">›</span>';
+            document.getElementById('perfil-row-grupo').appendChild(grupo);
+        }
+    }
+    switchSaasTab(state._saasTab || 'envios');
+}
+
+function switchSaasTab(tab) {
+    if (!_saasTabsMode()) return;
+    state._saasTab = tab;
+    const ids = new Set();
+    Object.values(_SAAS_TAB_SECTIONS).forEach(list => list.forEach(id => ids.add(id)));
+    ids.forEach(id => document.getElementById(id)?.classList.toggle('tab-hide', !_SAAS_TAB_SECTIONS[tab].includes(id)));
+    ['envios', 'turno', 'perfil'].forEach(t => document.getElementById('saastab-' + t)?.classList.toggle('on', t === tab));
+    if (tab === 'perfil') renderPerfil();
+    window.scrollTo(0, 0);
+}
+
+async function renderPerfil() {
+    const s = state.session;
+    if (!s) return;
+    document.getElementById('perfil-avatar').textContent = (s.name || '?').charAt(0).toUpperCase();
+    document.getElementById('perfil-name').textContent = s.name || '—';
+    document.getElementById('perfil-sub').textContent = [s.phone, s.role || 'cadete'].filter(Boolean).join(' · ');
+    // Link corto: lo persiste el alta en localStorage (mismo patrón que la intake_key del
+    // despacho — intake_aliases tiene RLS cerrada a propósito, no se puede leer del browser).
+    let alias = null;
+    try { alias = localStorage.getItem('cadeteok_intake_alias'); } catch (_) {}
+    const box = document.getElementById('perfil-link-box');
+    const btns = document.getElementById('perfil-link-btns');
+    const missing = document.getElementById('perfil-link-missing');
+    if (alias) {
+        const url = 'https://app.cadeteok.com/' + alias;
+        box.textContent = url;
+        btns.classList.remove('hidden');
+        missing.classList.add('hidden');
+        document.getElementById('perfil-link-wa').href =
+            'https://wa.me/?text=' + encodeURIComponent('Mandame los envíos por acá 🛵 ' + url);
+    } else {
+        box.textContent = '—';
+        btns.classList.add('hidden');
+        missing.classList.remove('hidden');
+    }
+    // "Precios y zonas" SOLO dueño de tenant (spec §5): hoy = cadete solo
+    // (operator_type independent_courier; el admin de grupo opera por el despacho).
+    if (state._perfilOwner === undefined) {
+        try {
+            const { data } = await db.from('business_config').select('operator_type').eq('id', s.business_id).limit(1);
+            state._perfilOwner = ((data && data[0] && data[0].operator_type) || '') === 'independent_courier';
+        } catch (_) { state._perfilOwner = undefined; return; }
+    }
+    document.getElementById('perfil-row-zonas').classList.toggle('hidden', !state._perfilOwner);
+}
+
+function perfilCopyLink() {
+    const t = document.getElementById('perfil-link-box').textContent || '';
+    if (!t.startsWith('http')) return;
+    try {
+        navigator.clipboard.writeText(t).then(
+            () => showToast('Link copiado 📋', 'success'),
+            () => showToast('No se pudo copiar — mantené apretado el link', 'error'));
+    } catch (_) { showToast('No se pudo copiar — mantené apretado el link', 'error'); }
+}
+
+// ── Mi PIN: setear/cambiar el propio (UPDATE scopeado por RLS al tenant) ──
+function openPinModal() {
+    document.getElementById('pin-new').value = '';
+    document.getElementById('pin-new2').value = '';
+    document.getElementById('pin-modal-err').classList.add('hidden');
+    document.getElementById('modal-pin').classList.remove('hidden');
+}
+function closePinModal() { document.getElementById('modal-pin').classList.add('hidden'); }
+async function saveOwnPin() {
+    const p1 = (document.getElementById('pin-new').value || '').trim();
+    const p2 = (document.getElementById('pin-new2').value || '').trim();
+    const err = document.getElementById('pin-modal-err');
+    const show = (t) => { err.textContent = t; err.classList.remove('hidden'); };
+    if (!/^\d{4}$/.test(p1)) return show('El PIN debe ser de 4 dígitos.');
+    if (p1 !== p2) return show('Los PIN no coinciden.');
+    err.classList.add('hidden');
+    const btn = document.getElementById('pin-save-btn');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    try {
+        const pin_hash = await hashPin(p1);
+        const { error } = await db.from('staff').update({ pin_hash }).eq('id', state.session.id);
+        if (error) throw error;
+        closePinModal();
+        showToast('PIN guardado 🔐', 'success');
+    } catch (e) {
+        console.error('[perfil pin]', e);
+        show('No se pudo guardar. Reintentá.');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Guardar';
+    }
+}
+
+// ── Precios y zonas (SOLO dueño): base = staff.trip_fee · recargos = delivery_zones.
+// v1: recargo por anillo editable, radio read-only (editarlo pide cirugía del jsonb
+// polygon — pulido futuro). RLS enforcing scopea los UPDATEs al propio tenant. ──
+let _zonasCache = [];
+async function openZonasModal() {
+    document.getElementById('zonas-err').classList.add('hidden');
+    document.getElementById('zonas-base').value = Math.round(parseFloat(state.session.trip_fee) || 0);
+    document.getElementById('modal-zonas').classList.remove('hidden');
+    const list = document.getElementById('zonas-list');
+    list.innerHTML = '<div class="text-xs text-slate-500">Cargando zonas…</div>';
+    const { data, error } = await db.from('delivery_zones')
+        .select('id, name, surcharge, polygon')
+        .eq('business_id', state.session.business_id);
+    if (error) { list.innerHTML = '<div class="text-xs text-red-400">No se pudieron cargar las zonas.</div>'; return; }
+    _zonasCache = (data || []).sort((a, b) => ((a.polygon?.radius) || 0) - ((b.polygon?.radius) || 0));
+    if (!_zonasCache.length) { list.innerHTML = '<div class="text-xs text-slate-500">Sin zonas configuradas.</div>'; return; }
+    list.innerHTML = _zonasCache.map(z => {
+        const km = z.polygon?.radius ? (z.polygon.radius / 1000).toFixed(1).replace('.', ',') + ' km' : '—';
+        return `<div class="flex items-center gap-2">
+            <div class="flex-1 min-w-0 text-sm"><span class="font-semibold">${escHtml(z.name || 'Zona')}</span> <span class="text-xs text-slate-500">hasta ${km}</span></div>
+            <span class="text-xs text-slate-500">+$</span>
+            <input id="zona-s-${z.id}" type="number" inputmode="numeric" value="${Math.round(parseFloat(z.surcharge) || 0)}" class="input-dark w-24 px-2 py-2 rounded-lg text-right text-sm">
+        </div>`;
+    }).join('');
+}
+function closeZonasModal() { document.getElementById('modal-zonas').classList.add('hidden'); }
+async function saveZonas() {
+    const err = document.getElementById('zonas-err');
+    err.classList.add('hidden');
+    const base = parseFloat(document.getElementById('zonas-base').value);
+    if (!(base >= 0)) { err.textContent = 'La base tiene que ser un número (0 o más).'; err.classList.remove('hidden'); return; }
+    const btn = document.getElementById('zonas-save-btn');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    try {
+        const upd = await db.from('staff').update({ trip_fee: base }).eq('id', state.session.id);
+        if (upd.error) throw upd.error;
+        for (const z of _zonasCache) {
+            const v = parseFloat(document.getElementById('zona-s-' + z.id)?.value);
+            if (isNaN(v) || v === parseFloat(z.surcharge)) continue;
+            const r = await db.from('delivery_zones').update({ surcharge: v })
+                .eq('id', z.id).eq('business_id', state.session.business_id);
+            if (r.error) throw r.error;
+        }
+        state.session.trip_fee = base;
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(state.session)); } catch (_) {}
+        closeZonasModal();
+        showToast('Precios guardados 💲', 'success');
+    } catch (e) {
+        console.error('[perfil zonas]', e);
+        err.textContent = 'No se pudo guardar. Reintentá.';
+        err.classList.remove('hidden');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Guardar';
+    }
 }
 
 (async function initFromSession() {

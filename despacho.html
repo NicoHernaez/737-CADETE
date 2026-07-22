@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-bthin-2026-07-21-v1">
+<meta name="build-id" content="despacho-tabs-2026-07-22-v2">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -32,9 +32,23 @@
   .b-pay-pending { background:#4a2c05; color:#fbbf24; }
   .b-pay-approved { background:#064e3b; color:#6ee7b7; }
   .chip { font-size:11px; padding:2px 8px; border-radius:8px; background:#0f0f16; border:1px solid #2b2b36; color:#cbd5e1; }
-  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1f1f2b; border:1px solid #3b3b46; color:#e5e7eb; padding:10px 16px; border-radius:10px; font-size:13px; z-index:9999; transition:opacity .25s; }
+  .toast { position:fixed; left:50%; bottom:70px; transform:translateX(-50%); background:#1f1f2b; border:1px solid #3b3b46; color:#e5e7eb; padding:10px 16px; border-radius:10px; font-size:13px; z-index:9999; transition:opacity .25s; }
   .toast.err { border-color:#7f1d1d; color:#fecaca; }
   .toast.ok { border-color:#166534; color:#bbf7d0; }
+  /* Tabs (obra 22-jul, cajón A): barra inferior fija, 4 tabs. */
+  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; background:#0d0d13; border-top:1px solid #26262f; padding-bottom:env(safe-area-inset-bottom); }
+  .tabbar button { flex:1; background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; padding:7px 0 9px; cursor:pointer; position:relative; }
+  .tabbar button .tic { display:block; font-size:18px; margin-bottom:2px; }
+  .tabbar button.on { color:#dc2626; }
+  .tabbar button.on::before { content:''; position:absolute; top:0; left:25%; right:25%; height:2px; background:#dc2626; border-radius:2px; }
+  .pane { display:none; }
+  .pane.on { display:block; }
+  /* Pedido colapsado: dirección como título; el detalle se expande al tocar. */
+  .oHead { cursor:pointer; -webkit-user-select:none; user-select:none; }
+  .oDetail { display:none; }
+  .oCard.open .oDetail { display:block; }
+  .oChev { transition:transform .15s; color:#6b7280; font-size:11px; }
+  .oCard.open .oChev { transform:rotate(180deg); }
 </style>
 </head>
 <body class="min-h-screen">
@@ -81,59 +95,79 @@
       </div>
     </header>
 
-    <!-- 1 · NUEVO PEDIDO (intake) — link al form del tenant. No reimplementa el intake. -->
-    <section class="card p-4 space-y-2">
-      <h2 class="font-semibold text-sm">Nuevo pedido</h2>
-      <a id="intakeLink" href="#" target="_blank" rel="noopener"
-         class="block w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-center">➕ Cargar pedido (form)</a>
-      <p class="text-[11px] text-gray-500">Abre el formulario de intake de tu cadetería (con el dropdown de orígenes). El pedido entra acá para asignarlo.</p>
-    </section>
+    <!-- ═══ TAB PEDIDOS (default) — intake arriba + lista colapsada (obra 22-jul) ═══ -->
+    <div id="pane-pedidos" class="pane on space-y-4">
+      <!-- 1 · NUEVO PEDIDO (intake) — link al form del tenant. No reimplementa el intake. -->
+      <section class="card p-4 space-y-2">
+        <h2 class="font-semibold text-sm">Nuevo pedido</h2>
+        <a id="intakeLink" href="#" target="_blank" rel="noopener"
+           class="block w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-center">➕ Cargar pedido (form)</a>
+        <p class="text-[11px] text-gray-500">Abre el formulario de intake de tu cadetería (con el dropdown de orígenes). El pedido entra acá para asignarlo.</p>
+      </section>
 
-    <!-- 2 · PEDIDOS DEL DÍA -->
-    <section class="card p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-sm">Pedidos de hoy</h2>
-        <span id="ordersCount" class="chip">0</span>
-      </div>
-      <div id="ordersList" class="space-y-3">
-        <div class="text-xs text-gray-500 text-center py-4">Cargando…</div>
-      </div>
-    </section>
+      <!-- 2 · PEDIDOS DEL DÍA -->
+      <section class="card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">Pedidos de hoy</h2>
+          <span id="ordersCount" class="chip">0</span>
+        </div>
+        <div id="ordersList" class="space-y-3">
+          <div class="text-xs text-gray-500 text-center py-4">Cargando…</div>
+        </div>
+      </section>
+    </div>
 
-    <!-- 4 · FLEET (scopeado) -->
-    <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano -->
-    <section class="card p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-sm">Equipo</h2>
-        <span id="teamCount" class="text-xs text-neutral-400"></span>
-      </div>
-      <div id="teamList" class="space-y-1 text-sm"></div>
-      <div class="flex gap-2">
-        <input id="newCadName" placeholder="Nombre" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
-        <input id="newCadPhone" placeholder="Teléfono" inputmode="tel" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
-        <button id="addCadBtn" class="px-3 py-2 rounded-lg bg-red-600 text-white text-sm font-bold whitespace-nowrap" onclick="addCadete()">+ Sumar</button>
-      </div>
-      <p id="teamErr" class="text-xs text-red-400 hidden"></p>
-    </section>
+    <!-- ═══ TAB EQUIPO — lo que estaba enterrado en el scroll (obra 22-jul) ═══ -->
+    <div id="pane-equipo" class="pane space-y-4">
+      <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano -->
+      <section class="card p-4 space-y-3">
+        <div class="flex gap-2">
+          <input id="newCadName" placeholder="Nombre" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
+          <input id="newCadPhone" placeholder="Teléfono" inputmode="tel" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
+          <button id="addCadBtn" class="px-3 py-2 rounded-lg bg-red-600 text-white text-sm font-bold whitespace-nowrap" onclick="addCadete()">+ Sumar</button>
+        </div>
+        <p id="teamErr" class="text-xs text-red-400 hidden"></p>
+        <div class="flex items-center justify-between border-t border-[#26262f] pt-2">
+          <h2 class="font-semibold text-sm">Equipo</h2>
+          <span id="teamCount" class="text-xs text-neutral-400"></span>
+        </div>
+        <div id="teamList" class="space-y-1 text-sm"></div>
+        <!-- Roster de turno (tilde "trabaja hoy"): BLOQUEADO por la charla con los 8 — el lugar queda preparado. -->
+        <p class="text-[11px] text-gray-600 border border-dashed border-[#2b2b36] rounded-lg px-3 py-2">☐ Roster de turno (¿quién trabaja hoy?) — se define con el grupo</p>
+      </section>
+    </div>
 
-    <section class="card p-3 space-y-2">
-      <h2 class="font-semibold text-sm">Flota</h2>
-      <div id="fleetMap"></div>
-      <div id="fleetList" class="space-y-1 text-xs"></div>
-    </section>
+    <!-- ═══ TAB FLOTA — el mapa a pantalla propia (obra 22-jul) ═══ -->
+    <div id="pane-flota" class="pane space-y-4">
+      <section class="card p-3 space-y-2">
+        <h2 class="font-semibold text-sm">Flota</h2>
+        <div id="fleetMap"></div>
+        <div id="fleetList" class="space-y-1 text-xs"></div>
+      </section>
+    </div>
 
-    <!-- 5 · POZO v0 (read-only) -->
-    <section class="card p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-sm">Pozo del día</h2>
-        <span class="text-[11px] text-gray-500">solo lectura</span>
-      </div>
-      <div id="pozoTotals" class="grid grid-cols-3 gap-2 text-center"></div>
-      <div id="pozoByCadete" class="space-y-1 text-xs"></div>
-    </section>
+    <!-- ═══ TAB POZO — v0 read-only, el reparto espera la charla con los 8 ═══ -->
+    <div id="pane-pozo" class="pane space-y-4">
+      <section class="card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">Pozo del día</h2>
+          <span class="text-[11px] text-gray-500">solo lectura</span>
+        </div>
+        <div id="pozoTotals" class="grid grid-cols-3 gap-2 text-center"></div>
+        <div id="pozoByCadete" class="space-y-1 text-xs"></div>
+      </section>
+    </div>
 
-    <p class="text-[11px] text-gray-600 pb-8 text-center">Cadete OK · Despacho (B-thin) · vista scopeada a tu cadetería</p>
+    <p class="text-[11px] text-gray-600 pb-20 text-center">Cadete OK · Despacho · vista scopeada a tu cadetería</p>
   </div>
+
+  <!-- Barra de tabs del despacho (obra 22-jul, cajón A). Visible solo con sesión (la togglea enterApp). -->
+  <nav id="tabbar" class="tabbar hidden">
+    <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
+    <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
+    <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Flota</button>
+    <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Pozo</button>
+  </nav>
 
 <script>
 // ─────────────────────────────────────────────────────────────────────────────
@@ -328,13 +362,30 @@ function logout() {
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
   SESSION = null; BIZ = null; CADETES = [];
   $('app').classList.add('hidden');
+  $('tabbar').classList.add('hidden');
   $('loginScreen').classList.remove('hidden');
+}
+
+// ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
+var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo'];
+function switchTab(name) {
+  for (var i = 0; i < TAB_NAMES.length; i++) {
+    var t = TAB_NAMES[i];
+    var pane = $('pane-' + t), btn = $('tabbtn-' + t);
+    if (pane) pane.classList.toggle('on', t === name);
+    if (btn) btn.classList.toggle('on', t === name);
+  }
+  // Leaflet dentro de un pane oculto nace con size 0 → recalcular al mostrarlo.
+  if (name === 'flota') { renderFleet(); }
+  window.scrollTo(0, 0);
 }
 
 // ─── ENTRAR A LA APP ─────────────────────────────────────────────────────────
 async function enterApp() {
   $('loginScreen').classList.add('hidden');
   $('app').classList.remove('hidden');
+  $('tabbar').classList.remove('hidden');
+  switchTab('pedidos');
   $('bizName').textContent = SESSION.business_name;
   $('dispatcherName').textContent = 'Despacho · ' + (SESSION.name || '');
   buildIntakeLink();
@@ -445,8 +496,26 @@ async function loadOrders() {
   for (var i = 0; i < sels.length; i++) {
     (function (sel) { sel.onchange = function () { assignCadete(sel.getAttribute('data-order'), sel.value); }; })(sels[i]);
   }
+  // Obra 22-jul: expandir/colapsar — un pedido abierto a la vez.
+  var heads = box.querySelectorAll('.oHead');
+  for (var h = 0; h < heads.length; h++) {
+    (function (head) {
+      head.onclick = function () {
+        var card = head.parentNode;
+        var wasOpen = card.className.indexOf('open') !== -1;
+        var open = box.querySelectorAll('.oCard.open');
+        for (var k = 0; k < open.length; k++) open[k].classList.remove('open');
+        expandedOrderId = null;
+        if (!wasOpen) { card.classList.add('open'); expandedOrderId = card.getAttribute('data-order-id'); }
+      };
+    })(heads[h]);
+  }
 }
 
+// Obra 22-jul (cajón A): card COLAPSADA — la dirección es el título, la hora al lado,
+// el select de asignación queda SIEMPRE visible (pedido de Nico). El resto (retiro,
+// cliente, items, monto) se expande al tocar el encabezado. Un abierto a la vez.
+var expandedOrderId = null;
 function renderOrder(o) {
   var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
     CADETES.map(function (c) {
@@ -455,22 +524,31 @@ function renderOrder(o) {
     })
   ).join('');
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
+  var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+  var isOpen = expandedOrderId === o.id;
   return '' +
-    '<div class="rounded-lg border border-[#26262f] p-3 space-y-2">' +
-      '<div class="flex items-center justify-between gap-2">' +
-        '<div class="text-sm font-semibold">#' + (o.order_number || '—') +
-          (o.origin_label ? ' <span class="chip">🏷️ ' + String(o.origin_label).replace(/</g, '&lt;') + '</span>' : '') +
-        '</div>' + statusBadge(o.status) +
-      '</div>' +
-      (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
-      '<div class="text-xs text-gray-300">🔴 Entrega: ' + String(o.delivery_address || '—').replace(/</g, '&lt;') + (o.delivery_notes ? ' <span class="text-gray-500">(' + String(o.delivery_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' +
-      (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
-      '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
-      '<div class="flex items-center justify-between gap-2">' +
-        '<div class="text-sm font-semibold">' + money(o.total) + '</div>' +
-        '<div>' + payBadge(o.payment_method, o.payment_status) + '</div>' +
+    '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') + '" data-order-id="' + o.id + '">' +
+      '<div class="oHead flex items-center gap-2">' +
+        '<div class="flex-1 min-w-0 text-sm font-semibold truncate">🔴 ' + String(o.delivery_address || '#' + (o.order_number || '—')).replace(/</g, '&lt;') + '</div>' +
+        '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>' +
+        '<span class="oChev">▼</span>' +
       '</div>' +
       '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>' +
+      '<div class="oDetail space-y-2">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div class="text-sm font-semibold">#' + (o.order_number || '—') +
+            (o.origin_label ? ' <span class="chip">🏷️ ' + String(o.origin_label).replace(/</g, '&lt;') + '</span>' : '') +
+          '</div>' + statusBadge(o.status) +
+        '</div>' +
+        (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
+        (o.delivery_notes ? '<div class="text-xs text-gray-300">📝 ' + String(o.delivery_notes).replace(/</g, '&lt;') + '</div>' : '') +
+        (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
+        '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div class="text-sm font-semibold">' + money(o.total) + '</div>' +
+          '<div>' + payBadge(o.payment_method, o.payment_status) + '</div>' +
+        '</div>' +
+      '</div>' +
     '</div>';
 }
 
