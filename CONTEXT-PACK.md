@@ -223,6 +223,25 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 22 jul 2026 (tarde 3) — Rendición POR CONTRAPARTE + login del despacho con identidad (onboard-v6, despacho-v4)
+
+- **🔴 Corrección de Nico al formato estándar (spec §6-ter):** la rendición SIEMPRE se
+  desglosa POR CONTRAPARTE — cada negocio/cadete es una cuenta individual ("cobré $X ·
+  lo mío $Y → le rindo $Z"); los totales del final son SUMAS de cuentas, jamás una bolsa.
+  Demo del cadete corregido (verificado E2E: auto-consistente y recalcula); el del negocio
+  ya cumplía. **Los cierres reales heredan la regla.**
+- **👁️ Observación ABIERTA en spec:** pantalla 1 del alta cadete "no convence" — hipótesis:
+  única pantalla abstracta entre pantallas concretas. NO tocar; se resuelve con los
+  primeros registros reales.
+- **🎨 Login del despacho con identidad (dale de Nico sobre captura real, solo piel):**
+  casco en círculo blanco + glow rojo, `wordmark-v2-trans` (letras) centrado sobre el
+  dark sin pill, chip "Despacho" eliminado (no cumplía función), "Entrá a tu despacho".
+  Flujo teléfono→PIN intacto. Captura previa servida por artifact; verificado curl externo.
+- **⏳ Consistencia visual SaaS pendiente (listado, sin dale):** header interno del
+  despacho usa el cuadrado "C" genérico · página de intake/alias también · flujo alta
+  negocio sin mascota y éxito sobrio vs 🎉 del cadete. Referencia de identidad = login
+  app + alta cadete.
+
 ### Jornada 22 jul 2026 (tarde 2) — Recorrido de CADETE de Nico: reorden del alta + teléfono sin 0/15 + formato estándar de rendición (onboard-v5, despacho-v3)
 
 **Todos los ajustes del recorrido real ejecutados, E2E móvil 360×640 en prod + residuo cero
