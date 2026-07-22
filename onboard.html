@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-2026-07-22-v7">
+<meta name="build-id" content="onboard-2026-07-22-v8">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -184,15 +184,25 @@
 
     <!-- ════ P1 ════ -->
     <section id="p1">
-      <!-- Marca v2: mascota moto 3D con fondo negro que se funde con el dark theme (#0a0a0f), igual que el hero del login -->
-      <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="width:150px;height:auto;border-radius:1.25rem;margin:4px auto 8px;display:block">
-      <h1 style="font-size:22px; font-weight:800; text-align:center; margin:0 0 4px">Sumá tu local a Cadete OK</h1>
-      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 22px">Gestioná tus repartos en minutos. ¿Qué sos?</p>
+      <!-- Pasada de consistencia 22-jul (fila 1, dale de Nico): wordmark de letras + glow
+           (patrón del login del despacho) + título neutro — "local" excluía a los cadetes.
+           La mascota moto ya estaba (se mantiene, consistente con el alta cadete). -->
+      <div style="text-align:center; position:relative">
+        <div style="position:absolute; top:-40px; left:50%; transform:translateX(-50%); width:320px; height:260px; background:radial-gradient(circle, rgba(220,38,38,.26) 0%, transparent 62%); filter:blur(12px); pointer-events:none"></div>
+        <!-- (El wordmark ya vive en el header del onboard — no se duplica acá.) -->
+        <img src="/assets/brand/mascot-moto-v2.webp" alt="" style="position:relative; width:140px;height:auto;border-radius:1.25rem;margin:4px auto 8px;display:block; margin-left:auto; margin-right:auto">
+      </div>
+      <h1 style="font-size:22px; font-weight:800; text-align:center; margin:8px 0 4px">Arranquemos. ¿Qué sos?</h1>
+      <p style="text-align:center; color:#a3a3a3; font-size:14px; margin:0 0 22px">Gestioná tus repartos en minutos.</p>
 
       <!-- B1 (21-jul): negocio va al flujo dos-velocidades nuevo (n1-n3, cascada). -->
       <div class="card opt-card" style="padding:18px; margin-bottom:14px" onclick="nStart()">
-        <div style="font-size:30px">🏪</div>
-        <div style="font-weight:700; font-size:16px; margin-top:6px">Tengo un negocio</div>
+        <!-- Pasada 22-jul (pedido de Nico): íconos de línea modernos en rojo de marca,
+             en vez de los emoji del sistema ("muy infantil"). -->
+        <div style="width:52px;height:52px;border-radius:14px;background:rgba(220,38,38,.10);border:1px solid rgba(220,38,38,.25);display:flex;align-items:center;justify-content:center">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></svg>
+        </div>
+        <div style="font-weight:700; font-size:16px; margin-top:10px">Tengo un negocio</div>
         <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Quiero gestionar mis envíos y cadetes. En 3 pantallas estás operando.</div>
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Empezar →</div>
       </div>
@@ -200,8 +210,10 @@
       <!-- A2 (21-jul): "Soy cadete" dejó de ser lead/dead-end — es puerta REAL de alta
            (spec SPEC-ONBOARDING-NAVEGACION §1). El modal de lead quedó jubilado. -->
       <div class="card opt-card" style="padding:18px" onclick="csStart()">
-        <div style="font-size:30px">🛵</div>
-        <div style="font-weight:700; font-size:16px; margin-top:6px">Soy cadete</div>
+        <div style="width:52px;height:52px;border-radius:14px;background:rgba(220,38,38,.10);border:1px solid rgba(220,38,38,.25);display:flex;align-items:center;justify-content:center">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h7.5"/><path d="M18.5 15 17 9"/><path d="M14.5 9H19"/><path d="M5.5 15v-2c0-1.1.9-2 2-2H10l2.5 4.5"/></svg>
+        </div>
+        <div style="font-weight:700; font-size:16px; margin-top:10px">Soy cadete</div>
         <div style="color:#a3a3a3; font-size:13px; margin-top:3px">Hago repartos por mi cuenta. Pedidos armados, cuentas claras, sin planillas.</div>
         <div style="color:var(--rojo); font-weight:700; font-size:13px; margin-top:10px">Crear mi cuenta →</div>
       </div>
