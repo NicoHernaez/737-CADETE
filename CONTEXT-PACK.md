@@ -17,7 +17,7 @@
 **Cadete OK** es la app de delivery del ecosistema gastronómico de Nico Hernáez.
 
 - **Repo:** `NicoHernaez/737-CADETE` · **Deploy:** `737-cadete.vercel.app`
-- **⚖️ SEPARACIÓN DE SUPERFICIES (regla, 21-jul):** `737-cadete.vercel.app` (app de 7Tres7: index/encargado) y `app.cadeteok.com` (producto SaaS: despacho/onboard) son DOS EXPERIENCIAS distintas que hoy comparten repo+deploy+base por decisión (separación física = post-masa). Los rediseños de la spec `docs/SPEC-ONBOARDING-NAVEGACION.md` aplican a la superficie SaaS; la experiencia de 7Tres7 NO se toca salvo decisión explícita de Nico. **7Tres7 = primer cliente del producto, no banco de pruebas de UI.**
+- **⚖️ SEPARACIÓN DE SUPERFICIES (regla, 21-jul — EVOLUCIONADA 22-jul):** `737-cadete.vercel.app` (app de 7Tres7) y `app.cadeteok.com` (producto SaaS) comparten repo+deploy+base. **DECISIÓN 22-jul (dogfooding): la regla "7Tres7 no se toca" evoluciona a "7Tres7 ADOPTA por decisión de Nico, ESCALONADO y REVERSIBLE"** — la navegación por tabs se activa POR PERSONA vía `staff.ui_tabs` (UPDATE, sin deploy, reversible al instante; false = vista vieja). Secuencia: (a) Nico mañana post-servicio-limpio del estreno RLS → (b) tras 1-2 servicios OK, Manuel (avisado por Nico) → (c) tras un par de servicios de Manuel, la flota. Si algo confunde EN SERVICIO: flag a false y se arregla en frío. **El panel de encargado (Fleet/Intel/Histórico/Editor) NO está en alcance.** 7Tres7 = primer cliente usando el producto real.
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
@@ -222,6 +222,22 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 22 jul 2026 (tarde 4) — 🍽️ DOGFOODING: 7Tres7 adopta tabs por persona + QR fail-loudly (v138, onboard-v7)
+
+- **Decisión de Nico:** se levanta "no tocar 7Tres7" para los tabs — adopción ESCALONADA
+  POR PERSONA y reversible (ver regla §1 evolucionada). **Mig `staff_ui_tabs_flag_dogfooding`
+  aplicada** (`staff.ui_tabs` boolean default false = HOY nadie cambia; esta noche = estreno
+  flip RLS, una variable a la vez). Activar: `UPDATE staff SET ui_tabs=true WHERE phone='<tel>'`
+  → el cadete reabre la app y ve tabs. Revertir: `=false`. SaaS ignora el flag (tabs siempre).
+  La adopción arranca MAÑANA con el dale de Nico (secuencia Nico → Manuel → flota).
+- **🐛 QR de cobro #4395 (foto de Nico, J7 de Manuel) — diagnóstico + fix:** edge
+  `create-mp-preference` + credenciales MP **SANOS** (probado directo: success + initPoint
+  de PRODUCCIÓN). La falla era cliente y MUDA: `functions.invoke` sin timeout (cuelgue con
+  señal mala) y/o lib QR sin cargar. **Fix fail-loudly (v138): timeout 15s + cartel fuerte
+  "No pudimos generar el QR — cobrale por transferencia o efectivo" + 🔄 Reintentar.**
+  Chip "QR en el momento" del alta SINCERADO a "pronto" (onboard-v7) hasta UN pago real
+  E2E. Regla UX anotada en spec (toasts se encolan con modal de cobro abierto — no construida).
 
 ### Jornada 22 jul 2026 (tarde 3) — Rendición POR CONTRAPARTE + login del despacho con identidad (onboard-v6, despacho-v4)
 

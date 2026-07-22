@@ -179,6 +179,21 @@ Todo desglose de cierre (demos Y cierres REALES) usa este formato:
 - ⏳ **Los cierres REALES lo adoptan en la obra de tabs** (tab Mi Turno del cadete /
   Pozo-cierres del despacho) — pendiente, no construido aún.
 
+### 💳 QR en el momento — SINCERADO (22-jul)
+
+- **Evidencia #4395 (foto de Nico, J7 de Manuel):** el modal de cobro abría pero el QR
+  nunca renderizaba, EN SILENCIO. Diagnóstico: edge + credenciales MP **sanos** (probado
+  directo: `success:true`, initPoint de producción); la falla era cliente — `functions.invoke`
+  SIN timeout (cuelgue mudo con señal mala) y/o lib QR sin cargar en WebView viejo.
+- **Fix 22-jul (regla fail-loudly):** timeout 15s + pantalla que lo DICE fuerte ("No
+  pudimos generar el QR — cobrale por transferencia o efectivo") + botón 🔄 Reintentar.
+  Nunca más un área muda.
+- **El chip "QR en el momento" del alta queda en PRONTO** hasta que haya **UN pago real
+  verificado de punta a punta** (QR escaneado → pago → mp-webhook flipea el pedido).
+- **Regla UX futura (anotada, NO construida):** mientras un modal de COBRO está abierto,
+  los toasts se ENCOLAN y aparecen al cerrarlo (en la foto, el toast del auto-entregado
+  pisó el modal de cobro).
+
 ### 👁️ Observación ABIERTA (Nico, 22-jul — NO tocar todavía)
 
 La pantalla 1 del alta cadete ("Existir") **"no convence, no sé qué le falta"**. Hipótesis
