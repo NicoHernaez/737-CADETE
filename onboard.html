@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-2026-07-22-v4">
+<meta name="build-id" content="onboard-2026-07-22-v5">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -315,6 +315,30 @@
       </div>
     </section>
 
+    <!-- CS-A · Así te llegan los pedidos (22-jul: MUDADA del final al 2º paso — el alta
+         espeja el orden del laburo). TRES BOCAS con jerarquía y honestidad de estado:
+         el enlace (vivo hoy) protagonista con preview EN VIVO del nombre tipeado;
+         pegar-texto y foto ANUNCIADAS como pronto — no se prometen como vivas. -->
+    <section id="csA" style="display:none">
+      <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así te llegan los pedidos</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Se acabó el dictado por teléfono con la moto en marcha.</p>
+      <div class="card" style="padding:16px; margin-bottom:12px; border-color:rgba(245,158,11,.5)">
+        <div class="lbl" style="color:#f59e0b">Tu enlace para recibir envíos</div>
+        <div style="font-size:13px; color:#d4d4d4; margin:4px 0 10px">Vas a tener tu propio enlace: se lo mandás <b>una vez</b> al negocio y cada pedido te llega armado — dirección, monto, todo.</div>
+        <div id="csA-link-preview" style="background:rgba(255,255,255,.06); border:1px dashed rgba(245,158,11,.5); border-radius:8px; padding:9px 10px; font-size:13px; color:#fbbf24; font-family:ui-monospace,Consolas,monospace; word-break:break-all">app.cadeteok.com/envio-para-…</div>
+        <div style="font-size:12px; color:#737373; margin-top:6px">Se crea al final, junto con tu cuenta.</div>
+      </div>
+      <div class="card" style="padding:14px 16px; margin-bottom:12px; opacity:.75">
+        <div class="lbl">Pronto</div>
+        <div style="font-size:13px; color:#a3a3a3; padding:3px 0">📋 Pegás el texto del pedido (WhatsApp) y la app lo lee sola.</div>
+        <div style="font-size:13px; color:#a3a3a3; padding:3px 0">📷 Le sacás una foto al papel y listo.</div>
+      </div>
+      <div style="display:flex; gap:10px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow(1)">Atrás</button>
+        <button class="btn-primary" onclick="csShow(2)">Seguir</button>
+      </div>
+    </section>
+
     <!-- CS2 · Así cobrás (zonas + precios JUNTOS, confirmá-o-seguí; misma pieza que será el tab Precios/Zonas) -->
     <section id="cs2" style="display:none">
       <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así cobrás</h2>
@@ -327,12 +351,14 @@
         </div>
         <div style="font-size:12px; color:#a3a3a3; margin-top:6px">Es tu mínimo. Los anillos del mapa le suman extra cuando el viaje es más largo.</div>
       </div>
-      <div id="cs-map" style="height:240px; border-radius:12px; margin-bottom:12px"></div>
-      <div id="cs-zones-list" class="card" style="padding:6px 14px; margin-bottom:10px"></div>
-      <button class="btn-ghost" style="margin-bottom:10px" onclick="resetCsZones()">↺ Volver a los valores sugeridos</button>
-      <p style="font-size:12px; color:#737373; margin:0 0 12px">Después vive en tu pestaña <b>Precios/Zonas</b> — lo cambiás cuando quieras.</p>
+      <!-- 22-jul: mapa más bajo (acá es ILUSTRATIVO) — objetivo: la pantalla entra sin
+           scroll en un celu común, misma vara que el login v128-v131. -->
+      <div id="cs-map" style="height:140px; border-radius:12px; margin-bottom:10px"></div>
+      <div id="cs-zones-list" class="card" style="padding:6px 14px; margin-bottom:8px"></div>
+      <button class="btn-ghost" style="margin-bottom:8px" onclick="resetCsZones()">↺ Volver a los valores sugeridos</button>
+      <p style="font-size:12px; color:#737373; margin:0 0 10px">Después vive en tu pestaña <b>Precios/Zonas</b> — lo cambiás cuando quieras.</p>
       <div style="display:flex; gap:10px">
-        <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow(1)">Atrás</button>
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="csShow('A')">Atrás</button>
         <button class="btn-primary" onclick="csShow(3)">Me cierra, seguir</button>
       </div>
     </section>
@@ -341,14 +367,14 @@
     <section id="cs3" style="display:none">
       <h2 style="font-size:21px; font-weight:800; margin:2px 0 4px">Así cerrás el día</h2>
       <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Al final del turno la app te hace las cuentas — se acabó el "¿cuánto te debo?" a las 2 de la mañana.</p>
+      <!-- 22-jul: el ejemplo son DOS NEGOCIOS desglosados, calculados con la base y los
+           extras que el cadete recién configuró (csShow(3) lo rearma en cada entrada →
+           volver Atrás y cambiar recalcula). Viajes y extras SIEMPRE en líneas separadas;
+           formato estándar de rendición: cantidad entre paréntesis + subtotal + totales. -->
       <div class="card" style="padding:16px; margin-bottom:12px; position:relative">
         <span style="position:absolute; top:10px; right:12px; font-size:10px; font-weight:700; letter-spacing:.06em; color:#fbbf24; border:1px solid rgba(245,158,11,.5); border-radius:999px; padding:2px 8px">EJEMPLO</span>
         <div style="font-weight:800; font-size:15px; margin-bottom:10px">Cierre de turno · noche</div>
-        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🛵 Entregas</span><b>9</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>💵 Efectivo</span><b>$54.000</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>📱 MercadoPago</span><b>$27.000</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08)"><span>🏦 Transferencia</span><b>$9.000</b></div>
-        <div style="display:flex; justify-content:space-between; font-size:15px; padding:10px 0 2px"><span style="font-weight:700">Balance</span><b style="color:#34d399">🟰 Cuadrado — estamos a mano</b></div>
+        <div id="cs3-demo"></div>
       </div>
       <div id="cs3-hint" style="font-size:12px; color:#f87171; margin-bottom:10px"></div>
       <div style="display:flex; gap:10px">
@@ -357,21 +383,19 @@
       </div>
     </section>
 
-    <!-- CS4 · Así te llegan los pedidos (su enlace de intake, ya provisionado) -->
+    <!-- CS4 · ÉXITO (22-jul: corto y de pura acción — la teoría del enlace ya la vio en
+         csA; acá solo el link REAL + compartir. El momento caliente se conserva.) -->
     <section id="cs4" style="display:none; text-align:center; padding-top:16px">
       <div style="font-size:52px">🎉</div>
       <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Ya tenés tu app!</h2>
-      <p style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Una cosa más — así te llegan los pedidos:</p>
       <div id="cs-intake-card" class="card" style="padding:16px; text-align:left; margin-bottom:12px">
-        <div class="lbl" style="color:#f59e0b">Tu enlace para recibir envíos</div>
-        <div style="font-size:13px; color:#a3a3a3; margin:4px 0 8px">Mandáselo <b>una vez</b> al negocio que te pasa envíos y cada pedido te llega armado: dirección, monto, todo. Sin dictados por teléfono.</div>
-        <input id="cs-intake-url" readonly onclick="this.select()" style="width:100%; box-sizing:border-box; background:rgba(255,255,255,.06); border:1px solid rgba(245,158,11,.5); border-radius:8px; padding:8px; color:#fff; font-size:12px">
+        <div class="lbl" style="color:#f59e0b">Tu enlace quedó listo — mandáselo a los negocios</div>
+        <input id="cs-intake-url" readonly onclick="this.select()" style="width:100%; box-sizing:border-box; background:rgba(255,255,255,.06); border:1px solid rgba(245,158,11,.5); border-radius:8px; padding:8px; color:#fff; font-size:12px; margin-top:6px">
         <div style="display:flex; gap:8px; margin-top:8px">
           <button onclick="navigator.clipboard.writeText(document.getElementById('cs-intake-url').value).then(()=>{this.textContent='✅ Copiado'})" class="btn-primary" style="flex:1">Copiar</button>
           <a id="cs-intake-wa" target="_blank" rel="noopener" class="btn-primary" style="flex:1; display:block; text-decoration:none; box-sizing:border-box; background:#25D366">💬 WhatsApp</a>
         </div>
       </div>
-      <p style="font-size:12px; color:#737373; margin:0 0 14px">Pronto también vas a poder <b>pegar el texto del pedido</b> (WhatsApp) y la app lo lee sola.</p>
       <!-- Obra 22-jul: en app.cadeteok.com la raíz redirige a /despacho (organizador) →
            la app del cadete vive en /app (rewrite). En el dominio de 7Tres7, / sigue siendo la app. -->
       <a id="cs4-app-link" href="/" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; margin-bottom:8px">Entrar a mi app</a>
@@ -974,6 +998,23 @@ const PLACES_KEY = '';
 const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const GP_CENTER = [-35.6606, -63.7539];
+// 22-jul (recorrido cadete de Nico): teléfono SIN 0 y SIN 15 en TODOS los campos de alta.
+// Un alta con 0/15 crea un teléfono que después NO matchea en el login = usuario perdido.
+// Normaliza (strip de +54/549, 0 inicial y el 15 tras el código de área); si aún así no
+// queda un celular válido, se rechaza con el mismo mensaje del login de 737.
+const PHONE_MSG = 'Sin 0 y sin 15. Ej: 2302515656';
+function argPhone(raw){
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.slice(0, 3) === '549') d = d.slice(3);
+  else if (d.slice(0, 2) === '54' && d.length > 10) d = d.slice(2);
+  d = d.replace(/^0+/, '');
+  if (d.length > 10) {
+    const m = d.match(/^(\d{2,4})15(\d{6,8})$/);
+    if (m && (m[1] + m[2]).length >= 10) d = m[1] + m[2];
+  }
+  return d;
+}
+function argPhoneValida(d){ return /^\d{8,10}$/.test(d) && d.charAt(0) !== '0'; }
 // 21-jul (extensión enlaces cortos): atribución de alta — si llegó desde la invitación
 // de un intake (?ref=<slug>), el alta guarda de qué tenant vino (referred_by, fail-soft).
 const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get('ref') || '').toLowerCase() || null; } catch (_) { return null; } })();
@@ -1204,32 +1245,40 @@ let csMap, csCircles=[], csHandles=[];
 function csShow(n) {
   [1,2,3,4].forEach(s => { const el=document.getElementById('p'+s); if (el) el.style.display='none'; });
   document.getElementById('done').style.display='none';
-  [1,2,3,4].forEach(s => document.getElementById('cs'+s).style.display = (s===n?'block':'none'));
+  [1,'A',2,3,4].forEach(s => document.getElementById('cs'+s).style.display = (s===n?'block':'none'));
   document.getElementById('steps').style.display='none';
   window.scrollTo(0,0);
   if (n===2) setTimeout(initCsMap, 60);
+  if (n===3) { const d=document.getElementById('cs3-demo'); if (d) d.innerHTML = csDemoCierre(); }
 }
 function csStart(){ csShow(1); }
 function csBackToStart(){
-  [1,2,3,4].forEach(s => document.getElementById('cs'+s).style.display='none');
+  [1,'A',2,3,4].forEach(s => document.getElementById('cs'+s).style.display='none');
   document.getElementById('steps').style.display='flex';
   goStep(1);
 }
 function csHint(id,t){ document.getElementById(id).textContent = t; }
 
+// 22-jul (reorden de Nico): el alta espeja el ORDEN DEL LABURO — primero el pedido
+// (csA "Así te llegan"), después cobrás (cs2), al final rendís (cs3) → crear.
 function csGo2(){
-  const name=val('cs-name'), digits=(val('cs-phone')||'').replace(/\D/g,''), pin=val('cs-pin');
+  const name=val('cs-name'), digits=argPhone(val('cs-phone')), pin=val('cs-pin');
   if(!name) return csHint('cs1-hint','Poné tu nombre.');
-  if(digits.length<8) return csHint('cs1-hint','Teléfono inválido (8+ dígitos).');
+  if(!argPhoneValida(digits)) return csHint('cs1-hint','Teléfono inválido. '+PHONE_MSG);
+  document.getElementById('cs-phone').value=digits; // normalizado — es el que va al alta
   if(pin && !/^\d{4,6}$/.test(pin)) return csHint('cs1-hint','El PIN es de 4 a 6 dígitos (o dejalo vacío).');
   csHint('cs1-hint','');
-  csShow(2);
+  // Preview EN VIVO del enlace con el nombre recién tipeado (es preview: se crea al final).
+  const slug = String(name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'') || 'tu-nombre';
+  document.getElementById('csA-link-preview').textContent = 'app.cadeteok.com/envio-para-' + slug;
+  csShow('A');
   // GPS silencioso para centrar los anillos donde está él; si no comparte, centro de la ciudad.
   if (!csState.gpsTried && navigator.geolocation) {
     csState.gpsTried = true;
     navigator.geolocation.getCurrentPosition(pos => {
       csState.lat = pos.coords.latitude; csState.lng = pos.coords.longitude;
-      initCsMap();
+      if (csMap) initCsMap();
     }, ()=>{}, { timeout:6000 });
   }
 }
@@ -1332,7 +1381,7 @@ let nMap, nMarker, nCircles=[], nHandles=[], nSumMap;
 function nAllSections(){ return ['n1','n2','n3','n-done']; }
 function nShow(k){
   ['p1','p2','p3','p4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
-  ['cs1','cs2','cs3','cs4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
+  ['cs1','csA','cs2','cs3','cs4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
   const dn=document.getElementById('done'); if(dn) dn.style.display='none';
   nAllSections().forEach(id=>document.getElementById(id).style.display='none');
   document.getElementById(typeof k==='number' ? 'n'+k : k).style.display='block';
@@ -1357,9 +1406,10 @@ function nPmList(){
   return Array.from(document.querySelectorAll('#n2-pm .chip-on')).map(b=>b.getAttribute('data-pm'));
 }
 function nGo2(){
-  const name=val('n-name'), digits=(val('n-phone')||'').replace(/\D/g,''), email=val('n-email');
+  const name=val('n-name'), digits=argPhone(val('n-phone')), email=val('n-email');
   if(!name) return nHint('n1-hint','Poné el nombre del negocio.');
-  if(digits.length<8) return nHint('n1-hint','Teléfono inválido (8+ dígitos).');
+  if(!argPhoneValida(digits)) return nHint('n1-hint','Teléfono inválido. '+PHONE_MSG);
+  document.getElementById('n-phone').value=digits; // normalizado — es el que va al alta
   if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return nHint('n1-hint','Ese email no parece válido (o dejalo vacío).');
   nHint('n1-hint','');
   nShow(2);
@@ -1471,40 +1521,80 @@ function nReveal(step){
 const N_RUBROS={comida:'🍕 Comida',almacen:'🛒 Almacén / Kiosco',farmacia:'💊 Farmacia',otro:'📦 Otro'};
 const N_PM={cash:'Efectivo',mercadopago:'MercadoPago',transfer:'Transferencia',qr:'QR en el momento'};
 const N_PM_ICON={cash:'💵',mercadopago:'📱',transfer:'🏦',qr:'📲'};
-// 22-jul: demo del cierre con DOS rendiciones calculadas desde la config recién cargada.
-// Base = n-fee · extras = los recargos de SUS anillos · medios = solo los tildados.
-// "Ale" queda debiendo (enseña el caso a-rendir) y "Cami" cuadra exacto — los números de
-// Cami salen 100% de la fórmula (5×base + 1 extra = efectivo) para que siempre dé ✓.
+// ── 22-jul · FORMATO ESTÁNDAR DE RENDICIÓN (lenguaje del producto, ver spec §6-ter) ──
+// Cantidad entre paréntesis por medio (suman las entregas del bloque = auto-consistencia
+// a ojo) · viajes y extras SIEMPRE en líneas separadas · subtotal por bloque · "Total
+// ganado" y "Total cobrado" como dos historias que el balance conecta al final.
+const DEMO_FMT=n=>'$'+Math.round(n).toLocaleString('es-AR');
+const DEMO_ROW=(l,v)=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>${l}</span><b>${v}</b></div>`;
+const DEMO_SEP='<div style="border-top:1px solid rgba(255,255,255,.08);margin:6px 0"></div>';
+// Cantidades por medio que SUMAN exactamente `envios`: los no-efectivo toman su cupo
+// (MP 2 · Transf 1 · QR 1, recortado si no entra) y el efectivo se lleva el resto.
+function demoPmSplit(envios, pm, efectivoMonto){
+  const defs=[
+    {k:'mercadopago',lbl:'📱 MercadoPago',n:2,amt:26000},
+    {k:'transfer',lbl:'🏦 Transferencia',n:1,amt:9000},
+    {k:'qr',lbl:'📲 QR en el momento',n:1,amt:12000},
+  ].filter(o=>pm.includes(o.k));
+  const conCash=pm.includes('cash');
+  let cupo=envios-(conCash?1:0), otros=[];
+  for(const o of defs){ const n=Math.min(o.n,cupo); if(n>0){ otros.push({...o,n}); cupo-=n; } }
+  const restantes=envios-otros.reduce((a,o)=>a+o.n,0);
+  const lines=[], total={cobrado:0};
+  if(conCash){ lines.push(DEMO_ROW('💵 Efectivo ('+restantes+')',DEMO_FMT(efectivoMonto))); total.cobrado+=efectivoMonto; }
+  else if(otros.length){ otros[0].n+=restantes; }
+  otros.forEach(o=>{ lines.push(DEMO_ROW(o.lbl+' ('+o.n+')',DEMO_FMT(o.amt))); total.cobrado+=o.amt; });
+  return { lines, cobrado: total.cobrado };
+}
+// Demo del NEGOCIO ("Así te queda"): rendición POR CADETE con la config del dueño.
 function nDemoCierre(){
   const base=parseInt(val('n-fee'),10)||3500;
   const pm=nPmList();
   const pos=nState.zones.filter(z=>(parseInt(z.surcharge,10)||0)>0);
   const zA=pos.length?(parseInt(pos[0].surcharge,10)||0):0;
   const zB=pos.length>1?(parseInt(pos[1].surcharge,10)||0):zA;
-  const fmt=n=>'$'+Math.round(n).toLocaleString('es-AR');
-  const row=(l,v)=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>${l}</span><b>${v}</b></div>`;
-  const sep='<div style="border-top:1px solid rgba(255,255,255,.08);margin:6px 0"></div>';
   const conCash=pm.includes('cash');
   function rendicion(nombre,envios,extras,deuda){
-    const baseSub=envios*base;
-    const cobradoEf=baseSub+extras+deuda;
-    const pmLines=[];
-    if(conCash) pmLines.push(row('💵 Efectivo',fmt(cobradoEf)));
-    if(pm.includes('mercadopago')) pmLines.push(row('📱 MercadoPago',fmt(26000)));
-    if(pm.includes('transfer')) pmLines.push(row('🏦 Transferencia',fmt(8000)));
-    if(pm.includes('qr')) pmLines.push(row('📲 QR en el momento',fmt(12000)));
+    const ganado=envios*base+extras;
+    const s=demoPmSplit(envios,pm,ganado+deuda);
     const balance=deuda>0
-      ? `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#fbbf24"><span><b>Te debe</b></span><b>${fmt(deuda)}</b></div>`
+      ? `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#fbbf24"><span><b>Te debe</b></span><b>${DEMO_FMT(deuda)}</b></div>`
       : `<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;color:#34d399"><span><b>Balance</b></span><b>Cuadrado ✓</b></div>`;
     return `<div style="font-weight:700;font-size:13px;margin-bottom:2px">🛵 ${nombre} — ${envios} envíos</div>`
-      + row('Envíos ('+envios+' × '+fmt(base)+')',fmt(baseSub))
-      + row('➕ Extras por distancia','+'+fmt(extras))
-      + sep + pmLines.join('') + sep + balance;
+      + DEMO_ROW('Viajes ('+envios+' × '+DEMO_FMT(base)+')',DEMO_FMT(envios*base))
+      + DEMO_ROW('➕ Extras por distancia','+'+DEMO_FMT(extras))
+      + DEMO_ROW('<b>Total ganado</b>',DEMO_FMT(ganado))
+      + DEMO_SEP + s.lines.join('') + DEMO_ROW('<b>Total cobrado</b>',DEMO_FMT(s.cobrado))
+      + DEMO_SEP + balance;
   }
   const r1=rendicion('Ale',8,2*zA+zB,conCash?12000:0);
   const r2=rendicion('Cami',5,zA,0);
   return `<div>${r1}</div>
     <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#a3a3a3">Ver otra rendición (Cami — Cuadrado ✓)</summary><div style="margin-top:6px">${r2}</div></details>`;
+}
+// Demo del CADETE ("Así cerrás el día"): DOS NEGOCIOS desglosados con SU base y SUS
+// extras (csShow(3) lo rearma en cada entrada → volver Atrás y cambiar recalcula).
+function csDemoCierre(){
+  const base=parseInt(val('cs-fee'),10)||3500;
+  const pos=csState.zones.filter(z=>(parseInt(z.surcharge,10)||0)>0);
+  const zA=pos.length?(parseInt(pos[0].surcharge,10)||0):0;
+  const zB=pos.length>1?(parseInt(pos[1].surcharge,10)||0):zA;
+  function negocio(nombre,viajes,extras){
+    return `<div style="font-weight:700;font-size:13px;margin:2px 0">🏪 ${nombre}</div>`
+      + DEMO_ROW('Viajes ('+viajes+' × '+DEMO_FMT(base)+')',DEMO_FMT(viajes*base))
+      + DEMO_ROW('➕ Extras por distancia','+'+DEMO_FMT(extras))
+      + DEMO_ROW('Subtotal',DEMO_FMT(viajes*base+extras));
+  }
+  const v1=5,e1=zA+zB,v2=3,e2=zA;
+  const ganado=(v1*base+e1)+(v2*base+e2);
+  const s=demoPmSplit(v1+v2,['cash','mercadopago','transfer'],ganado+14000);
+  return negocio('Rotisería Don Luis',v1,e1) + DEMO_SEP
+    + negocio('Pizzería del Centro',v2,e2) + DEMO_SEP
+    + DEMO_ROW('<b>Total ganado</b> ('+(v1+v2)+' viajes)',DEMO_FMT(ganado))
+    + DEMO_SEP + s.lines.join('') + DEMO_ROW('<b>Total cobrado</b>',DEMO_FMT(s.cobrado))
+    + DEMO_SEP
+    + `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#fbbf24"><span><b>A rendir a los negocios</b></span><b>${DEMO_FMT(s.cobrado-ganado)}</b></div>`
+    + `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#34d399"><span><b>Lo tuyo</b></span><b>${DEMO_FMT(ganado)} ✓</b></div>`;
 }
 function nGo3(){
   const paidby=document.querySelector('input[name="n-paidby"]:checked').value;

@@ -146,6 +146,34 @@ Estructural: el alta crea tenant propio (`independent_courier`) + su fila `staff
   el geocode pinta mal; geocodificar al salir del input para que el punto se VEA antes
   de confirmar; el texto nuevo re-geocodifica (nunca coords viejas pisando dirección nueva).
 
+## 6-ter. AJUSTES DEL RECORRIDO DE CADETE (Nico, 22-jul)
+
+- **REORDEN del alta cadete — espeja el ORDEN DEL LABURO** (primero se toma el pedido,
+  después se cobra, al final se rinde): 1) Existir → 2) **"Así te llegan los pedidos"**
+  (tres bocas con jerarquía y honestidad de estado: enlace protagonista con preview EN
+  VIVO del nombre tipeado — sin botones, "se crea al final" — + pegar-texto y foto
+  ANUNCIADAS como "pronto", nunca prometidas como vivas) → 3) "Así cobrás" → 4) "Así
+  cerrás el día" → Crear. **Éxito corto y de pura acción:** link REAL + Copiar +
+  WhatsApp + Entrar a mi app, sin re-explicar.
+- **Teléfono SIN 0 y SIN 15 en TODO campo de alta** (alta cadete, alta negocio,
+  sumar-cadete del despacho): normalizar (strip +54/549, 0 inicial, 15 tras área) o
+  rechazar con "Sin 0 y sin 15. Ej: 2302515656". Un alta con 0/15 = usuario que después
+  no matchea en el login.
+- **"Así cobrás" sin scroll en celu común** (vara login v128-v131): sin Zona 0
+  (§6-bis), mapa bajo (ilustrativo).
+
+### 📐 FORMATO ESTÁNDAR DE RENDICIÓN (lenguaje del producto — 22-jul)
+
+Todo desglose de cierre (demos Y cierres REALES) usa este formato:
+- **Cantidad entre paréntesis en cada medio de pago** — y las cantidades SUMAN el total
+  de entregas del bloque (auto-consistencia verificable a ojo).
+- **Viajes y extras por distancia SIEMPRE en líneas separadas** + subtotal por bloque
+  (por negocio en la vista del cadete / por cadete en la vista del negocio).
+- **"Total ganado" (viajes+extras) y "Total cobrado" (medios) son dos historias
+  distintas que el Balance conecta al final.**
+- ⏳ **Los cierres REALES lo adoptan en la obra de tabs** (tab Mi Turno del cadete /
+  Pozo-cierres del despacho) — pendiente, no construido aún.
+
 ## 8. MAPA DE SUPERFICIES — quién navega a dónde (obra tabs 22-jul; respetar SIEMPRE)
 
 | Desde | "Volver" / salida lleva a | Nunca a |
