@@ -223,6 +223,29 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 22 jul 2026 (tarde 2) — Recorrido de CADETE de Nico: reorden del alta + teléfono sin 0/15 + formato estándar de rendición (onboard-v5, despacho-v3)
+
+**Todos los ajustes del recorrido real ejecutados, E2E móvil 360×640 en prod + residuo cero
+(se limpió también el alta de prueba de Nico, tenant "Nicolas"/cadete-nicolas-62c81b).**
+
+- **REORDEN del alta cadete — espeja el orden del laburo:** Existir → **"Así te llegan los
+  pedidos"** (nueva pantalla csA: enlace protagonista con preview EN VIVO del nombre tipeado,
+  bocas pegar-texto/foto anunciadas como "Pronto") → "Así cobrás" → "Así cerrás el día" →
+  crear → **éxito corto de pura acción** (link real + Copiar + WhatsApp + Entrar a mi app).
+- **Teléfono SIN 0 y SIN 15 en los 3 lugares** (alta cadete, alta negocio, sumar-cadete del
+  despacho): normaliza +54/549, 0 inicial y 15 tras el área; si no queda válido rechaza con
+  "Sin 0 y sin 15. Ej: 2302515656". Verificado E2E: input `0299915000333` → DB `2999000333`.
+- **"Así cobrás" SIN SCROLL en 360×640 (640/640 exacto, medido en prod):** sin Zona 0 (los
+  defaults compartidos ya quedaron en 4 anillos positivos), mapa 96px (ilustrativo), reset
+  como link, filas compactas.
+- **📐 FORMATO ESTÁNDAR DE RENDICIÓN (spec §6-ter) aplicado a AMBOS demos:** cantidad entre
+  paréntesis por medio (SUMAN las entregas — auto-consistencia a ojo), viajes y extras en
+  líneas separadas, subtotal por bloque, **Total ganado vs Total cobrado → Balance**. Demo
+  cadete = DOS NEGOCIOS con SU base/extras ("A rendir a los negocios" + "Lo tuyo ✓"); demo
+  negocio = por cadete ("Te debe $X" / "Cuadrado ✓"). Ambos recalculan al volver Atrás
+  (verificado E2E). ⏳ Los cierres REALES adoptan el formato en obra futura (Mi Turno/Pozo).
+- Capturas del flujo nuevo en `screenshots/alta-cadete-*-360x640-v5.png`.
+
 ### Jornada 22 jul 2026 (tarde) — 🧭 NAVEGACIÓN POR TABS (obra cajón A + spec §5) + ajustes onboarding del recorrido de Nico (v137, despacho-v2, onboard-v4)
 
 **La obra que venía pedida hace una semana, CONSTRUIDA con dale sobre mockup. Solo
