@@ -179,6 +179,32 @@ Todo desglose de cierre (demos Y cierres REALES) usa este formato:
 - ⏳ **Los cierres REALES lo adoptan en la obra de tabs** (tab Mi Turno del cadete /
   Pozo-cierres del despacho) — pendiente, no construido aún.
 
+### 📤 COMPARTIR / IMPRIMIR CIERRE (spec 22-jul — pedido de la operación real; construir con dale)
+
+**Origen:** la conciliación de caja necesita el cierre del cadete EN LA MANO. Dos piezas:
+
+**PIEZA A — Compartir por WhatsApp (universal, va PRIMERO):**
+- Botón en el cierre de turno y en Mi historial. Texto plano con el FORMATO ESTÁNDAR (§6-ter):
+  desglose POR CONTRAPARTE, cantidades entre paréntesis, subtotales, Total ganado / Total
+  cobrado / Balance.
+- **Dos modos:** (1) cierre completo (encargado/grupo) · (2) POR CONTRAPARTE: el cadete le
+  manda a CADA negocio solo SU rendición — cuentas individuales, jamás bolsa.
+- **Mecánica DECIDIDA: `wa.me/?text=` como acción primaria** ("📤 Mandar por WhatsApp") —
+  funciona en TODO WebView de la flota barata, cero permisos, y el destino real ES WhatsApp.
+  `navigator.share` solo como botón secundario "Otras apps…" cuando la API existe (en WebViews
+  viejos es la clase J7 de fallas mudas — no se apuesta el camino principal ahí).
+
+**PIEZA B — Imprimir (enchufe del módulo Caja; NO es feature base de Cadete OK):**
+- **Diseño: mismo canal que los pedidos, CERO cambios en el print-server** — INSERT en
+  `print_jobs` con `ticket_type='full_ticket'` + `raw_data._raw_text` (texto plano del formato
+  estándar) + `_manual_print:true` a la impresora BARRA default del tenant. El handler
+  `_raw_text` YA EXISTE (print-server v3.7+, nació para el ticket del arqueo de Caja).
+- **Gating por tenant:** el botón Imprimir solo aparece si el tenant tiene `printers` activas
+  (los tenants sin Caja ni lo ven).
+- **Tenants sin Caja (opinión, NO construir):** `window.print()` con vista limpia (@media print)
+  es el fallback correcto si algún día se pide — genera PDF desde el diálogo del sistema sin
+  librerías (client-side PDF = peso + riesgo WebView viejo). Con la Pieza A viva, valor marginal.
+
 ### 📥 REGLA DEL INTAKE — "no preguntar lo que el canal ya sabe" (Nico, 22-jul)
 
 El form de intake solo pide lo que NO puede deducir del alias/origen:
