@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-22-saas-tabs-v137">
+    <meta name="build-id" content="2026-07-22-uitabs-qr-v138">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1412,7 +1412,13 @@
                 <div id="cobrar-checkout-img" class="flex justify-center"></div>
                 <p class="text-sm text-slate-300">Que el cliente escanee para pagar <b id="cobrar-checkout-amount" class="text-emerald-300"></b></p>
             </div>
-            <p id="cobrar-checkout-err" class="hidden text-sm text-red-300"></p>
+            <!-- 22-jul (evidencia #4395, J7): FAIL-LOUDLY — si el QR no sale, la pantalla
+                 lo dice fuerte y ofrece salida. Nunca más un área muda. -->
+            <div id="cobrar-checkout-err" class="hidden text-left rounded-lg p-3" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.45)">
+                <div class="text-sm font-bold text-red-200">😕 No pudimos generar el QR</div>
+                <div class="text-sm text-slate-200 mt-0.5">Cobrale por <b>transferencia o efectivo</b> — o tocá Reintentar.</div>
+                <div id="cobrar-checkout-err-det" class="text-[11px] text-red-300/70 mt-1"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -1974,9 +1980,12 @@ async function enterHome() {
 
 async function loadDriverStatus() {
     const { data } = await db
-        .from('staff').select('driver_status, rating, total_deliveries')
+        .from('staff').select('driver_status, rating, total_deliveries, ui_tabs')
         .eq('id', state.session.id).single();
     applyStatusUI(data?.driver_status || 'offline');
+    // Dogfooding tabs: el flag por persona viaja fresco en cada entrada (enterHome llama
+    // esto ANTES de initSaasTabs — el orden importa).
+    if (state.session) state.session.ui_tabs = data?.ui_tabs === true;
     if (data?.rating) document.getElementById('stat-rating').textContent = Number(data.rating).toFixed(1);
 }
 
@@ -2544,7 +2553,7 @@ async function _qrCheckoutGen() {
     err.classList.add('hidden');
     gen.disabled = true; gen.textContent = 'Generando…';
     try {
-        if (typeof qrcode === 'undefined') throw new Error('No cargó el generador de QR. Recargá la app.');
+        if (typeof qrcode === 'undefined') throw new Error('No cargó el generador de QR — recargá la app.');
         const total = Math.round(Number(o.total) || 0);
         if (total < 500) throw new Error('El total es muy bajo para Mercado Pago (mínimo $500).');
         const ph = (getCustomerPhone(o) || '').replace(/\D/g, '');
@@ -2555,7 +2564,12 @@ async function _qrCheckoutGen() {
             total: total,
             orderId: o.id
         };
-        const { data, error } = await db.functions.invoke('create-mp-preference', { body });
+        // 22-jul (#4395): TIMEOUT explícito — functions.invoke sin timeout puede colgarse
+        // para siempre con señal mala (J7 en la calle) = "Generando…" mudo. 15s y fail-loudly.
+        const { data, error } = await Promise.race([
+            db.functions.invoke('create-mp-preference', { body }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('Tardó demasiado — ¿poca señal? Probá de nuevo.')), 15000))
+        ]);
         if (error) throw error;
         const url = data && (data.initPoint || data.init_point);
         if (!data || !data.success || !url) throw new Error((data && data.error) || 'No se pudo generar el link de pago.');
@@ -2567,10 +2581,10 @@ async function _qrCheckoutGen() {
         gen.classList.add('hidden');
     } catch (e) {
         console.error('[cobrar-checkout]', e);
-        err.textContent = (e && e.message) || 'Error generando el QR de pago.';
+        document.getElementById('cobrar-checkout-err-det').textContent = (e && e.message) || '';
         err.classList.remove('hidden');
         gen.disabled = false;
-        gen.textContent = 'Cobrar ' + formatMoney(Math.round(Number(o.total) || 0)) + ' con QR';
+        gen.textContent = '🔄 Reintentar';
     }
 }
 
@@ -4905,7 +4919,15 @@ function _waitForDeferredScripts() {
 // business_id ≠ 7Tres7. La experiencia 7Tres7 (Manuel/Fernando/Nico) NO cambia.
 // ═══════════════════════════════════════════════════════════════════════════
 function _saasTabsMode() {
-    try { return !!(state.session && state.session.business_id && state.session.business_id !== LOGIN_PREFER_BIZ); } catch (_) { return false; }
+    // 22-jul (decisión Nico — dogfooding): SaaS = tabs SIEMPRE · 7Tres7 = POR PERSONA
+    // (staff.ui_tabs, adopción escalonada Nico → Manuel → flota, reversible por UPDATE
+    // sin deploy; el flag se lee en login/restore, un reload alcanza para revertir).
+    try {
+        const s = state.session;
+        if (!s || !s.business_id) return false;
+        if (s.business_id !== LOGIN_PREFER_BIZ) return true;
+        return s.ui_tabs === true;
+    } catch (_) { return false; }
 }
 
 const _SAAS_TAB_SECTIONS = {
@@ -5107,7 +5129,7 @@ async function saveZonas() {
         // vuelve vacío y se re-loguea una vez (la RPC persiste business_id desde v125).
         state.session = saved;
         const { data, error } = await db
-            .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id')
+            .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id, ui_tabs')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             state.session = null;
@@ -5120,7 +5142,7 @@ async function saveZonas() {
             state.session = null;
             localStorage.removeItem(SESSION_KEY); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
