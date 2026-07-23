@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-wa-2026-07-23-v23">
+<meta name="build-id" content="despacho-wa-2026-07-23-v24">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -700,20 +700,26 @@ function pendAlerta(o) {
 // el WhatsApp, la aceptación vale igual (cortesía, no transacción). La página de estados
 // vivos convive (ella para el que la dejó abierta; esto para el kiosquero que se fue).
 // Sin teléfono del remitente (modo direct) → no se abre nada.
-var _waWin = null; // la ÚNICA pestaña de WhatsApp del despacho (se reusa entre avisos)
+var _waWin = null; // la ÚNICA pestaña de aviso WhatsApp del despacho (se reusa entre avisos)
 function waAvisoRemitente(o, msg) {
   var digits = String((o && o.sender_phone_digits) || '').replace(/\D/g, '');
   if (digits.length < 8) return;
-  // UNA pestaña de WhatsApp Web reusada entre aceptaciones/rechazos (solo cambia de
-  // chat) — de N pestañas muertas a 1 viva. El nombre fijo solo NO alcanza: wa.me
-  // redirige cross-origin a api.whatsapp.com y Chrome resetea el name de la ventana
-  // (verificado en E2E) → se guarda la REFERENCIA y se navega directo (permitido
-  // cross-origin). En móvil no cambia nada: el SO intercepta wa.me → app nativa.
-  var url = 'https://wa.me/549' + digits.slice(-10) + '?text=' + encodeURIComponent(msg);
+  var phone = '549' + digits.slice(-10);
+  if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+    // MÓVIL: comportamiento de siempre — el SO intercepta wa.me y salta a la app nativa.
+    try { window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
+    return;
+  }
+  // DESKTOP: UNA pestaña reusada — de N pestañas muertas a 1 viva. Reusar una pestaña
+  // DE WhatsApp es imposible (su COOP desposee a la ventana: closed=true, location
+  // inmutable — verificado en E2E), así que la pestaña viva es NUESTRA (/wa, mismo
+  // origen, nunca navega): ella salta a la app (whatsapp://) o muestra el botón a
+  // WhatsApp Web. La referencia sigue viva → el próximo aviso solo cambia el chat.
+  var relay = '/wa?phone=' + phone + '&text=' + encodeURIComponent(msg);
   try {
-    if (_waWin && !_waWin.closed) { _waWin.location.href = url; _waWin.focus(); }
-    else { _waWin = window.open(url, 'cadeteok-wa'); }
-  } catch (e) { try { _waWin = window.open(url, 'cadeteok-wa'); } catch (e2) {} }
+    if (_waWin && !_waWin.closed) { _waWin.location.href = relay; _waWin.focus(); }
+    else { _waWin = window.open(relay, 'cadeteok-wa'); }
+  } catch (e) { try { _waWin = window.open(relay, 'cadeteok-wa'); } catch (e2) {} }
 }
 // OJO wa.me: el redirect de WhatsApp MANGLEA los emojis con presentación emoji (✅, 🛵 →
 // "�"); los dingbats de TEXTO (✓ ✕ — ·) sobreviven. Mensajes wa.me = solo esos.

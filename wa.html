@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="build-id" content="wa-relay-2026-07-23-v1">
+    <title>Cadete OK · WhatsApp</title>
+    <link rel="icon" type="image/png" href="/assets/brand/logo-icon-32.png">
+    <!-- ============================================================
+         RELAY DE WHATSAPP (desktop) — la pestaña que SÍ se reusa.
+         Por qué existe: api.whatsapp.com y web.whatsapp.com mandan COOP
+         (same-origin-allow-popups / same-origin) → al navegar ahí, Chrome
+         DESPOSEE la pestaña del opener (closed=true, location inmutable,
+         close() imposible). Reusar una pestaña de WhatsApp es IMPOSIBLE a
+         nivel browser. Esta página vive en NUESTRO origen y nunca navega:
+         el despacho la reusa por referencia (_waWin.location.href) y acá
+         se intenta el salto a la app nativa (whatsapp://, no navega la
+         pestaña) con fallback visible a WhatsApp Web (wa.me, _blank).
+         De N pestañas muertas a 1 viva que cambia de chat.
+         ============================================================ -->
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0a0a0f; color: #e5e7eb; font-family: system-ui, -apple-system, sans-serif;
+               min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+        .card { max-width: 420px; width: 100%; text-align: center; }
+        .brand { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; margin: 0 auto 14px; display: block; }
+        h1 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+        .num { color: #34d399; font-weight: 700; }
+        .msg { background: #12121a; border: 1px solid #26262f; border-radius: 12px; padding: 12px 14px;
+               font-size: 13px; color: #cbd5e1; margin: 14px 0 18px; text-align: left; white-space: pre-wrap; word-break: break-word; }
+        .btn { display: block; width: 100%; padding: 14px; border-radius: 12px; font-size: 15px; font-weight: 800;
+               text-decoration: none; background: #16a34a; color: #fff; margin-bottom: 10px; }
+        .hint { font-size: 11px; color: #6b7280; margin-top: 14px; }
+        .err { color: #f87171; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="card" id="card">
+        <img class="brand" src="/assets/brand/logo-icon-192.png" alt="Cadete OK">
+        <h1 id="title">Abriendo WhatsApp…</h1>
+        <div class="msg" id="msg"></div>
+        <a class="btn" id="btnWeb" target="_blank" rel="noopener">📲 Abrir en WhatsApp</a>
+        <div class="hint">Esta pestaña queda abierta y se reusa para el próximo aviso — no la cierres.</div>
+    </div>
+    <script>
+        (function () {
+            var p = new URLSearchParams(location.search);
+            var phone = String(p.get('phone') || '').replace(/\D/g, '');
+            var text = String(p.get('text') || '');
+            if (phone.length < 8) {
+                document.getElementById('card').innerHTML = '<div class="err">Falta el número de destino.</div>';
+                return;
+            }
+            document.getElementById('title').innerHTML = 'WhatsApp a <span class="num">+' + phone + '</span>';
+            document.getElementById('msg').textContent = text;
+            var waMe = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+            document.getElementById('btnWeb').href = waMe;
+            // Salto a la app nativa de escritorio: whatsapp:// NO navega la pestaña
+            // (lanzamiento externo) → esta página sigue viva y reusable. Sin app
+            // instalada falla silencioso y queda el botón (mismos toques que hoy).
+            try { location.href = 'whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text); } catch (e) {}
+        })();
+    </script>
+</body>
+</html>
