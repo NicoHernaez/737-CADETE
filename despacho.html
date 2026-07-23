@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v11">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v12">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -409,6 +409,16 @@ function switchTab(name) {
 }
 
 // ─── ENTRAR A LA APP ─────────────────────────────────────────────────────────
+// Pieza 4 (pasada 23-jul): meta del tenant — operator_type decide el encabezado de las
+// cards (DESDE/HASTA si el origen varía: grupos y cadetes solos · HASTA solo si el origen
+// es fijo: restaurantes — repetir el propio local es ruido).
+var TENANT_META = { operator_type: null, center: null };
+async function loadTenantMeta() {
+  try {
+    var bc = await db.from('business_config').select('operator_type').eq('id', BIZ).limit(1);
+    TENANT_META.operator_type = (bc.data && bc.data[0] && bc.data[0].operator_type) || null;
+  } catch (e) { console.warn('[tenant meta]', e); }
+}
 async function enterApp() {
   $('loginScreen').classList.add('hidden');
   $('app').classList.remove('hidden');
@@ -417,6 +427,7 @@ async function enterApp() {
   $('bizName').textContent = SESSION.business_name;
   $('dispatcherName').textContent = 'Despacho · ' + (SESSION.name || '');
   buildIntakeLink();
+  await loadTenantMeta();
   await loadAll();
 }
 
@@ -599,10 +610,22 @@ function renderOrder(o, sec) {
     : sec === 'entregado'
       ? '<span class="badge b-delivered">✓</span><span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>'
       : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>';
+  // Pieza 4 (decisión de Nico): el encabezado son DIRECCIONES, no números de pedido.
+  // Origen variable (grupos / cadetes solos) → DESDE: y HASTA: · origen fijo (restaurantes)
+  // → solo HASTA: (repetir el propio local es ruido). Número + nombre al expandir.
+  var hasta = String(o.delivery_address || '—').replace(/</g, '&lt;');
+  var desde = String(o.pickup_address || o.origin_label || '—').replace(/</g, '&lt;');
+  var originVaries = TENANT_META.operator_type && TENANT_META.operator_type !== 'restaurant_with_fleet';
+  var titleBlock = originVaries
+    ? '<div class="flex-1 min-w-0">' +
+        '<div class="text-[11px] text-gray-400 truncate"><span class="text-emerald-500 font-bold">DESDE:</span> ' + desde + '</div>' +
+        '<div class="text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>' +
+      '</div>'
+    : '<div class="flex-1 min-w-0 text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>';
   return '' +
     '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') + '" data-order-id="' + o.id + '">' +
       '<div class="oHead flex items-center gap-2">' +
-        '<div class="flex-1 min-w-0 text-sm font-semibold truncate">' + String(o.delivery_address || '#' + (o.order_number || '—')).replace(/</g, '&lt;') + '</div>' +
+        titleBlock +
         rightMeta +
         '<span class="oChev">▼</span>' +
       '</div>' +
@@ -614,6 +637,7 @@ function renderOrder(o, sec) {
             (o.origin_label ? ' <span class="chip">🏷️ ' + String(o.origin_label).replace(/</g, '&lt;') + '</span>' : '') +
           '</div>' + statusBadge(o.status) +
         '</div>' +
+        ((o.customers && o.customers.name) ? '<div class="text-xs text-gray-300">👤 ' + String(o.customers.name).replace(/</g, '&lt;') + '</div>' : '') +
         (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
         (o.delivery_notes ? '<div class="text-xs text-gray-300">📝 ' + String(o.delivery_notes).replace(/</g, '&lt;') + '</div>' : '') +
         (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
