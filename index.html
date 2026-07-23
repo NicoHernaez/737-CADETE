@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-acept-v146">
+    <meta name="build-id" content="2026-07-23-wa-v147">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2208,7 +2208,7 @@ async function loadOrders() {
         if (state.session.business_id && state.session.business_id !== LOGIN_PREFER_BIZ) {
             try {
                 const { data: pend } = await db.from('orders')
-                    .select('id, order_number, delivery_address, pickup_address, origin_label, items, total, payment_method, scheduled_for, created_at')
+                    .select('id, order_number, delivery_address, pickup_address, origin_label, items, total, payment_method, scheduled_for, created_at, sender_phone_digits')
                     .eq('business_id', state.session.business_id)
                     .eq('delivery_type', 'delivery')
                     .eq('status', 'pending')
@@ -2688,6 +2688,31 @@ function renderPendingCards() {
       </div>`;
         }).join('');
 }
+// AVISO WHATSAPP al aceptar/rechazar (mig 122) — patrón Caja/rendición: wa.me, NUNCA API.
+// Se abre DESPUÉS de registrar la decisión (si no se manda, la aceptación vale igual —
+// cortesía, no transacción). La página de estados vivos convive. Sin teléfono → nada.
+function _waAvisoRemitente(o, msg) {
+    const digits = String(o?.sender_phone_digits || '').replace(/\D/g, '');
+    if (digits.length < 8) return;
+    try { window.open(`https://wa.me/549${digits.slice(-10)}?text=${encodeURIComponent(msg)}`, '_blank'); } catch (_e) {}
+}
+function _msgAceptado(o, minutes) {
+    const quien = state.session?.name || 'Cadete';
+    const num = o?.order_number ? ` · Pedido #${o.order_number}` : '';
+    const sd = o?.scheduled_for ? (() => {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(o.scheduled_for).trim());
+        if (!m) return null;
+        const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+        if (d.getTime() < Date.now() - 6 * 3600 * 1000) d.setDate(d.getDate() + 1);
+        return d;
+    })() : null;
+    if (sd) {
+        const pick = new Date(sd.getTime() - minutes * 60000);
+        const hh = `${String(pick.getHours()).padStart(2, '0')}:${String(pick.getMinutes()).padStart(2, '0')}`;
+        return `✅ ¡Pedido aceptado! Lo busco ${hh} para tu pedido de las ${o.scheduled_for} — ${quien}${num} · Cadete OK`;
+    }
+    return `✅ ¡Pedido aceptado! Lo busco en ${minutes} min. — ${quien}${num} · Cadete OK`;
+}
 async function acceptPending(orderId, minutes) {
     try {
         const { error } = await db.from('orders').update({
@@ -2696,6 +2721,8 @@ async function acceptPending(orderId, minutes) {
         }).eq('id', orderId).eq('status', 'pending');
         if (error) throw error;
         showToast(`✓ Aceptado — lo buscás en ${minutes} min`, 'success');
+        const o = (state.pendingOrders || []).find(p => p.id === orderId);
+        _waAvisoRemitente(o, _msgAceptado(o, minutes));
         await loadOrders();
     } catch (e) { console.error('[accept]', e); showToast('No se pudo aceptar. Reintentá.', 'error'); }
 }
@@ -2707,12 +2734,15 @@ async function rejectPending(orderId) {
     let raw = null;
     try { raw = window.prompt('¿Por qué no podés tomarlo? (opcional)'); } catch (_e) {}
     if (raw === null) return;
+    const motivo = String(raw).trim();
     try {
         const { error } = await db.from('orders').update({
-            status: 'cancelled', rejected_reason: String(raw).trim() || null
+            status: 'cancelled', rejected_reason: motivo || null
         }).eq('id', orderId).eq('status', 'pending');
         if (error) throw error;
         showToast('Rechazado — el que cargó lo va a ver', 'info');
+        const o = (state.pendingOrders || []).find(p => p.id === orderId);
+        _waAvisoRemitente(o, `✕ No pude tomar tu pedido${motivo ? ' — ' + motivo : ''}. Reintentá más tarde o llamame. — ${state.session?.name || 'Cadete'} · Cadete OK`);
         await loadOrders();
     } catch (e) { console.error('[reject]', e); showToast('No se pudo rechazar. Reintentá.', 'error'); }
 }

@@ -29,6 +29,8 @@
 //     frecuente en intake_senders (espejo de la libreta) + listo para aviso WA futuro.
 //   · acción order_status (página de estados vivos del intake, polling 8s, RLS-safe).
 //   · acción sender_lookup (autocompleta al remitente frecuente, rate-limited).
+// v8 (23-jul): AVISO WHATSAPP (mig 122) — orders.sender_phone_digits: el teléfono del
+//   remitente viaja en el pedido para que despacho/app armen el wa.me al aceptar/rechazar.
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -511,6 +513,9 @@ Deno.serve(async (req: Request) => {
     if (Number.isFinite(deliveryLat as number)) insertRow.delivery_lat = deliveryLat;
     if (Number.isFinite(deliveryLng as number)) insertRow.delivery_lng = deliveryLng;
     if (scheduledFor) insertRow.scheduled_for = scheduledFor;
+    // v8 (mig 122): el teléfono del remitente viaja EN el pedido — es el destino del
+    // aviso wa.me al aceptar/rechazar (despacho/app). Sin teléfono (direct) queda NULL.
+    if (senderPhone.length >= 8) insertRow.sender_phone_digits = senderPhone;
 
     const { data: inserted, error: insErr } = await supabase
       .from("orders")

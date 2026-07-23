@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-acept-2026-07-23-v19">
+<meta name="build-id" content="despacho-wa-2026-07-23-v20">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -231,6 +231,7 @@ var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // ── estado de sesión / scope ──
 var BIZ = null;                 // business_id del despachante — el scope de TODO
 var SESSION = null;             // { id, name, phone, business_id, business_name }
+var ORDERS_BY_ID = {};          // último snapshot de loadOrders (para el aviso wa.me al aceptar/rechazar)
 var CADETES = [];               // cadetes del tenant (cache p/ dropdown + fleet + nombres)
 var fleetMap = null, fleetMarkers = {};
 
@@ -555,13 +556,15 @@ function cadeteName(id) {
 async function loadOrders() {
   var day = artDay();
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_eta_minutes, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_eta_minutes, sender_phone_digits, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
     .gte('created_at', day.startISO)
     .order('created_at', { ascending: false });
   var orders = res.data || [];
+  ORDERS_BY_ID = {};
+  orders.forEach(function (o) { ORDERS_BY_ID[o.id] = o; });
   $('ordersCount').textContent = orders.length;
   var box = $('ordersList');
   if (!orders.length) {
@@ -692,6 +695,32 @@ function schedLabel(hhmm) {
 function pendAlerta(o) {
   return (Date.now() - new Date(o.created_at).getTime()) > (TENANT_META.alert_minutes || 10) * 60000;
 }
+// AVISO WHATSAPP al aceptar/rechazar (mig 122) — patrón Caja/rendición: wa.me, NUNCA API.
+// El humano toca enviar. Se abre DESPUÉS de que la decisión quedó registrada: si no manda
+// el WhatsApp, la aceptación vale igual (cortesía, no transacción). La página de estados
+// vivos convive (ella para el que la dejó abierta; esto para el kiosquero que se fue).
+// Sin teléfono del remitente (modo direct) → no se abre nada.
+function waAvisoRemitente(o, msg) {
+  var digits = String((o && o.sender_phone_digits) || '').replace(/\D/g, '');
+  if (digits.length < 8) return;
+  try { window.open('https://wa.me/549' + digits.slice(-10) + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
+}
+function msgAceptado(o, minutes) {
+  var quien = SESSION.name || SESSION.business_name || 'Cadete';
+  var num = (o && o.order_number) ? ' · Pedido #' + o.order_number : '';
+  var sd = o ? schedDate(o.scheduled_for) : null;
+  if (sd) {
+    // Con hora pactada el tiempo se lee contra ELLA: "lo busco 21:15 para tu pedido de las 21:30".
+    var pick = new Date(sd.getTime() - minutes * 60000);
+    var hh = String(pick.getHours()).padStart(2, '0') + ':' + String(pick.getMinutes()).padStart(2, '0');
+    return '✅ ¡Pedido aceptado! Lo busco ' + hh + ' para tu pedido de las ' + o.scheduled_for + ' — ' + quien + num + ' · Cadete OK';
+  }
+  return '✅ ¡Pedido aceptado! Lo busco en ' + minutes + ' min. — ' + quien + num + ' · Cadete OK';
+}
+function msgRechazado(motivo) {
+  var quien = SESSION.name || SESSION.business_name || 'Cadete';
+  return '✕ No pude tomar tu pedido' + (motivo ? ' — ' + motivo : '') + '. Reintentá más tarde o llamame. — ' + quien + ' · Cadete OK';
+}
 // Aceptar con tiempo → el MISMO vocabulario de Online: pending → confirmed.
 async function acceptOrder(orderId, minutes) {
   try {
@@ -700,6 +729,7 @@ async function acceptOrder(orderId, minutes) {
     }).eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
     if (res.error) throw res.error;
     toast('✓ Aceptado — lo buscás en ' + minutes + " min", 'ok');
+    waAvisoRemitente(ORDERS_BY_ID[orderId], msgAceptado(ORDERS_BY_ID[orderId], minutes));
     await loadOrders();
   } catch (e) { console.error('[accept]', e); toast('No se pudo aceptar. Reintentá.', 'err'); }
 }
@@ -714,6 +744,7 @@ async function rejectOrder(orderId) {
     }).eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
     if (res.error) throw res.error;
     toast('Rechazado — el que cargó lo va a ver', 'ok');
+    waAvisoRemitente(ORDERS_BY_ID[orderId], msgRechazado(motivo));
     await loadOrders();
   } catch (e) { console.error('[reject]', e); toast('No se pudo rechazar. Reintentá.', 'err'); }
 }
