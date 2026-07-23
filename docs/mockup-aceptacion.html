@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOCKUP · Aceptación con tiempo (card pendiente + estados del intake)</title>
+<style>
+  body { background:#0a0a0f; color:#e5e7eb; margin:0 auto; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; max-width:420px; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; padding:14px; margin-bottom:12px; }
+  .lbl { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.08em; margin:18px 0 8px; font-weight:700; }
+  .ocard { background:#15151d; border:1px solid #26262f; border-radius:10px; padding:12px; margin-bottom:8px; }
+  .pend { border:1px solid #f59e0b; background:linear-gradient(180deg, rgba(245,158,11,.10), #15151d 55%); }
+  .pend-alert { border:1px solid #ef4444; background:linear-gradient(180deg, rgba(239,68,68,.14), #15151d 55%); animation:puls 1.6s infinite; }
+  @keyframes puls { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.15); } }
+  .desde { font-size:11px; color:#9ca3af; } .desde b { color:#10b981; }
+  .hasta { font-size:14px; font-weight:700; } .hasta b { font-size:11px; color:#f87171; }
+  .sched { color:#fbbf24; font-size:12px; font-weight:700; }
+  .tbtn { flex:1; padding:9px 4px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:14px; text-align:center; }
+  .rej { font-size:11px; color:#6b7280; text-decoration:underline; text-align:center; }
+  .sec { font-size:12px; font-weight:800; margin:10px 0 6px; }
+  .note { font-size:11px; color:#9ca3af; background:#0f0f16; border:1px dashed #2b2b36; border-radius:10px; padding:10px; line-height:1.5; }
+  .step { display:flex; gap:10px; align-items:flex-start; margin-bottom:10px; }
+  .dot { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
+  h1 { font-size:15px; }
+</style>
+</head>
+<body>
+<h1>MOCKUP · Aceptación con tiempo — dale de Nico ANTES de construir</h1>
+
+<div class="lbl">1 · Card PENDIENTE — arriba de TODO en despacho y app (más urgente que "sin asignar")</div>
+<div class="sec" style="color:#fbbf24">🟡 1 esperando aceptación</div>
+<div class="ocard pend">
+  <div style="display:flex; align-items:center; gap:8px">
+    <div style="flex:1; min-width:0">
+      <div class="desde"><b>DESDE:</b> Lo de Coco - Calle 9 nro 840</div>
+      <div class="hasta"><b>HASTA:</b> Calle 20 nro 1550 · <span class="sched">🕐 21:30</span></div>
+    </div>
+    <span style="font-size:11px; color:#fbbf24; white-space:nowrap">hace 2 min</span>
+  </div>
+  <div style="display:flex; gap:6px; margin-top:10px; align-items:center">
+    <span style="font-size:11px; color:#86efac; font-weight:700; white-space:nowrap">✓ Lo busco en</span>
+    <div class="tbtn">15'</div><div class="tbtn">30'</div><div class="tbtn">45'</div>
+    <div class="tbtn" style="border-color:#2b2b36; background:#0f0f16; color:#9ca3af">otro</div>
+  </div>
+  <div class="rej" style="margin-top:8px">✕ No puedo tomarlo (motivo opcional)</div>
+</div>
+
+<div class="lbl">2 · Pendiente VIEJO (10+ min sin aceptar) — alerta fuerte, NO se auto-rechaza</div>
+<div class="ocard pend-alert">
+  <div style="display:flex; align-items:center; gap:8px">
+    <div style="flex:1; min-width:0">
+      <div class="hasta"><b>HASTA:</b> Av. San Martin 233</div>
+    </div>
+    <span style="font-size:11px; color:#f87171; font-weight:800; white-space:nowrap">⚠️ hace 12 min</span>
+  </div>
+  <div style="font-size:11px; color:#fca5a5; margin-top:6px">Un negocio está esperando — aceptá o avisá que no.</div>
+</div>
+
+<div class="lbl">3 · Lo que VE el que cargó (misma página del intake, estados vivos por polling)</div>
+<div class="card">
+  <div class="step"><div class="dot" style="background:#166534; color:#bbf7d0">✓</div>
+    <div><div style="font-size:13px; font-weight:700">Pedido enviado</div><div style="font-size:11px; color:#6b7280">#4530 · 20:41</div></div></div>
+  <div class="step"><div class="dot" style="background:#166534; color:#bbf7d0">✓</div>
+    <div><div style="font-size:13px; font-weight:700; color:#86efac">Aceptado — lo buscan en 15 min</div><div style="font-size:11px; color:#6b7280">nico aceptó a las 20:43</div></div></div>
+  <div class="step"><div class="dot" style="background:#0f0f16; border:1px dashed #2b2b36; color:#6b7280">🛵</div>
+    <div><div style="font-size:13px; color:#9ca3af">En camino</div><div style="font-size:11px; color:#4b5563">te avisamos acá mismo</div></div></div>
+  <div style="font-size:10px; color:#4b5563; margin-top:4px">La página se actualiza sola — dejala abierta.</div>
+</div>
+
+<div class="lbl">3b · El espejo: rechazo honesto</div>
+<div class="card" style="border-color:rgba(239,68,68,.4)">
+  <div class="step" style="margin:0"><div class="dot" style="background:#4c0519; color:#fda4af">✕</div>
+    <div><div style="font-size:13px; font-weight:700; color:#fda4af">No pudieron tomarlo</div>
+    <div style="font-size:11px; color:#9ca3af">"Estoy sin moto hasta las 22" — llamá al cadete o reintentá más tarde.</div></div></div>
+</div>
+
+<div class="lbl">4 · Decisiones técnicas (réplica de Online, para el dale)</div>
+<div class="note">
+  <b>Estado:</b> el MISMO vocabulario de Online — intake con aceptación nace <code>status='pending'</code> (hoy nace confirmed); aceptar → <code>'confirmed'</code> + <code>accepted_at</code> (columna ya existente) + <code>accepted_eta_minutes</code> (aditiva — Caja no persiste el tiempo, solo lo whatsappea; acá hace falta para mostrarlo). Rechazo → <code>'cancelled'</code> + <code>rejected_reason</code> (aditiva).<br><br>
+  <b>Config por tenant:</b> <code>business_config.intake_acceptance_mode</code> 'required' (default SaaS) | 'direct'. <b>7Tres7 = 'direct': Caja→cadete no cambia NI UN PIXEL.</b> Pedidos cargados desde el PROPIO despacho/app logueado nacen confirmed (nadie se acepta a sí mismo).<br><br>
+  <b>Tiempo:</b> botones 15/30/45 + otro (molde del modal de Caja). Con hora pactada conviven: "acepto 21:15" + "🕐 21:30" juntos en la card.<br><br>
+  <b>Timeout alerta:</b> default <b>10 min</b> (configurable) — Caja usa 15 para "demorado", acá el que espera es un negocio con el cliente al lado. Alerta visual fuerte, NUNCA auto-rechazo.<br><br>
+  <b>Refresco:</b> app del cadete ya pollea cada 30s (CAD-01) → alcanza. El despacho HOY no tiene auto-refresh (solo botón ↻) → esta obra le agrega el MISMO polling de 30s. La página del intake pollea su pedido cada 8s vía merchant-intake (acción <code>order_status</code> con la credencial — RLS-safe, no rompe invitación/atribución).<br><br>
+  <b>WhatsApp de aviso:</b> anotado como mejora futura, fuera de esta obra. Pase de mano: spec hermana, no se toca.
+</div>
+</body>
+</html>
