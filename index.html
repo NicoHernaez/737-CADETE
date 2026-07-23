@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-login-tapado-v145">
+    <meta name="build-id" content="2026-07-23-acept-v146">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2201,6 +2201,23 @@ async function loadOrders() {
         if (error) throw error;
         state.orders = data || [];
         _cacheOrders(state.orders);
+        // Aceptación v7 (mig 121): pendientes del TENANT (sin dueño todavía) — solo
+        // fuera de 7Tres7 (modo 'direct', jamás genera pending → cero cambio para la
+        // flota). Fail-soft: si falla, la lista normal sigue.
+        state.pendingOrders = [];
+        if (state.session.business_id && state.session.business_id !== LOGIN_PREFER_BIZ) {
+            try {
+                const { data: pend } = await db.from('orders')
+                    .select('id, order_number, delivery_address, pickup_address, origin_label, items, total, payment_method, scheduled_for, created_at')
+                    .eq('business_id', state.session.business_id)
+                    .eq('delivery_type', 'delivery')
+                    .eq('status', 'pending')
+                    .is('driver_id', null)
+                    .gte('created_at', startOfOperationalDayART())
+                    .order('created_at', { ascending: true });
+                state.pendingOrders = pend || [];
+            } catch (_e) { /* fail-soft */ }
+        }
         renderOrders();
         // Backfill zonas faltantes en background (no bloqueante)
         _backfillMissingZones().then(() => renderOrders()).catch(() => {});
@@ -2353,18 +2370,21 @@ function renderOrders() {
     const container = document.getElementById('deliveries-container');
     const countEl = document.getElementById('deliveries-count');
 
-    if (undelivered.length) {
+    // Aceptación v7: pendientes del tenant ARRIBA de todo (esperan que ALGUIEN los tome).
+    const pendHtml = renderPendingCards();
+
+    if (undelivered.length || pendHtml) {
         document.getElementById('section-deliveries').classList.remove('hidden');
-        countEl.textContent = undelivered.length;
+        countEl.textContent = undelivered.length || '';
         // Tabs SaaS: siempre hay UNA card expandida — default la primera del recorrido.
-        if (_saasTabsMode() && !undelivered.some(o => o.id === state._expandedOrderId)) {
+        if (_saasTabsMode() && undelivered.length && !undelivered.some(o => o.id === state._expandedOrderId)) {
             state._expandedOrderId = undelivered[0].id;
         }
         // Sprint 4: botón "Ordenar viajes" cuando hay 2+ pendientes
         const orderBtn = undelivered.length >= 2
             ? `<button onclick="openRouteOrderModal()" class="w-full mb-3 py-2.5 rounded-lg font-bold text-sm bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 transition">📍 Ordenar viajes (${undelivered.length})</button>`
             : '';
-        container.innerHTML = orderBtn + undelivered.map(o => renderDeliveryCard(o)).join('');
+        container.innerHTML = pendHtml + orderBtn + undelivered.map(o => renderDeliveryCard(o)).join('');
         undelivered.forEach(o => wireDeliveryCard(o));
         startLiveTimers();
     } else {
@@ -2375,7 +2395,7 @@ function renderOrders() {
     }
 
     // Empty state (dinámico: si ya entregó hoy, festejar en vez de "sin pedidos")
-    document.getElementById('empty-state').classList.toggle('hidden', !!undelivered.length);
+    document.getElementById('empty-state').classList.toggle('hidden', !!(undelivered.length || pendHtml));
     if (!undelivered.length) {
         const titleEl = document.getElementById('empty-state-title');
         const n = delivered.length;
@@ -2630,6 +2650,71 @@ async function _qrCheckoutGen() {
         gen.disabled = false;
         gen.textContent = '🔄 Reintentar';
     }
+}
+
+// ─── Aceptación v7 (mig 121): pendientes del tenant en la app ────────────────
+// Card ámbar con "✓ Lo busco en [5/15/30/45/otro]" — aceptar desde la APP también
+// SE LO ASIGNA (primera persona: "LO busco"); en el despacho el organizador acepta
+// y rutea después. ESQUINA = territorio del tiempo: 🕐 pactada · antigüedad.
+function renderPendingCards() {
+    const pend = state.pendingOrders || [];
+    if (!pend.length) return '';
+    const esc = escHtml;
+    return `<div class="text-xs font-bold text-amber-300 mb-2">🟡 ${pend.length} esperando aceptación</div>` +
+        pend.map(o => {
+            const ageMin = Math.max(0, Math.round((Date.now() - new Date(o.created_at).getTime()) / 60000));
+            const alerta = ageMin >= 10;
+            const corner = (o.scheduled_for ? `<span class="text-amber-300 font-bold">🕐 ${esc(o.scheduled_for)}</span> · ` : '') +
+                `<span class="${alerta ? 'text-red-400 font-extrabold' : 'text-amber-300'}">${alerta ? '⚠️ ' : ''}hace ${ageMin} min</span>`;
+            const items = typeof o.items === 'string' ? JSON.parse(o.items || '[]') : (o.items || []);
+            const itemsTxt = items.length && items[0].name ? esc(String(items[0].name).slice(0, 60)) : '';
+            return `
+      <div class="order-card p-3 mb-2 rounded-xl" style="border:1px solid ${alerta ? '#ef4444' : '#f59e0b'};background:linear-gradient(180deg, ${alerta ? 'rgba(239,68,68,.14)' : 'rgba(245,158,11,.10)'}, rgba(17,17,24,.7) 55%)">
+        <div class="flex items-center gap-2">
+            <div class="flex-1 min-w-0">
+                ${o.pickup_address || o.origin_label ? `<div class="text-[11px] text-slate-400 truncate"><span class="text-emerald-400 font-bold">DESDE:</span> ${esc(o.pickup_address || o.origin_label)}</div>` : ''}
+                <div class="text-sm font-bold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ${esc(o.delivery_address || '—')}</div>
+            </div>
+            <span class="text-[11px] whitespace-nowrap">${corner}</span>
+        </div>
+        ${itemsTxt ? `<div class="text-[11px] text-slate-400 mt-1 truncate">📦 ${itemsTxt}${o.total ? ' · $' + Number(o.total).toLocaleString('es-AR') : ''}</div>` : ''}
+        <div class="flex gap-1.5 items-center mt-2">
+            <span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">✓ Lo busco en</span>
+            ${[5, 15, 30, 45].map(m => `<button onclick="acceptPending('${o.id}',${m})" class="flex-1 py-2 rounded-lg font-extrabold text-[13px]" style="border:1px solid #16a34a;background:rgba(22,163,74,.15);color:#86efac">${m}'</button>`).join('')}
+            <button onclick="acceptPendingOtro('${o.id}')" class="flex-1 py-2 rounded-lg text-[12px] text-slate-400" style="border:1px solid #2b2b36;background:#0f0f16">otro</button>
+        </div>
+        <div class="text-center mt-1"><button onclick="rejectPending('${o.id}')" class="text-[11px] text-slate-500 underline">✕ No puedo tomarlo</button></div>
+        ${alerta ? '<div class="text-[11px] text-red-300 mt-1">Un negocio está esperando — aceptá o avisá que no.</div>' : ''}
+      </div>`;
+        }).join('');
+}
+async function acceptPending(orderId, minutes) {
+    try {
+        const { error } = await db.from('orders').update({
+            status: 'confirmed', accepted_at: new Date().toISOString(),
+            accepted_eta_minutes: minutes, driver_id: state.session.id
+        }).eq('id', orderId).eq('status', 'pending');
+        if (error) throw error;
+        showToast(`✓ Aceptado — lo buscás en ${minutes} min`, 'success');
+        await loadOrders();
+    } catch (e) { console.error('[accept]', e); showToast('No se pudo aceptar. Reintentá.', 'error'); }
+}
+function acceptPendingOtro(orderId) {
+    const v = parseInt(window.prompt('¿En cuántos minutos lo buscás?') || '', 10);
+    if (v && v >= 1) acceptPending(orderId, v);
+}
+async function rejectPending(orderId) {
+    let raw = null;
+    try { raw = window.prompt('¿Por qué no podés tomarlo? (opcional)'); } catch (_e) {}
+    if (raw === null) return;
+    try {
+        const { error } = await db.from('orders').update({
+            status: 'cancelled', rejected_reason: String(raw).trim() || null
+        }).eq('id', orderId).eq('status', 'pending');
+        if (error) throw error;
+        showToast('Rechazado — el que cargó lo va a ver', 'info');
+        await loadOrders();
+    } catch (e) { console.error('[reject]', e); showToast('No se pudo rechazar. Reintentá.', 'error'); }
 }
 
 function renderDeliveryCard(o) {
