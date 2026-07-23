@@ -275,6 +275,13 @@ Sprint 6.1 "el encargado re-autentica con PIN por apertura" sigue intacta) · or
 **Adopción de los tabs por 7Tres7 = flag por persona `staff.ui_tabs`, decisión de Nico**
 (la experiencia de Manuel/Fernando no cambia hasta ese dale).
 
+## 8-bis. FRONTERA DE PRODUCTO — el despacho es de ENVÍOS (pasada de producto 23-jul)
+
+El despacho lista SOLO pedidos de envío (`delivery_type='delivery'`). **Salón, mostrador y
+pickup NUNCA aparecen, en ningún tenant.** 7Tres7 es full-restaurante pero esa realidad no
+contamina el molde SaaS: sus otras superficies (Caja/Mozo/panel) manejan lo demás. El intake
+crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afuera del filtro.
+
 ## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
 
 - Mecánica fina del roster (quién tilda, qué pasa con el que llega tarde).
