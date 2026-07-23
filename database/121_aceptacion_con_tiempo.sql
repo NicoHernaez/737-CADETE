@@ -1,0 +1,25 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- MIG 121 · ACEPTACIÓN CON TIEMPO (23-jul-2026)
+-- Aplicada en Supabase como c121_aceptacion_con_tiempo.
+--
+-- Réplica del flujo de confirmación de 737 Online (probado en prod hace meses):
+-- MISMO vocabulario de estados — pedido externo nace 'pending' → aceptar con
+-- tiempo (5/15/30/45/otro) → 'confirmed' · rechazar → 'cancelled'.
+-- El negocio que carga = el cliente de Online; el que acepta = el local.
+--
+-- - business_config.intake_acceptance_mode 'required' (default SaaS) | 'direct'.
+--   7Tres7 = 'direct': Caja→cadete NO cambia ni un pixel.
+-- - business_config.acceptance_alert_minutes (default 10): timeout de ALERTA
+--   visual — jamás auto-rechazo (el sistema avisa fuerte, el humano decide).
+-- - orders.accepted_eta_minutes (Caja no persiste el tiempo — solo lo whatsappea;
+--   acá hace falta para "lo busca en 15") + orders.rejected_reason.
+--   orders.accepted_at ya existía.
+-- - intake_senders: MEMORIA DE FRECUENTE del REMITENTE (espejo de la libreta
+--   intake_recipients — roles distintos, tabla propia, misma maquinaria). El
+--   teléfono del que carga (4º lugar sin-0-sin-15) queda listo como destino del
+--   aviso WhatsApp (obra corta futura). RLS enabled + cero policies (solo edge).
+--
+-- Regla server-side de "pedido propio": credencial API KEY (despacho/app del
+-- dueño) → nace 'confirmed' (nadie se acepta a sí mismo); credencial ALIAS
+-- público → 'pending' si el modo es 'required'. Sin flags cliente spoofeables.
+-- El SQL canónico vive en la migración aplicada (Supabase migration history).

@@ -329,6 +329,14 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
   botones), no para los datos que deciden el orden de trabajo. Aplica en las DOS
   superficies (cards del despacho Y Envíos de la app del cadete). Los "para ya" no
   muestran nada (ausencia de hora = lo antes posible).
+- **REGLA DE POSICIÓN DEL TIEMPO (ajuste de Nico, 23-jul noche):** la hora pactada es
+  metadata del PEDIDO y vive en la ESQUINA SUPERIOR DERECHA de la card — el territorio
+  del tiempo (junto a "hace X min" / "FALTAN XM") — NUNCA en el cuerpo junto a las
+  direcciones (pegada al HASTA se lee como hora de LLEGADA, que nadie puede prometer).
+  El cuerpo es espacio (DESDE/HASTA); la esquina es tiempo. Formato "🕐 21:30" simple,
+  amarillo, sin "para las". Convivencia de dos datos de tiempo: pactada primero,
+  antigüedad después ("🕐 21:30 · hace 2 min"); en cards angostas (app) va un solo
+  dato (el countdown contra la pactada YA es la esquina).
 
 ---
 ---

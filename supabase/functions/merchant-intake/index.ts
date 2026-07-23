@@ -22,6 +22,13 @@
 // v5 (23-jul): HORA PACTADA — acepta delivery.scheduled_for / body.scheduled_for (HH:MM)
 //              y lo persiste en orders.scheduled_for (la misma columna que usa 737 Online).
 // v6 (23-jul): list_origins devuelve vision_enabled (gate de sombra de la boca 1, mig 120).
+// v7 (23-jul): ACEPTACIÓN CON TIEMPO (mig 121) — réplica del flujo de Online:
+//   · credencial KEY = pedido PROPIO → nace 'confirmed' (nadie se acepta a sí mismo);
+//     credencial ALIAS = externo → nace 'pending' si intake_acceptance_mode='required'.
+//   · sender {phone} del que carga (obligatorio en required-vía-alias) → memoria de
+//     frecuente en intake_senders (espejo de la libreta) + listo para aviso WA futuro.
+//   · acción order_status (página de estados vivos del intake, polling 8s, RLS-safe).
+//   · acción sender_lookup (autocompleta al remitente frecuente, rate-limited).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -172,7 +179,10 @@ Deno.serve(async (req: Request) => {
 
   try {
     // ── 1) autenticar: api_key (hash) o alias de solo-carga (mig 116) ──
+    // v7: se trackea POR QUÉ credencial entró — KEY = el dueño del tenant (despacho/app)
+    // → pedido PROPIO; ALIAS = boca pública → externo. Distinción server-side honesta.
     let integration: Record<string, unknown> | null = null;
+    let authVia: "key" | "slug" | null = null;
     if (apiKey) {
       const apiKeyHash = await sha256Hex(apiKey);
       const { data: integ, error: integErr } = await supabase
@@ -184,7 +194,7 @@ Deno.serve(async (req: Request) => {
       if (integErr) {
         return json({ ok: false, error: "auth_lookup_failed", detail: integErr.message }, 500);
       }
-      if (integ && integ[0]) integration = integ[0];
+      if (integ && integ[0]) { integration = integ[0]; authVia = "key"; }
     }
     if (!integration && intakeSlug) {
       const { data: ali, error: aliErr } = await supabase
@@ -206,7 +216,7 @@ Deno.serve(async (req: Request) => {
         if (integ2Err) {
           return json({ ok: false, error: "auth_lookup_failed", detail: integ2Err.message }, 500);
         }
-        if (integ2 && integ2[0]) integration = integ2[0];
+        if (integ2 && integ2[0]) { integration = integ2[0]; authVia = "slug"; }
       }
     }
     if (!integration) {
@@ -222,7 +232,7 @@ Deno.serve(async (req: Request) => {
     if (String(body.action ?? "").trim() === "list_origins") {
       const { data: bc, error: bcErr } = await supabase
         .from("business_config")
-        .select("origins, origins_meta, intake_vision_enabled")
+        .select("origins, origins_meta, intake_vision_enabled, intake_acceptance_mode")
         .eq("id", businessId)
         .limit(1);
       if (bcErr) {
@@ -235,7 +245,51 @@ Deno.serve(async (req: Request) => {
       // v6 (boca 1 en sombra): el form muestra el botón del lector SOLO si el tenant
       // está habilitado (mig 120) — nunca un botón muerto para el resto.
       const visionEnabled = !!(bc && bc[0] && (bc[0] as Record<string, unknown>).intake_vision_enabled);
-      return json({ ok: true, origins, origins_meta: originsMeta, vision_enabled: visionEnabled });
+      // v7: el form necesita saber el modo (teléfono del remitente obligatorio en
+      // required-vía-alias) y por qué credencial entró.
+      const acceptanceMode = (bc && bc[0] && (bc[0] as Record<string, unknown>).intake_acceptance_mode) || "required";
+      return json({ ok: true, origins, origins_meta: originsMeta, vision_enabled: visionEnabled, acceptance_mode: acceptanceMode, auth_via: authVia });
+    }
+
+    // ── 2-ter) v7 · order_status: la página de estados vivos del intake (polling 8s).
+    // Scopeado por la credencial (RLS-safe): solo pedidos del MISMO tenant.
+    if (String(body.action ?? "").trim() === "order_status") {
+      const orderId = String(body.order_id ?? "").trim();
+      if (!orderId) return json({ ok: false, error: "order_id_required" }, 400);
+      const { data: ord } = await supabase
+        .from("orders")
+        .select("id, order_number, status, accepted_at, accepted_eta_minutes, rejected_reason, scheduled_for, delivering_at, delivered_at")
+        .eq("id", orderId)
+        .eq("business_id", businessId)
+        .limit(1);
+      if (!ord || !ord[0]) return json({ ok: false, error: "order_not_found" }, 404);
+      const o = ord[0] as Record<string, unknown>;
+      return json({
+        ok: true,
+        order_number: o.order_number, status: o.status,
+        accepted_at: o.accepted_at, accepted_eta_minutes: o.accepted_eta_minutes,
+        rejected_reason: o.rejected_reason, scheduled_for: o.scheduled_for,
+        delivering_at: o.delivering_at, delivered_at: o.delivered_at,
+      });
+    }
+
+    // ── 2-quater) v7 · sender_lookup: memoria de frecuente del REMITENTE (rate-limited).
+    if (String(body.action ?? "").trim() === "sender_lookup") {
+      const digits = String(body.phone ?? "").replace(/\D/g, "");
+      if (digits.length < 8) return json({ ok: false, error: "phone_too_short" }, 400);
+      const ip = req.headers.get("cf-connecting-ip") ||
+        (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+      if (!checkLookupRate(ip)) return json({ ok: false, error: "too_many_requests" }, 429);
+      const { data: snd } = await supabase
+        .from("intake_senders")
+        .select("name, address, origin_label")
+        .eq("business_id", businessId)
+        .like("phone_digits", `%${digits.slice(-8)}`)
+        .limit(1);
+      if (snd && snd[0]) {
+        return json({ ok: true, found: true, name: snd[0].name, address: snd[0].address, origin_label: snd[0].origin_label });
+      }
+      return json({ ok: true, found: false });
     }
 
     // ── 2-bis) lookup_customer (rediseño intake 22-jul, diseño aprobado por Nico) ──
@@ -410,6 +464,25 @@ Deno.serve(async (req: Request) => {
       : delivery.lng != null ? Number(delivery.lng)
       : null;
 
+    // ── v7 · ACEPTACIÓN CON TIEMPO (mig 121) ──
+    // Regla: KEY = pedido PROPIO (despacho/app del dueño) → 'confirmed' como siempre.
+    //        ALIAS = externo → 'pending' si el tenant tiene intake_acceptance_mode='required'.
+    const sender = (body.sender ?? {}) as Record<string, unknown>;
+    const senderPhone = String(sender.phone ?? body.sender_phone ?? "").replace(/\D/g, "");
+    let initialStatus = "confirmed";
+    if (authVia === "slug") {
+      const { data: modeRow } = await supabase.from("business_config")
+        .select("intake_acceptance_mode").eq("id", businessId).limit(1);
+      const mode = (modeRow && modeRow[0] && (modeRow[0] as Record<string, unknown>).intake_acceptance_mode) || "required";
+      if (mode === "required") {
+        // El teléfono del remitente es el canal de respuesta → obligatorio acá.
+        if (senderPhone.length < 8) {
+          return json({ ok: false, error: "sender_phone_required" }, 400);
+        }
+        initialStatus = "pending";
+      }
+    }
+
     // ── 5) INSERT en orders ──
     // REGLA 1: NO se escribe assigned_to (lo deriva el trigger cuando se asigne driver_id).
     //          driver_id queda NULL → el pedido entra al flujo de despacho de siempre.
@@ -421,7 +494,7 @@ Deno.serve(async (req: Request) => {
       business_id: businessId,
       external_order_id: externalOrderId,
       external_source: source,
-      status: "confirmed",
+      status: initialStatus, // v7: 'pending' (aceptación) o 'confirmed' (propio/direct)
       delivery_type: "delivery",
       delivery_address: custAddress,
       delivery_notes: notas,
@@ -525,6 +598,25 @@ Deno.serve(async (req: Request) => {
           { onConflict: "business_id,phone_digits" },
         );
       } catch (_e) { /* la libreta no frena el pedido */ }
+    }
+
+    // v7: MEMORIA DE FRECUENTE del remitente (espejo de la libreta). El nombre/dirección
+    // habituales = el origen que cargó. Fail-soft: el pedido ya está.
+    if (senderPhone.length >= 8) {
+      try {
+        await supabase.from("intake_senders").upsert(
+          {
+            business_id: businessId,
+            phone_digits: senderPhone,
+            name: originLabel || null,
+            address: pickupAddress,
+            origin_label: originLabel || null,
+            last_order_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "business_id,phone_digits" },
+        );
+      } catch (_e) { /* la memoria no frena el pedido */ }
     }
 
     return json({
