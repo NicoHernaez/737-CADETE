@@ -298,10 +298,21 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
 
 ### 7-ter. Agregados de la pasada de producto 23-jul (a spec, NO construir sin dale)
 
-- **REGLA DE ASIGNACIÓN (junto a ventanas-de-turno):** el dropdown de asignar muestra SOLO
+- **REGLA DE ASIGNACIÓN (junto a ventanas-de-turno):** la asignación muestra SOLO
   el roster de HOY del tenant — no todo el equipo, no "los online" (online ≠ trabaja con
   ESTE grupo hoy: puede estar laburando para otro). Mientras no exista roster (7Tres7 hoy):
   todos los activos, como ahora.
+- **ASIGNAR POR CHIPS — CONSTRUIDO en el despacho (23-jul cierre, despacho v25; réplica
+  del patrón de los botones de minutos):** el dropdown murió — chips [🟢 Manuel]
+  [⚪ Fernando]: un toque = asignado. Online primero (verde), offline después (gris
+  atenuado, asignable igual — a veces asignás al que está por conectarse). El asignado
+  queda "✓ Nombre"; tocar OTRO chip reasigna (mismo flujo, el audit de
+  order_driver_changes registra igual); tocar el propio ✓ desasigna. DESBORDE: hasta 6
+  chips enteros; con más, 5 + "+N más" que despliega inline (equipo chico = cero
+  despliegues). **Cuando el roster del día exista, los chips muestran SOLO el roster —
+  los chips son la UI natural de esa regla (lista corta por diseño); el dropdown muere
+  definitivamente ahí.** Solo despacho: la asignación de Caja/panel 7Tres7 es dialecto
+  de esa superficie y no se toca.
 - **ACEPTACIÓN CON TIEMPO — CONSTRUIDA Y VIVA (23-jul, dale de Nico; réplica del flujo
   de confirmación de 737 Online, MISMO vocabulario de estados):** pedido externo vía
   ALIAS público nace `pending` → card destacada ARRIBA (despacho v19 pulsante si pasa

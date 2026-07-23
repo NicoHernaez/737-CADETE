@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-wa-2026-07-23-v24">
+<meta name="build-id" content="despacho-chips-2026-07-23-v25">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -67,6 +67,12 @@ try {
   @keyframes pendPulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.15); } }
   .acceptBtn { flex:1; padding:8px 2px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:13px; cursor:pointer; }
   .acceptBtn.otro { border-color:#2b2b36; background:#0f0f16; color:#9ca3af; font-weight:600; }
+  /* Asignar por CHIPS (mini-obra 23-jul, patrón de los botones de minutos): un toque = asignado. */
+  .chip { padding:7px 12px; border-radius:999px; border:1px solid #2b2b36; background:#0f0f16; color:#9ca3af; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .chip.on { border-color:rgba(22,163,74,.55); color:#d1d5db; }
+  .chip.off { opacity:.55; }
+  .chip.sel { border-color:#16a34a; background:rgba(22,163,74,.18); color:#86efac; font-weight:800; }
+  .chipMore { padding:7px 12px; border-radius:999px; border:1px dashed #3f3f46; background:transparent; color:#9ca3af; font-size:12.5px; cursor:pointer; }
 </style>
 </head>
 <body class="min-h-screen">
@@ -638,11 +644,8 @@ async function loadOrders() {
   for (var rj = 0; rj < rejBtns.length; rj++) {
     (function (b) { b.onclick = function (ev) { ev.stopPropagation(); rejectOrder(b.getAttribute('data-rej')); }; })(rejBtns[rj]);
   }
-  // Wire de los dropdowns de asignación.
-  var sels = box.querySelectorAll('.assignSel');
-  for (var i = 0; i < sels.length; i++) {
-    (function (sel) { sel.onchange = function () { assignCadete(sel.getAttribute('data-order'), sel.value); }; })(sels[i]);
-  }
+  // Wire de los chips de asignación (mini-obra 23-jul — el dropdown murió).
+  wireChips(box);
   // Obra 22-jul: expandir/colapsar — un pedido abierto a la vez.
   var heads = box.querySelectorAll('.oHead');
   for (var h = 0; h < heads.length; h++) {
@@ -660,8 +663,8 @@ async function loadOrders() {
 }
 
 // Obra 22-jul (cajón A): card COLAPSADA — la dirección es el título, la hora al lado,
-// el select de asignación queda SIEMPRE visible (pedido de Nico). El resto (retiro,
-// cliente, items, monto) se expande al tocar el encabezado. Un abierto a la vez.
+// la asignación queda SIEMPRE visible (pedido de Nico; desde el 23-jul son CHIPS, no
+// select). El resto (retiro, cliente, items, monto) se expande al tocar el encabezado.
 var expandedOrderId = null;
 // Timer humano desde created_at (pieza 3): "hace 25 min" / "hace 1 h 10".
 function elapsedLabel(iso) {
@@ -766,13 +769,68 @@ async function rejectOrder(orderId) {
     await loadOrders();
   } catch (e) { console.error('[reject]', e); toast('No se pudo rechazar. Reintentá.', 'err'); }
 }
+// ── ASIGNAR POR CHIPS (mini-obra 23-jul, patrón de los botones de minutos) ──
+// Un toque = asignado. Online primero (🟢), offline después (⚪ atenuado pero asignable —
+// a veces asignás al que está por conectarse). El asignado queda "✓ Nombre"; tocar otro
+// chip REASIGNA (mismo flujo de siempre — el audit de order_driver_changes registra igual);
+// tocar el propio ✓ desasigna (reemplaza el "—" del dropdown muerto).
+// DESBORDE: hasta 6 chips enteros; con más, 5 (online primero) + "+N más" que despliega
+// inline. Cuando exista el roster del día, los chips muestran SOLO el roster (spec §7-ter).
+var _chipsExpanded = {}; // orderId → true (desborde desplegado; se limpia al re-render)
+function chipsAsignacion(o) {
+  if (!CADETES.length) return '<div class="text-[11px] text-gray-500">Sumá cadetes en 👥 Equipo para asignar.</div>';
+  var sorted = CADETES.slice().sort(function (a, b) {
+    var ao = a.driver_status === 'online' ? 0 : 1, bo = b.driver_status === 'online' ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  var visibles = sorted, extra = 0;
+  if (!_chipsExpanded[o.id] && sorted.length > 6) { visibles = sorted.slice(0, 5); extra = sorted.length - 5; }
+  var html = visibles.map(function (c) {
+    var on = c.driver_status === 'online';
+    var sel = o.driver_id === c.id;
+    var name = String(c.name || '').replace(/</g, '&lt;');
+    return '<button class="chip ' + (sel ? 'sel' : (on ? 'on' : 'off')) + '" data-chip-order="' + o.id +
+      '" data-chip-driver="' + c.id + '">' + (sel ? '✓ ' : (on ? '🟢 ' : '⚪ ')) + name + '</button>';
+  }).join('');
+  if (extra) html += '<button class="chipMore" data-chip-more="' + o.id + '">+' + extra + ' más</button>';
+  return '<div class="chipRow flex flex-wrap gap-1.5" data-chip-row="' + o.id + '">' + html + '</div>';
+}
+function wireChips(root) {
+  var chips = root.querySelectorAll('[data-chip-driver]');
+  for (var i = 0; i < chips.length; i++) {
+    (function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var oid = b.getAttribute('data-chip-order');
+        var did = b.getAttribute('data-chip-driver');
+        var o = ORDERS_BY_ID[oid];
+        // tocar el chip ya asignado = desasignar (capacidad del "—" del viejo dropdown)
+        assignCadete(oid, (o && o.driver_id === did) ? '' : did);
+      };
+    })(chips[i]);
+  }
+  var mores = root.querySelectorAll('[data-chip-more]');
+  for (var m = 0; m < mores.length; m++) {
+    (function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var oid = b.getAttribute('data-chip-more');
+        _chipsExpanded[oid] = true;
+        // despliegue INLINE sin refetch: se regenera solo la fila de chips de esta card
+        var row = document.querySelector('[data-chip-row="' + oid + '"]');
+        var o = ORDERS_BY_ID[oid];
+        if (row && o) {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = chipsAsignacion(o);
+          row.parentNode.replaceChild(tmp.firstChild, row);
+          wireChips(document);
+        }
+      };
+    })(mores[m]);
+  }
+}
 function renderOrder(o, sec) {
-  var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
-    CADETES.map(function (c) {
-      var sel = (o.driver_id === c.id) ? ' selected' : '';
-      return '<option value="' + c.id + '"' + sel + '>' + (c.name || c.id) + '</option>';
-    })
-  ).join('');
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
   var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   var isOpen = expandedOrderId === o.id;
@@ -826,8 +884,7 @@ function renderOrder(o, sec) {
         '<span class="oChev">▼</span>' +
       '</div>' +
       pendRow +
-      (sec === 'entregado' || sec === 'pendiente' ? '' :
-      '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>') +
+      (sec === 'entregado' || sec === 'pendiente' ? '' : chipsAsignacion(o)) +
       '<div class="oDetail space-y-2">' +
         '<div class="flex items-center justify-between gap-2">' +
           '<div class="text-sm font-semibold">#' + (o.order_number || '—') +
