@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-wa-2026-07-23-v21">
+<meta name="build-id" content="despacho-wa-2026-07-23-v22">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -703,7 +703,10 @@ function pendAlerta(o) {
 function waAvisoRemitente(o, msg) {
   var digits = String((o && o.sender_phone_digits) || '').replace(/\D/g, '');
   if (digits.length < 8) return;
-  try { window.open('https://wa.me/549' + digits.slice(-10) + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
+  // Nombre de ventana FIJO (no '_blank'): en desktop todas las aceptaciones/rechazos
+  // REUSAN la misma pestaña de WhatsApp Web (solo cambia de chat) — de N pestañas
+  // muertas a 1 viva. En móvil no cambia nada: el SO intercepta wa.me → app nativa.
+  try { window.open('https://wa.me/549' + digits.slice(-10) + '?text=' + encodeURIComponent(msg), 'cadeteok-wa'); } catch (e) {}
 }
 // OJO wa.me: el redirect de WhatsApp MANGLEA los emojis con presentación emoji (✅, 🛵 →
 // "�"); los dingbats de TEXTO (✓ ✕ — ·) sobreviven. Mensajes wa.me = solo esos.
