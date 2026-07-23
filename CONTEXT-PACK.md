@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v143 (sw.js + meta build-id — 23 jul 2026, PUERTA ÚNICA `/entrar` + guard en `<head>`). Otras superficies: entrar-v1 · despacho-puerta-v8 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v146 (sw.js + meta build-id — 23 jul 2026, ACEPTACIÓN CON TIEMPO). Otras superficies: entrar-v1 · despacho-acept-v19 · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,41 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 23 jul 2026 (cierre) — ✅ ACEPTACIÓN CON TIEMPO (réplica de la confirmación de Online; mig 121, merchant-intake v7, intake-form v11, despacho v19, app v146)
+
+- **Flujo (dale de Nico con 3 agregados):** pedido externo vía ALIAS público nace
+  `pending` → card destacada ARRIBA (despacho: ámbar pulsante si pasa
+  `acceptance_alert_minutes`=10 — alerta visual, JAMÁS auto-rechazo · app: gated fuera
+  de 7Tres7) → aceptar con **[5'][15'][30'][45'][otro]** → `confirmed` +
+  `accepted_eta_minutes` (chip ✓15' en la card) → **el que cargó VE estados vivos en la
+  misma página del intake** (polling 8s, corte 40 min): enviado → "Aceptado — lo buscan
+  en X min" → en camino → "Entregado 🎉". Rechazar → `cancelled` + `rejected_reason`
+  visible ("No pudieron tomarlo · motivo"). App acepta = auto-asigna (`driver_id`=yo);
+  despacho acepta = solo acepta.
+- **Regla server-side (sin flags spoofeables):** credencial API KEY = pedido PROPIO →
+  nace `confirmed` (nadie se acepta a sí mismo); alias público → `pending` solo si el
+  tenant es `intake_acceptance_mode='required'` (default SaaS). **7Tres7 = 'direct': ni
+  un pixel cambió** (verificado en DB + cero pending).
+- **Teléfono WhatsApp del REMITENTE (agregado 2):** input propio en el form, 4º lugar de
+  la normalización sin-0-sin-15 (`0299915777666`→`2999777666` verificado), OBLIGATORIO
+  en required-vía-alias (400 `sender_phone_required` server-side), memoria de frecuente
+  en tabla nueva **`intake_senders`** (espejo de intake_recipients; RLS cerrada, solo
+  edge) → segunda carga: "✓ ¡De vuelta, Kiosco ZZTEST!" + origen preseleccionado. Queda
+  LISTO como destino del aviso por WhatsApp (obra corta futura, NO construida).
+- **Mig 121:** `business_config.intake_acceptance_mode` ('required' default / 7Tres7
+  'direct') + `acceptance_alert_minutes` (10) + `orders.accepted_eta_minutes` +
+  `orders.rejected_reason` + tabla `intake_senders`. Edge v7: acciones `order_status`
+  (polling scoped por tenant) y `sender_lookup` (rate-limited). Despacho v19 ganó
+  polling 30s (antes no tenía auto-refresh).
+- **E2E completo en prod (tenant Grupo Pico + alias temporal, residuo cero):** carga con
+  teléfono nuevo → obligatorio+normalizado → pending → card en despacho → acepta 5' →
+  página muestra "en 5 min" → delivering → entregado 🎉 · segunda carga autocompleta
+  remitente · rechazo con motivo visible · POST con api_key nace `confirmed` · 7Tres7
+  intacto. Capturas `screenshots/acept-*`. Curl externo: form v11 · despacho v19 · app
+  v146 · sw v146.
+- **Hermanas anotadas (NO construidas):** aviso WhatsApp al remitente · pase de mano con
+  aceptación (spec §7-bis).
 
 ### Jornada 23 jul 2026 (noche) — 🕐 RELOJ vivo + 🤖 guard del motor + 📖 BOCA 1 en sombra
 

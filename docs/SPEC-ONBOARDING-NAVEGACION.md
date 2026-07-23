@@ -302,12 +302,24 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
   el roster de HOY del tenant — no todo el equipo, no "los online" (online ≠ trabaja con
   ESTE grupo hoy: puede estar laburando para otro). Mientras no exista roster (7Tres7 hoy):
   todos los activos, como ahora.
-- **ACEPTACIÓN CON TIEMPO (concepto — sesión de diseño post-birra):** pedido por link →
-  "pendiente" → el cadete ACEPTA con ETA ("lo busco en 15") → el que cargó VE la
-  confirmación. Misma familia que pase-de-mano-con-aceptación. **La HORA PACTADA del
-  pedido (reloj del intake) es su input natural: "lo busco 15 antes de las 21:30".**
-  Preguntas abiertas: ¿timeout sin aceptar? · ¿canal del aviso al que cargó? · ¿modo
-  directo (sin aceptación) como opción del tenant?
+- **ACEPTACIÓN CON TIEMPO — CONSTRUIDA Y VIVA (23-jul, dale de Nico; réplica del flujo
+  de confirmación de 737 Online, MISMO vocabulario de estados):** pedido externo vía
+  ALIAS público nace `pending` → card destacada ARRIBA (despacho v19 pulsante si pasa
+  `acceptance_alert_minutes`=10 · app v146 gated fuera de 7Tres7) → aceptar con
+  [5'][15'][30'][45'][otro] → `confirmed` + `accepted_eta_minutes` (app: aceptar
+  auto-asigna `driver_id`=yo; despacho: solo acepta) → el que cargó VE estados vivos en
+  la página del intake (polling 8s, corte 40 min): enviado → "Aceptado — lo buscan en X
+  min" → en camino → entregado. Rechazar → `cancelled` + `rejected_reason` visible con
+  el motivo. **Regla server-side sin flags spoofeables:** credencial API KEY = pedido
+  PROPIO → nace `confirmed`; alias público → `pending` si el tenant es
+  `intake_acceptance_mode='required'` (default SaaS). **7Tres7 = 'direct': ni un pixel
+  cambió.** Timeout = ALERTA visual, jamás auto-rechazo. **Teléfono WhatsApp del
+  REMITENTE:** 4º lugar sin-0-sin-15, obligatorio en required-vía-alias, memoria de
+  frecuente en `intake_senders` ("¡De vuelta, X!" + origen preseleccionado) — queda
+  listo como destino del AVISO POR WHATSAPP (obra corta futura, NO construida).
+  Mig 121 · merchant-intake v7 · intake-form v11 · despacho v19 (polling 30s) · app
+  v146. E2E completo 23-jul con residuo cero. Resta hermana: pase de mano con
+  aceptación (§7-bis, aparte).
 - **BOCA 1 (agente lector de foto/texto) — CONSTRUIDA Y VIVA EN SOMBRA (23-jul noche,
   dale de Nico):** edge `intake-vision` v2 deployado (claude-opus-4-8, structured output,
   contexto por tenant desde business_config, cap $10/mes en vespa_api_usage, la imagen NO
