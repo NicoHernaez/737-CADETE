@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOCKUP · Hora pactada (reloj del intake + cards)</title>
+<style>
+  body { background:#0a0a0f; color:#e5e7eb; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; max-width:420px; margin:0 auto; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; padding:14px; margin-bottom:14px; }
+  .lbl { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.08em; margin:18px 0 8px; font-weight:700; }
+  .chip2 { border:1px solid #2b2b36; background:#0f0f16; color:#cbd5e1; border-radius:999px; padding:8px 14px; font-size:13px; font-weight:600; display:inline-block; }
+  .chip2.on { border-color:#dc2626; background:rgba(220,38,38,.12); color:#fecaca; }
+  input[type=time] { background:#0f0f16; border:1px solid #dc2626; color:#e5e7eb; border-radius:10px; padding:10px 12px; font-size:16px; width:130px; }
+  .ocard { background:#15151d; border:1px solid #26262f; border-radius:10px; padding:12px; margin-bottom:8px; }
+  .desde { font-size:11px; color:#9ca3af; } .desde b { color:#10b981; }
+  .hasta { font-size:14px; font-weight:700; } .hasta b { font-size:11px; color:#f87171; }
+  .sched { color:#fbbf24; font-size:12px; font-weight:700; white-space:nowrap; }
+  .meta { color:#6b7280; font-size:11px; white-space:nowrap; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .sel { width:100%; background:#0f0f16; border:1px solid #2b2b36; color:#9ca3af; border-radius:8px; padding:8px; font-size:13px; margin-top:8px; }
+  .sec { font-size:12px; font-weight:800; margin:10px 0 6px; }
+  .note { font-size:11px; color:#9ca3af; background:#0f0f16; border:1px dashed #2b2b36; border-radius:10px; padding:10px; line-height:1.5; }
+  h1 { font-size:16px; } h2 { font-size:13px; color:#fbbf24; }
+</style>
+</head>
+<body>
+<h1>MOCKUP · Hora pactada — dale de Nico ANTES de construir</h1>
+
+<div class="lbl">1 · El reloj vive EN EL BLOQUE DE RETIRO (corrección de Nico: sin selector "¿Para cuándo?")</div>
+<div class="card">
+  <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px">
+    <span style="width:16px; height:16px; border-radius:50%; background:#22c55e; border:2px solid #fff; display:inline-block"></span>
+    <span style="font-weight:700; font-size:14px">Dónde se retira</span>
+  </div>
+  <div style="background:#0f0f16; border:1px solid #2b2b36; border-radius:10px; padding:10px 12px; font-size:13px; color:#cbd5e1; margin-bottom:10px">Lo de Coco - Calle 9 nro 840 <span style="color:#6b7280">(origen guardado)</span></div>
+  <div class="row" style="align-items:flex-start">
+    <input type="time" value="21:30" style="width:110px">
+    <div style="font-size:11px; color:#9ca3af; padding-top:4px; line-height:1.4">🕐 ¿Algún horario especial?<br><span style="color:#6b7280">Vacío = lo antes posible · desde 45 min en adelante</span></div>
+  </div>
+  <div style="font-size:11px; color:#f87171; margin-top:8px; background:rgba(220,38,38,.08); border:1px solid rgba(220,38,38,.3); border-radius:8px; padding:6px 10px">Si ponés un horario acortado rechaza: "Necesitamos al menos 45 min — elegí 19:50 o más tarde (o dejalo vacío y va lo antes posible)". Misma validación probada de Online (hora +45 min, pasada de medianoche cuenta como hoy a la noche).</div>
+</div>
+
+<div class="lbl">2 · Card del DESPACHO (colapsada) — la hora EN AMARILLO al lado de la dirección</div>
+<div class="sec" style="color:#f87171">🔴 2 sin asignar</div>
+<div class="ocard">
+  <div class="row">
+    <div style="flex:1; min-width:0">
+      <div class="desde"><b>DESDE:</b> Lo de Coco - Calle 9 nro 840</div>
+      <div class="hasta"><b>HASTA:</b> Calle 20 nro 1550</div>
+    </div>
+    <span class="meta">19:05</span><span style="color:#6b7280; font-size:11px">▼</span>
+  </div>
+  <select class="sel"><option>— asignar cadete —</option></select>
+</div>
+<div class="ocard">
+  <div class="row">
+    <div style="flex:1; min-width:0">
+      <div class="desde"><b>DESDE:</b> Farmacia Norte - Calle 17 nro 12</div>
+      <div class="hasta"><b>HASTA:</b> Av. San Martin 233</div>
+    </div>
+    <span class="sched">🕐 21:30</span><span style="color:#6b7280; font-size:11px">▼</span>
+  </div>
+  <select class="sel"><option>— asignar cadete —</option></select>
+</div>
+<div class="note">
+  El "para ya" muestra su hora de carga en gris (como hoy). El programado muestra <b style="color:#fbbf24">🕐 21:30</b> en amarillo — nada de "YA" redundante en los inmediatos. <b>Regla del vistazo (ya en spec §7-ter):</b> ¿a dónde? y ¿para cuándo? se contestan SIN expandir.
+</div>
+
+<div class="lbl">3 · Card de la APP DEL CADETE (Envíos colapsado) — mismo patrón</div>
+<div class="ocard">
+  <div class="row">
+    <div style="flex:1; min-width:0">
+      <div class="hasta">Av. San Martin 233</div>
+      <div class="desde">Farmacia Norte · $3.000 · 💵</div>
+    </div>
+    <span class="sched">🕐 21:30</span><span style="color:#6b7280; font-size:11px">▼</span>
+  </div>
+</div>
+
+<div class="lbl">4 · Orden y timer (comportamiento, para el dale)</div>
+<div class="note">
+  <b>ORDEN:</b> dentro de cada sección de urgencia, los programados se ordenan por su hora pactada y NO compiten con los "para ya": un programado lejano vive abajo y va subiendo solo a medida que se acerca su hora (hora efectiva = pactada − 45 min de margen).<br><br>
+  <b>TIMER:</b> en programados el contador corre contra la hora pactada: "faltan 25 min" (amarillo) / "para las 21:30" si falta mucho / "¡pasada 10 min!" (rojo) si se pasó. Un pedido cargado 18:00 para las 21:30 NUNCA parece demorado a las 19:00.<br><br>
+  <b>DATO:</b> se reusa <code>orders.scheduled_for</code> (TEXT "HH:MM") — la columna que Online ya usa; todo el ecosistema la entiende (Caja/print ya la muestran).
+</div>
+</body>
+</html>

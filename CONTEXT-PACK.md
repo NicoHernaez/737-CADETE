@@ -223,6 +223,45 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 23 jul 2026 (tarde) — 🧹 PASADA DE PRODUCTO DEL DESPACHO (8 piezas, despacho v9→v16 + intake-form v6, conventional commits por pieza)
+
+**El paquete completo de la pasada de Nico (incluye los 3 pulidos viejos). Todo con curl
+externo + capturas + E2E prod con ZZTEST en Grupo Pico (3 pedidos en 3 estados, 0
+print_jobs, residuo cero). Spec §8-bis y §7-ter nuevas.**
+
+1. **FRONTERA DE PRODUCTO (spec §8-bis):** el despacho lista SOLO `delivery_type='delivery'`
+   — salón/mostrador/pickup nunca, en ningún tenant (el intake siempre crea delivery).
+2. **"Intake no configurado" MURIÓ:** con key → botón compacto "➕ Cargar pedido"; sin key →
+   nada (y el vacío de Pedidos no promete botones que no están).
+3. **ORDEN POR URGENCIA:** 🔴 sin asignar ARRIBA con contador · 🛵 en curso (cadete + timer
+   "hace X min") · ✅ entregados al final con badge, SIN dropdown.
+4. **ENCABEZADO = DIRECCIONES (decisión Nico):** DESDE:/HASTA: si el origen varía (grupos,
+   cadetes solos) · solo HASTA: en origen fijo (restaurantes). Sin "DESDE: —" si no hay
+   origen. Número + nombre del cliente (join `customers(name)`) al expandir. `TENANT_META`
+   (operator_type + centro de zonas) se carga en enterApp.
+5. **EQUIPO:** online arriba con 🟢, offline abajo atenuados. Roster sigue preparado sin construir.
+6. **POZO:** tabs ☀️ Mediodía / 🌙 Noche / 📅 Todo (espejo de Mi Turno).
+7. **FLOTA:** sin GPS fresco el mapa centra en la ciudad del tenant (centro de sus zonas —
+   verificado E2E: GP → -35.6566,-63.7568; nunca el planisferio) · GPS viejo = gris +
+   "hace X hs" · horas en 24h.
+8. **Botón foto del intake SINCERADO a "Pronto":** verificado que NO existe edge
+   `intake-vision` (boca 1 sin construir) — el botón vivo hacía sacar la foto y fallar.
+   Mismo tratamiento que el chip QR; flujo handlePhoto dormido. (intake-form v6)
+- **A SPEC (§7-ter, no construir):** regla de asignación = SOLO roster de hoy (online ≠
+  trabaja con este grupo) · aceptación con tiempo (concepto post-birra; hora pactada =
+  su input natural) · boca 1 en dos superficies · **REGLA DEL VISTAZO** (el colapsado
+  contesta ¿a dónde? ¿para cuándo?; nunca expandir para saber la hora).
+- **✅ Monitor mig 117 CONFIRMADO** (corrida madrugada 23): turn_start 18:00 ART del 22 (ya
+  no cae en futuro), 95 hist/42 orders/39 delivered, ~10 auto-entregas de Manuel 21-22:30
+  ART. Observación: pedido `8979923e` flapeó 4× delivered en 5 min (alguien des-entregaba,
+  el motor recerraba) — puntual, no falla.
+- **⏳ HORA PACTADA (reloj) — MOCKUP v2 esperando dale de Nico** (`docs/mockup-hora-pactada.html`
+  + captura): reloj DENTRO del bloque de retiro (cuadrito + zócalo "¿Algún horario
+  especial?", vacío = lo antes posible, validación ≥ ahora+45min — patrón Online) · en cards
+  = "🕐 21:30" AMARILLO en el colapsado junto a la dirección (ambas superficies) · orden por
+  hora efectiva (pactada − 45) · timer contra la pactada · REUSA `orders.scheduled_for`
+  (TEXT HH:MM de Online). NO construido — espera el dale.
+
 ### Jornada 23 jul 2026 — 🚪 PUERTA ÚNICA `/entrar` (corrección estructural de Nico; v142, entrar-v1, despacho-v7, onboard-v11, mig 118)
 
 **Freno a la fragmentación de logins: anoche el propio Nico cayó en la puerta equivocada al
