@@ -19,6 +19,8 @@
 // Errores blandos (validación/auth) → { ok:false, error } con 4xx, nunca un 500 opaco ni un throw.
 //
 // verify_jwt: false (la auth es la api_key del adaptador, no un JWT de Supabase). CORS abierto.
+// v5 (23-jul): HORA PACTADA — acepta delivery.scheduled_for / body.scheduled_for (HH:MM)
+//              y lo persiste en orders.scheduled_for (la misma columna que usa 737 Online).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -386,6 +388,16 @@ Deno.serve(async (req: Request) => {
       : 0;
     const notas = String(body.notas ?? body.notes ?? body.delivery_notes ?? delivery.notes ?? delivery.nota ?? "").trim() || null;
 
+    // HORA PACTADA (reloj 23-jul): HH:MM texto → orders.scheduled_for (la MISMA columna
+    // que usa 737 Online; todo el ecosistema la entiende). El form ya valida el margen
+    // de 45 min; acá solo se sanea el formato (defensa liviana, no re-validamos contra
+    // el reloj del server para no rebotar por skew).
+    const schedRaw = String(body.scheduled_for ?? delivery.scheduled_for ?? "").trim();
+    const schedM = /^(\d{1,2}):(\d{2})$/.exec(schedRaw);
+    const scheduledFor = schedM && Number(schedM[1]) <= 23 && Number(schedM[2]) <= 59
+      ? `${String(Number(schedM[1])).padStart(2, "0")}:${schedM[2]}`
+      : null;
+
     // coords opcionales; si no vienen, el trigger de INSERT existente encola el geocode async.
     const deliveryLat = body.delivery_lat != null ? Number(body.delivery_lat)
       : delivery.lat != null ? Number(delivery.lat)
@@ -421,6 +433,7 @@ Deno.serve(async (req: Request) => {
     };
     if (Number.isFinite(deliveryLat as number)) insertRow.delivery_lat = deliveryLat;
     if (Number.isFinite(deliveryLng as number)) insertRow.delivery_lng = deliveryLng;
+    if (scheduledFor) insertRow.scheduled_for = scheduledFor;
 
     const { data: inserted, error: insErr } = await supabase
       .from("orders")

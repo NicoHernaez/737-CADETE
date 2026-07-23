@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v16">
+<meta name="build-id" content="despacho-reloj-2026-07-23-v17">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -543,7 +543,7 @@ function cadeteName(id) {
 async function loadOrders() {
   var day = artDay();
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -571,6 +571,20 @@ async function loadOrders() {
     else if (!o.driver_id) sinAsignar.push(o);
     else enCurso.push(o);
   });
+  // HORA PACTADA (reloj 23-jul): los programados NO compiten con los "para ya" — viven al
+  // fondo de su sección ordenados por hora, y SUBEN al grupo inmediato cuando llega su hora
+  // efectiva (pactada − 45 min). Los inmediatos conservan su orden de llegada.
+  function sortUrgency(arr) {
+    var immediate = [], future = [];
+    arr.forEach(function (o) {
+      var sd = schedDate(o.scheduled_for);
+      if (sd && sd.getTime() - SCHED_LEAD_MS > Date.now()) future.push(o); else immediate.push(o);
+    });
+    future.sort(function (a, b) { return schedDate(a.scheduled_for) - schedDate(b.scheduled_for); });
+    return immediate.concat(future);
+  }
+  sinAsignar = sortUrgency(sinAsignar);
+  enCurso = sortUrgency(enCurso);
   function secHead(icon, label, n, cls) {
     return '<div class="flex items-center gap-2 pt-1"><span class="text-xs font-bold ' + cls + '">' + icon + ' ' +
       n + ' ' + label + '</span></div>';
@@ -615,6 +629,27 @@ function elapsedLabel(iso) {
   if (min < 60) return 'hace ' + min + ' min';
   return 'hace ' + Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
 }
+// ── HORA PACTADA (reloj 23-jul) ──────────────────────────────────────────────
+var SCHED_LEAD_MS = 45 * 60000;
+// "HH:MM" → Date de hoy (si quedó >6h en el pasado = pedido de madrugada → mañana; truco Online).
+function schedDate(hhmm) {
+  if (!hhmm) return null;
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm).trim());
+  if (!m) return null;
+  var d = new Date(); d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  if (d.getTime() < Date.now() - 6 * 3600 * 1000) d.setDate(d.getDate() + 1);
+  return d;
+}
+// Timer CONTRA la pactada (regla de Nico: un pedido cargado 18:00 para las 21:30 no parece
+// demorado a las 19): lejos = "🕐 21:30" amarillo · cerca = "faltan Xm" · pasada = "+Xm" rojo.
+function schedLabel(hhmm) {
+  var sd = schedDate(hhmm);
+  if (!sd) return null;
+  var diff = sd.getTime() - Date.now();
+  if (diff > SCHED_LEAD_MS) return { txt: '🕐 ' + hhmm, cls: 'text-amber-300' };
+  if (diff > 0) return { txt: '🕐 faltan ' + Math.ceil(diff / 60000) + 'm', cls: 'text-amber-300' };
+  return { txt: '🕐 +' + Math.floor(-diff / 60000) + 'm', cls: 'text-red-400' };
+}
 function renderOrder(o, sec) {
   var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
     CADETES.map(function (c) {
@@ -626,11 +661,17 @@ function renderOrder(o, sec) {
   var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   var isOpen = expandedOrderId === o.id;
   // Meta del colapsado por sección (pieza 3): en curso = cadete + timer · entregado = ✓ + hora.
+  // HORA PACTADA (regla del vistazo): programado activo → "🕐 21:30" AMARILLO en la card
+  // cerrada (los "para ya" no muestran nada extra); el timer corre contra la pactada.
+  var sch = sec !== 'entregado' ? schedLabel(o.scheduled_for) : null;
   var rightMeta = sec === 'en_curso'
-    ? '<span class="text-[11px] text-amber-300 whitespace-nowrap">' + (cadeteName(o.driver_id) || '—') + ' · ' + elapsedLabel(o.created_at) + '</span>'
+    ? '<span class="text-[11px] text-amber-300 whitespace-nowrap">' + (cadeteName(o.driver_id) || '—') + ' · ' +
+        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span>' : elapsedLabel(o.created_at)) + '</span>'
     : sec === 'entregado'
       ? '<span class="badge b-delivered">✓</span><span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>'
-      : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>';
+      : (sch
+        ? '<span class="text-xs font-bold whitespace-nowrap ' + sch.cls + '">' + sch.txt + '</span>'
+        : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>');
   // Pieza 4 (decisión de Nico): el encabezado son DIRECCIONES, no números de pedido.
   // Origen variable (grupos / cadetes solos) → DESDE: y HASTA: · origen fijo (restaurantes)
   // → solo HASTA: (repetir el propio local es ruido). Número + nombre al expandir.
@@ -659,6 +700,7 @@ function renderOrder(o, sec) {
           '</div>' + statusBadge(o.status) +
         '</div>' +
         ((o.customers && o.customers.name) ? '<div class="text-xs text-gray-300">👤 ' + String(o.customers.name).replace(/</g, '&lt;') + '</div>' : '') +
+        (o.scheduled_for ? '<div class="text-xs font-bold text-amber-300">🕐 Para las ' + String(o.scheduled_for).replace(/</g, '&lt;') + '</div>' : '') +
         (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
         (o.delivery_notes ? '<div class="text-xs text-gray-300">📝 ' + String(o.delivery_notes).replace(/</g, '&lt;') + '</div>' : '') +
         (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +

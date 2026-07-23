@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-2026-07-23-v6">
+<meta name="build-id" content="intake-form-reloj-2026-07-23-v7">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -111,6 +111,14 @@
         <p class="text-[11px] text-gray-500" style="margin:0">Si lo cargás, el cadete puede llamar al llegar a buscar el pedido. Queda guardado con el origen — la próxima vez no se pide.</p>
       </div>
       <div id="oResult" class="hidden text-xs"></div>
+      <!-- HORA PACTADA (reloj, dale de Nico 23-jul): cuadrito + zócalo EN el bloque de retiro.
+           Sin selector: vacío = lo antes posible. Validación patrón Online (UI-04b) con
+           mínimo AHORA + 45 min; pasada de medianoche cuenta como esta noche. -->
+      <div class="flex items-start gap-2 pt-1">
+        <input id="schedTime" type="time" class="px-2 py-2 rounded-lg text-sm" style="width:110px" onchange="schedFeedback()">
+        <p class="text-[11px] text-gray-500" style="margin:2px 0 0; line-height:1.4">🕐 ¿Algún horario especial?<br><span class="text-gray-600">Vacío = lo antes posible · desde 45 min en adelante</span></p>
+      </div>
+      <p id="schedErr" class="text-xs text-red-400 hidden" style="margin:0"></p>
       <div class="flex justify-end"><button type="button" class="cmtBtn" data-cmt="oNote">+ comentario</button></div>
       <textarea id="oNote" rows="2" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Comentario del retiro (ej. retirar en mostrador, preguntar por Ana)"></textarea>
     </section>
@@ -471,12 +479,46 @@ function doLookup(digits) {
 }
 function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 
+// ── Hora pactada (reloj 23-jul) — validación patrón Online UI-04b, mínimo 45 min ──
+var SCHED_LEAD_MIN = 45;
+function validateSched(hhmm) {
+  if (!hhmm) return { ok: true };
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm).trim());
+  if (!m) return { ok: true }; // type=time ya valida formato
+  var now = new Date();
+  var cand = new Date(now); cand.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  // >6h en el pasado = pedido para después de medianoche (23:50 pide 00:30) → mañana.
+  if (cand.getTime() < now.getTime() - 6 * 3600 * 1000) cand.setDate(cand.getDate() + 1);
+  var minAt = new Date(now.getTime() + SCHED_LEAD_MIN * 60000);
+  if (cand < minAt) {
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    return { ok: false, minLabel: pad(minAt.getHours()) + ':' + pad(minAt.getMinutes()) };
+  }
+  return { ok: true };
+}
+function schedFeedback() {
+  var errEl = document.getElementById('schedErr');
+  var v = validateSched(document.getElementById('schedTime').value);
+  if (v.ok) { errEl.classList.add('hidden'); errEl.textContent = ''; return; }
+  errEl.textContent = 'Necesitamos al menos ' + SCHED_LEAD_MIN + ' min — elegí ' + v.minLabel + ' o más tarde (o dejalo vacío y va lo antes posible).';
+  errEl.classList.remove('hidden');
+}
+
 function submit() {
   var errEl = document.getElementById('formErr');
   errEl.classList.add('hidden'); errEl.textContent = '';
 
   var dAddr = document.getElementById('dAddr').value.trim();
   if (!dAddr) { showErr('Falta la dirección de entrega.'); return; }
+
+  // Hora pactada: si hay horario y está acortado, se frena acá (regla: 45 min en adelante).
+  var schedVal = (document.getElementById('schedTime').value || '').trim();
+  var schedCheck = validateSched(schedVal);
+  if (!schedCheck.ok) {
+    schedFeedback();
+    showErr('El horario elegido está muy cerca: elegí ' + schedCheck.minLabel + ' o más tarde, o dejalo vacío.');
+    return;
+  }
 
   var oAddr = state.o.saved ? state.o.addr : document.getElementById('oAddr').value.trim();
   var totalRaw = (document.getElementById('total').value || '').replace(/[^0-9]/g, '');
@@ -508,7 +550,7 @@ function submit() {
       lat: state.d.lat, lng: state.d.lng,
       precision: state.d.precision,
       notes: null,
-      scheduled_for: null
+      scheduled_for: schedVal || null   // hora pactada HH:MM (reloj 23-jul) — misma columna que Online
     },
     // 22-jul: "Qué se lleva" desapareció como campo — el comentario de la entrega lo absorbe
     // (viaja como items para que el cadete lo vea en 📦, el dato no se pierde).

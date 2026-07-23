@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-puerta-unica-v143">
+    <meta name="build-id" content="2026-07-23-reloj-v144">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2185,7 +2185,7 @@ async function loadOrders() {
     try {
         const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at')
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at, scheduled_for')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
@@ -2301,6 +2301,18 @@ function startLiveTimers() {
             el.textContent = `${m}:${String(s).padStart(2, '0')}`;
             // Urgencia visual: ≥20 min naranja, ≥30 min rojo (solo color — cero lógica de negocio).
             el.style.color = secs >= 1800 ? '#f87171' : secs >= 1200 ? '#fb923c' : '';
+        });
+        // HORA PACTADA (23-jul): el contador corre CONTRA la pactada, no contra la carga.
+        // Lejos = "🕐 21:30" · dentro de los 45 min = "faltan Xm" · pasada = "+Xm" rojo.
+        document.querySelectorAll('[data-sched]').forEach(el => {
+            const mm = /^(\d{1,2}):(\d{2})$/.exec(el.dataset.sched || '');
+            if (!mm) return;
+            const sd = new Date(); sd.setHours(Number(mm[1]), Number(mm[2]), 0, 0);
+            if (sd.getTime() < Date.now() - 6 * 3600 * 1000) sd.setDate(sd.getDate() + 1); // madrugada = mañana
+            const diff = sd.getTime() - Date.now();
+            if (diff > 45 * 60000) { el.textContent = `🕐 ${el.dataset.sched}`; el.style.color = '#fcd34d'; }
+            else if (diff > 0) { el.textContent = `🕐 faltan ${Math.ceil(diff / 60000)}m`; el.style.color = '#fcd34d'; }
+            else { el.textContent = `🕐 +${Math.floor(-diff / 60000)}m`; el.style.color = '#f87171'; }
         });
     }, 1000);
 }
@@ -2617,11 +2629,16 @@ function renderDeliveryCard(o) {
     // Obra 22-jul (tabs SaaS): card COLAPSADA = dirección + timer; una expandida a la
     // vez (renderOrders fija el default). Para 7Tres7 este branch nunca corre.
     if (_saasTabsMode() && state._expandedOrderId !== o.id) {
+        // HORA PACTADA (regla del vistazo, 23-jul): la hora en AMARILLO en la card CERRADA —
+        // nunca hay que expandir para saber el "¿para cuándo?". Los "para ya" no muestran nada.
+        const schedSpan = o.scheduled_for
+            ? `<span class="font-mono text-xs font-bold text-amber-300" data-sched="${escHtml(o.scheduled_for)}">🕐 ${escHtml(o.scheduled_for)}</span>`
+            : `<span class="font-mono text-xs text-amber-200" data-timer-from="${o.created_at}">0:00</span>`;
         return `
       <div class="glass-card-amber order-card p-3" data-order-id="${o.id}">
         <div class="saas-order-head flex items-center gap-2" data-act="toggle">
             <div class="flex-1 min-w-0 font-bold text-[15px] leading-tight truncate">📍 ${escHtml(o.delivery_address || 'Sin dirección')}</div>
-            <span class="font-mono text-xs text-amber-200" data-timer-from="${o.created_at}">0:00</span>
+            ${schedSpan}
             <span class="saas-chev">▼</span>
         </div>
       </div>`;
@@ -2669,7 +2686,9 @@ function renderDeliveryCard(o) {
             <div>
                 <div class="text-xs text-amber-300/70 uppercase tracking-wider flex items-center gap-2">
                     #${o.order_number || '—'}
-                    <span class="font-mono font-bold text-amber-200" data-timer-from="${timerFrom}">0:00</span>
+                    ${o.scheduled_for
+                        ? `<span class="font-mono font-bold text-amber-300" data-sched="${escHtml(o.scheduled_for)}">🕐 ${escHtml(o.scheduled_for)}</span>`
+                        : `<span class="font-mono font-bold text-amber-200" data-timer-from="${timerFrom}">0:00</span>`}
                 </div>
                 <div class="font-bold text-lg leading-tight mt-0.5">${name}</div>
             </div>
