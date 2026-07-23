@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-wa-v147">
+    <meta name="build-id" content="2026-07-23-wa-v148">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2709,9 +2709,10 @@ function _msgAceptado(o, minutes) {
     if (sd) {
         const pick = new Date(sd.getTime() - minutes * 60000);
         const hh = `${String(pick.getHours()).padStart(2, '0')}:${String(pick.getMinutes()).padStart(2, '0')}`;
-        return `✅ ¡Pedido aceptado! Lo busco ${hh} para tu pedido de las ${o.scheduled_for} — ${quien}${num} · Cadete OK`;
+        // OJO wa.me: emojis con presentación emoji (✅) llegan como "�" — solo dingbats de texto (✓ ✕).
+        return `✓ ¡Pedido aceptado! Lo busco ${hh} para tu pedido de las ${o.scheduled_for} — ${quien}${num} · Cadete OK`;
     }
-    return `✅ ¡Pedido aceptado! Lo busco en ${minutes} min. — ${quien}${num} · Cadete OK`;
+    return `✓ ¡Pedido aceptado! Lo busco en ${minutes} min. — ${quien}${num} · Cadete OK`;
 }
 async function acceptPending(orderId, minutes) {
     try {

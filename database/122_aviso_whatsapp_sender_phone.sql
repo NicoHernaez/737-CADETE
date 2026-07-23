@@ -1,0 +1,24 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- MIG 122 · AVISO WHATSAPP AL ACEPTAR/RECHAZAR (23-jul-2026)
+-- Aplicada en Supabase como c122_sender_phone_en_orden.
+--
+-- Hueco cazado por Nico: la aceptación se registra pero el remitente solo se
+-- entera si dejó la página de estados vivos abierta — y el kiosquero la cierra
+-- y se va a atender. El teléfono ya estaba en intake_senders (memoria de
+-- frecuente por business+phone), pero no se sabía QUÉ remitente cargó ESTE
+-- pedido.
+--
+-- - orders.sender_phone_digits (text, NULL): teléfono WhatsApp del remitente
+--   normalizado sin 0/15. Lo escribe el edge merchant-intake v8 al crear el
+--   pedido. NULL = sin teléfono (modo direct) o pedido no-intake — en ese caso
+--   el aviso simplemente no se ofrece (nada de wa.me vacío).
+--
+-- Mecánica del aviso (despacho v20 + app v147): patrón Caja/rendición — wa.me,
+-- NUNCA API de WhatsApp. Se abre DESPUÉS de que la decisión quedó registrada:
+-- el aviso es cortesía, no transacción. La página de estados vivos convive
+-- (dos canales: la página para el que la deja abierta, el WhatsApp para el que
+-- se fue). El pie "Cadete OK" en cada mensaje = la marca entrando al WhatsApp
+-- comercial del negocio (mismo caballo de Troya que la rendición).
+--
+-- Aditiva pura: cero impacto en Caja/Online/salón (columna NULL).
+-- El SQL canónico vive en la migración aplicada (Supabase migration history).

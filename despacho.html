@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-wa-2026-07-23-v20">
+<meta name="build-id" content="despacho-wa-2026-07-23-v21">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -705,6 +705,8 @@ function waAvisoRemitente(o, msg) {
   if (digits.length < 8) return;
   try { window.open('https://wa.me/549' + digits.slice(-10) + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
 }
+// OJO wa.me: el redirect de WhatsApp MANGLEA los emojis con presentación emoji (✅, 🛵 →
+// "�"); los dingbats de TEXTO (✓ ✕ — ·) sobreviven. Mensajes wa.me = solo esos.
 function msgAceptado(o, minutes) {
   var quien = SESSION.name || SESSION.business_name || 'Cadete';
   var num = (o && o.order_number) ? ' · Pedido #' + o.order_number : '';
@@ -713,9 +715,9 @@ function msgAceptado(o, minutes) {
     // Con hora pactada el tiempo se lee contra ELLA: "lo busco 21:15 para tu pedido de las 21:30".
     var pick = new Date(sd.getTime() - minutes * 60000);
     var hh = String(pick.getHours()).padStart(2, '0') + ':' + String(pick.getMinutes()).padStart(2, '0');
-    return '✅ ¡Pedido aceptado! Lo busco ' + hh + ' para tu pedido de las ' + o.scheduled_for + ' — ' + quien + num + ' · Cadete OK';
+    return '✓ ¡Pedido aceptado! Lo busco ' + hh + ' para tu pedido de las ' + o.scheduled_for + ' — ' + quien + num + ' · Cadete OK';
   }
-  return '✅ ¡Pedido aceptado! Lo busco en ' + minutes + ' min. — ' + quien + num + ' · Cadete OK';
+  return '✓ ¡Pedido aceptado! Lo busco en ' + minutes + ' min. — ' + quien + num + ' · Cadete OK';
 }
 function msgRechazado(motivo) {
   var quien = SESSION.name || SESSION.business_name || 'Cadete';
