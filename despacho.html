@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v15">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v16">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -623,7 +623,7 @@ function renderOrder(o, sec) {
     })
   ).join('');
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
-  var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+  var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   var isOpen = expandedOrderId === o.id;
   // Meta del colapsado por sección (pieza 3): en curso = cadete + timer · entregado = ✓ + hora.
   var rightMeta = sec === 'en_curso'
@@ -635,11 +635,11 @@ function renderOrder(o, sec) {
   // Origen variable (grupos / cadetes solos) → DESDE: y HASTA: · origen fijo (restaurantes)
   // → solo HASTA: (repetir el propio local es ruido). Número + nombre al expandir.
   var hasta = String(o.delivery_address || '—').replace(/</g, '&lt;');
-  var desde = String(o.pickup_address || o.origin_label || '—').replace(/</g, '&lt;');
+  var desdeVal = o.pickup_address || o.origin_label; // sin origen conocido no se muestra "DESDE: —" (ruido)
   var originVaries = TENANT_META.operator_type && TENANT_META.operator_type !== 'restaurant_with_fleet';
-  var titleBlock = originVaries
+  var titleBlock = (originVaries && desdeVal)
     ? '<div class="flex-1 min-w-0">' +
-        '<div class="text-[11px] text-gray-400 truncate"><span class="text-emerald-500 font-bold">DESDE:</span> ' + desde + '</div>' +
+        '<div class="text-[11px] text-gray-400 truncate"><span class="text-emerald-500 font-bold">DESDE:</span> ' + String(desdeVal).replace(/</g, '&lt;') + '</div>' +
         '<div class="text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>' +
       '</div>'
     : '<div class="flex-1 min-w-0 text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>';
@@ -722,7 +722,7 @@ function renderFleet() {
     var when;
     if (!has) when = '<span class="text-gray-600">sin GPS</span>';
     else if (stale) when = '<span class="text-gray-600">' + elapsedLabel(c.last_location_at).replace(/ h (\d+)$/, ' hs') + '</span>';
-    else when = '<span class="text-gray-300">' + new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + '</span>';
+    else when = '<span class="text-gray-300">' + new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + '</span>';
     return '<div class="flex items-center justify-between"><span' + (stale || !has ? ' class="text-gray-500"' : '') + '>' + dot + ' ' + (c.name || '—') + '</span>' + when + '</div>';
   }).join('');
 }
