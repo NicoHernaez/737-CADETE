@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-22-share-cierre-v141">
+    <meta name="build-id" content="2026-07-23-puerta-unica-v142">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1466,6 +1466,21 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 const SESSION_KEY = '737cadete_session_v1';
 
+// ── PUERTA ÚNICA (23-jul) — sin sesión no hay login local: la entrada vive en /entrar ──
+// La corrección estructural de Nico: UNA puerta (la del casco) para app, panel y despacho.
+// Este guard deja pasar SOLO: sesión persistida (cadete), handoff one-shot desde /entrar
+// (encargado — Sprint 6.1: nunca persiste) y el flujo de reset de PIN por token.
+// El login local de abajo queda dormido: es el fallback del handoff, no una puerta.
+const HANDOFF_KEY = 'cadeteok_handoff_v1';
+(function puertaUnicaGuard() {
+    try {
+        if (new URLSearchParams(location.search).get('pin_reset')) return;
+        if (sessionStorage.getItem(HANDOFF_KEY)) return;
+        if (localStorage.getItem(SESSION_KEY)) return;
+        location.replace('/entrar');
+    } catch (_) {}
+})();
+
 // ── Soporte en el login (adenda 4-jul) ──────────────────────────────────────
 // Link discreto "¿Problemas para entrar? Soporte" → wa.me del soporte del negocio
 // (business_config.cadete_support_whatsapp, editable en panel → Cadetes → Dispositivos)
@@ -1968,7 +1983,7 @@ async function enterHome() {
                 EncargadoModule.destroy();
                 localStorage.removeItem(SESSION_KEY);
                 state.session = null;
-                showScreen('screen-login');
+                location.replace('/entrar'); // puerta única (23-jul)
             });
             return;
         }
@@ -2048,7 +2063,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     // Tabs SaaS: apagar al salir (si no, la barra queda flotando sobre el login).
     document.body.classList.remove('saas-tabs-on');
     document.getElementById('saas-tabbar')?.classList.add('hidden');
-    showScreen('screen-login');
+    location.replace('/entrar'); // puerta única (23-jul): logout → la puerta, no el login dormido
 });
 
 // ─── Offline support ────────────────────────────────────────
@@ -5279,6 +5294,31 @@ async function saveZonas() {
 }
 
 (async function initFromSession() {
+    // PUERTA ÚNICA (23-jul): handoff one-shot desde /entrar. Es el ÚNICO camino de
+    // entrada del encargado (que no persiste sesión — regla Sprint 6.1 intacta: el
+    // handoff se consume y borra acá; F5 sin sesión → guard → /entrar → PIN de nuevo).
+    try {
+        const hraw = sessionStorage.getItem(HANDOFF_KEY);
+        if (hraw) {
+            sessionStorage.removeItem(HANDOFF_KEY);
+            const h = JSON.parse(hraw);
+            if (h?.session?.id) {
+                await _waitForDeferredScripts();
+                state.session = h.session; // siembra el claim x-business-id para los SELECT que siguen
+                const { data, error } = await db
+                    .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id, ui_tabs')
+                    .eq('id', h.session.id).single();
+                if (!error && data && data.is_active !== false) {
+                    state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true };
+                    await enterHome();
+                    return;
+                }
+                state.session = null;
+                location.replace('/entrar');
+                return;
+            }
+        }
+    } catch (e) { console.warn('[session] handoff failed', e); }
     try {
         const raw = localStorage.getItem(SESSION_KEY);
         if (!raw) return;
@@ -5295,14 +5335,16 @@ async function saveZonas() {
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             state.session = null;
-            localStorage.removeItem(SESSION_KEY); return;
+            localStorage.removeItem(SESSION_KEY);
+            location.replace('/entrar'); return; // puerta única: acá no hay login local
         }
         // Sprint 6.1: NUNCA auto-restaurar sesión de encargado/a — deben re-autenticar con
         // PIN en cada apertura del browser (fix del bug "entra con cache"). Solo los cadetes
         // mantienen sesión persistida (sin datos sensibles, sin fricción).
         if (['encargado', 'encargada'].includes((data.role || '').toLowerCase())) {
             state.session = null;
-            localStorage.removeItem(SESSION_KEY); return;
+            localStorage.removeItem(SESSION_KEY);
+            location.replace('/entrar'); return;
         }
         state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true };
         await enterHome();
@@ -5310,6 +5352,7 @@ async function saveZonas() {
         console.warn('[session] restore failed', e);
         state.session = null;
         localStorage.removeItem(SESSION_KEY);
+        location.replace('/entrar'); // puerta única: nunca dejar al usuario en el login dormido
     }
 })();
 

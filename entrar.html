@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#dc2626">
+<title>Cadete OK · Entrar</title>
+<meta name="build-id" content="entrar-2026-07-23-v1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/brand/logo-icon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  /* PUERTA ÚNICA (23-jul) — la del casco. Mismo lenguaje visual dark del login del
+     despacho (que fue la base con dale de Nico el 22-jul). Una entrada, N sectores. */
+  body { background:#0a0a0f; color:#e5e7eb; -webkit-tap-highlight-color:transparent; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; }
+  input { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; box-sizing:border-box; width:100%; padding:12px; border-radius:10px; font-size:16px; }
+  input:focus { outline:none; border-color:#dc2626; }
+  .btn-red { width:100%; padding:12px; border:none; border-radius:12px; background:#dc2626; color:#fff; font-weight:700; font-size:15px; cursor:pointer; box-shadow:0 6px 22px rgba(220,38,38,.35); }
+  .btn-red:disabled { opacity:.6; }
+  .btn-ghost { width:100%; padding:8px; border:none; background:none; color:#6b7280; font-size:12px; cursor:pointer; }
+  .sombrero { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:#0f0f16; border:1px solid #2b2b36; border-radius:12px; padding:12px 14px; color:#e5e7eb; cursor:pointer; }
+  .sombrero:active { border-color:#dc2626; }
+  .sombrero .sic { font-size:22px; }
+  .sombrero .stitle { font-weight:700; font-size:14px; line-height:1.2; }
+  .sombrero .ssub { color:#9ca3af; font-size:12px; }
+  .sombrero .sarrow { margin-left:auto; color:#6b7280; font-size:12px; white-space:nowrap; }
+  .hidden { display:none; }
+  .shake { animation:shake .35s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-7px)} 75%{transform:translateX(7px)} }
+</style>
+</head>
+<body>
+
+  <div id="gate" class="hidden" style="max-width:420px; margin:0 auto; padding:32px 16px;">
+    <div style="text-align:center; position:relative; padding-top:6px">
+      <div style="position:absolute; top:-50px; left:50%; transform:translateX(-50%); width:340px; height:300px; background:radial-gradient(circle, rgba(220,38,38,.30) 0%, transparent 62%); filter:blur(12px); pointer-events:none"></div>
+      <div style="position:relative; width:118px; height:118px; margin:0 auto 16px; background:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 14px 42px rgba(220,38,38,.35), 0 2px 10px rgba(0,0,0,.5)">
+        <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:106%; height:106%; object-fit:cover">
+      </div>
+      <img src="/assets/brand/wordmark-v2-trans.png" alt="Cadete OK" style="position:relative; height:36px; margin:0 auto; display:block">
+      <h1 style="position:relative; font-size:24px; font-weight:900; margin:16px 0 4px">Entrá a Cadete OK</h1>
+      <p style="position:relative; color:#9ca3af; font-size:13px; margin:0">Tu teléfono te lleva a tu sector: la app, el panel o el despacho.</p>
+    </div>
+
+    <div id="loginCard" class="card" style="padding:20px; margin-top:20px;">
+
+      <!-- Paso 1 · teléfono -->
+      <div id="stepPhone" class="space">
+        <label style="font-size:13px; color:#9ca3af; display:block; margin-bottom:8px">Tu teléfono</label>
+        <input id="inPhone" inputmode="tel" autocomplete="tel" placeholder="Ej: 2302515656">
+        <button id="btnPhone" class="btn-red" style="margin-top:12px">Continuar</button>
+        <p id="errPhone" class="hidden" style="color:#f87171; font-size:12px; text-align:center; margin:10px 0 0"></p>
+      </div>
+
+      <!-- Paso intermedio · chooser multi-fila ("¿A cuál entrás?") — la ÚNICA pieza nueva
+           de la puerta única. Reemplaza los defaults automáticos que elegían solos
+           (app prefería 7Tres7, despacho prefería courier_group): el teléfono decide,
+           y si hay 2+ sombreros decide LA PERSONA. -->
+      <div id="stepChooser" class="hidden">
+        <p style="font-size:14px; font-weight:700; margin:0 0 10px">¿A cuál entrás?</p>
+        <div id="sombreroList" style="display:flex; flex-direction:column; gap:8px"></div>
+        <button id="btnChooserBack" class="btn-ghost" style="margin-top:10px">← Cambiar teléfono</button>
+      </div>
+
+      <!-- Paso 2 · PIN (solo si el rol lo pide — la RPC decide) -->
+      <div id="stepPin" class="hidden">
+        <label style="font-size:13px; color:#9ca3af; display:block; margin-bottom:8px">Hola <span id="pinHello" style="color:#e5e7eb; font-weight:600">—</span> 👋 · ingresá tu PIN</label>
+        <input id="inPin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" style="letter-spacing:.4em; text-align:center">
+        <button id="btnPin" class="btn-red" style="margin-top:12px">Confirmar</button>
+        <button id="btnPinBack" class="btn-ghost" style="margin-top:6px">← Volver</button>
+        <p id="errPin" class="hidden" style="color:#f87171; font-size:12px; text-align:center; margin:10px 0 0"></p>
+      </div>
+
+    </div>
+
+    <div style="text-align:center; margin-top:18px">
+      <a href="/onboard" style="color:#9ca3af; font-size:13px; text-decoration:none">¿Sos nuevo? <span style="color:#dc2626; font-weight:700">Crear cuenta →</span></a>
+    </div>
+    <p style="font-size:11px; color:#4b5563; text-align:center; margin-top:14px">Una sola puerta. Cada uno entra a lo suyo.</p>
+  </div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// PUERTA ÚNICA — corrección estructural 23-jul (freno de Nico a la fragmentación
+// de logins). Reusa TODO lo vivo: RPC login_por_telefono (mig 108, multi-fila S9),
+// formatos de sesión de index.html y despacho.html, gating ui_tabs (lo resuelve
+// la app). Acá solo se autentica y se RUTEA POR ROL:
+//   cadete → su app (tabs si ui_tabs) · encargado restaurant_with_fleet → su panel
+//   · organizador de grupo/negocio → despacho. Multi-fila → chooser.
+// ─────────────────────────────────────────────────────────────────────────────
+var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
+var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
+var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false },
+  global: { fetch: function (url, options) {
+    options = options || {};
+    var h = new Headers(options.headers || {});
+    h.set('x-app', 'entrar');
+    return fetch(url, Object.assign({}, options, { headers: h }));
+  } }
+});
+
+// Claves de sesión de cada sector — formatos EXISTENTES, no se inventa nada.
+var APP_SESSION_KEY = '737cadete_session_v1';       // index.html (cadetes: persistida)
+var DESPACHO_SESSION_KEY = 'despacho_session_v0';    // despacho.html (organizador: persistida)
+var HANDOFF_KEY = 'cadeteok_handoff_v1';             // one-shot → index.html (encargados NO persisten)
+
+var APP_TARGET = (location.hostname === 'app.cadeteok.com') ? '/app' : '/';
+var ALLOWED_ROLES = ['cadete', 'encargado', 'encargada'];
+
+// ?next= saneado (solo superficies propias — nada de open redirect). Preserva el
+// query de origen (ej: /despacho?intake_key=... sigue llegando entero).
+var NEXT = (function () {
+  try {
+    var n = new URLSearchParams(location.search).get('next');
+    if (n && /^\/(despacho|app)(\?|$)/.test(n)) return n;
+  } catch (e) {}
+  return null;
+})();
+
+function $(id) { return document.getElementById(id); }
+function normalizePhone(raw) { return String(raw || '').replace(/\D/g, ''); }
+async function sha256Hex(s) {
+  var data = new TextEncoder().encode(String(s));
+  var buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+function showErr(el, msg) { el.textContent = msg; el.classList.remove('hidden'); }
+function hideErr(el) { el.classList.add('hidden'); }
+function showStep(name) {
+  ['stepPhone', 'stepChooser', 'stepPin'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
+}
+
+// ── Con sesión válida NO se re-loguea: directo a su sector (regla 5 de la corrección) ──
+(function bootWithSession() {
+  try {
+    var app = localStorage.getItem(APP_SESSION_KEY);
+    if (app && JSON.parse(app).id) { location.replace((NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET); return; }
+  } catch (e) {}
+  try {
+    var d = localStorage.getItem(DESPACHO_SESSION_KEY);
+    if (d && JSON.parse(d).business_id) { location.replace((NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho'); return; }
+  } catch (e) {}
+  $('gate').classList.remove('hidden');
+  $('inPhone').focus();
+})();
+
+// ── Estado del flujo ──
+var st = { phone: '', sombreros: [], chosen: null };
+
+// ── Paso 1 · teléfono → RPC (sin hash) → 1 sombrero: sigue solo · 2+: chooser ──
+async function doPhone() {
+  hideErr($('errPhone'));
+  var digits = normalizePhone($('inPhone').value);
+  if (digits.length < 8) { showErr($('errPhone'), 'Ingresá un teléfono válido (8+ dígitos).'); return; }
+  var btn = $('btnPhone'); btn.disabled = true; btn.textContent = 'Buscando…';
+  try {
+    var res = await db.rpc('login_por_telefono', { p_phone: digits });
+    if (res.error) throw res.error;
+    var rows = (res.data || []).filter(function (r) {
+      return ALLOWED_ROLES.indexOf(String(r.role || '').toLowerCase()) !== -1 && r.login_status !== 'inactivo';
+    });
+    if (!rows.length) {
+      var todas = res.data || [];
+      if (todas.length && todas.every(function (r) { return r.login_status === 'inactivo'; })) {
+        showErr($('errPhone'), 'Tu usuario está desactivado. Hablá con tu encargado.');
+      } else if (todas.length) {
+        showErr($('errPhone'), 'Ese teléfono no tiene acceso acá. Si sos nuevo, creá tu cuenta abajo.');
+      } else {
+        showErr($('errPhone'), 'No encontramos ese teléfono. Si sos nuevo, creá tu cuenta abajo.');
+      }
+      return;
+    }
+    st.phone = digits;
+    // Meta del negocio de cada fila → decide el sector (panel vs despacho) y etiqueta el chooser.
+    var ids = rows.map(function (r) { return r.business_id; }).filter(Boolean);
+    var bc = await db.from('business_config').select('id, business_name, slug, operator_type').in('id', ids);
+    if (bc.error) throw bc.error;
+    var bizById = {}; (bc.data || []).forEach(function (b) { bizById[b.id] = b; });
+    st.sombreros = rows.map(function (r) { return { row: r, biz: bizById[r.business_id] || null }; });
+    if (st.sombreros.length === 1) { await proceed(st.sombreros[0]); return; }
+    renderChooser();
+  } catch (err) {
+    var msg = String((err && err.message) || '');
+    if (msg.indexOf('demasiados intentos') !== -1) showErr($('errPhone'), 'Demasiados intentos. Esperá un minuto.');
+    else if (msg.indexOf('inválido') !== -1 || msg.indexOf('invalido') !== -1) showErr($('errPhone'), 'Teléfono inválido.');
+    else { console.error('[entrar] phone', err); showErr($('errPhone'), 'Error de conexión. Reintentá.'); }
+  } finally {
+    btn.disabled = false; btn.textContent = 'Continuar';
+  }
+}
+
+// Sector de un sombrero: 'app' | 'panel' | 'despacho'
+function sectorOf(s) {
+  var role = String(s.row.role || '').toLowerCase();
+  if (role === 'cadete') return 'app';
+  if (s.biz && s.biz.operator_type === 'restaurant_with_fleet') return 'panel';
+  return 'despacho';
+}
+var SECTOR_UI = {
+  app:      { icon: '🛵', arrow: '→ tu app' },
+  panel:    { icon: '🧭', arrow: '→ tu panel' },
+  despacho: { icon: '📦', arrow: '→ despacho' }
+};
+
+function renderChooser() {
+  var list = $('sombreroList'); list.innerHTML = '';
+  st.sombreros.forEach(function (s, i) {
+    var ui = SECTOR_UI[sectorOf(s)];
+    var role = String(s.row.role || '').toLowerCase();
+    var roleLabel = role === 'cadete' ? 'Cadete' : 'Encargado';
+    var b = document.createElement('button');
+    b.className = 'sombrero';
+    b.innerHTML = '<span class="sic">' + ui.icon + '</span>'
+      + '<span><span class="stitle">' + roleLabel + '</span><br>'
+      + '<span class="ssub">' + ((s.biz && s.biz.business_name) || 'Mi cuenta') + '</span></span>'
+      + '<span class="sarrow">' + ui.arrow + '</span>';
+    b.addEventListener('click', function () { proceed(s); });
+    list.appendChild(b);
+  });
+  showStep('stepChooser');
+}
+
+// ── Elegido el sombrero: entra directo (sin PIN) o pide PIN (la RPC ya dijo cuál es cuál) ──
+async function proceed(s) {
+  st.chosen = s;
+  var status = s.row.login_status;
+  if (status === 'ok') { route(s.row, s.biz); return; }
+  if (status === 'requiere_pin') {
+    $('pinHello').textContent = (s.row.name || '').split(' ')[0] || '—';
+    hideErr($('errPin')); $('inPin').value = '';
+    showStep('stepPin'); $('inPin').focus();
+    return;
+  }
+  if (status === 'pin_no_configurado') {
+    showStep('stepPhone');
+    showErr($('errPhone'), 'Tu usuario no tiene PIN configurado. Contactá a soporte.');
+    return;
+  }
+  showStep('stepPhone');
+  showErr($('errPhone'), 'No se pudo verificar. Reintentá.');
+}
+
+// ── Paso 2 · PIN → re-RPC con hash → matchea LA fila elegida (no una arbitraria) ──
+async function doPin() {
+  hideErr($('errPin'));
+  var pin = ($('inPin').value || '').trim();
+  if (pin.length < 4) { showErr($('errPin'), 'Ingresá tu PIN (4+ dígitos).'); return; }
+  var btn = $('btnPin'); btn.disabled = true; btn.textContent = 'Verificando…';
+  try {
+    var hash = await sha256Hex(pin);
+    var res = await db.rpc('login_por_telefono', { p_phone: st.phone, p_pin_hash: hash });
+    if (res.error) throw res.error;
+    var c = st.chosen;
+    var row = (res.data || []).find(function (r) {
+      return r.business_id === c.row.business_id && String(r.role || '') === String(c.row.role || '') && r.name === c.row.name;
+    });
+    if (row && row.login_status === 'ok') { route(row, c.biz); return; }
+    if (row && row.login_status === 'pin_incorrecto') {
+      $('loginCard').classList.add('shake');
+      setTimeout(function () { $('loginCard').classList.remove('shake'); }, 400);
+      $('inPin').value = '';
+      showErr($('errPin'), 'PIN incorrecto.');
+      return;
+    }
+    showErr($('errPin'), 'No se pudo verificar. Reintentá.');
+  } catch (err) {
+    var msg = String((err && err.message) || '');
+    if (msg.indexOf('demasiados intentos') !== -1) showErr($('errPin'), 'Demasiados intentos. Esperá un minuto.');
+    else { console.error('[entrar] pin', err); showErr($('errPin'), 'Error de conexión. Reintentá.'); }
+  } finally {
+    btn.disabled = false; btn.textContent = 'Confirmar';
+  }
+}
+
+// ── RUTEO POR ROL — el corazón de la puerta única ──
+function route(row, biz) {
+  var session = {
+    id: row.id, name: row.name, phone: row.phone, role: row.role,
+    trip_fee: parseFloat(row.trip_fee != null ? row.trip_fee : 0),
+    business_id: row.business_id || null
+  };
+  var sector = sectorOf({ row: row, biz: biz });
+  if (sector === 'app') {
+    // Cadete: sesión persistida (mismo contrato que el login viejo de index.html).
+    // Tabs o vista vieja lo decide la app con ui_tabs/tenant — acá no se opina.
+    try { localStorage.setItem(APP_SESSION_KEY, JSON.stringify(session)); } catch (e) {}
+    location.replace((NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET);
+    return;
+  }
+  if (sector === 'panel') {
+    // Encargado de restaurante con flota (7Tres7): NO se persiste (regla Sprint 6.1 —
+    // re-PIN por apertura). Handoff one-shot vía sessionStorage → index lo consume y borra.
+    try { sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({ session: session, at: new Date().toISOString() })); } catch (e) {}
+    location.replace(APP_TARGET);
+    return;
+  }
+  // Organizador de grupo/negocio → despacho (sesión persistida, contrato despacho_session_v0).
+  try {
+    localStorage.setItem(DESPACHO_SESSION_KEY, JSON.stringify({
+      id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,
+      business_name: (biz && biz.business_name) || 'Mi cadetería'
+    }));
+  } catch (e) {}
+  location.replace((NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho');
+}
+
+// ── Wiring ──
+$('btnPhone').addEventListener('click', doPhone);
+$('inPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') doPhone(); });
+$('btnPin').addEventListener('click', doPin);
+$('inPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') doPin(); });
+$('btnPinBack').addEventListener('click', function () {
+  // Si venía del chooser vuelve al chooser; si era sombrero único, al teléfono.
+  if (st.sombreros.length > 1) showStep('stepChooser'); else showStep('stepPhone');
+});
+$('btnChooserBack').addEventListener('click', function () { st.sombreros = []; st.chosen = null; showStep('stepPhone'); $('inPhone').focus(); });
+</script>
+</body>
+</html>

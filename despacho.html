@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-tabs-2026-07-22-v6">
+<meta name="build-id" content="despacho-puerta-2026-07-23-v7">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -381,9 +381,7 @@ async function confirmPin() {
 function logout() {
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
   SESSION = null; BIZ = null; CADETES = [];
-  $('app').classList.add('hidden');
-  $('tabbar').classList.add('hidden');
-  $('loginScreen').classList.remove('hidden');
+  location.replace('/entrar'); // puerta única (23-jul): logout → la puerta, no el login dormido
 }
 
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
@@ -686,14 +684,20 @@ $('refreshBtn').onclick = function () { loadAll(); };
 })();
 
 // Restore de sesión (persistida). El scope se re-deriva del business_id guardado.
+// PUERTA ÚNICA (23-jul): sin sesión NO se muestra el login local — se va a /entrar
+// (con next para preservar el query, ej. ?intake_key= — que igual ya quedó persistido
+// arriba). El login de abajo queda dormido; el gating de organizador vive en /entrar
+// y la preferencia automática "elegir courier_group" MURIÓ con él (chooser multi-fila).
 (function restore() {
+  var ok = false;
   try {
     var raw = localStorage.getItem(SESSION_KEY);
     if (raw) {
       var s = JSON.parse(raw);
-      if (s && s.business_id && s.id) { SESSION = s; BIZ = s.business_id; enterApp(); }
+      if (s && s.business_id && s.id) { SESSION = s; BIZ = s.business_id; ok = true; enterApp(); }
     }
   } catch (e) {}
+  if (!ok) location.replace('/entrar?next=' + encodeURIComponent('/despacho' + location.search));
 })();
 </script>
 </body>

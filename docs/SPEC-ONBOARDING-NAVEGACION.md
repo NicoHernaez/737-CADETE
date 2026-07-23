@@ -238,20 +238,42 @@ de trabajo: es la única pantalla ABSTRACTA (campos + promesa) entre pantallas c
 (tu link con tu nombre, tus números). No se ajusta ahora — se resuelve observando los
 primeros registros reales (dónde abandonan, qué preguntan).
 
-## 8. MAPA DE SUPERFICIES — quién navega a dónde (obra tabs 22-jul; respetar SIEMPRE)
+## 8. MAPA DE SUPERFICIES — UNA entrada, N sectores (corrección estructural 23-jul; respetar SIEMPRE)
+
+> **23-jul (freno de Nico a la fragmentación de logins):** el producto se había desviado
+> construyendo un login por superficie (app, despacho) y la gente caía en la puerta
+> equivocada — le pasó al propio Nico la noche del 22. La spec SIEMPRE dijo puerta única;
+> desde hoy está construida: **`/entrar` (la del casco)**.
+
+**PUERTA ÚNICA `/entrar`** (ambos hosts; raíz de app.cadeteok.com → `/entrar` — murió el 307 a /despacho):
+
+1. Teléfono → PIN solo si el rol lo pide (RPC `login_por_telefono`, multi-fila S9).
+2. **Ruteo por rol** tras autenticar: cadete → su app (tabs si `ui_tabs`) · encargado de
+   `restaurant_with_fleet` (7Tres7) → su panel · organizador de grupo/negocio → despacho.
+   El teléfono decide, nadie elige puerta.
+3. **Multi-fila → chooser "¿A cuál entrás?"** listando los sombreros. Los defaults
+   automáticos ("app prefiere 7Tres7", "despacho prefiere courier_group") **MURIERON** acá.
+4. "¿Sos nuevo? Crear cuenta" → `/onboard` (selector "¿Qué sos?").
+5. Con sesión válida, `/entrar` (y `/app`, `/despacho`) pasan DIRECTO al sector — no se
+   re-loguea al que ya estaba. Sin sesión, `/app` y `/despacho` redirigen a `/entrar`
+   (el despacho preserva su query vía `?next=`, ej. `intake_key`).
 
 | Desde | "Volver" / salida lleva a | Nunca a |
 |---|---|---|
-| Onboarding (cualquier pantalla, cualquier puerta) | **Login general de la app** (`/app` en app.cadeteok.com; `/` en el dominio 7Tres7) | Despacho |
-| Login general de la app | — (es la puerta "Ya tengo cuenta": teléfono → el sistema te manda donde pertenecés) | — |
-| App del cadete (tabs) | Logout → login general | Despacho |
-| Despacho | Logout → login del despacho | — |
+| Onboarding (cualquier pantalla, cualquier puerta) | **`/entrar`** (links `class="applink"`, mismo destino en ambos hosts) | Despacho |
+| `/entrar` | — (ES la puerta: teléfono → el sistema te manda donde pertenecés) | — |
+| App del cadete (tabs) / panel encargado | Logout → `/entrar` | Despacho |
+| Despacho | Logout → `/entrar` · sin sesión → `/entrar?next=/despacho…` | — |
 | Página de intake/alias | Invitación → `/onboard?ref=` | Despacho |
 
-**Regla:** al despacho se llega DESPUÉS de loguearse siendo organizador, jamás como
-"volver" desde un alta. Links de onboard usan `class="applink"` (href por host).
-**Adopción de los tabs por 7Tres7 = flag por tenant, decisión de Nico** (hoy: gating
-`business_id ≠ 7Tres7`; la experiencia de Manuel/Fernando no cambia hasta ese dale).
+**Mecánica de handoff:** cadete = sesión persistida (`737cadete_session_v1`, mismo contrato
+de siempre) · encargado = handoff one-shot `sessionStorage cadeteok_handoff_v1` (la regla
+Sprint 6.1 "el encargado re-autentica con PIN por apertura" sigue intacta) · organizador =
+`despacho_session_v0` persistida. Los logins locales de index/despacho quedan DORMIDOS
+(no son puertas; el guard redirige antes). El slug `entrar` quedó RESERVADO en
+`intake_aliases` (mig `puerta_unica_reserva_slug_entrar`).
+**Adopción de los tabs por 7Tres7 = flag por persona `staff.ui_tabs`, decisión de Nico**
+(la experiencia de Manuel/Fernando no cambia hasta ese dale).
 
 ## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
 

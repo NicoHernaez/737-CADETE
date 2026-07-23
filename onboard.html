@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-2026-07-22-v10">
+<meta name="build-id" content="onboard-2026-07-23-v11">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -1047,11 +1047,11 @@ function argPhoneValida(d){ return /^\d{8,10}$/.test(d) && d.charAt(0) !== '0'; 
 // 21-jul (extensión enlaces cortos): atribución de alta — si llegó desde la invitación
 // de un intake (?ref=<slug>), el alta guarda de qué tenant vino (referred_by, fail-soft).
 const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get('ref') || '').toLowerCase() || null; } catch (_) { return null; } })();
-// 22-jul (bug cazado por Nico): en app.cadeteok.com la raíz es el DESPACHO → todo link
-// "volver al login / abrir la app" del onboarding debe ir al login GENERAL de la app
-// (/app en el host SaaS). Al despacho se llega DESPUÉS de loguearse siendo organizador,
-// jamás como "volver" desde un alta. Mapa de superficies: SPEC-ONBOARDING-NAVEGACION §8.
-try { if (location.hostname === 'app.cadeteok.com') document.querySelectorAll('a.applink').forEach(a => { a.href = '/app'; }); } catch (_) {}
+// PUERTA ÚNICA (23-jul, corrección estructural de Nico): todo "volver al login / abrir
+// la app" del onboarding va a /entrar — la puerta del casco, que rutea por rol y resuelve
+// en AMBOS hosts (muere la lógica por host del 22-jul). Con sesión válida /entrar pasa
+// directo al sector. Mapa de superficies: SPEC-ONBOARDING-NAVEGACION §8.
+try { document.querySelectorAll('a.applink').forEach(a => { a.href = '/entrar'; }); } catch (_) {}
 // 22-jul (recorrido real de Nico): la Zona 0 con DESCUENTO sale del alta — quedan base
 // + 4 anillos de recargo, todo positivo, sin números negativos que explicar. La Zona 0
 // vuelve como feature de PROMOCIÓN en el Perfil del negocio ("¿Querés premiar a los
@@ -1390,8 +1390,8 @@ async function csCreate() {
     document.getElementById('cs4-login-hint').textContent = pin
       ? 'Entrás con tu teléfono y el PIN que elegiste.'
       : 'Entrás con tu teléfono, directo. Podés sumar un PIN cuando quieras.';
-    // Obra 22-jul: en el host SaaS la app del cadete es /app (la raíz es el despacho).
-    if (location.hostname === 'app.cadeteok.com') document.getElementById('cs4-app-link').href = '/app';
+    // Puerta única (23-jul): "Entrar a mi app" → /entrar (login de 1 paso con teléfono; rutea solo).
+    document.getElementById('cs4-app-link').href = '/entrar';
     csShow(4);
   } catch(e) {
     console.error('[cadete-solo]', e);
