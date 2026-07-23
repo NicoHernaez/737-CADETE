@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v137 (sw.js + meta build-id — 22 jul 2026, tabs SaaS; v136 = flip staff + login RPC-only). Otras superficies: despacho-tabs-v2 · onboard-v4 (¡desde hoy TODO archivo bumpea su build-id!).
+- **Build actual:** v142 (sw.js + meta build-id — 23 jul 2026, PUERTA ÚNICA `/entrar`). Otras superficies: entrar-v1 · despacho-puerta-v7 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,46 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 23 jul 2026 — 🚪 PUERTA ÚNICA `/entrar` (corrección estructural de Nico; v142, entrar-v1, despacho-v7, onboard-v11, mig 118)
+
+**Freno a la fragmentación de logins: anoche el propio Nico cayó en la puerta equivocada al
+abrir app.cadeteok.com desde el negocio. La spec siempre dijo puerta única; ahora está
+construida. Detalle canónico: spec §8 reescrita (UNA entrada, N sectores).**
+
+- **`entrar.html` NUEVO** = la puerta del casco (base visual del login del despacho, dale 22-jul).
+  Teléfono → PIN solo si el rol lo pide (RPC `login_por_telefono` multi-fila S9, se reusa entera)
+  → **RUTEO POR ROL**: cadete → su app (tabs los decide la app con `ui_tabs`/tenant) · encargado
+  de `restaurant_with_fleet` → su panel (gate `ENCARGADO_PHONE` de encargado.js intacto) ·
+  organizador de grupo/negocio → despacho. **Multi-fila → chooser "¿A cuál entrás?"** listando
+  sombreros con su destino — **MURIERON los defaults** (`_pickLoginRow` prefiere-7Tres7 de la app
+  y prefiere-courier_group del despacho quedan dormidos con sus logins). "¿Sos nuevo?" → /onboard.
+- **Handoffs (contratos existentes, nada nuevo):** cadete = `737cadete_session_v1` persistida ·
+  encargado = one-shot `sessionStorage cadeteok_handoff_v1` que index consume y borra (regla 6.1
+  re-PIN por apertura INTACTA) · organizador = `despacho_session_v0` persistida.
+- **Redirects:** raíz app.cadeteok.com → `/entrar` (murió el 307 a /despacho; vercel.json) ·
+  `/app` e index de 7Tres7 sin sesión → `/entrar` (guard; excepciones: handoff en curso y
+  `?pin_reset=`) · `/despacho` sin sesión → `/entrar?next=` (query preservado, ej `intake_key`,
+  que además ya persiste en localStorage antes del redirect) · logouts de app/panel/despacho →
+  `/entrar` · con sesión válida `/entrar` pasa DIRECTO al sector (no re-loguea) · applinks de
+  onboard → `/entrar` en ambos hosts (murió la lógica por host del 22-jul).
+- **Mig 118 aplicada** (`puerta_unica_reserva_slug_entrar`): slugs `entrar` y `error` reservados
+  en `intake_aliases`.
+- **E2E prod browser (residuo cero, sin tocar a Manuel ni PIN de Nico):** multi-fila ZZTEST
+  (mismo tel = cadete 7Tres7 + org Grupo Pico) → chooser → cadete = app VISTA VIEJA / org = PIN
+  (incorrecto rebota) → despacho Grupo Pico scopeado ✓ · encargado ZZTEST 7Tres7 → handoff →
+  entra como encargado (home; el panel es gate por teléfono de Nico, comportamiento pre-existente) ✓
+  · tel real de Nico → chooser con sus 2 sombreros → "Encargado → tu panel" pide su PIN
+  (tramo final = handoff probado + gate intacto; el pass completo lo da Nico) ✓ · dogfooding
+  2302999999 → DIRECTO → tabs ON ✓ · sesión viva + /entrar → rebota al sector ✓ · /despacho
+  sin sesión → /entrar?next=… ✓ · 737-cadete.vercel.app sin sesión → /entrar mismo host ✓ ·
+  "Soy nuevo" → selector onboard ✓ · alias intake `/envio-para-nico` 200 ✓. Capturas
+  `screenshots/entrar-*-v1.png`. Curl externo: raíz 307→/entrar + builds v142/v7/v11/v1 + sw v142.
+- **Nota conocida:** PRIMERA visita de un encargado en un browser virgen puede rebotar a la
+  puerta una vez (auto-reload del primer install del SW consume el handoff one-shot) — paridad
+  con el login viejo (el encargado re-logueaba igual); cadetes no lo sufren (sesión persistida).
+- ⏳ Los pulidos del despacho pedidos el 22 (zoom Flota, filtro pedidos, intake no configurado)
+  siguen EN PIE — esta corrección fue primero porque desbloquea el dogfooding de Nico esta noche.
 
 ### Jornada 22 jul 2026 (tarde 6-7, CIERRE DEL DÍA) — 🍽️ dogfooding ACTIVADO + 📤 compartir cierre por WhatsApp (v141)
 
