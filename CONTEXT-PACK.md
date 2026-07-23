@@ -248,10 +248,19 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   · telemetría de sombra `intake_vision_reads` (extraído vs enviado, fields_corrected vía
   shadow_feedback) · la imagen NO se persiste. **E2E real: texto WhatsApp → extracción
   perfecta (incluido "norte" fiel y "para las 21 30"→21:30) a $0.0198/lectura.**
-  **⏳ UI esperando dale sobre mockup** `docs/mockup-boca1-lector.html` (+ captura): 2
-  botones (foto/pegar texto) → "Leyendo… ~10 seg" con voz → campos llenos con confianza
-  baja marcada "revisá este" → el humano envía. Gate de destape propuesto: dirección ≥85% ·
-  monto ≥95% en ≥30 lecturas reales. Nico valida en la calle con SUS tickets de 737.
+  **UI CONSTRUIDA (dale de Nico; intake-form v9 + merchant-intake v6):** 📷/📋 dos bocas →
+  "Leyendo… (~10 seg)" con voz + timeout 20s + Reintentar → campos llenos (confianza <0.8
+  = "⚠️ REVISÁ ESTE", se limpia al tocar) → el humano SIEMPRE envía · botón solo visible
+  en tenants de sombra (list_origins.vision_enabled) · shadow_feedback al enviar.
+  **E2E FOTO de punta a punta:** nota manuscrita (cursiva) → 8 campos llenos FIELES
+  ("108 oeste 743, dpto B" · "Para las 20 hs"→20:00 · "ya pagó x transf."→YA PAGÓ) →
+  pedido real con scheduled_for → sombra con fields_corrected → residuo cero. $0.0226 la
+  lectura de foto. Captura `screenshots/boca1-foto-campos-llenos-390x844-v9.jpeg`.
+  **GATE DE DESTAPE APROBADO (matiz de Nico): POR BOCA, no todo-o-nada** — dirección ≥85% ·
+  monto ≥95% · ≥30 lecturas reales con AL MENOS 10 FOTOS de papel físico (celu de la
+  flota, J7 incluido). El texto es el caso fácil; el gate lo decide el papel arrugado.
+  **⏳ Nico junta las lecturas en la calle** → destape con telemetría a la vista
+  (`SELECT fields_corrected, source_kind FROM intake_vision_reads`).
 
 ### Jornada 23 jul 2026 (tarde) — 🧹 PASADA DE PRODUCTO DEL DESPACHO (8 piezas, despacho v9→v16 + intake-form v6, conventional commits por pieza)
 

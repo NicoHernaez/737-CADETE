@@ -308,10 +308,21 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
   pedido (reloj del intake) es su input natural: "lo busco 15 antes de las 21:30".**
   Preguntas abiertas: ¿timeout sin aceptar? · ¿canal del aviso al que cargó? · ¿modo
   directo (sin aceptación) como opción del tenant?
-- **BOCA 1 (agente lector de foto/texto) en DOS superficies cuando se construya:** app
-  del cadete Y form del despacho. Estado real verificado 23-jul: NO existe edge
-  `intake-vision` → el botón del intake quedó SINCERADO a "Pronto" (mismo tratamiento
-  que el chip QR); el flujo handlePhoto quedó dormido en el form.
+- **BOCA 1 (agente lector de foto/texto) — CONSTRUIDA Y VIVA EN SOMBRA (23-jul noche,
+  dale de Nico):** edge `intake-vision` v2 deployado (claude-opus-4-8, structured output,
+  contexto por tenant desde business_config, cap $10/mes en vespa_api_usage, la imagen NO
+  se persiste) + UI en intake-form v9 (que sirve a TODAS las superficies: link público,
+  despacho y app del cadete vía su intake-link): 📷 foto / 📋 texto pegado → "Leyendo…
+  (~10 seg)" con voz y timeout 20s → campos llenos, confianza <0.8 marcada "⚠️ REVISÁ
+  ESTE" → el humano SIEMPRE envía. Botón visible SOLO en tenants de sombra
+  (`business_config.intake_vision_enabled`: nico + 7Tres7) vía list_origins.vision_enabled.
+  Telemetría `intake_vision_reads`: extraído vs enviado (shadow_feedback al enviar).
+  **GATE DE DESTAPE (aprobado por Nico, POR BOCA — no todo-o-nada):** dirección ≥85% y
+  monto ≥95% sobre ≥30 lecturas reales, de las cuales AL MENOS 10 deben ser FOTOS de
+  papel físico (ticket/manuscrito con celu de la flota, J7 incluido) — el texto pegado es
+  el caso fácil; el gate lo decide el papel arrugado con mala luz. Si solo el texto rinde,
+  se destapa la boca de texto y la foto sigue en sombra. Nico junta las lecturas en la
+  calle; el destape se decide con la telemetría a la vista.
 - **REGLA DEL VISTAZO (refinamiento de Nico, 23-jul):** el encabezado COLAPSADO de una
   card de pedido contesta las preguntas del vistazo — ¿a dónde? ¿para cuándo? — NUNCA
   hay que expandir para saber la hora. Expandir es para el detalle (nombre, items,
