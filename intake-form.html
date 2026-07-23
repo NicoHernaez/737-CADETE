@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-boca1-2026-07-23-v9">
+<meta name="build-id" content="intake-form-acept-2026-07-23-v11">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -92,6 +92,18 @@
           <button id="shootClear" type="button" class="mt-1 text-gray-400 underline">quitar foto</button>
         </div>
       </div>
+    </section>
+
+    <!-- REMITENTE (aceptación v7, agregado 2 de Nico): el WhatsApp del QUE CARGA — el
+         canal de respuesta. Obligatorio con aceptación 'required' (vía alias), opcional
+         en 'direct'. 4º lugar con la normalización sin-0-sin-15. Memoria de frecuente:
+         la 2ª carga desde el mismo número autocompleta su origen. -->
+    <section id="senderSection" class="card p-3 space-y-1 hidden">
+      <label class="text-sm font-semibold">📱 Tu WhatsApp <span id="senderReq" class="text-red-400 hidden">*</span></label>
+      <input id="senderPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Ej: 2302515656">
+      <p class="text-[11px] text-gray-500" style="margin:2px 0 0">Sin 0 y sin 15 — igual lo corregimos solos. Es para avisarte cuando lo acepten.</p>
+      <div id="senderReco" class="reco hidden"></div>
+      <p id="senderErr" class="text-xs text-red-400 hidden" style="margin:2px 0 0"></p>
     </section>
 
     <!-- RETIRO — UN SOLO BLOQUE, DOS ESTADOS (rediseño 22-jul, dale de Nico):
@@ -210,6 +222,9 @@
     <div class="w-16 h-16 mx-auto rounded-full bg-emerald-600 grid place-items-center text-3xl">✓</div>
     <h2 class="text-xl font-bold">¡Pedido recibido!</h2>
     <p id="doneMsg" class="text-sm text-gray-400">El comercio lo va a confirmar y sale un cadete. Podés cerrar esta página.</p>
+    <!-- ACEPTACIÓN v7: estados VIVOS (réplica de lo que Online avisa por WhatsApp,
+         acá en la misma página vía polling 8s). Solo aparece si el pedido nació pending. -->
+    <div id="statusSteps" class="hidden text-left space-y-3 card p-4"></div>
     <div id="doneRef" class="text-[11px] text-gray-600"></div>
     <button id="another" type="button" class="mt-4 w-full py-3 rounded-xl bg-[#1f1f2b] text-gray-200 font-semibold">Cargar otro pedido</button>
     <p class="text-[11px] text-gray-600 pt-2">¿Tenés tu propio delivery? <a id="inviteDoneLink" href="/onboard" class="text-red-400 underline">Organizá tus envíos gratis 60 días</a></p>
@@ -451,10 +466,68 @@ function loadOrigins() {
     if (!data || !data.ok) return;
     // BOCA 1 (sombra): el botón del lector solo aparece si el tenant está habilitado.
     if (data.vision_enabled) document.getElementById('visionSection').classList.remove('hidden');
+    // ACEPTACIÓN v7: modo del tenant + por qué credencial entramos. El teléfono del
+    // remitente se muestra solo en la boca pública (alias); obligatorio si 'required'.
+    ACCEPTANCE_MODE = data.acceptance_mode || 'required';
+    AUTH_VIA = data.auth_via || null;
+    if (AUTH_VIA === 'slug') {
+      document.getElementById('senderSection').classList.remove('hidden');
+      if (ACCEPTANCE_MODE === 'required') document.getElementById('senderReq').classList.remove('hidden');
+    }
     if (!Array.isArray(data.origins)) return;
     originsMeta = (data.origins_meta && typeof data.origins_meta === 'object') ? data.origins_meta : {};
     renderOrigins(data.origins);
   }).catch(function () { /* fail-soft: queda el "Otro…" para cargar a mano */ });
+}
+
+// ── ACEPTACIÓN v7 · remitente ───────────────────────────────────────────────
+var ACCEPTANCE_MODE = 'required', AUTH_VIA = null;
+// Normalización argentina SIN 0 y SIN 15 — 4º lugar, mismo criterio que los altas
+// ("igual lo corregimos solos"). +54/549 fuera, 0 inicial fuera, 15 tras el área fuera.
+function argPhoneD(raw) {
+  var d = String(raw || '').replace(/\D/g, '');
+  if (d.slice(0, 3) === '549') d = d.slice(3);
+  else if (d.slice(0, 2) === '54' && d.length > 10) d = d.slice(2);
+  d = d.replace(/^0+/, '');
+  if (d.length > 10) { var m = d.match(/^(\d{2,4})15(\d{6,8})$/); if (m && (m[1] + m[2]).length >= 10) d = m[1] + m[2]; }
+  return d;
+}
+// Memoria de frecuente: ≥8 dígitos → sender_lookup (debounced) → autocompleta su origen.
+var _senderTimer = null;
+function wireSenderLookup() {
+  var el = document.getElementById('senderPhone');
+  if (!el || (!COMERCIO_KEY && !COMERCIO_SLUG)) return;
+  el.addEventListener('input', function () {
+    if (_senderTimer) clearTimeout(_senderTimer);
+    var digits = argPhoneD(el.value);
+    var reco = document.getElementById('senderReco');
+    if (digits.length < 8) { reco.classList.add('hidden'); return; }
+    _senderTimer = setTimeout(function () {
+      fetch(INTAKE_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json', 'x-merchant-key': COMERCIO_KEY || '' },
+        body: JSON.stringify({ action: 'sender_lookup', phone: digits, api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        if (!data || !data.ok || !data.found) { reco.classList.add('hidden'); return; }
+        reco.textContent = '✓ ¡De vuelta' + (data.name ? ', ' + data.name : '') + '! Te completamos el origen de siempre.';
+        reco.classList.remove('hidden');
+        // Preseleccionar su origen habitual si está en la lista; si no, cargarlo como nuevo.
+        var sel = document.getElementById('originSelect');
+        var matched = false;
+        if (data.origin_label && sel) {
+          for (var i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === data.origin_label) { sel.value = data.origin_label; sel.dispatchEvent(new Event('change')); matched = true; break; }
+          }
+        }
+        if (!matched && (data.name || data.address)) {
+          if (sel) { sel.value = '__other__'; sel.dispatchEvent(new Event('change')); }
+          if (data.name) document.getElementById('originOther').value = data.name;
+          if (data.address) document.getElementById('oAddr').value = data.address;
+        }
+      }).catch(function () {});
+    }, 450);
+  });
+  el.addEventListener('blur', function () { el.value = argPhoneD(el.value); });
 }
 
 // ── Reconocimiento por teléfono (22-jul, diseño aprobado): TENANT-scopeado vía edge.
@@ -542,6 +615,18 @@ function submit() {
     return;
   }
 
+  // ACEPTACIÓN v7: teléfono del remitente — obligatorio en required-vía-alias.
+  var senderDigits = argPhoneD(document.getElementById('senderPhone').value);
+  var senderErr = document.getElementById('senderErr');
+  senderErr.classList.add('hidden');
+  if (AUTH_VIA === 'slug' && ACCEPTANCE_MODE === 'required' && senderDigits.length < 8) {
+    senderErr.textContent = 'Necesitamos tu WhatsApp para avisarte cuando lo acepten. Sin 0 y sin 15.';
+    senderErr.classList.remove('hidden');
+    showErr('Falta tu WhatsApp (el del que carga el pedido).');
+    try { document.getElementById('senderPhone').focus(); } catch (e) {}
+    return;
+  }
+
   var oAddr = state.o.saved ? state.o.addr : document.getElementById('oAddr').value.trim();
   var totalRaw = (document.getElementById('total').value || '').replace(/[^0-9]/g, '');
   var payMethod = document.getElementById('pago').value || null;
@@ -578,7 +663,8 @@ function submit() {
     // (viaja como items para que el cadete lo vea en 📦, el dato no se pierde).
     items_text: document.getElementById('dNote').value.trim() || null,
     total: totalRaw ? parseInt(totalRaw, 10) : null,
-    payment: { method: payMethod, status: cobro || null }
+    payment: { method: payMethod, status: cobro || null },
+    sender: { phone: senderDigits || null }  // aceptación v7: el canal de respuesta
   };
 
   var btn = document.getElementById('generar');
@@ -601,7 +687,7 @@ function submit() {
     // Contrato: respuesta siempre {ok, order_id?, error?} (nunca throw enmascarado).
     if (res.ok && res.data && res.data.ok) {
       sendShadowFeedback(); // sombra boca 1: extraído vs enviado (fire-and-forget)
-      showDone(res.data.order_id || externalId);
+      showDone(res.data.order_id || externalId, res.data.order_id, res.data.status);
     } else {
       var msg = (res.data && res.data.error) ? res.data.error : 'No se pudo enviar el pedido. Reintentá en un momento.';
       showErr(msg);
@@ -628,12 +714,81 @@ function showErr(msg) {
   errEl.classList.remove('hidden');
   try { errEl.scrollIntoView({ behavior: 'smooth' }); } catch (e) {}
 }
-function showDone(ref) {
+function showDone(ref, orderId, statusInicial) {
   document.getElementById('app').classList.add('hidden');
   var d = document.getElementById('doneScreen');
   d.classList.remove('hidden');
   document.getElementById('doneRef').textContent = 'Ref: ' + ref;
   try { window.scrollTo(0, 0); } catch (e) {}
+
+  // ACEPTACIÓN v7: si nació 'pending', la pantalla pasa de éxito estático a ESTADOS
+  // VIVOS (lo que Online avisa por WhatsApp, acá en la página — polling 8s).
+  if (statusInicial === 'pending' && orderId) {
+    document.getElementById('doneMsg').textContent = 'Esperando que lo acepten — esta página se actualiza sola, dejala abierta.';
+    startStatusPolling(orderId);
+  }
+}
+
+// ── ACEPTACIÓN v7 · estados vivos ───────────────────────────────────────────
+var _statusTimer = null, _statusStartedAt = 0;
+function stepHtml(state, title, sub) {
+  // state: done | wait | todo | fail
+  var dot = state === 'done' ? '<div style="width:26px;height:26px;border-radius:50%;background:#166534;color:#bbf7d0;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0">✓</div>'
+    : state === 'fail' ? '<div style="width:26px;height:26px;border-radius:50%;background:#4c0519;color:#fda4af;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0">✕</div>'
+    : state === 'wait' ? '<div class="vision-spin" style="width:20px;height:20px;border-color:#f59e0b;border-top-color:transparent;flex-shrink:0;margin:3px"></div>'
+    : '<div style="width:26px;height:26px;border-radius:50%;background:#0f0f16;border:1px dashed #2b2b36;color:#6b7280;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">·</div>';
+  var tcol = state === 'done' ? '#86efac' : state === 'fail' ? '#fda4af' : state === 'wait' ? '#fbbf24' : '#9ca3af';
+  return '<div style="display:flex;gap:10px;align-items:flex-start">' + dot +
+    '<div><div style="font-size:13px;font-weight:700;color:' + tcol + '">' + title + '</div>' +
+    (sub ? '<div style="font-size:11px;color:#6b7280">' + sub + '</div>' : '') + '</div></div>';
+}
+function renderStatus(st) {
+  var box = document.getElementById('statusSteps');
+  box.classList.remove('hidden');
+  var html = stepHtml('done', 'Pedido enviado', st.order_number ? ('#' + st.order_number) : '');
+  if (st.status === 'cancelled') {
+    html += stepHtml('fail', 'No pudieron tomarlo', (st.rejected_reason ? '"' + String(st.rejected_reason).replace(/</g, '&lt;') + '" — ' : '') + 'llamá al cadete o reintentá más tarde.');
+    box.innerHTML = html;
+    stopStatusPolling();
+    document.getElementById('doneMsg').textContent = 'El pedido no fue tomado.';
+    return;
+  }
+  if (st.status === 'pending') {
+    html += stepHtml('wait', 'Esperando aceptación…', 'te avisamos acá mismo');
+  } else {
+    var etaTxt = st.accepted_eta_minutes ? ('lo buscan en ' + st.accepted_eta_minutes + ' min') : 'aceptado';
+    html += stepHtml('done', 'Aceptado — ' + etaTxt, st.scheduled_for ? ('pedido para las ' + st.scheduled_for) : '');
+    if (st.delivered_at) {
+      html += stepHtml('done', 'En camino', '');
+      html += stepHtml('done', 'Entregado 🎉', '');
+      stopStatusPolling();
+      document.getElementById('doneMsg').textContent = '¡Entregado!';
+    } else if (st.delivering_at) {
+      html += stepHtml('wait', 'En camino', 'el cadete salió');
+    } else {
+      html += stepHtml('todo', 'En camino', 'te avisamos acá mismo');
+    }
+  }
+  box.innerHTML = html;
+}
+function stopStatusPolling() { if (_statusTimer) { clearInterval(_statusTimer); _statusTimer = null; } }
+function startStatusPolling(orderId) {
+  stopStatusPolling();
+  _statusStartedAt = new Date().getTime();
+  renderStatus({ status: 'pending' });
+  var tick = function () {
+    // corte a los 40 min: la página no pollea para siempre
+    if (new Date().getTime() - _statusStartedAt > 40 * 60000) { stopStatusPolling(); return; }
+    fetch(INTAKE_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json', 'x-merchant-key': COMERCIO_KEY || '' },
+      body: JSON.stringify({ action: 'order_status', order_id: orderId, api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (data && data.ok) renderStatus(data);
+    }).catch(function () { /* un tick perdido no importa */ });
+  };
+  tick();
+  _statusTimer = setInterval(tick, 8000);
 }
 
 // ── Intake por foto/visión ──────────────────────────────────────────────────
@@ -919,6 +1074,7 @@ function init() {
   }
   loadOrigins();
   wireLookup();
+  wireSenderLookup(); // aceptación v7: memoria de frecuente del remitente
 
   var cobroBtns = document.querySelectorAll('.cobroBtn');
   for (var j = 0; j < cobroBtns.length; j++) {
