@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v12">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v13">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -469,10 +469,17 @@ function renderTeam() {
   var list = $('teamList'); if (!list) return;
   $('teamCount').textContent = CADETES.length + (CADETES.length === 1 ? ' cadete' : ' cadetes');
   if (!CADETES.length) { list.innerHTML = '<p class="text-neutral-500 text-xs">Todavía no sumaste cadetes. Agregalos por teléfono acá abajo.</p>'; return; }
-  list.innerHTML = CADETES.map(function (c) {
-    var st = c.driver_status === 'online' ? '🟢' : '⚪';
-    return '<div class="flex items-center justify-between border-b border-neutral-800 pb-1">'
-      + '<span>' + st + ' ' + c.name + '</span>'
+  // Pieza 5 (pasada 23-jul): online ARRIBA con puntito verde, offline abajo. La lista es
+  // EL EQUIPO (miembros); el lugar del roster de turno sigue preparado sin construir.
+  var sorted = CADETES.slice().sort(function (a, b) {
+    var ao = a.driver_status === 'online' ? 0 : 1, bo = b.driver_status === 'online' ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  list.innerHTML = sorted.map(function (c) {
+    var on = c.driver_status === 'online';
+    return '<div class="flex items-center justify-between border-b border-neutral-800 pb-1' + (on ? '' : ' opacity-60') + '">'
+      + '<span>' + (on ? '🟢' : '⚪') + ' ' + c.name + '</span>'
       + '<span class="text-neutral-500 text-xs">' + (c.phone || '—') + '</span></div>';
   }).join('');
 }
