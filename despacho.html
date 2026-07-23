@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v9">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v10">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -117,12 +117,11 @@ try {
 
     <!-- ═══ TAB PEDIDOS (default) — intake arriba + lista colapsada (obra 22-jul) ═══ -->
     <div id="pane-pedidos" class="pane on space-y-4">
-      <!-- 1 · NUEVO PEDIDO (intake) — link al form del tenant. No reimplementa el intake. -->
-      <section class="card p-4 space-y-2">
-        <h2 class="font-semibold text-sm">Nuevo pedido</h2>
+      <!-- Pasada 23-jul (pieza 2): "Intake no configurado" MURIÓ — con intake hay un botón
+           compacto; sin intake no hay NADA (cero jerga de estado interno al organizador). -->
+      <section id="intakeSection" class="hidden">
         <a id="intakeLink" href="#" target="_blank" rel="noopener"
-           class="block w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-center">➕ Cargar pedido (form)</a>
-        <p class="text-[11px] text-gray-500">Abre el formulario de intake de tu cadetería (con el dropdown de orígenes). El pedido entra acá para asignarlo.</p>
+           class="block w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-center">➕ Cargar pedido</a>
       </section>
 
       <!-- 2 · PEDIDOS DEL DÍA -->
@@ -426,17 +425,14 @@ async function enterApp() {
 // y NO es legible por anon (RLS). La key completa la provee la config del despacho (aquí: ?intake_key=
 // del harness; en producción, inyectada al montar el B-thin del tenant). Sin key → link deshabilitado.
 var INTAKE_KEY_OVERRIDE = null; // api_key completa del intake, provista por la config del despacho
+// Pasada 23-jul (pieza 2): sin key la sección entera queda oculta — nada de "no configurado".
 function buildIntakeLink() {
-  var a = $('intakeLink');
   var key = INTAKE_KEY_OVERRIDE || '';
-  if (!key) {
-    a.classList.add('opacity-50', 'pointer-events-none');
-    a.textContent = 'Intake no configurado';
-    a.href = '#';
-    return;
-  }
+  var sec = $('intakeSection');
+  if (!key) { sec.classList.add('hidden'); return; }
   var params = 'comercio=' + encodeURIComponent(key) + '&nombre=' + encodeURIComponent(SESSION.business_name);
-  a.href = 'intake-form.html?' + params;
+  $('intakeLink').href = 'intake-form.html?' + params;
+  sec.classList.remove('hidden');
 }
 
 async function loadAll() {
@@ -529,7 +525,9 @@ async function loadOrders() {
     box.innerHTML = '<div class="text-center py-4">' +
       '<img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block">' +
       '<div class="text-sm text-gray-300 font-semibold">Todavía nada por hoy</div>' +
-      '<div class="text-xs text-gray-500 mt-1">Cargá el primero con el botón verde de arriba 👆</div></div>';
+      '<div class="text-xs text-gray-500 mt-1">' + (INTAKE_KEY_OVERRIDE
+        ? 'Cargá el primero con ➕ Cargar pedido 👆'
+        : 'Los envíos que entren por tu link aparecen acá solos.') + '</div></div>';
     return;
   }
   box.innerHTML = orders.map(renderOrder).join('');
