@@ -296,6 +296,29 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
 - **Co-admins de grupo** (la spec §2 ya dice "puede haber más de uno"; falta UI/RPC).
 - **Ventanas de turno** (definición de horarios de turno por tenant).
 
+### 7-ter. Agregados de la pasada de producto 23-jul (a spec, NO construir sin dale)
+
+- **REGLA DE ASIGNACIÓN (junto a ventanas-de-turno):** el dropdown de asignar muestra SOLO
+  el roster de HOY del tenant — no todo el equipo, no "los online" (online ≠ trabaja con
+  ESTE grupo hoy: puede estar laburando para otro). Mientras no exista roster (7Tres7 hoy):
+  todos los activos, como ahora.
+- **ACEPTACIÓN CON TIEMPO (concepto — sesión de diseño post-birra):** pedido por link →
+  "pendiente" → el cadete ACEPTA con ETA ("lo busco en 15") → el que cargó VE la
+  confirmación. Misma familia que pase-de-mano-con-aceptación. **La HORA PACTADA del
+  pedido (reloj del intake) es su input natural: "lo busco 15 antes de las 21:30".**
+  Preguntas abiertas: ¿timeout sin aceptar? · ¿canal del aviso al que cargó? · ¿modo
+  directo (sin aceptación) como opción del tenant?
+- **BOCA 1 (agente lector de foto/texto) en DOS superficies cuando se construya:** app
+  del cadete Y form del despacho. Estado real verificado 23-jul: NO existe edge
+  `intake-vision` → el botón del intake quedó SINCERADO a "Pronto" (mismo tratamiento
+  que el chip QR); el flujo handlePhoto quedó dormido en el form.
+- **REGLA DEL VISTAZO (refinamiento de Nico, 23-jul):** el encabezado COLAPSADO de una
+  card de pedido contesta las preguntas del vistazo — ¿a dónde? ¿para cuándo? — NUNCA
+  hay que expandir para saber la hora. Expandir es para el detalle (nombre, items,
+  botones), no para los datos que deciden el orden de trabajo. Aplica en las DOS
+  superficies (cards del despacho Y Envíos de la app del cadete). Los "para ya" no
+  muestran nada (ausencia de hora = lo antes posible).
+
 ---
 ---
 
