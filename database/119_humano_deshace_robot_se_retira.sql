@@ -1,0 +1,35 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- MIG 119 (a+b+c) · "CUANDO UN HUMANO DESHACE, EL ROBOT SE RETIRA" (23-jul-2026)
+-- Aplicada en Supabase como c119_humano_deshace_robot_se_retira +
+-- c119b_eval_guard_undone_vs_rearmed + c119c_eventos_clock_timestamp.
+--
+-- Caso real (resuelto por Nico): pedido 8979923e — dirección ERRADA en el pedido →
+-- Nico lo des-entregaba desde el panel → Manuel seguía físicamente en el lugar (la
+-- dirección vieja) → el motor veía "cadete quieto cerca del destino" y re-marcaba →
+-- 4 rounds en 5 minutos.
+--
+-- HUECO verificado: el guard del motor solo miraba delivery_events 'undone', y el
+-- ÚNICO camino que lo insertaba era el Deshacer del cadete (RPC autodeliver_undo).
+-- Panel del encargado, Caja y cualquier edición des-entregaban con un UPDATE pelado
+-- que el motor no veía.
+--
+-- REGLA DE DISEÑO (no parche):
+--  1) TODO des-entregado humano — por CUALQUIER camino — inserta 'undone'
+--     (trigger genérico trg_orders_human_undo sobre orders: delivered → no-delivered
+--     sin la marca transaccional cadete.autodeliver). autodeliver_undo dejó de
+--     insertar el suyo (única fuente, sin duplicados).
+--  2) RE-ARME (decisión mostrada a Nico): si la dirección/pin del pedido se corrige
+--     (delivery_address o delivery_lat/lng cambian con el pedido abierto y un undone
+--     vigente) → se inserta 'rearmed' y el motor vuelve a evaluar — CONTRA EL DESTINO
+--     NUEVO (verificado: fn_autodeliver_eval_order lee delivery_lat/lng frescos en
+--     cada evaluación, así que el punto 3 del pedido de Nico ya estaba sano).
+--  3) Guard del motor: skip si existe 'undone' POSTERIOR al último 'rearmed'
+--     (reason 'undone_by_human', antes 'undone_by_cadete').
+--  c) Los eventos se estampan con clock_timestamp() — now() es constante dentro de
+--     una transacción y empataría un undo con un re-arme de la misma tx.
+--
+-- SMOKE (VERDE, asserts duros + residuo cero): entregado → des-entrega humana pelada
+-- → 1 'undone' → eval = skipped/undone_by_human → corrección de dirección → 1
+-- 'rearmed' → eval LIBERADO (wait/no_arrival contra pin nuevo) → re-entrega + 2º undo
+-- → eval = skipped/undone_by_human otra vez.
+-- El SQL canónico vive en las 3 migs aplicadas (Supabase migration history).
