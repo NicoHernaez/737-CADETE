@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-2026-07-22-v5">
+<meta name="build-id" content="intake-form-2026-07-23-v6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -57,11 +57,14 @@
       </div>
     </header>
 
-    <!-- INTAKE POR FOTO/VISIÓN — atajo transversal: sacá una foto / subí la captura del pedido
-         y un modelo de visión prellena el formulario. TODO editable, el humano confirma. -->
-    <section class="card p-3 space-y-2">
-      <button id="shootBtn" type="button" class="shoot-btn w-full py-3 rounded-xl font-bold text-sm">📷 Sacá una foto del pedido</button>
-      <p class="text-[11px] text-gray-500 text-center">Foto o captura de WhatsApp, una nota o un ticket. Lo leemos y llenamos el formulario — vos revisás y corregís.</p>
+    <!-- INTAKE POR FOTO/VISIÓN — SINCERADO 23-jul (pieza 8 de la pasada): el edge lector
+         (boca 1, intake-vision) NO está construido. Botón vivo prometiendo algo muerto =
+         el operador sacaba la foto, esperaba y recién ahí fallaba. Mismo tratamiento que
+         el chip QR: "Pronto" hasta que el lector exista de verdad. El código del flujo
+         (handlePhoto/preview) queda dormido para reactivarlo con la boca 1 real. -->
+    <section class="card p-3 space-y-1 opacity-60">
+      <div class="w-full py-3 rounded-xl font-bold text-sm text-center border border-dashed border-[#3b3b46] text-gray-400">📷 Sacá una foto — la leemos sola <span class="chip" style="margin-left:6px">Pronto</span></div>
+      <p class="text-[11px] text-gray-600 text-center">Mientras tanto, cargá los datos acá abajo — son 4 toques.</p>
       <input id="shootInput" type="file" accept="image/*" capture="environment" class="hidden">
       <div id="shootPreview" class="hidden flex items-center gap-3">
         <img id="shootImg" alt="foto del pedido" class="shoot-thumb">
@@ -815,12 +818,8 @@ function init() {
   });
   renderCobro();
 
-  // Intake por foto/visión (atajo, nunca obligatorio).
-  document.getElementById('shootBtn').onclick = function () { document.getElementById('shootInput').click(); };
-  document.getElementById('shootInput').onchange = function (e) {
-    var f = e.target.files && e.target.files[0];
-    if (f) handlePhoto(f);
-  };
+  // Intake por foto/visión — DORMIDO (sincerado 23-jul, pieza 8): sin edge intake-vision
+  // no hay botón vivo. Rewire al reactivar la boca 1: shootBtn.onclick → shootInput.click().
   document.getElementById('shootClear').onclick = function () {
     document.getElementById('shootPreview').classList.add('hidden');
     document.getElementById('shootInput').value = '';
