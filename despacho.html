@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-reloj-2026-07-23-v17">
+<meta name="build-id" content="despacho-acept-2026-07-23-v19">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -61,6 +61,12 @@ try {
   .oChev { transition:transform .15s; color:#6b7280; font-size:11px; }
   .oCard.open .oChev { transform:rotate(180deg); }
   .pzTab.on { border-color:#dc2626; color:#fff; }
+  /* Aceptación v7: card pendiente (ámbar) + alerta fuerte pasado el timeout (rojo pulsante). */
+  .oPend { border-color:#f59e0b !important; background:linear-gradient(180deg, rgba(245,158,11,.10), #15151d 55%) !important; }
+  .oPendAlert { border-color:#ef4444 !important; background:linear-gradient(180deg, rgba(239,68,68,.14), #15151d 55%) !important; animation:pendPulse 1.6s infinite; }
+  @keyframes pendPulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.15); } }
+  .acceptBtn { flex:1; padding:8px 2px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:13px; cursor:pointer; }
+  .acceptBtn.otro { border-color:#2b2b36; background:#0f0f16; color:#9ca3af; font-weight:600; }
 </style>
 </head>
 <body class="min-h-screen">
@@ -419,11 +425,12 @@ function switchTab(name) {
 // Pieza 4 (pasada 23-jul): meta del tenant — operator_type decide el encabezado de las
 // cards (DESDE/HASTA si el origen varía: grupos y cadetes solos · HASTA solo si el origen
 // es fijo: restaurantes — repetir el propio local es ruido).
-var TENANT_META = { operator_type: null, center: null };
+var TENANT_META = { operator_type: null, center: null, alert_minutes: 10 };
 async function loadTenantMeta() {
   try {
-    var bc = await db.from('business_config').select('operator_type').eq('id', BIZ).limit(1);
+    var bc = await db.from('business_config').select('operator_type, acceptance_alert_minutes').eq('id', BIZ).limit(1);
     TENANT_META.operator_type = (bc.data && bc.data[0] && bc.data[0].operator_type) || null;
+    TENANT_META.alert_minutes = (bc.data && bc.data[0] && bc.data[0].acceptance_alert_minutes) || 10;
   } catch (e) { console.warn('[tenant meta]', e); }
   // Pieza 7: centro del mapa = centro de las zonas del tenant (insert_merchant las crea
   // sobre su ubicación) — sin GPS fresco el mapa muestra SU ciudad, nunca el planisferio.
@@ -443,6 +450,11 @@ async function enterApp() {
   buildIntakeLink();
   await loadTenantMeta();
   await loadAll();
+  // Aceptación v7: polling 30s (decisión aprobada) — el despacho NO tenía auto-refresh
+  // (solo el botón ↻) y un pendiente tiene que aparecer YA.
+  if (!window._ordersPollTimer) {
+    window._ordersPollTimer = setInterval(function () { loadOrders(); }, 30000);
+  }
 }
 
 // 1 · Link del intake — abre intake-form.html con la api_key del tenant.
@@ -543,7 +555,7 @@ function cadeteName(id) {
 async function loadOrders() {
   var day = artDay();
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_eta_minutes, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -565,9 +577,12 @@ async function loadOrders() {
   // Pasada 23-jul (pieza 3): ORDEN POR URGENCIA — sin asignar ARRIBA con contador,
   // en curso al medio (dirección + cadete + timer), entregados al FINAL con badge y
   // SIN dropdown (ahí ya no hay nada que despachar).
-  var sinAsignar = [], enCurso = [], entregados = [];
+  // Aceptación v7: los PENDIENTES viven ARRIBA de todo — un pendiente es un negocio
+  // esperando saber si alguien lo agarra (más urgente que un sin-asignar).
+  var pendientes = [], sinAsignar = [], enCurso = [], entregados = [];
   orders.forEach(function (o) {
-    if (o.status === 'delivered') entregados.push(o);
+    if (o.status === 'pending') pendientes.push(o);
+    else if (o.status === 'delivered') entregados.push(o);
     else if (!o.driver_id) sinAsignar.push(o);
     else enCurso.push(o);
   });
@@ -590,6 +605,8 @@ async function loadOrders() {
       n + ' ' + label + '</span></div>';
   }
   var html = '';
+  if (pendientes.length) html += secHead('🟡', pendientes.length === 1 ? 'esperando aceptación' : 'esperando aceptación', pendientes.length, 'text-amber-300')
+    + pendientes.map(function (o) { return renderOrder(o, 'pendiente'); }).join('');
   if (sinAsignar.length) html += secHead('🔴', sinAsignar.length === 1 ? 'sin asignar' : 'sin asignar', sinAsignar.length, 'text-red-400')
     + sinAsignar.map(function (o) { return renderOrder(o, 'sin_asignar'); }).join('');
   if (enCurso.length) html += secHead('🛵', 'en curso', enCurso.length, 'text-amber-300')
@@ -597,6 +614,27 @@ async function loadOrders() {
   if (entregados.length) html += secHead('✅', entregados.length === 1 ? 'entregado' : 'entregados', entregados.length, 'text-gray-500')
     + entregados.map(function (o) { return renderOrder(o, 'entregado'); }).join('');
   box.innerHTML = html;
+  // Aceptación v7: wire de aceptar (5/15/30/45/otro) y rechazar.
+  var accBtns = box.querySelectorAll('.acceptBtn');
+  for (var a = 0; a < accBtns.length; a++) {
+    (function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var m = b.getAttribute('data-min');
+        if (m === 'otro') {
+          var v = parseInt(window.prompt('¿En cuántos minutos lo buscás?') || '', 10);
+          if (!v || v < 1) return;
+          acceptOrder(b.getAttribute('data-acc'), v);
+        } else {
+          acceptOrder(b.getAttribute('data-acc'), parseInt(m, 10));
+        }
+      };
+    })(accBtns[a]);
+  }
+  var rejBtns = box.querySelectorAll('.rejBtn');
+  for (var rj = 0; rj < rejBtns.length; rj++) {
+    (function (b) { b.onclick = function (ev) { ev.stopPropagation(); rejectOrder(b.getAttribute('data-rej')); }; })(rejBtns[rj]);
+  }
   // Wire de los dropdowns de asignación.
   var sels = box.querySelectorAll('.assignSel');
   for (var i = 0; i < sels.length; i++) {
@@ -650,6 +688,35 @@ function schedLabel(hhmm) {
   if (diff > 0) return { txt: '🕐 faltan ' + Math.ceil(diff / 60000) + 'm', cls: 'text-amber-300' };
   return { txt: '🕐 +' + Math.floor(-diff / 60000) + 'm', cls: 'text-red-400' };
 }
+// Aceptación v7: ¿el pendiente pasó el timeout de alerta del tenant? (visual, jamás auto-rechazo)
+function pendAlerta(o) {
+  return (Date.now() - new Date(o.created_at).getTime()) > (TENANT_META.alert_minutes || 10) * 60000;
+}
+// Aceptar con tiempo → el MISMO vocabulario de Online: pending → confirmed.
+async function acceptOrder(orderId, minutes) {
+  try {
+    var res = await db.from('orders').update({
+      status: 'confirmed', accepted_at: new Date().toISOString(), accepted_eta_minutes: minutes
+    }).eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
+    if (res.error) throw res.error;
+    toast('✓ Aceptado — lo buscás en ' + minutes + " min", 'ok');
+    await loadOrders();
+  } catch (e) { console.error('[accept]', e); toast('No se pudo aceptar. Reintentá.', 'err'); }
+}
+async function rejectOrder(orderId) {
+  var raw = null;
+  try { raw = window.prompt('¿Por qué no podés tomarlo? (opcional, una línea)'); } catch (e) {}
+  if (raw === null) return; // canceló el diálogo = no rechaza
+  var motivo = String(raw).trim();
+  try {
+    var res = await db.from('orders').update({
+      status: 'cancelled', rejected_reason: motivo || null
+    }).eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
+    if (res.error) throw res.error;
+    toast('Rechazado — el que cargó lo va a ver', 'ok');
+    await loadOrders();
+  } catch (e) { console.error('[reject]', e); toast('No se pudo rechazar. Reintentá.', 'err'); }
+}
 function renderOrder(o, sec) {
   var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
     CADETES.map(function (c) {
@@ -660,18 +727,25 @@ function renderOrder(o, sec) {
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
   var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   var isOpen = expandedOrderId === o.id;
-  // Meta del colapsado por sección (pieza 3): en curso = cadete + timer · entregado = ✓ + hora.
-  // HORA PACTADA (regla del vistazo): programado activo → "🕐 21:30" AMARILLO en la card
-  // cerrada (los "para ya" no muestran nada extra); el timer corre contra la pactada.
+  // ESQUINA = TERRITORIO DEL TIEMPO (ajuste de Nico 23-jul, regla en spec): la hora
+  // pactada es metadata del PEDIDO y vive en la esquina superior derecha junto a la
+  // antigüedad — NUNCA en el cuerpo junto a las direcciones (se leería como hora de
+  // llegada). Convivencia: pactada primero, antigüedad después ("🕐 21:30 · hace 2 min").
   var sch = sec !== 'entregado' ? schedLabel(o.scheduled_for) : null;
-  var rightMeta = sec === 'en_curso'
+  var etaChip = (o.accepted_eta_minutes && sec !== 'entregado' && sec !== 'pendiente')
+    ? '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">✓ ' + o.accepted_eta_minutes + "'</span>" : '';
+  var rightMeta = sec === 'pendiente'
+    ? '<span class="text-[11px] whitespace-nowrap">' +
+        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span> · ' : '') +
+        '<span class="' + (pendAlerta(o) ? 'text-red-400 font-extrabold' : 'text-amber-300') + '">' + (pendAlerta(o) ? '⚠️ ' : '') + elapsedLabel(o.created_at) + '</span></span>'
+    : sec === 'en_curso'
     ? '<span class="text-[11px] text-amber-300 whitespace-nowrap">' + (cadeteName(o.driver_id) || '—') + ' · ' +
-        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span>' : elapsedLabel(o.created_at)) + '</span>'
+        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span>' : elapsedLabel(o.created_at)) + '</span>' + etaChip
     : sec === 'entregado'
       ? '<span class="badge b-delivered">✓</span><span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>'
       : (sch
-        ? '<span class="text-xs font-bold whitespace-nowrap ' + sch.cls + '">' + sch.txt + '</span>'
-        : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>');
+        ? '<span class="text-xs font-bold whitespace-nowrap ' + sch.cls + '">' + sch.txt + ' · <span class="text-gray-500 font-normal text-[11px]">' + elapsedLabel(o.created_at) + '</span></span>'
+        : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>') + etaChip;
   // Pieza 4 (decisión de Nico): el encabezado son DIRECCIONES, no números de pedido.
   // Origen variable (grupos / cadetes solos) → DESDE: y HASTA: · origen fijo (restaurantes)
   // → solo HASTA: (repetir el propio local es ruido). Número + nombre al expandir.
@@ -684,14 +758,26 @@ function renderOrder(o, sec) {
         '<div class="text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>' +
       '</div>'
     : '<div class="flex-1 min-w-0 text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>';
+  // Aceptación v7: la card pendiente lleva botones ACEPTAR [5/15/30/45/otro] + rechazo.
+  var pendRow = sec === 'pendiente'
+    ? '<div class="flex gap-1.5 items-center pt-1">' +
+        '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">✓ Lo busco en</span>' +
+        [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
+        '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
+      '</div>' +
+      '<div class="text-center"><button class="rejBtn text-[11px] text-gray-500 underline" data-rej="' + o.id + '">✕ No puedo tomarlo</button></div>' +
+      (pendAlerta(o) ? '<div class="text-[11px] text-red-300">Un negocio está esperando — aceptá o avisá que no.</div>' : '')
+    : '';
   return '' +
-    '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') + '" data-order-id="' + o.id + '">' +
+    '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') +
+      (sec === 'pendiente' ? (pendAlerta(o) ? ' oPendAlert' : ' oPend') : '') + '" data-order-id="' + o.id + '">' +
       '<div class="oHead flex items-center gap-2">' +
         titleBlock +
         rightMeta +
         '<span class="oChev">▼</span>' +
       '</div>' +
-      (sec === 'entregado' ? '' :
+      pendRow +
+      (sec === 'entregado' || sec === 'pendiente' ? '' :
       '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>') +
       '<div class="oDetail space-y-2">' +
         '<div class="flex items-center justify-between gap-2">' +
