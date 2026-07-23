@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v14">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v15">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -425,6 +425,13 @@ async function loadTenantMeta() {
     var bc = await db.from('business_config').select('operator_type').eq('id', BIZ).limit(1);
     TENANT_META.operator_type = (bc.data && bc.data[0] && bc.data[0].operator_type) || null;
   } catch (e) { console.warn('[tenant meta]', e); }
+  // Pieza 7: centro del mapa = centro de las zonas del tenant (insert_merchant las crea
+  // sobre su ubicación) — sin GPS fresco el mapa muestra SU ciudad, nunca el planisferio.
+  try {
+    var z = await db.from('delivery_zones').select('polygon').eq('business_id', BIZ).limit(1);
+    var c = z.data && z.data[0] && z.data[0].polygon && z.data[0].polygon.center;
+    if (c && c.length === 2) TENANT_META.center = [Number(c[0]), Number(c[1])];
+  } catch (e) { console.warn('[tenant center]', e); }
 }
 async function enterApp() {
   $('loginScreen').classList.add('hidden');
@@ -680,12 +687,12 @@ async function assignCadete(orderId, cadeteId) {
 
 // 4 · Fleet scopeado — mapa Leaflet centrado en el tenant + markers de cadetes del tenant.
 function renderFleet() {
+  // Pieza 7: default = ciudad/local del tenant (centro de sus zonas); GP solo como último fallback.
+  var homeCenter = TENANT_META.center || [-35.6605, -63.7542];
   if (!fleetMap) {
-    fleetMap = L.map('fleetMap', { zoomControl: true }).setView([-35.6605, -63.7542], 13);
+    fleetMap = L.map('fleetMap', { zoomControl: true }).setView(homeCenter, 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' }).addTo(fleetMap);
   }
-  // Centrar en la ubicación del tenant (async, no bloquea).
-  db.from('business_config').select('id, location').eq('id', BIZ).limit(1).then(function () {});
   // markers
   Object.keys(fleetMarkers).forEach(function (k) { fleetMap.removeLayer(fleetMarkers[k]); });
   fleetMarkers = {};
@@ -701,17 +708,22 @@ function renderFleet() {
   });
   if (pts.length === 1) fleetMap.setView(pts[0], 14);
   else if (pts.length > 1) fleetMap.fitBounds(L.latLngBounds(pts).pad(0.4));
+  else fleetMap.setView(homeCenter, 13); // sin GPS fresco: la ciudad del tenant, nunca el planisferio
   setTimeout(function () { try { fleetMap.invalidateSize(); } catch (e) {} }, 200);
 
   // Lista textual (fallback + detalle).
   var list = $('fleetList');
   if (!CADETES.length) { list.innerHTML = '<div class="text-gray-500">Todavía no hay cadetes — sumá el primero desde la pestaña 👥 Equipo.</div>'; return; }
+  // Pieza 7: el GPS viejo SE VE viejo — gris + "hace X hs" en vez de una hora que parece actual.
   list.innerHTML = CADETES.map(function (c) {
     var has = c.last_location_lat != null && c.last_location_lng != null;
     var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
     var dot = '<span class="cdot' + (has && !stale ? '' : ' off') + '" style="display:inline-block;width:10px;height:10px;box-shadow:none;border-width:1px;"></span>';
-    var when = c.last_location_at ? new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'sin señal';
-    return '<div class="flex items-center justify-between"><span>' + dot + ' ' + (c.name || '—') + '</span><span class="text-gray-500">' + (has ? when : 'sin GPS') + '</span></div>';
+    var when;
+    if (!has) when = '<span class="text-gray-600">sin GPS</span>';
+    else if (stale) when = '<span class="text-gray-600">' + elapsedLabel(c.last_location_at).replace(/ h (\d+)$/, ' hs') + '</span>';
+    else when = '<span class="text-gray-300">' + new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + '</span>';
+    return '<div class="flex items-center justify-between"><span' + (stale || !has ? ' class="text-gray-500"' : '') + '>' + dot + ' ' + (c.name || '—') + '</span>' + when + '</div>';
   }).join('');
 }
 
