@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v148 (sw.js + meta build-id — 23 jul 2026, AVISO WHATSAPP al aceptar/rechazar). Otras superficies: entrar-v1 · despacho-wa-v21 · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v148 (sw.js + meta build-id — 23 jul 2026, AVISO WHATSAPP al aceptar/rechazar). Otras superficies: entrar-v1 · despacho-chips-v25 · wa-relay-v1 (`/wa`) · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,30 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 23 jul 2026 (cierre 3) — 🪟 pestaña ÚNICA de WhatsApp (relay /wa, despacho v24) + 🎛️ ASIGNAR POR CHIPS (despacho v25)
+
+- **🪟 Ajuste del aviso (molestia de Nico: N pestañas de WhatsApp acumuladas en desktop).**
+  El pedido original era `window.open(url, 'cadeteok-wa')` — NO ALCANZA y quedó demostrado
+  en E2E: **api.whatsapp.com (COOP `same-origin-allow-popups`) y web.whatsapp.com
+  (`same-origin`) DESPOSEEN la pestaña del opener** — `closed` pasa a true, `location` se
+  vuelve inmutable (set silenciosamente tragado), `close()` imposible, y el name muere.
+  Reusar una pestaña DE WhatsApp es imposible a nivel browser. **Solución (v24): la
+  pestaña viva es NUESTRA** — `wa.html` (`/wa`, mismo origen, nunca navega): muestra
+  destinatario + mensaje, salta a la app de escritorio vía `whatsapp://` (lanzamiento
+  externo, NO navega la pestaña) y deja botón fallback a WhatsApp Web. El despacho la
+  reusa por referencia (`_waWin.location.href`) → **verificado: 2 aceptaciones = 1 sola
+  pestaña que cambia de chat**. Móvil intacto (UA-check → wa.me directo, el SO intercepta).
+  Captura `screenshots/aviso-wa-relay-pestania-unica-v24.jpeg`.
+- **🎛️ ASIGNAR POR CHIPS (mini-obra, réplica del patrón de los botones de minutos; el
+  dropdown del despacho MURIÓ):** [🟢 Manuel][🟢 Cami][⚪ Ale] — un toque = asignado.
+  Online primero (verde), offline después (atenuado, asignable igual). El asignado queda
+  "✓ Nombre"; tocar OTRO chip reasigna (audit `order_driver_changes` verificado: NULL→A,
+  A→B) · tocar el propio ✓ desasigna (hereda el "—" del dropdown). **Desborde:** hasta 6
+  chips enteros; con más, 5 (online primero) + "+N más" que despliega INLINE sin refetch
+  (verificado con equipo de 8). Solo despacho — Caja/panel 7Tres7 no se tocó. **A spec
+  §7-ter: cuando exista el roster del día, los chips muestran SOLO el roster** (los chips
+  son la UI natural de esa regla). Capturas `screenshots/chips-*`.
 
 ### Jornada 23 jul 2026 (cierre 2) — 📲 AVISO WHATSAPP al aceptar/rechazar (mig 122, merchant-intake v8, despacho v21, app v148)
 
