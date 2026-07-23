@@ -14,3 +14,9 @@ android/.idea/
 android/local.properties
 *.iml
 *.apk
+
+# Referencias visuales (stock/inspiracion, no assets de marca)
+docs/referencias/
+
+# Artefactos del CLI de Supabase
+supabase/.temp/
