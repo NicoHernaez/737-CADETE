@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pulido-2026-07-23-v10">
+<meta name="build-id" content="despacho-pulido-2026-07-23-v11">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -530,7 +530,27 @@ async function loadOrders() {
         : 'Los envíos que entren por tu link aparecen acá solos.') + '</div></div>';
     return;
   }
-  box.innerHTML = orders.map(renderOrder).join('');
+  // Pasada 23-jul (pieza 3): ORDEN POR URGENCIA — sin asignar ARRIBA con contador,
+  // en curso al medio (dirección + cadete + timer), entregados al FINAL con badge y
+  // SIN dropdown (ahí ya no hay nada que despachar).
+  var sinAsignar = [], enCurso = [], entregados = [];
+  orders.forEach(function (o) {
+    if (o.status === 'delivered') entregados.push(o);
+    else if (!o.driver_id) sinAsignar.push(o);
+    else enCurso.push(o);
+  });
+  function secHead(icon, label, n, cls) {
+    return '<div class="flex items-center gap-2 pt-1"><span class="text-xs font-bold ' + cls + '">' + icon + ' ' +
+      n + ' ' + label + '</span></div>';
+  }
+  var html = '';
+  if (sinAsignar.length) html += secHead('🔴', sinAsignar.length === 1 ? 'sin asignar' : 'sin asignar', sinAsignar.length, 'text-red-400')
+    + sinAsignar.map(function (o) { return renderOrder(o, 'sin_asignar'); }).join('');
+  if (enCurso.length) html += secHead('🛵', 'en curso', enCurso.length, 'text-amber-300')
+    + enCurso.map(function (o) { return renderOrder(o, 'en_curso'); }).join('');
+  if (entregados.length) html += secHead('✅', entregados.length === 1 ? 'entregado' : 'entregados', entregados.length, 'text-gray-500')
+    + entregados.map(function (o) { return renderOrder(o, 'entregado'); }).join('');
+  box.innerHTML = html;
   // Wire de los dropdowns de asignación.
   var sels = box.querySelectorAll('.assignSel');
   for (var i = 0; i < sels.length; i++) {
@@ -556,7 +576,14 @@ async function loadOrders() {
 // el select de asignación queda SIEMPRE visible (pedido de Nico). El resto (retiro,
 // cliente, items, monto) se expande al tocar el encabezado. Un abierto a la vez.
 var expandedOrderId = null;
-function renderOrder(o) {
+// Timer humano desde created_at (pieza 3): "hace 25 min" / "hace 1 h 10".
+function elapsedLabel(iso) {
+  if (!iso) return '';
+  var min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (min < 60) return 'hace ' + min + ' min';
+  return 'hace ' + Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
+}
+function renderOrder(o, sec) {
   var cadeteOpts = ['<option value="">— asignar cadete —</option>'].concat(
     CADETES.map(function (c) {
       var sel = (o.driver_id === c.id) ? ' selected' : '';
@@ -566,14 +593,21 @@ function renderOrder(o) {
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
   var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
   var isOpen = expandedOrderId === o.id;
+  // Meta del colapsado por sección (pieza 3): en curso = cadete + timer · entregado = ✓ + hora.
+  var rightMeta = sec === 'en_curso'
+    ? '<span class="text-[11px] text-amber-300 whitespace-nowrap">' + (cadeteName(o.driver_id) || '—') + ' · ' + elapsedLabel(o.created_at) + '</span>'
+    : sec === 'entregado'
+      ? '<span class="badge b-delivered">✓</span><span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>'
+      : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>';
   return '' +
     '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') + '" data-order-id="' + o.id + '">' +
       '<div class="oHead flex items-center gap-2">' +
-        '<div class="flex-1 min-w-0 text-sm font-semibold truncate">🔴 ' + String(o.delivery_address || '#' + (o.order_number || '—')).replace(/</g, '&lt;') + '</div>' +
-        '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>' +
+        '<div class="flex-1 min-w-0 text-sm font-semibold truncate">' + String(o.delivery_address || '#' + (o.order_number || '—')).replace(/</g, '&lt;') + '</div>' +
+        rightMeta +
         '<span class="oChev">▼</span>' +
       '</div>' +
-      '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>' +
+      (sec === 'entregado' ? '' :
+      '<select class="assignSel w-full px-2 py-2 rounded-lg text-sm" data-order="' + o.id + '">' + cadeteOpts + '</select>') +
       '<div class="oDetail space-y-2">' +
         '<div class="flex items-center justify-between gap-2">' +
           '<div class="text-sm font-semibold">#' + (o.order_number || '—') +
