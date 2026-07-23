@@ -21,6 +21,7 @@
 // verify_jwt: false (la auth es la api_key del adaptador, no un JWT de Supabase). CORS abierto.
 // v5 (23-jul): HORA PACTADA — acepta delivery.scheduled_for / body.scheduled_for (HH:MM)
 //              y lo persiste en orders.scheduled_for (la misma columna que usa 737 Online).
+// v6 (23-jul): list_origins devuelve vision_enabled (gate de sombra de la boca 1, mig 120).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -221,7 +222,7 @@ Deno.serve(async (req: Request) => {
     if (String(body.action ?? "").trim() === "list_origins") {
       const { data: bc, error: bcErr } = await supabase
         .from("business_config")
-        .select("origins, origins_meta")
+        .select("origins, origins_meta, intake_vision_enabled")
         .eq("id", businessId)
         .limit(1);
       if (bcErr) {
@@ -231,7 +232,10 @@ Deno.serve(async (req: Request) => {
       const originsMeta = bc && bc[0] && bc[0].origins_meta && typeof bc[0].origins_meta === "object"
         ? bc[0].origins_meta
         : {};
-      return json({ ok: true, origins, origins_meta: originsMeta });
+      // v6 (boca 1 en sombra): el form muestra el botón del lector SOLO si el tenant
+      // está habilitado (mig 120) — nunca un botón muerto para el resto.
+      const visionEnabled = !!(bc && bc[0] && (bc[0] as Record<string, unknown>).intake_vision_enabled);
+      return json({ ok: true, origins, origins_meta: originsMeta, vision_enabled: visionEnabled });
     }
 
     // ── 2-bis) lookup_customer (rediseño intake 22-jul, diseño aprobado por Nico) ──

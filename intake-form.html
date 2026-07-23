@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-reloj-2026-07-23-v7">
+<meta name="build-id" content="intake-form-boca1-2026-07-23-v8">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -35,11 +35,16 @@
   .tchip.on { border-color:#dc2626; background:rgba(220,38,38,.12); color:#fecaca; }
   .cmtBtn { font-size:12px; color:#9ca3af; border:1px dashed #2b2b36; border-radius:8px; padding:5px 10px; cursor:pointer; background:transparent; }
   .reco { background:rgba(34,197,94,.10); border:1px solid rgba(34,197,94,.4); border-radius:9px; padding:7px 10px; font-size:12px; color:#86efac; }
-  /* Intake por foto/visión — atajo, nunca obligatorio. JS/CSS conservador (WebView viejo). */
+  /* Boca 1 (agente lector) — atajo, nunca obligatorio. JS/CSS conservador (WebView viejo). */
   .ai-read { border-color:#a855f7 !important; }
   .ai-tag { display:inline-block; font-size:10px; color:#c4b5fd; margin-top:3px; }
+  .ai-warn { border-color:#f59e0b !important; background:rgba(245,158,11,.06) !important; }
+  .ai-tag.warn { color:#fbbf24; font-weight:700; }
   .shoot-btn { background:#2e1065; border:1px solid #6d28d9; color:#ede9fe; }
+  .paste-btn { background:#1e1b4b; border:1px solid #4f46e5; color:#e0e7ff; }
   .shoot-thumb { max-height:120px; border-radius:10px; border:1px solid #6d28d9; }
+  .vision-spin { width:18px; height:18px; border:3px solid #6d28d9; border-top-color:transparent; border-radius:50%; animation:vspin 1s linear infinite; flex-shrink:0; }
+  @keyframes vspin { to { transform:rotate(360deg); } }
 </style>
 </head>
 <body class="min-h-screen">
@@ -57,19 +62,33 @@
       </div>
     </header>
 
-    <!-- INTAKE POR FOTO/VISIÓN — SINCERADO 23-jul (pieza 8 de la pasada): el edge lector
-         (boca 1, intake-vision) NO está construido. Botón vivo prometiendo algo muerto =
-         el operador sacaba la foto, esperaba y recién ahí fallaba. Mismo tratamiento que
-         el chip QR: "Pronto" hasta que el lector exista de verdad. El código del flujo
-         (handlePhoto/preview) queda dormido para reactivarlo con la boca 1 real. -->
-    <section class="card p-3 space-y-1 opacity-60">
-      <div class="w-full py-3 rounded-xl font-bold text-sm text-center border border-dashed border-[#3b3b46] text-gray-400">📷 Sacá una foto — la leemos sola <span class="chip" style="margin-left:6px">Pronto</span></div>
-      <p class="text-[11px] text-gray-600 text-center">Mientras tanto, cargá los datos acá abajo — son 4 toques.</p>
+    <!-- BOCA 1 — EL AGENTE LECTOR (dale de Nico 23-jul sobre mockup-boca1-lector).
+         Foto O texto pegado → edge intake-vision (sombra, gated por tenant vía
+         list_origins.vision_enabled) → LLENA el form; el humano SIEMPRE envía.
+         Estados con voz (lección QR): leyendo ~10s → listo/error fuerte + Reintentar.
+         Oculta por default: solo aparece si el tenant está en sombra. -->
+    <section id="visionSection" class="card p-3 space-y-2 hidden">
+      <div class="flex gap-2">
+        <button id="shootBtn" type="button" class="shoot-btn flex-1 py-3 rounded-xl font-bold text-sm leading-tight">📷 Sacá una foto<br><span class="text-[11px] font-normal opacity-80">la leemos sola</span></button>
+        <button id="pasteBtn" type="button" class="paste-btn flex-1 py-3 rounded-xl font-bold text-sm leading-tight">📋 Pegá el texto<br><span class="text-[11px] font-normal opacity-80">del WhatsApp</span></button>
+      </div>
+      <div id="pasteWrap" class="hidden space-y-2">
+        <textarea id="pasteText" rows="3" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Pegá acá el mensaje del pedido…"></textarea>
+        <button id="pasteGo" type="button" class="paste-btn w-full py-2 rounded-lg font-bold text-sm">✨ Leer el texto</button>
+      </div>
       <input id="shootInput" type="file" accept="image/*" capture="environment" class="hidden">
+      <div id="visionStatus" class="hidden flex items-center gap-2">
+        <div class="vision-spin"></div>
+        <div class="text-[13px] font-bold text-purple-200">Leyendo el pedido… (~10 seg)</div>
+      </div>
+      <div id="visionError" class="hidden space-y-2">
+        <div id="visionErrorMsg" class="text-[13px] font-bold text-amber-300">No pude leerla — cargá a mano o probá otra foto.</div>
+        <button id="visionRetry" type="button" class="w-full py-2 rounded-lg bg-[#1f1f2b] text-gray-200 text-sm font-semibold">🔄 Reintentar</button>
+      </div>
+      <div id="visionOk" class="hidden text-[11px] text-purple-300">✨ Leído — revisá los campos marcados y corregí antes de enviar. El pedido lo mandás VOS.</div>
       <div id="shootPreview" class="hidden flex items-center gap-3">
         <img id="shootImg" alt="foto del pedido" class="shoot-thumb">
         <div class="text-xs">
-          <div id="shootStatus" class="text-purple-300 font-semibold">Leyendo el pedido…</div>
           <button id="shootClear" type="button" class="mt-1 text-gray-400 underline">quitar foto</button>
         </div>
       </div>
@@ -429,7 +448,10 @@ function loadOrigins() {
     },
     body: JSON.stringify({ action: 'list_origins', api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null })
   }).then(function (r) { return r.json(); }).then(function (data) {
-    if (!data || !data.ok || !Array.isArray(data.origins)) return;
+    if (!data || !data.ok) return;
+    // BOCA 1 (sombra): el botón del lector solo aparece si el tenant está habilitado.
+    if (data.vision_enabled) document.getElementById('visionSection').classList.remove('hidden');
+    if (!Array.isArray(data.origins)) return;
     originsMeta = (data.origins_meta && typeof data.origins_meta === 'object') ? data.origins_meta : {};
     renderOrigins(data.origins);
   }).catch(function () { /* fail-soft: queda el "Otro…" para cargar a mano */ });
@@ -578,6 +600,7 @@ function submit() {
     btn.disabled = false; btn.textContent = 'Enviar pedido';
     // Contrato: respuesta siempre {ok, order_id?, error?} (nunca throw enmascarado).
     if (res.ok && res.data && res.data.ok) {
+      sendShadowFeedback(); // sombra boca 1: extraído vs enviado (fire-and-forget)
       showDone(res.data.order_id || externalId);
     } else {
       var msg = (res.data && res.data.error) ? res.data.error : 'No se pudo enviar el pedido. Reintentá en un momento.';
@@ -617,20 +640,24 @@ function showDone(ref) {
 // Atajo: el operador saca una foto / sube una captura del pedido, el edge intake-vision
 // la desglosa y prellenamos el formulario. TODO queda editable (marcado ✨ hasta que se
 // toca). Fail-soft total: si algo falla, el form sigue usándose a mano. JS conservador.
-function markRead(el) {
+// Confianza < 0.8 → el campo queda MARCADO "⚠️ revisá este" (ámbar); ≥ 0.8 → ✨ violeta.
+// La marca se limpia sola cuando el humano toca el campo.
+var CONF_WARN = 0.8;
+function markRead(el, conf) {
   if (!el) return;
-  el.classList.add('ai-read');
+  var isWarn = (typeof conf === 'number') && conf < CONF_WARN;
+  el.classList.add(isWarn ? 'ai-warn' : 'ai-read');
   var tag = el.parentNode.querySelector('.ai-tag[data-for="' + el.id + '"]');
   if (!tag) {
     tag = document.createElement('div');
-    tag.className = 'ai-tag';
     tag.setAttribute('data-for', el.id);
-    tag.textContent = '✨ leído de la foto';
     if (el.nextSibling) el.parentNode.insertBefore(tag, el.nextSibling);
     else el.parentNode.appendChild(tag);
   }
+  tag.className = isWarn ? 'ai-tag warn' : 'ai-tag';
+  tag.textContent = isWarn ? '⚠️ REVISÁ ESTE — no se leía claro' : '✨ leído — revisá';
   var clear = function () {
-    el.classList.remove('ai-read');
+    el.classList.remove('ai-read'); el.classList.remove('ai-warn');
     if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
     el.removeEventListener('input', clear);
     el.removeEventListener('change', clear);
@@ -639,43 +666,61 @@ function markRead(el) {
   el.addEventListener('change', clear);
 }
 
-function setField(id, value) {
+function setField(id, value, conf) {
   if (value == null || value === '') return false;
   var el = document.getElementById(id);
   if (!el) return false;
   el.value = value;
-  markRead(el);
+  markRead(el, conf);
   return true;
 }
 
+var lastReadId = null; // sombra: se manda shadow_feedback con los campos finales al enviar
 function applyVision(d) {
   if (!d) return;
-  setField('cName', d.cliente_nombre);
-  setField('cPhone', d.cliente_telefono);
-  // 22-jul: el campo "items" desapareció — items + notas van juntos al comentario de la
-  // entrega (desplegable): si la visión trae algo, lo abrimos para que se vea.
-  var fused = [d.items_texto, d.notas].filter ? [d.items_texto, d.notas].filter(Boolean).join(' · ') : (d.items_texto || d.notas || '');
-  if (fused && setField('dNote', fused)) { openCmt('dNote'); }
-  if (d.monto != null) setField('total', String(d.monto));
+  var c = d.confianza_por_campo || {};
+  setField('cName', d.cliente_nombre, c.cliente_nombre);
+  setField('cPhone', d.cliente_telefono, c.cliente_telefono);
+  // items + notas van juntos al comentario de la entrega (desplegable).
+  var fused = [d.items_texto, d.notas].filter(Boolean).join(' · ');
+  if (fused && setField('dNote', fused, c.items_texto)) { openCmt('dNote'); }
+  if (d.monto != null) setField('total', String(d.monto), c.monto);
 
-  // Destino (entrega) — lo más importante. Geocodeamos para ubicar el pin.
+  // Destino (entrega) — lo más importante. Geocode = pieza existente (pin del mapa).
   if (d.destino_texto) {
-    setField('dAddr', d.destino_texto);
+    setField('dAddr', d.destino_texto, c.destino_texto);
     try { geocode('d'); } catch (e) {}
   }
-  // Origen (retiro) — solo si la foto trae un retiro distinto al del comercio.
+  // Origen (retiro): si matchea un origen guardado lo elegimos; si no, origen nuevo.
   if (d.origen_texto) {
-    state.o.saved = false;
-    document.getElementById('originInputs').classList.remove('hidden');
-    setField('oAddr', d.origen_texto);
-    try { geocode('o'); } catch (e) {}
+    var sel0 = document.getElementById('originSelect');
+    var matched = false;
+    if (sel0) {
+      for (var i = 0; i < sel0.options.length; i++) {
+        var ov = sel0.options[i].value;
+        if (ov && ov !== '__other__' && d.origen_texto.toLowerCase().indexOf(ov.toLowerCase()) !== -1) {
+          sel0.value = ov; sel0.dispatchEvent(new Event('change')); matched = true; break;
+        }
+      }
+    }
+    if (!matched) {
+      state.o.saved = false;
+      document.getElementById('originInputs').classList.remove('hidden');
+      setField('oAddr', d.origen_texto, c.origen_texto);
+      try { geocode('o'); } catch (e) {}
+    }
+  }
+  // Hora pactada → el reloj (pieza existente: validación ≥45 min del propio form).
+  if (d.hora_pactada) {
+    setField('schedTime', d.hora_pactada, c.hora_pactada);
+    try { schedFeedback(); } catch (e) {}
   }
   // Método de pago sugerido (el humano lo confirma).
   if (d.metodo_pago_sugerido) {
     var sel = document.getElementById('pago');
-    if (sel) { sel.value = d.metodo_pago_sugerido; markRead(sel); }
+    if (sel) { sel.value = d.metodo_pago_sugerido; markRead(sel, c.cobro_estado); }
   }
-  // Estado del cobro: lo tratamos como elección explícita (cobroTouched) para no pisarlo.
+  // Estado del cobro: elección explícita (cobroTouched) para no pisarlo después.
   if (d.cobro_estado) {
     cobro = d.cobro_estado;
     cobroTouched = true;
@@ -683,37 +728,79 @@ function applyVision(d) {
   }
 }
 
-function sendVision(dataUrl) {
-  var status = document.getElementById('shootStatus');
+// Estados con voz (lección QR): leyendo → listo / error FUERTE con salida + Reintentar.
+var _lastVisionPayload = null;
+function visionState(which, errMsg) {
+  document.getElementById('visionStatus').classList.toggle('hidden', which !== 'loading');
+  document.getElementById('visionError').classList.toggle('hidden', which !== 'error');
+  document.getElementById('visionOk').classList.toggle('hidden', which !== 'ok');
+  if (which === 'error' && errMsg) document.getElementById('visionErrorMsg').textContent = errMsg;
+}
+
+function sendVision(partialPayload) {
   var payload = {
-    image_base64: dataUrl,
-    comercio_context: { nombre: COMERCIO_NOMBRE, origen: COMERCIO_ORIGEN }
+    api_key: COMERCIO_KEY || null,
+    intake_slug: COMERCIO_SLUG || null
   };
+  for (var k in partialPayload) payload[k] = partialPayload[k];
+  _lastVisionPayload = partialPayload;
+  visionState('loading');
+
+  // Timeout 20s como el QR: nunca colgado mudo.
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+
   fetch(VISION_ENDPOINT, {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
+    signal: ctrl ? ctrl.signal : undefined
   }).then(function (r) {
     return r.json().then(function (data) { return { ok: r.ok, data: data }; })
       .catch(function () { return { ok: r.ok, data: null }; });
   }).then(function (res) {
+    if (timer) clearTimeout(timer);
     if (res.data && res.data.ok && res.data.data) {
+      lastReadId = res.data.read_id || null;
       applyVision(res.data.data);
-      status.textContent = '✓ Listo — revisá los campos marcados ✨ y corregí lo que haga falta.';
-      status.className = 'text-emerald-300 font-semibold';
+      visionState('ok');
     } else {
       var err = (res.data && res.data.error) ? res.data.error : 'no_pudimos_leer';
-      var msg = err === 'not_an_order' ? 'No parece un pedido. Cargá los datos a mano.'
-        : err === 'vision_not_configured' ? 'La lectura por foto todavía no está activa. Cargá a mano.'
-        : err === 'image_too_large' ? 'La foto es muy pesada. Probá una más liviana o cargá a mano.'
-        : 'No pudimos leer la foto. Cargá los datos a mano.';
-      status.textContent = msg;
-      status.className = 'text-amber-300 font-semibold';
+      var msg = err === 'not_an_order' ? 'No parece un pedido — cargá los datos a mano.'
+        : err === 'vision_not_enabled' ? 'La lectura todavía no está activa para este comercio.'
+        : err === 'image_too_large' ? 'La foto es muy pesada — probá una más liviana o recortala.'
+        : err === 'monthly_cap_reached' ? 'Se alcanzó el tope del mes — cargá a mano.'
+        : 'No pude leerla — cargá a mano o probá otra foto.';
+      visionState('error', msg);
     }
   }).catch(function () {
-    status.textContent = 'Sin conexión para leer la foto. Cargá los datos a mano.';
-    status.className = 'text-amber-300 font-semibold';
+    if (timer) clearTimeout(timer);
+    visionState('error', 'Tardó demasiado o no hay conexión — cargá a mano o reintentá.');
   });
+}
+
+// Sombra: al ENVIAR el pedido, avisamos qué campos finales quedaron (extraído vs humano).
+// Fire-and-forget: jamás frena el envío.
+function sendShadowFeedback() {
+  if (!lastReadId) return;
+  try {
+    var finalFields = {
+      origen_texto: (state.o.saved ? state.o.addr : document.getElementById('oAddr').value) || null,
+      destino_texto: document.getElementById('dAddr').value || null,
+      cliente_nombre: document.getElementById('cName').value || null,
+      cliente_telefono: (document.getElementById('cPhone').value || '').replace(/\D/g, '') || null,
+      items_texto: document.getElementById('dNote').value || null,
+      monto: parseInt((document.getElementById('total').value || '').replace(/[^0-9]/g, ''), 10) || null,
+      cobro_estado: cobro || null,
+      hora_pactada: document.getElementById('schedTime').value || null
+    };
+    fetch(VISION_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + ANON, 'apikey': ANON, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'shadow_feedback', read_id: lastReadId, final_fields: finalFields })
+    }).catch(function () {});
+    lastReadId = null;
+  } catch (e) { /* la sombra nunca rompe el envío */ }
 }
 
 function handlePhoto(file) {
@@ -741,14 +828,13 @@ function handlePhoto(file) {
         dataUrl = canvas.toDataURL('image/jpeg', 0.8);
       } catch (e) { dataUrl = reader.result; }
       img.src = dataUrl;
-      sendVision(dataUrl);
+      sendVision({ image_base64: dataUrl });
     };
-    image.onerror = function () { img.src = reader.result; sendVision(reader.result); };
+    image.onerror = function () { img.src = reader.result; sendVision({ image_base64: reader.result }); };
     image.src = reader.result;
   };
   reader.onerror = function () {
-    document.getElementById('shootStatus').textContent = 'No se pudo leer la foto. Cargá los datos a mano.';
-    document.getElementById('shootStatus').className = 'text-amber-300 font-semibold';
+    visionState('error', 'No se pudo leer el archivo de la foto — probá de nuevo.');
   };
   reader.readAsDataURL(file);
 }
@@ -860,8 +946,30 @@ function init() {
   });
   renderCobro();
 
-  // Intake por foto/visión — DORMIDO (sincerado 23-jul, pieza 8): sin edge intake-vision
-  // no hay botón vivo. Rewire al reactivar la boca 1: shootBtn.onclick → shootInput.click().
+  // BOCA 1 — VIVA (dale 23-jul): dos bocas, foto y texto pegado.
+  document.getElementById('shootBtn').onclick = function () {
+    document.getElementById('pasteWrap').classList.add('hidden');
+    document.getElementById('shootInput').click();
+  };
+  document.getElementById('shootInput').onchange = function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (f) { document.getElementById('shootPreview').classList.remove('hidden'); handlePhoto(f); }
+  };
+  document.getElementById('pasteBtn').onclick = function () {
+    var w = document.getElementById('pasteWrap');
+    w.classList.toggle('hidden');
+    if (!w.classList.contains('hidden')) document.getElementById('pasteText').focus();
+  };
+  document.getElementById('pasteGo').onclick = function () {
+    var t = (document.getElementById('pasteText').value || '').trim();
+    if (!t) return;
+    document.getElementById('pasteWrap').classList.add('hidden');
+    sendVision({ text_input: t });
+  };
+  document.getElementById('visionRetry').onclick = function () {
+    if (_lastVisionPayload) sendVision(_lastVisionPayload);
+    else visionState('none');
+  };
   document.getElementById('shootClear').onclick = function () {
     document.getElementById('shootPreview').classList.add('hidden');
     document.getElementById('shootInput').value = '';
