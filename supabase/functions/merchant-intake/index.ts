@@ -58,6 +58,19 @@ async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
+// v8: teléfono argentino a dígitos sin 549/54/0/15 (espejo EXACTO de argPhoneD del intake-form).
+function argPhoneDigits(raw: string): string {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.slice(0, 3) === "549") d = d.slice(3);
+  else if (d.slice(0, 2) === "54" && d.length > 10) d = d.slice(2);
+  d = d.replace(/^0+/, "");
+  if (d.length > 10) {
+    const m = d.match(/^(\d{2,4})15(\d{6,8})$/);
+    if (m && (m[1] + m[2]).length >= 10) d = m[1] + m[2];
+  }
+  return d;
+}
+
 // Normaliza items (texto plano o array) a UNA línea de texto para el cadete (doc: "items como texto").
 function itemsToText(items: unknown): string {
   if (items == null) return "";
@@ -470,7 +483,10 @@ Deno.serve(async (req: Request) => {
     // Regla: KEY = pedido PROPIO (despacho/app del dueño) → 'confirmed' como siempre.
     //        ALIAS = externo → 'pending' si el tenant tiene intake_acceptance_mode='required'.
     const sender = (body.sender ?? {}) as Record<string, unknown>;
-    const senderPhone = String(sender.phone ?? body.sender_phone ?? "").replace(/\D/g, "");
+    // v8: normalización sin-0-sin-15 TAMBIÉN server-side (espejo de argPhoneD del form).
+    // El form ya manda limpio, pero una integración por API puede mandar "0299915..." y
+    // ese crudo rompería el wa.me del aviso (el slice(-10) agarraría el 15 adentro).
+    const senderPhone = argPhoneDigits(String(sender.phone ?? body.sender_phone ?? ""));
     let initialStatus = "confirmed";
     if (authVia === "slug") {
       const { data: modeRow } = await supabase.from("business_config")
