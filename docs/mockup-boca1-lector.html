@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOCKUP · BOCA 1 — el agente lector (botón → leyendo → campos marcados)</title>
+<style>
+  body { background:#0a0a0f; color:#e5e7eb; margin:0 auto; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; max-width:420px; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; padding:14px; margin-bottom:12px; }
+  .lbl { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.08em; margin:18px 0 8px; font-weight:700; }
+  .btn2 { flex:1; padding:11px 8px; border-radius:12px; font-weight:700; font-size:13px; text-align:center; border:1px solid #6d28d9; background:#2e1065; color:#ede9fe; }
+  input, textarea { background:#0f0f16; border:1px solid #2b2b36; color:#e5e7eb; border-radius:10px; padding:9px 12px; font-size:14px; width:100%; box-sizing:border-box; }
+  .ok { border-color:#7c3aed !important; }
+  .warn { border-color:#f59e0b !important; background:rgba(245,158,11,.06) !important; }
+  .tag { font-size:10px; margin-top:3px; }
+  .tag.ai { color:#c4b5fd; } .tag.rev { color:#fbbf24; font-weight:700; }
+  .note { font-size:11px; color:#9ca3af; background:#0f0f16; border:1px dashed #2b2b36; border-radius:10px; padding:10px; line-height:1.5; }
+  h1 { font-size:15px; }
+</style>
+</head>
+<body>
+<h1>MOCKUP · BOCA 1 — dale de Nico ANTES de construir la UI</h1>
+
+<div class="lbl">1 · El botón sincerado SE DESTAPA (solo tenants de sombra) — ahora con DOS bocas</div>
+<div class="card" style="padding:10px">
+  <div style="display:flex; gap:8px">
+    <div class="btn2">📷 Sacá una foto<br><span style="font-weight:400; font-size:11px">la leemos sola</span></div>
+    <div class="btn2" style="background:#1e1b4b; border-color:#4f46e5; color:#e0e7ff">📋 Pegá el texto<br><span style="font-weight:400; font-size:11px">del WhatsApp</span></div>
+  </div>
+  <div style="margin-top:8px; display:none">
+    <textarea rows="3" placeholder="Pegá acá el mensaje del pedido…"></textarea>
+  </div>
+</div>
+
+<div class="lbl">2 · Estado con voz (lección QR): nunca mudo, timeout 20s, salida clara</div>
+<div class="card" style="padding:10px; display:flex; align-items:center; gap:10px">
+  <div style="width:22px; height:22px; border:3px solid #6d28d9; border-top-color:transparent; border-radius:50%"></div>
+  <div>
+    <div style="font-size:13px; font-weight:700; color:#ede9fe">Leyendo el pedido… (~10 seg)</div>
+    <div style="font-size:11px; color:#6b7280">Si tarda o falla: "No pude leerla — cargá a mano o probá otra foto" + Reintentar</div>
+  </div>
+</div>
+
+<div class="lbl">3 · El agente LLENÓ el form — campos editables, confianza baja MARCADA</div>
+<div class="card">
+  <div style="font-size:11px; color:#c4b5fd; margin-bottom:10px">✨ Leído de la foto — revisá y corregí antes de enviar. El pedido lo mandás VOS.</div>
+  <div style="margin-bottom:8px">
+    <input class="ok" value="Lo de Coco, calle 9 840">
+    <div class="tag ai">✨ retiro leído (confianza alta)</div>
+  </div>
+  <div style="margin-bottom:8px">
+    <input class="warn" value="calle 20 norte 15__ (¿1550?)">
+    <div class="tag rev">⚠️ REVISÁ ESTE — el manuscrito no se leía bien (confianza baja)</div>
+  </div>
+  <div style="display:flex; gap:8px; margin-bottom:8px">
+    <div style="flex:1"><input class="ok" value="Marta"><div class="tag ai">✨ nombre</div></div>
+    <div style="flex:1"><input class="ok" value="2302456789"><div class="tag ai">✨ teléfono</div></div>
+  </div>
+  <div style="display:flex; gap:8px; margin-bottom:8px">
+    <div style="flex:1"><input class="ok" value="$ 8.500"><div class="tag ai">✨ monto</div></div>
+    <div style="flex:1"><input class="ok" value="🕐 21:30"><div class="tag ai">✨ hora pactada → reloj</div></div>
+  </div>
+  <div style="width:100%; padding:11px; border-radius:12px; background:#dc2626; color:#fff; font-weight:700; text-align:center; font-size:14px">Enviar pedido</div>
+  <div style="font-size:10px; color:#6b7280; text-align:center; margin-top:6px">El agente NUNCA envía — llenó el borrador, vos confirmás.</div>
+</div>
+
+<div class="lbl">4 · Reglas del diseño (ya construidas en el edge v2, VIVO en sombra)</div>
+<div class="note">
+  <b>Regla de producto:</b> el agente LLENA, jamás crea el pedido.<br>
+  <b>Privacidad:</b> la imagen no se persiste — se lee, se extrae, se descarta.<br>
+  <b>Sombra:</b> botón visible SOLO en tus tenants (nico + 7Tres7). Cada lectura registra extraído vs enviado → tasa de acierto por campo.<br>
+  <b>Gate de destape propuesto:</b> dirección correcta ≥85% y monto ≥95% sobre ≥30 lecturas reales — vos das el dale con la telemetría a la vista.<br>
+  <b>Modelo:</b> claude-opus-4-8 (visión alta resolución para manuscritos) · $0.0198/lectura medido · cap $10/mes ≈ 500 lecturas.<br>
+  <b>Piezas existentes:</b> destino → geocode on-blur (pin) · hora_pactada → validación del reloj (≥45 min).
+</div>
+</body>
+</html>

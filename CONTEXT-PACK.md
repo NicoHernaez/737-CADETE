@@ -223,6 +223,36 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 23 jul 2026 (noche) — 🕐 RELOJ vivo + 🤖 guard del motor + 📖 BOCA 1 en sombra
+
+- **🕐 HORA PACTADA CONSTRUIDA (dale de Nico; v144, despacho v17, intake-form v7, edge
+  merchant-intake v5):** reloj = cuadrito EN el bloque de retiro + zócalo "¿Algún horario
+  especial?" (vacío = lo antes posible; validación ≥ ahora+45 min, patrón Online UI-04b) →
+  `orders.scheduled_for` (REUSA la columna de Online). Cards: "🕐 21:30" AMARILLO en el
+  colapsado (despacho + app, regla del vistazo) · programados NO compiten (suben a
+  pactada−45) · timer contra la pactada ("faltan Xm" / "+Xm" rojo). E2E prod por el link
+  real (16:37 persistido) + rechazo de acortado + orden + timers, residuo cero. Capturas
+  `screenshots/*hora-pactada*`.
+- **🤖 MIG 119 (a/b/c): "cuando un humano deshace, el robot se retira"** — caso 8979923e
+  resuelto por Nico (dirección errada → des-entregas del panel → 4 re-marcas). Trigger
+  genérico: TODA des-entrega humana (panel/Caja/edición — el hueco: solo el Deshacer del
+  cadete insertaba 'undone') → evento que el motor respeta · RE-ARME al corregir la
+  dirección (evalúa contra el pin NUEVO — ya lo hacía) · guard = undone posterior al último
+  rearmed · clock_timestamp() intra-tx. Smoke 6 pasos con asserts VERDE, residuo cero.
+- **📖 BOCA 1 — intake-vision v2 DEPLOYADO EN SOMBRA (mig 120):** foto O texto pegado →
+  Claude (claude-opus-4-8, elección mostrada: visión hi-res para manuscritos; el borrador
+  gated de Etapa 2 decía haiku por costo) + structured output → campos + confianza por
+  campo + hora_pactada. Contexto desde business_config (ciudad/address_system/orígenes —
+  nada Pico-hardcodeado) · credencial del intake (key/alias) · gate
+  `business_config.intake_vision_enabled` (nico + 7Tres7) · cap $10/mes en vespa_api_usage
+  · telemetría de sombra `intake_vision_reads` (extraído vs enviado, fields_corrected vía
+  shadow_feedback) · la imagen NO se persiste. **E2E real: texto WhatsApp → extracción
+  perfecta (incluido "norte" fiel y "para las 21 30"→21:30) a $0.0198/lectura.**
+  **⏳ UI esperando dale sobre mockup** `docs/mockup-boca1-lector.html` (+ captura): 2
+  botones (foto/pegar texto) → "Leyendo… ~10 seg" con voz → campos llenos con confianza
+  baja marcada "revisá este" → el humano envía. Gate de destape propuesto: dirección ≥85% ·
+  monto ≥95% en ≥30 lecturas reales. Nico valida en la calle con SUS tickets de 737.
+
 ### Jornada 23 jul 2026 (tarde) — 🧹 PASADA DE PRODUCTO DEL DESPACHO (8 piezas, despacho v9→v16 + intake-form v6, conventional commits por pieza)
 
 **El paquete completo de la pasada de Nico (incluye los 3 pulidos viejos). Todo con curl

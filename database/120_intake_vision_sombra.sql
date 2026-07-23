@@ -1,0 +1,20 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- MIG 120 · BOCA 1 (intake-vision) — modo SOMBRA + telemetría (23-jul-2026)
+-- Aplicada en Supabase como c120_intake_vision_sombra.
+--
+-- El agente lector: carga de pedido por FOTO o TEXTO PEGADO (edge intake-vision
+-- v2, DEPLOYADO — gemelo de Vespa: Claude + structured output + cap mensual).
+-- REGLA DE PRODUCTO: el agente LLENA el formulario, JAMÁS crea el pedido.
+-- PRIVACIDAD: la imagen NO se persiste — se lee, se extrae, se descarta.
+--
+-- - business_config.intake_vision_enabled (default false) = gate de sombra.
+--   Habilitados: tenant "nico" (7b4cb6d2...) + 7Tres7 (d162fbc2...).
+-- - intake_vision_reads = telemetría de sombra: extraído vs enviado por el
+--   humano (shadow_feedback) → fields_corrected → tasa de acierto por campo.
+--   RLS enabled + cero policies (solo service_role vía edge).
+-- - El cap mensual vive en vespa_api_usage (edge_function='intake-vision',
+--   $10/mes ≈ 500 lecturas a $0.0198 medido con claude-opus-4-8).
+--
+-- Gate de destape propuesto (dale de Nico con telemetría a la vista):
+-- dirección correcta ≥85% y monto ≥95% sobre ≥30 lecturas reales.
+-- El SQL canónico vive en la migración aplicada (Supabase migration history).
