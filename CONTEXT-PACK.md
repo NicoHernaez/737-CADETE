@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v142 (sw.js + meta build-id — 23 jul 2026, PUERTA ÚNICA `/entrar`). Otras superficies: entrar-v1 · despacho-puerta-v7 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v143 (sw.js + meta build-id — 23 jul 2026, PUERTA ÚNICA `/entrar` + guard en `<head>`). Otras superficies: entrar-v1 · despacho-puerta-v8 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -260,6 +260,12 @@ construida. Detalle canónico: spec §8 reescrita (UNA entrada, N sectores).**
 - **Nota conocida:** PRIMERA visita de un encargado en un browser virgen puede rebotar a la
   puerta una vez (auto-reload del primer install del SW consume el handoff one-shot) — paridad
   con el login viejo (el encargado re-logueaba igual); cadetes no lo sufren (sesión persistida).
+- **Fix v143 (mismo día, reporte de Nico):** el login viejo "saltaba" un frame antes del
+  redirect — el guard de v142 corría en el script principal con el HTML ya pintado. Ahora el
+  guard es INLINE EN `<head>` (index v143 + despacho v8): sin sesión, redirect ANTES del primer
+  paint. Verificado browser: sin sesión → /entrar directo · sesión dogfooding → entra normal
+  (el instante de login visible DURANTE el restore async de una sesión válida es comportamiento
+  pre-existente y se asienta solo).
 - ⏳ Los pulidos del despacho pedidos el 22 (zoom Flota, filtro pedidos, intake no configurado)
   siguen EN PIE — esta corrección fue primero porque desbloquea el dogfooding de Nico esta noche.
 
