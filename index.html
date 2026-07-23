@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-reloj-v144">
+    <meta name="build-id" content="2026-07-23-login-tapado-v145">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -13,14 +13,21 @@
     // corría recién en el script principal, con el HTML del login ya pintado).
     // Sin sesión (cadete), sin handoff (encargado) y sin ?pin_reset → /entrar sin
     // mostrar un frame. Claves literales: acá todavía no existen las constantes.
+    // v145 (2º reporte de Nico): CON sesión/handoff el login viejo TAMPOCO se muestra —
+    // se tapa (visibility) hasta que initFromSession resuelva; antes se veía unos
+    // segundos mientras corría el SELECT del restore y parecía "la página vieja".
     try {
-        if (!new URLSearchParams(location.search).get('pin_reset')
+        var _pr = new URLSearchParams(location.search).get('pin_reset');
+        if (!_pr
             && !sessionStorage.getItem('cadeteok_handoff_v1')
             && !localStorage.getItem('737cadete_session_v1')) {
             location.replace('/entrar');
+        } else if (!_pr) {
+            document.documentElement.classList.add('pu-restoring');
         }
     } catch (_) {}
     </script>
+    <style>.pu-restoring #screen-login { visibility: hidden !important; }</style>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Cadete OK">
