@@ -5,8 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-23-puerta-unica-v142">
+    <meta name="build-id" content="2026-07-23-puerta-unica-v143">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <script>
+    // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
+    // reporte de Nico: el login viejo "saltaba" un instante porque el guard de v142
+    // corría recién en el script principal, con el HTML del login ya pintado).
+    // Sin sesión (cadete), sin handoff (encargado) y sin ?pin_reset → /entrar sin
+    // mostrar un frame. Claves literales: acá todavía no existen las constantes.
+    try {
+        if (!new URLSearchParams(location.search).get('pin_reset')
+            && !sessionStorage.getItem('cadeteok_handoff_v1')
+            && !localStorage.getItem('737cadete_session_v1')) {
+            location.replace('/entrar');
+        }
+    } catch (_) {}
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Cadete OK">
@@ -1467,19 +1481,10 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const SESSION_KEY = '737cadete_session_v1';
 
 // ── PUERTA ÚNICA (23-jul) — sin sesión no hay login local: la entrada vive en /entrar ──
-// La corrección estructural de Nico: UNA puerta (la del casco) para app, panel y despacho.
-// Este guard deja pasar SOLO: sesión persistida (cadete), handoff one-shot desde /entrar
-// (encargado — Sprint 6.1: nunca persiste) y el flujo de reset de PIN por token.
-// El login local de abajo queda dormido: es el fallback del handoff, no una puerta.
+// El GUARD corre en el <head> (inline, antes del primer paint — v143); acá queda solo la
+// clave del handoff one-shot que consume initFromSession. El login local de abajo está
+// dormido: es el fallback del handoff, no una puerta.
 const HANDOFF_KEY = 'cadeteok_handoff_v1';
-(function puertaUnicaGuard() {
-    try {
-        if (new URLSearchParams(location.search).get('pin_reset')) return;
-        if (sessionStorage.getItem(HANDOFF_KEY)) return;
-        if (localStorage.getItem(SESSION_KEY)) return;
-        location.replace('/entrar');
-    } catch (_) {}
-})();
 
 // ── Soporte en el login (adenda 4-jul) ──────────────────────────────────────
 // Link discreto "¿Problemas para entrar? Soporte" → wa.me del soporte del negocio
