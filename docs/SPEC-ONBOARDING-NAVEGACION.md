@@ -320,6 +320,16 @@ crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afue
   Mig 121 · merchant-intake v7 · intake-form v11 · despacho v19 (polling 30s) · app
   v146. E2E completo 23-jul con residuo cero. Resta hermana: pase de mano con
   aceptación (§7-bis, aparte).
+- **AVISO WHATSAPP AL ACEPTAR/RECHAZAR — CONSTRUIDO (23-jul cierre; mig 122,
+  merchant-intake v8, despacho v21, app v148):** tras registrar la decisión se abre
+  `wa.me` al remitente con el mensaje armado (el humano toca enviar — cortesía, no
+  transacción: si no se manda, la decisión vale igual). Patrón Caja/rendición: wa.me,
+  NUNCA API. Sin teléfono (direct) → nada. Los dos canales conviven (página de estados
+  vivos + WhatsApp). Con hora pactada el tiempo se lee contra ella ("Lo busco 21:15
+  para tu pedido de las 21:30"). `orders.sender_phone_digits` la escribe el edge
+  normalizada sin-0-sin-15 server-side. **Regla wa.me: solo dingbats de texto (✓ ✕ — ·)
+  — los emojis con presentación emoji llegan como "�".** Pie "· Cadete OK" en cada
+  mensaje (marca en el WhatsApp comercial, patrón rendición).
 - **BOCA 1 (agente lector de foto/texto) — CONSTRUIDA Y VIVA EN SOMBRA (23-jul noche,
   dale de Nico):** edge `intake-vision` v2 deployado (claude-opus-4-8, structured output,
   contexto por tenant desde business_config, cap $10/mes en vespa_api_usage, la imagen NO

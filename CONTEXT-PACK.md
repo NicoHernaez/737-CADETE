@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v146 (sw.js + meta build-id — 23 jul 2026, ACEPTACIÓN CON TIEMPO). Otras superficies: entrar-v1 · despacho-acept-v19 · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v148 (sw.js + meta build-id — 23 jul 2026, AVISO WHATSAPP al aceptar/rechazar). Otras superficies: entrar-v1 · despacho-wa-v21 · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
@@ -222,6 +222,33 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 23 jul 2026 (cierre 2) — 📲 AVISO WHATSAPP al aceptar/rechazar (mig 122, merchant-intake v8, despacho v21, app v148)
+
+- **Hueco cazado por Nico:** la aceptación se registraba pero el remitente solo se enteraba
+  si dejaba la página de estados vivos abierta — y el kiosquero la cierra y se va a atender.
+- **Mecánica (patrón Caja/rendición — wa.me, NUNCA API de WhatsApp):** tras registrar la
+  aceptación/rechazo se abre `wa.me/549<remitente>` con el mensaje armado y el humano toca
+  enviar. **El aviso es cortesía, no transacción**: se abre DESPUÉS del UPDATE — si no se
+  manda, la decisión vale igual. Sin teléfono (modo direct) → no se abre nada. La página de
+  estados vivos convive (dos canales). Pie "· Cadete OK" = la marca entrando al WhatsApp
+  comercial (mismo caballo de Troya que la rendición).
+- **Mensajes:** aceptar → "✓ ¡Pedido aceptado! Lo busco en X min. — [nombre] · Pedido #N ·
+  Cadete OK"; con hora pactada el tiempo se lee contra ELLA → "Lo busco 21:15 para tu
+  pedido de las 21:30". Rechazar → "✕ No pude tomar tu pedido — [motivo]. Reintentá más
+  tarde o llamame. — [nombre] · Cadete OK". En ambas superficies (despacho + app).
+- **Mig 122:** `orders.sender_phone_digits` (aditiva, NULL en no-intake) — el teléfono del
+  remitente viaja EN el pedido. Edge v8 lo escribe + **normaliza sin-0-sin-15 TAMBIÉN
+  server-side** (espejo exacto de argPhoneD; cazado en E2E: una integración por API que
+  mande "0299915…" rompía el wa.me).
+- **⚠️ Lección wa.me (cazada en E2E):** el redirect de WhatsApp MANGLEA los emojis con
+  presentación emoji (✅, 🛵 → "�"); los dingbats de TEXTO (✓ ✕ — ·) sobreviven.
+  Mensajes wa.me = solo esos.
+- **E2E (4 escenarios, residuo cero):** aceptar 5' → wa.me correcto al número normalizado ·
+  aceptar con pactada → "Lo busco 21:15 para tu pedido de las 21:30" · rechazo con motivo →
+  texto honesto · pedido SIN teléfono → no se abre nada. La decisión queda registrada
+  aunque el WhatsApp no se envíe (stub de window.open en el test). Captura
+  `screenshots/aviso-wa-abierto-mensaje-v21.jpeg`.
 
 ### Jornada 23 jul 2026 (cierre) — ✅ ACEPTACIÓN CON TIEMPO (réplica de la confirmación de Online; mig 121, merchant-intake v7, intake-form v11, despacho v19, app v146)
 
