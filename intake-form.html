@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-boca1-2026-07-23-v8">
+<meta name="build-id" content="intake-form-boca1-2026-07-23-v9">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -806,11 +806,9 @@ function sendShadowFeedback() {
 function handlePhoto(file) {
   if (!file) return;
   var preview = document.getElementById('shootPreview');
-  var status = document.getElementById('shootStatus');
   var img = document.getElementById('shootImg');
   preview.classList.remove('hidden');
-  status.textContent = 'Leyendo el pedido…';
-  status.className = 'text-purple-300 font-semibold';
+  visionState('loading');
 
   var reader = new FileReader();
   reader.onload = function () {
