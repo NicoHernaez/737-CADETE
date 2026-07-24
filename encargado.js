@@ -693,10 +693,13 @@
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
       // C4 (2026-06-03): con un cadete seleccionado, los demás NO se ocultan — se
-      // atenúan (opacity baja) para no perder el contexto del mapa. El breadcrumb del
-      // no-seleccionado sí se limpia (ruido visual); el marker queda tenue.
+      // atenúan (opacity baja) para no perder el contexto del mapa.
       const _dim = !!(_selectedCadeteId && c.id !== _selectedCadeteId);
-      if (_dim && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
+      // Trazado A DEMANDA (Nico 24-jul): el recorrido vive SOLO para el cadete SELECCIONADO.
+      // Mapa limpio por defecto (solo los puntitos); todo otro rastro — incluidos TODOS
+      // cuando no hay selección — se limpia. Se consulta puntualmente, no ocupa la vista.
+      const _showTrail = (c.id === _selectedCadeteId);
+      if (!_showTrail && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -752,8 +755,8 @@
         const _rot = _el && _el.querySelector('.enc-rot');
         if (_rot) _rot.style.transform = `rotate(${Math.round(hs.heading)}deg)`;
       }
-      // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
-      if (isRecent && !_dim) _updateBreadcrumb(c, color);
+      // Trazado a demanda: dibujar el recorrido de HOY SOLO del cadete seleccionado.
+      if (isRecent && _showTrail) _updateBreadcrumb(c, color);
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
@@ -900,17 +903,32 @@
     }
   }
 
+  // Downsample uniforme a <=max puntos preservando el primero y el último (arranque del
+  // día y posición actual). No es un dibujante nuevo: solo achica el set del día entero
+  // para el mismo trazador de siempre + respetar el cap de snap-to-road (100 puntos).
+  function _downsampleTrail(arr, max) {
+    if (!arr || arr.length <= max) return arr || [];
+    const step = (arr.length - 1) / (max - 1);
+    const out = [];
+    for (let i = 0; i < max; i++) out.push(arr[Math.round(i * step)]);
+    return out;
+  }
+
   // ─── Sprint 5: breadcrumb del recorrido del cadete con snap-to-road ──
+  // Trazado A DEMANDA (Nico 24-jul): solo se llama para el cadete seleccionado, y muestra
+  // el recorrido DE HOY (día operativo 6 AM ART), no los últimos 30 min. El histórico de
+  // otros días/turnos es otra cosa (replay GPS, docs/GPS-REPLAY-SPEC.md) — acá no.
   async function _updateBreadcrumb(cadete, color) {
     if (_currentTab !== 'fleet') return;
     try {
-      const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-      const { data: locs } = await _db.from('delivery_locations')
+      const since = _startOfOperationalDayART();
+      const { data: locsRaw } = await _db.from('delivery_locations')
         .select('latitude, longitude, created_at')
         .eq('driver_id', cadete.id)
         .gte('created_at', since)
         .order('created_at', { ascending: true })
-        .limit(30);
+        .limit(1000);
+      const locs = _downsampleTrail(locsRaw, 100);
 
       if (!locs || locs.length < 2) {
         if (_breadcrumbLayers[cadete.id]) {
@@ -961,7 +979,7 @@
         L.polyline([snappedPoints[i], snappedPoints[i + 1]], {
           color,
           weight: 1.5 + 1.8 * t,        // 1.5 (fino, viejo) → 3.3 (nuevo) — más afinado que el 4 previo
-          opacity: 0.1 + 0.55 * t,      // 0.1 (casi transparente) → 0.65 (nítido)
+          opacity: 0.3 + 0.45 * t,      // 0.3 (día temprano, VISIBLE) → 0.75 (ahora) — el día entero se lee
           lineCap: 'round', lineJoin: 'round', smoothFactor: 1.5
         }).addTo(_trail);
       }
@@ -3023,9 +3041,14 @@
           ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive}</span>` : ''}
         </div>`;
       }).join('');
-      // Click handler: open cadete detail panel
+      // Click handler: abre el detalle del cadete (= dibuja su recorrido de hoy).
+      // Toggle: tocar el cadete YA seleccionado lo deselecciona y borra su recorrido.
       cadeteEl.querySelectorAll('[data-cadete-id]').forEach(el => {
-        el.addEventListener('click', () => _openCadeteDetail(el.dataset.cadeteId));
+        el.addEventListener('click', () => {
+          const id = el.dataset.cadeteId;
+          if (_selectedCadeteId === id) _deselectCadete();
+          else _openCadeteDetail(id);
+        });
       });
     }
 
@@ -3738,13 +3761,15 @@
     return _shiftForDate(new Date()) || 'mediodia';
   }
 
-  // Close button: cerrar panel + limpiar filtro de mapa
-  document.getElementById('enc-det-close')?.addEventListener('click', () => {
+  // Deselección: cierra el panel y limpia el filtro + el recorrido del mapa. Reusada por el
+  // botón ✕ y por el toggle del sidebar (tocar de nuevo el cadete seleccionado → se borra).
+  function _deselectCadete() {
     document.getElementById('enc-cadete-detail')?.classList.add('hidden');
     _selectedCadeteId = null;
     _focusedOrderId = null;
     _updateFleet();
-  });
+  }
+  document.getElementById('enc-det-close')?.addEventListener('click', _deselectCadete);
 
   // ═══════════════════════════════════════════════════════════════════════
   // VESPA TAB (Sprint 4 MVP)
