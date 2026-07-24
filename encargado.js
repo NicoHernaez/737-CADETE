@@ -3104,7 +3104,7 @@
 
     // Fetch cadete info first (need name for order query)
     const { data: cadete } = await _db.from('staff')
-      .select('id, name, phone, driver_status, last_location_at, trip_fee')
+      .select('id, name, phone, driver_status, last_location_at, trip_fee, business_id')
       .eq('id', cadeteId).single();
     if (!cadete) return;
     const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
@@ -3269,6 +3269,15 @@
         🔒 Cerrar turno ${turnoLabel} de ${_esc(cadete.name)}
       </button>`;
     }
+    // Pieza B (dale Nico 24-jul): imprimir el cierre en la impresora del local vía
+    // print_jobs _raw_text (mismo camino que el ticket de cierre de Caja). Es LECTURA:
+    // no cierra el turno, se puede tirar cuantas veces haga falta y en cualquier turno
+    // (incluido "todo el día"). Requiere que el negocio tenga impresora configurada.
+    if (delivered.length) {
+      html += `<button data-print-cierre="1" class="w-full mt-2 py-2 rounded-lg font-bold text-sm bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/30 transition">
+        🖨️ Imprimir cierre ${turnoLabel} de ${_esc(cadete.name)}
+      </button>`;
+    }
     html += `</div>`;
 
     // Order history
@@ -3331,6 +3340,11 @@
       await _adminCloseShift(cadete, shiftFilter, delivered, totals, basePay, zoneBonuses, balance);
     });
 
+    // Pieza B: imprimir cierre (todos los datos de rendición ya calculados están en el closure)
+    body.querySelector('[data-print-cierre]')?.addEventListener('click', async () => {
+      await _imprimirCierre(cadete, delivered, totals, counts, cadeteTripFee, basePay, zoneBonuses, zoneDetails, balance, shiftFilter);
+    });
+
     // CAD-BL-2b: editar dirección de pedido activo
     body.querySelectorAll('[data-edit-addr]').forEach(el => {
       el.addEventListener('click', async (ev) => {
@@ -3357,6 +3371,84 @@
         _openCadeteDetail(cadeteId, shiftFilter); // reload
       });
     });
+  }
+
+  // ─── Imprimir cierre (Pieza B — dale Nico 24-jul) ────────────
+  // Arma el ticket de rendición en TEXTO PLANO (32 columnas, ASCII — el print server
+  // imprime raw_data._raw_text tal cual desde v3.7.0, sin pasar por buildFullTicket) y
+  // lo encola como print_job a la impresora del negocio. Espejo del formato estándar
+  // §6-ter (por contraparte no aplica acá: el panel es del local, todo rinde al local).
+  function _cierreTicketText(c, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift) {
+    const W = 32;
+    const m = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+    const row = (l, r) => { l = String(l); r = String(r); const sp = Math.max(1, W - l.length - r.length); return l + ' '.repeat(sp) + r; };
+    const sep = '-'.repeat(W), dbl = '='.repeat(W);
+    const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const turno = shift === 'mediodia' ? 'mediodia' : shift === 'noche' ? 'noche' : 'dia completo';
+    const cobrado = (totals.efectivo || 0) + (totals.mercadopago || 0) + (totals.transferencia || 0);
+    const ganado = basePay + zoneBonuses;
+    let t = '';
+    t += dbl + '\n';
+    t += '      CIERRE DE TURNO\n';
+    t += '         Cadete OK\n';
+    t += dbl + '\n';
+    t += 'Cadete: ' + (c.name || '-') + '\n';
+    t += 'Fecha:  ' + fecha + ' - ' + turno + '\n';
+    t += 'Entregas: ' + delivered.length + '\n';
+    t += sep + '\n';
+    t += 'COBRADO POR SUS PEDIDOS:\n';
+    if (counts.efectivo) t += row('  Efectivo (' + counts.efectivo + ')', m(totals.efectivo)) + '\n';
+    if (counts.mercadopago) t += row('  MercadoPago (' + counts.mercadopago + ')', m(totals.mercadopago)) + '\n';
+    if (counts.transferencia) t += row('  Transfer. (' + counts.transferencia + ')', m(totals.transferencia)) + '\n';
+    t += row('  TOTAL COBRADO:', m(cobrado)) + '\n';
+    t += sep + '\n';
+    t += 'RENDICION (solo efectivo):\n';
+    t += row('  Viajes ' + delivered.length + ' x ' + m(fee), m(basePay)) + '\n';
+    if (zoneDetails.length) t += row('  Extras por zona', (zoneBonuses >= 0 ? '+' : '-') + m(Math.abs(zoneBonuses))) + '\n';
+    t += row('  Total ganado', m(ganado)) + '\n';
+    t += row('  Efectivo cobrado', m(totals.efectivo)) + '\n';
+    t += dbl + '\n';
+    // REGLA (Nico 22-jul): el cadete SOLO rinde efectivo - lo suyo (MP/transf. no pasan por el).
+    if (balance > 0) { t += row('  TE RINDE AL LOCAL:', m(balance)) + '\n'; t += '  (MP/transf. no pasan por el)\n'; }
+    else if (balance < 0) { t += row('  EL LOCAL LE DEBE:', m(-balance)) + '\n'; }
+    else { t += '  CUADRADO (efectivo = lo suyo)\n'; }
+    t += dbl + '\n';
+    t += 'DETALLE ENTREGAS:\n';
+    delivered.forEach(o => {
+      const hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+      const cat = _payCategory(o.payment_method);
+      const catShort = cat === 'efectivo' ? 'Efec' : cat === 'mercadopago' ? 'MP' : 'Trans';
+      t += row('  ' + hora + ' #' + o.order_number + ' ' + catShort, m(o.total)) + '\n';
+    });
+    t += dbl + '\n';
+    t += '  Cadete OK - panel encargado\n';
+    return t;
+  }
+
+  async function _imprimirCierre(cadete, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift) {
+    if (!delivered.length) { _showToast('Sin entregas para imprimir'); return; }
+    // Impresora del negocio del cadete: la default activa (BARRA en 7Tres7). El print server
+    // corre por Realtime/polling, así que encolar desde el panel (aun del celu de Nico) dispara
+    // la impresión en el local.
+    let printerId = null;
+    try {
+      const { data: prs } = await _db.from('printers')
+        .select('id, is_default')
+        .eq('business_id', cadete.business_id).eq('is_active', true)
+        .order('is_default', { ascending: false }).limit(1);
+      printerId = prs && prs[0] ? prs[0].id : null;
+    } catch (_) {}
+    if (!printerId) { _showToast('Este negocio no tiene impresora configurada'); return; }
+    const t = _cierreTicketText(cadete, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift);
+    try {
+      const { error } = await _db.from('print_jobs').insert([{
+        printer_id: printerId, order_id: null, ticket_type: 'full_ticket',
+        raw_data: { _raw_text: t, _manual_print: true, _cierre_ticket: true, order_number: 'CIERRE' },
+        status: 'pending', attempts: 0, business_id: cadete.business_id,
+      }]);
+      if (error) throw error;
+      _showToast('🖨️ Cierre enviado a imprimir');
+    } catch (e) { _showToast('Error al imprimir: ' + (e.message || e)); }
   }
 
   // ─── Admin actions (item 2 backlog 5may) ────────────────────

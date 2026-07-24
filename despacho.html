@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-chips-2026-07-23-v25">
+<meta name="build-id" content="despacho-cierre-2026-07-24-v26">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -963,7 +963,23 @@ function renderFleet() {
 
 // 5 · Pozo v0 — suma delivery_settlements del tenant HOY. READ-ONLY, sin reparto.
 // Pieza 6 (pasada 23-jul): tabs mediodía/noche/todo — espejo de Mi Turno del cadete.
+// Pieza B (dale Nico 24-jul): cada cadete/turno se EXPANDE → descripción completa del
+// cierre + mandar por WhatsApp + imprimir (si el tenant tiene impresora).
 var POZO_SHIFT = 'todo';
+var POZO_ROWS = [];        // filas del pozo (settlements) del render actual
+var POZO_EXPANDED = null;  // id del settlement expandido (uno a la vez)
+var TENANT_PRINTER_ID = undefined; // undefined=sin cargar · null=no hay · string=id
+async function ensureTenantPrinter() {
+  if (TENANT_PRINTER_ID !== undefined) return TENANT_PRINTER_ID;
+  TENANT_PRINTER_ID = null;
+  try {
+    var res = await db.from('printers').select('id, is_default')
+      .eq('business_id', BIZ).eq('is_active', true)
+      .order('is_default', { ascending: false }).limit(1);
+    if (res.data && res.data[0]) TENANT_PRINTER_ID = res.data[0].id;
+  } catch (e) {}
+  return TENANT_PRINTER_ID;
+}
 async function loadPozo() {
   var day = artDay();
   var res = await db.from('delivery_settlements')
@@ -972,6 +988,7 @@ async function loadPozo() {
     .eq('date', day.dateStr);
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
+  POZO_ROWS = rows;
   var totDeliveries = 0, totCash = 0, totTransfer = 0, totMp = 0, totOther = 0, totBalance = 0;
   rows.forEach(function (r) {
     totDeliveries += r.total_deliveries || 0;
@@ -984,15 +1001,151 @@ async function loadPozo() {
     '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + totDeliveries + '</div><div class="text-[10px] text-gray-500">entregas</div></div>' +
     '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totCollected) + '</div><div class="text-[10px] text-gray-500">cobrado</div></div>' +
     '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totBalance) + '</div><div class="text-[10px] text-gray-500">balance</div></div>';
+  await ensureTenantPrinter();
+  renderPozoByCadete();
+}
+
+function pozoShiftLabel(s) { return s === 'mediodia' ? 'mediodía' : s === 'noche' ? 'noche' : (s || 'manual'); }
+
+// Descripción en pantalla del cierre de un cadete (settlement guardado). El detalle por
+// medio de pago no guarda CANTIDADES (solo montos) — deuda menor conocida, se muestra sin (n).
+function pozoCierreDescHtml(r) {
+  var cobrado = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
+  var fee = r.total_deliveries ? Math.round((r.base_pay || 0) / r.total_deliveries) : 0;
+  var ganado = (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0);
+  var bal = Number(r.balance || 0);
+  function ln(l, rr, cls) { return '<div class="flex justify-between ' + (cls || 'text-gray-300') + '"><span>' + l + '</span><span>' + rr + '</span></div>'; }
+  var h = '<div class="mt-1 space-y-0.5 text-[11px] rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2">';
+  h += '<div class="text-gray-500 uppercase tracking-wide text-[10px] mb-1">Cobrado por sus pedidos</div>';
+  if (r.cash_collected) h += ln('💵 Efectivo', money(r.cash_collected));
+  if (r.transfer_collected) h += ln('🏦 Transferencia', money(r.transfer_collected));
+  if (r.mp_collected) h += ln('📱 MercadoPago', money(r.mp_collected));
+  if (r.other_collected) h += ln('· Otros', money(r.other_collected));
+  h += ln('Total cobrado', money(cobrado), 'text-gray-200 font-semibold border-t border-[#26262f] pt-0.5 mt-0.5');
+  h += '<div class="text-gray-500 uppercase tracking-wide text-[10px] mt-2 mb-1">Rendición (solo efectivo)</div>';
+  h += ln('Viajes ' + (r.total_deliveries || 0) + ' × ' + money(fee), money(r.base_pay || 0));
+  if (r.zone_bonuses) h += ln('Extras por zona', (r.zone_bonuses >= 0 ? '+' : '−') + money(Math.abs(r.zone_bonuses)));
+  if (r.plus_total) h += ln('Plus', '+' + money(r.plus_total));
+  h += ln('Total ganado', money(ganado));
+  h += ln('Efectivo cobrado', money(r.cash_collected || 0));
+  var balLn = bal > 0 ? ln('Te rinde al local', money(bal), 'text-emerald-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
+    : bal < 0 ? ln('El local le debe', money(-bal), 'text-red-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
+    : ln('Cuadrado', '✓', 'text-gray-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5');
+  h += balLn;
+  if (bal > 0) h += '<div class="text-[10px] text-gray-500">(MP/transf. no pasan por el cadete)</div>';
+  // Acciones
+  h += '<div class="flex gap-2 mt-2">';
+  h += '<button data-wa-cierre="' + r.id + '" class="flex-1 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">📤 WhatsApp</button>';
+  if (TENANT_PRINTER_ID) h += '<button data-print-cierre="' + r.id + '" class="flex-1 py-1.5 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-xs font-semibold">🖨️ Imprimir</button>';
+  h += '</div></div>';
+  return h;
+}
+
+function renderPozoByCadete() {
   var byC = $('pozoByCadete');
-  if (!rows.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos cuando los cadetes cierran su turno.</div>'; return; }
-  byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno</div>' + rows.map(function (r) {
+  if (!POZO_ROWS.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos cuando los cadetes cierran su turno.</div>'; return; }
+  byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno — tocá para ver el detalle</div>' + POZO_ROWS.map(function (r) {
     var collected = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
-    var shift = r.shift === 'mediodia' ? 'mediodía' : r.shift === 'noche' ? 'noche' : (r.shift || 'manual');
-    return '<div class="flex items-center justify-between border-t border-[#26262f] pt-1">' +
-      '<span>' + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + shift + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
+    var open = POZO_EXPANDED === r.id;
+    var head = '<div data-pozo-row="' + r.id + '" class="flex items-center justify-between border-t border-[#26262f] pt-1 cursor-pointer">' +
+      '<span>' + (open ? '▾ ' : '▸ ') + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + pozoShiftLabel(r.shift) + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
       '<span class="text-gray-300">' + money(collected) + '</span></div>';
+    return head + (open ? pozoCierreDescHtml(r) : '');
   }).join('');
+  // Wiring: toggle detalle
+  var heads = byC.querySelectorAll('[data-pozo-row]');
+  for (var i = 0; i < heads.length; i++) (function (el) {
+    el.onclick = function () {
+      var id = el.getAttribute('data-pozo-row');
+      POZO_EXPANDED = (POZO_EXPANDED === id) ? null : id;
+      renderPozoByCadete();
+    };
+  })(heads[i]);
+  // Wiring: acciones del detalle
+  var waB = byC.querySelectorAll('[data-wa-cierre]');
+  for (var j = 0; j < waB.length; j++) (function (el) { el.onclick = function (e) { e.stopPropagation(); shareCierreDespacho(el.getAttribute('data-wa-cierre')); }; })(waB[j]);
+  var prB = byC.querySelectorAll('[data-print-cierre]');
+  for (var k = 0; k < prB.length; k++) (function (el) { el.onclick = function (e) { e.stopPropagation(); imprimirCierreDespacho(el.getAttribute('data-print-cierre')); }; })(prB[k]);
+}
+
+// Texto de rendición para WhatsApp (formato §6-ter; settlement guardado = sin cantidades por medio).
+function cierreTextoWA(r) {
+  var fecha = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  var cobrado = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
+  var ganado = (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0);
+  var bal = Number(r.balance || 0);
+  var L = [
+    '📋 CIERRE DE TURNO — ' + fecha + ' · ' + pozoShiftLabel(r.shift),
+    '🛵 ' + cadeteName(r.driver_id) + ' — ' + (r.total_deliveries || 0) + ((r.total_deliveries || 0) === 1 ? ' envío' : ' envíos'),
+    '',
+    'Viajes: ' + money(r.base_pay || 0),
+    '➕ Extras por distancia: +' + money((r.zone_bonuses || 0) + (r.plus_total || 0)),
+    'Total ganado: ' + money(ganado),
+    '',
+    'Cobrado:',
+    '💵 Efectivo: ' + money(r.cash_collected || 0),
+    '🏦 Transferencia: ' + money(r.transfer_collected || 0),
+    '📱 MercadoPago: ' + money(r.mp_collected || 0),
+    'Total cobrado: ' + money(cobrado),
+    ''
+  ];
+  L.push(bal > 0 ? '➡️ TE RINDE: ' + money(bal) + '\n(solo el efectivo entra en la rendición)' : bal < 0 ? '➡️ A FAVOR DEL CADETE: ' + money(-bal) : '🟰 Cuadrado ✓');
+  L.push('', 'Cadete OK · despacho');
+  return L.join('\n');
+}
+function shareCierreDespacho(id) {
+  var r = POZO_ROWS.filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  try { window.open('https://wa.me/?text=' + encodeURIComponent(cierreTextoWA(r)), '_blank'); } catch (e) {}
+}
+
+// Ticket de rendición en texto plano (32 col ASCII) para print_jobs _raw_text.
+function cierreTicketDespacho(r) {
+  var W = 32;
+  var m = function (n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); };
+  var row = function (l, rr) { l = String(l); rr = String(rr); var sp = Math.max(1, W - l.length - rr.length); return l + Array(sp + 1).join(' ') + rr; };
+  var sep = Array(W + 1).join('-'), dbl = Array(W + 1).join('=');
+  var fecha = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  var cobrado = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
+  var fee = r.total_deliveries ? Math.round((r.base_pay || 0) / r.total_deliveries) : 0;
+  var ganado = (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0);
+  var bal = Number(r.balance || 0);
+  var t = dbl + '\n      CIERRE DE TURNO\n         Cadete OK\n' + dbl + '\n';
+  t += 'Cadete: ' + cadeteName(r.driver_id) + '\n';
+  t += 'Fecha:  ' + fecha + ' - ' + pozoShiftLabel(r.shift) + '\n';
+  t += 'Entregas: ' + (r.total_deliveries || 0) + '\n' + sep + '\n';
+  t += 'COBRADO POR SUS PEDIDOS:\n';
+  if (r.cash_collected) t += row('  Efectivo', m(r.cash_collected)) + '\n';
+  if (r.transfer_collected) t += row('  Transferencia', m(r.transfer_collected)) + '\n';
+  if (r.mp_collected) t += row('  MercadoPago', m(r.mp_collected)) + '\n';
+  if (r.other_collected) t += row('  Otros', m(r.other_collected)) + '\n';
+  t += row('  TOTAL COBRADO:', m(cobrado)) + '\n' + sep + '\n';
+  t += 'RENDICION (solo efectivo):\n';
+  t += row('  Viajes ' + (r.total_deliveries || 0) + ' x ' + m(fee), m(r.base_pay || 0)) + '\n';
+  if (r.zone_bonuses) t += row('  Extras por zona', (r.zone_bonuses >= 0 ? '+' : '-') + m(Math.abs(r.zone_bonuses))) + '\n';
+  if (r.plus_total) t += row('  Plus', '+' + m(r.plus_total)) + '\n';
+  t += row('  Total ganado', m(ganado)) + '\n';
+  t += row('  Efectivo cobrado', m(r.cash_collected || 0)) + '\n' + dbl + '\n';
+  if (bal > 0) { t += row('  TE RINDE AL LOCAL:', m(bal)) + '\n  (MP/transf. no pasan por el)\n'; }
+  else if (bal < 0) { t += row('  EL LOCAL LE DEBE:', m(-bal)) + '\n'; }
+  else { t += '  CUADRADO (efectivo = lo suyo)\n'; }
+  t += dbl + '\n  Cadete OK - despacho\n';
+  return t;
+}
+async function imprimirCierreDespacho(id) {
+  var r = POZO_ROWS.filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  var printerId = await ensureTenantPrinter();
+  if (!printerId) { toast('No hay impresora configurada en esta cadetería', 'err'); return; }
+  try {
+    var ins = await db.from('print_jobs').insert([{
+      printer_id: printerId, order_id: null, ticket_type: 'full_ticket',
+      raw_data: { _raw_text: cierreTicketDespacho(r), _manual_print: true, _cierre_ticket: true, order_number: 'CIERRE' },
+      status: 'pending', attempts: 0, business_id: BIZ
+    }]);
+    if (ins.error) throw ins.error;
+    toast('🖨️ Cierre enviado a imprimir', 'ok');
+  } catch (e) { toast('Error al imprimir: ' + (e.message || e), 'err'); }
 }
 
 // ─── WIRING ──────────────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-acept-2026-07-23-v11">
+<meta name="build-id" content="intake-form-borradores-2026-07-24-v14">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/logo-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/logo-icon-192.png">
@@ -49,6 +49,16 @@
 </head>
 <body class="min-h-screen">
   <div id="app" class="max-w-md mx-auto px-4 py-4 space-y-4">
+
+    <!-- Borradores (dale Nico 24-jul): pedidos parkeados para confirmar en su turno.
+         Son varios y persisten hasta que se envían o se borran. NO tocan el cierre/caja. -->
+    <div id="draftsBar" class="hidden">
+      <button id="draftsToggle" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-sm font-semibold">
+        <span>📋 Borradores (<span id="draftsCount">0</span>) · guardados para confirmar</span>
+        <span id="draftsChevron">▾</span>
+      </button>
+      <div id="draftsList" class="hidden mt-2 space-y-2"></div>
+    </div>
 
     <!-- Header sobrio (21-jul, extensión enlaces cortos): con alias muestra
          "{Nombre} usa Cadete OK". El formulario sigue siendo EL protagonista. -->
@@ -208,6 +218,11 @@
     </section>
 
     <button id="generar" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Enviar pedido</button>
+    <div class="flex gap-2">
+      <button id="saveDraft" type="button" class="flex-1 py-2 rounded-xl bg-[#1f1f2b] text-gray-300 font-semibold text-sm">💾 Guardar borrador</button>
+      <button id="deleteDraft" type="button" class="flex-1 py-2 rounded-xl bg-red-900/30 text-red-300 border border-red-800/50 font-semibold text-sm">🗑️ Cancelar pedido</button>
+    </div>
+    <p class="text-[10px] text-gray-600 text-center">Guardás y confirmás en el turno que corresponde. El borrador no entra al cierre hasta que lo enviás.</p>
 
     <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
 
@@ -371,6 +386,7 @@ function geocode(kind) {
       setMarker(kind, LOCAL[0], LOCAL[1]);
     }
     renderResult(kind);
+    scheduleDraftSave(); // coords nuevas → refrescar borrador
   }).catch(function () { el.innerHTML = '<span class="text-red-400">Error de red — reintentá</span>'; });
 }
 
@@ -477,6 +493,7 @@ function loadOrigins() {
     if (!Array.isArray(data.origins)) return;
     originsMeta = (data.origins_meta && typeof data.origins_meta === 'object') ? data.origins_meta : {};
     renderOrigins(data.origins);
+    applyPendingOrigin(); // borrador: ya cargaron las opciones → aplicar el origen guardado
   }).catch(function () { /* fail-soft: queda el "Otro…" para cargar a mano */ });
 }
 
@@ -687,6 +704,7 @@ function submit() {
     // Contrato: respuesta siempre {ok, order_id?, error?} (nunca throw enmascarado).
     if (res.ok && res.data && res.data.ok) {
       sendShadowFeedback(); // sombra boca 1: extraído vs enviado (fire-and-forget)
+      if (_currentDraftId) { deleteDraft(_currentDraftId); _currentDraftId = null; } // el borrador se volvió pedido real
       showDone(res.data.order_id || externalId, res.data.order_id, res.data.status);
     } else {
       var msg = (res.data && res.data.error) ? res.data.error : 'No se pudo enviar el pedido. Reintentá en un momento.';
@@ -992,6 +1010,154 @@ function handlePhoto(file) {
   reader.readAsDataURL(file);
 }
 
+// ── Borradores del pedido (dale Nico 24-jul; corrección: son VARIOS y persistentes) ──
+// Un borrador NO es "el pedido que estoy tipeando ahora": es un pedido PARKEADO a propósito
+// (entra a la mañana, es para la tarde / el otro día → se deja en borrador y se confirma en
+// el turno que corresponde). Por eso:
+//   · son VARIOS (una LISTA) — parkear uno no borra los otros ni "empezar otro pedido" los pisa;
+//   · viven en localStorage por comercio → sobreviven turnos y días;
+//   · NUNCA tocan orders / cierre de turno / caja: recién al "Enviar" se crea el pedido real
+//     (created_at = ese momento → cuenta en el turno en que se CONFIRMA, no en el que se cargó).
+// Guardado AUTOMÁTICO (a medida que se carga, debounce 800 ms) + MANUAL (Guardar borrador).
+var DRAFTS_KEY = 'cadeteok_intake_drafts_v1:' + (COMERCIO_SLUG || COMERCIO_KEY || 'default');
+var _draftTimer = null, _draftEnabled = false, _draftPendingOrigin = null;
+var _currentDraftId = null; // id del borrador que se está editando (null = pedido nuevo sin parkear)
+function _dv(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+function escHtmlLite(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function newDraftId() { return 'd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6); }
+function readDrafts() { try { var r = localStorage.getItem(DRAFTS_KEY); var a = r ? JSON.parse(r) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function writeDrafts(a) { try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(a)); } catch (e) {} }
+function draftSnapshot() {
+  return {
+    v: 1, ts: Date.now(),
+    cName: _dv('cName'), cPhone: _dv('cPhone'),
+    oAddr: _dv('oAddr'), oNote: _dv('oNote'), oPhone: _dv('oPhone'),
+    originSelect: _dv('originSelect'), originOther: _dv('originOther'), originTipo: originTipo,
+    dAddr: _dv('dAddr'), dNote: _dv('dNote'),
+    schedTime: _dv('schedTime'), senderPhone: _dv('senderPhone'),
+    total: _dv('total'), pago: _dv('pago'), cobro: cobro,
+    so: { addr: state.o.addr, geoAddr: state.o.geoAddr, lat: state.o.lat, lng: state.o.lng, precision: state.o.precision, formatted: state.o.formatted, saved: state.o.saved },
+    sd: { addr: state.d.addr, geoAddr: state.d.geoAddr, lat: state.d.lat, lng: state.d.lng, precision: state.d.precision, formatted: state.d.formatted }
+  };
+}
+// Solo guardamos si hay laburo real cargado (los campos que cuesta re-tipear) — así una tecla
+// suelta en un form vacío no crea borradores fantasma.
+function draftHasContent(s) {
+  return !!(s.cName || s.cPhone || s.dAddr || s.dNote || s.total || s.oNote || s.senderPhone);
+}
+function draftLabel(s) {
+  var bits = [];
+  if (s.dAddr) bits.push('→ ' + s.dAddr);
+  if (s.cName) bits.push(s.cName);
+  if (s.schedTime) bits.push('🕐 ' + s.schedTime);
+  return bits.join(' · ') || 'pedido sin terminar';
+}
+// Guarda el pedido actual en la LISTA (crea uno nuevo o actualiza el que se está editando).
+function upsertCurrentDraft() {
+  var s = draftSnapshot();
+  if (!draftHasContent(s)) return null;
+  var list = readDrafts();
+  if (_currentDraftId) {
+    s.id = _currentDraftId;
+    var found = false;
+    for (var i = 0; i < list.length; i++) { if (list[i].id === _currentDraftId) { list[i] = s; found = true; break; } }
+    if (!found) list.push(s);
+  } else {
+    _currentDraftId = newDraftId(); s.id = _currentDraftId; list.push(s);
+  }
+  writeDrafts(list); renderDraftsBar();
+  return _currentDraftId;
+}
+function scheduleDraftSave() {
+  if (!_draftEnabled) return;
+  clearTimeout(_draftTimer);
+  _draftTimer = setTimeout(function () { upsertCurrentDraft(); }, 800);
+}
+function deleteDraft(id) {
+  var list = readDrafts().filter(function (d) { return d.id !== id; });
+  writeDrafts(list); renderDraftsBar();
+}
+function setDraftsOpen(open) {
+  var list = document.getElementById('draftsList');
+  var chev = document.getElementById('draftsChevron');
+  if (open) { list.classList.remove('hidden'); if (chev) chev.textContent = '▴'; }
+  else { list.classList.add('hidden'); if (chev) chev.textContent = '▾'; }
+}
+function renderDraftsBar() {
+  var bar = document.getElementById('draftsBar');
+  if (!bar) return;
+  var list = readDrafts();
+  document.getElementById('draftsCount').textContent = list.length;
+  if (!list.length) { bar.classList.add('hidden'); setDraftsOpen(false); return; }
+  bar.classList.remove('hidden');
+  list.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }); // más nuevo arriba
+  var box = document.getElementById('draftsList');
+  box.innerHTML = list.map(function (d) {
+    var cuando = d.ts ? new Date(d.ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    var cur = d.id === _currentDraftId ? ' · <span class="text-emerald-400">editando</span>' : '';
+    return '<div class="rounded-lg border border-[#2b2b36] bg-[#0f0f16] p-2">' +
+      '<div class="text-[12px] text-gray-200">' + escHtmlLite(draftLabel(d)) + '</div>' +
+      '<div class="text-[10px] text-gray-500 mb-2">' + cuando + cur + '</div>' +
+      '<div class="flex gap-2">' +
+        '<button data-draft-open="' + d.id + '" class="flex-1 py-1.5 rounded-lg bg-amber-500 text-black text-xs font-bold">Continuar / confirmar</button>' +
+        '<button data-draft-del="' + d.id + '" class="px-3 py-1.5 rounded-lg bg-red-900/30 text-red-300 border border-red-800/50 text-xs">🗑️</button>' +
+      '</div></div>';
+  }).join('');
+  var opens = box.querySelectorAll('[data-draft-open]');
+  for (var i = 0; i < opens.length; i++) (function (el) { el.onclick = function () { openDraft(el.getAttribute('data-draft-open')); }; })(opens[i]);
+  var dels = box.querySelectorAll('[data-draft-del]');
+  for (var j = 0; j < dels.length; j++) (function (el) { el.onclick = function () { if (confirm('¿Borrar este borrador? (no se envía, se descarta)')) deleteDraft(el.getAttribute('data-draft-del')); }; })(dels[j]);
+}
+function openDraft(id) {
+  // Flush de lo que haya en el form actual a su propio borrador (no perder ediciones al cambiar).
+  if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = null; }
+  upsertCurrentDraft();
+  var list = readDrafts(), d = null;
+  for (var i = 0; i < list.length; i++) { if (list[i].id === id) { d = list[i]; break; } }
+  if (!d) return;
+  _currentDraftId = id;
+  applyDraft(d);
+  setDraftsOpen(false);
+  renderDraftsBar();
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+function applyDraft(s) {
+  if (!s) return;
+  _draftEnabled = false; // no re-guardar mientras cargamos
+  function setv(id, v) { var el = document.getElementById(id); if (el && v != null && v !== '') el.value = v; }
+  setv('cName', s.cName); setv('cPhone', s.cPhone);
+  setv('oAddr', s.oAddr); setv('oPhone', s.oPhone);
+  setv('dAddr', s.dAddr);
+  setv('schedTime', s.schedTime); setv('senderPhone', s.senderPhone);
+  setv('total', s.total); setv('pago', s.pago);
+  if (s.oNote) { setv('oNote', s.oNote); openCmt('oNote'); }
+  if (s.dNote) { setv('dNote', s.dNote); openCmt('dNote'); }
+  if (s.originTipo) setTipoChip(s.originTipo);
+  if (s.cobro) { cobro = s.cobro; cobroTouched = true; renderCobro(); }
+  if (s.so) { for (var k in s.so) if (s.so.hasOwnProperty(k)) state.o[k] = s.so[k]; }
+  if (s.sd) { for (var k2 in s.sd) if (s.sd.hasOwnProperty(k2)) state.d[k2] = s.sd[k2]; }
+  if (state.d.lat != null && state.d.lng != null) { setMarker('d', state.d.lat, state.d.lng); renderResult('d'); }
+  if (state.o.lat != null && state.o.lng != null) { setMarker('o', state.o.lat, state.o.lng); renderResult('o'); }
+  // El dropdown de orígenes carga async → lo dejamos pendiente y se aplica tras loadOrigins.
+  if (s.originSelect) { _draftPendingOrigin = { sel: s.originSelect, other: s.originOther }; setv('originOther', s.originOther); applyPendingOrigin(); }
+  _draftEnabled = true;
+}
+function applyPendingOrigin() {
+  if (!_draftPendingOrigin) return;
+  var sel = document.getElementById('originSelect');
+  if (!sel) return;
+  var want = _draftPendingOrigin.sel, has = false;
+  for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === want) { has = true; break; } }
+  if (!has && want !== '__other__') return; // esa opción todavía no cargó — reintenta loadOrigins
+  sel.value = want;
+  if (want === '__other__') {
+    var other = document.getElementById('originOther');
+    if (other) { other.classList.remove('hidden'); if (_draftPendingOrigin.other) other.value = _draftPendingOrigin.other; }
+    state.o.saved = false; setOriginMode('new');
+  }
+  _draftPendingOrigin = null;
+}
+
 // ── Wiring ──
 function init() {
   document.getElementById('comercioTag').textContent = 'Pedido para ' + COMERCIO_NOMBRE;
@@ -1032,7 +1198,7 @@ function init() {
   // Chips de tipo de origen (22-jul): comercio/casa/depto/oficina.
   var chips = document.querySelectorAll('#tipoChips .tchip');
   for (var c = 0; c < chips.length; c++) {
-    (function (ch) { ch.onclick = function () { setTipoChip(ch.getAttribute('data-tipo')); }; })(chips[c]);
+    (function (ch) { ch.onclick = function () { setTipoChip(ch.getAttribute('data-tipo')); scheduleDraftSave(); }; })(chips[c]);
   }
 
   // Comentarios desplegables (22-jul): chicos, vacíos por default.
@@ -1088,6 +1254,7 @@ function init() {
           document.getElementById('pago').value = 'cuenta_corriente';
         }
         renderCobro();
+        scheduleDraftSave();
       };
     })(cobroBtns[j]);
   }
@@ -1132,8 +1299,43 @@ function init() {
   document.getElementById('generar').onclick = submit;
   document.getElementById('another').onclick = function () {
     externalId = newExternalId();
+    _currentDraftId = null; // pedido nuevo; los borradores parkeados quedan intactos
     location.reload();
   };
+
+  // ── Borradores: autosave (delegación input/change) + parkear + cancelar + lista ──
+  var appEl = document.getElementById('app');
+  appEl.addEventListener('input', scheduleDraftSave);
+  appEl.addEventListener('change', scheduleDraftSave);
+
+  // Guardar borrador = parkear el pedido actual en la lista y dejar el form listo para el próximo.
+  document.getElementById('saveDraft').onclick = function () {
+    var s = draftSnapshot();
+    if (!draftHasContent(s)) { alert('Cargá algo del pedido (cliente o dirección) antes de guardarlo como borrador.'); return; }
+    upsertCurrentDraft();
+    _currentDraftId = null;      // el próximo será un pedido nuevo
+    externalId = newExternalId();
+    location.reload();           // form limpio; el borrador queda en la lista de arriba
+  };
+  // Cancelar pedido = descartar SOLO el pedido en curso (los otros borradores no se tocan).
+  document.getElementById('deleteDraft').onclick = function () {
+    var s = draftSnapshot();
+    if (_currentDraftId) {
+      if (!confirm('¿Cancelar este pedido y borrar su borrador?')) return;
+      deleteDraft(_currentDraftId);
+    } else if (draftHasContent(s)) {
+      if (!confirm('¿Cancelar este pedido? Se borra lo que cargaste.')) return;
+    } else { return; }
+    _currentDraftId = null;
+    externalId = newExternalId();
+    location.reload();
+  };
+  // Abrir/cerrar la lista de borradores.
+  document.getElementById('draftsToggle').onclick = function () {
+    setDraftsOpen(document.getElementById('draftsList').classList.contains('hidden'));
+  };
+  renderDraftsBar();
+  _draftEnabled = true; // recién ahora: no autosalvar durante el armado inicial del form
 
   // Arranque: si el comercio trae origen guardado, ubicarlo en el mapa.
   if (state.o.geoAddr) geocode('o');
