@@ -1,4 +1,22 @@
-# ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026, ~19:30 UTC)
+# ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026)
+
+> **ACTUALIZACIÓN post-laudo final (28-jul ~21:00 UTC)** — todo verificado E2E hoy:
+> - ❌1 (props 1/2/4/7) → ✅ deployado (form v24: re-ubicar link · WhatsApp junto a
+>   Enviar · tipos plegados con "otro tipo ▾" — dos bugs de pliegue cazados y muertos
+>   en E2E · pie muerto) + recuperar-cuenta en el alta (onboard v18).
+> - ❌2 (prop. 5) → ✅ **PANEL DE DOS FILAS vivo** (despacho v30, §7-quater): tiempos
+>   arriba + chips abajo; 1 toque no dispara, 2 toques = aceptado+asignado (DB:
+>   confirmed + driver_id + assigned_to por trigger). Captura `e2e-panel-dos-filas-v30.png`.
+> - ⚠️1 → ✅ firma honesta: con cadete "✓ Pedido aceptado — ZZTEST Manu lo busca en
+>   15 min · #4830 · [Negocio] · Cadete OK"; sin equipo "— lo buscan en 15 min" (sin
+>   firma personal). Ambos wa.me capturados.
+> - ⚠️2 → ✅ mig 128 + cotizar-flete v4: `delivery_base_fee` por tenant, altas la
+>   escriben ($4.000 default), cotizador la lee (E2E: base 4000 + Zona 0 −500 = $3.500 ✓).
+> - ⚠️4 → ✅ defaults del alta en $4.000 (cs-fee/n-fee + payload negocio).
+> - ⚠️3 → ✅ interpretación APROBADA como diseño (laudo): dirección primero + contacto plegado.
+> - ⚠️5 → ✅ E2E positivo: sender=dueño vía alias → confirmed + auto-asignado ✓.
+> - ❌3 (prop. 8 aviso al dueño) → propuesta de opciones presentada, espera dale de diseño.
+> - Los 🕓 → compromiso registrado: E2E de cada uno en el próximo cierre (o ✅ o roto).
 
 > **Por qué existe:** 3 casos de "reportado como cerrado" que no era verdad (botón
 > avisar-precio ausente del mockup · cascadas aplanadas · wizard viejo con key viva).
