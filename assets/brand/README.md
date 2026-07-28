@@ -25,17 +25,19 @@ para soportar múltiples merchants en el futuro.
 | `mascot-moto-{256,512}.png` | @1x/@2x | Mascot genérico (sin merchant_id), reservado para multi-tenant |
 | `mascot-helmet-{256,512}.png` | @1x/@2x | Pantallas de éxito (cierre de turno, entregado) |
 | `mascot-moto-7tres7-{256,512}.png` | @1x/@2x | Mascot 7Tres7 (caja con marca), uso actual |
+| `casco-icon-{32,192,384,512,1024}.png` | múltiples | **Ícono de la app instalada** (favicon + apple-touch + manifest PWA) — el casco como identidad de la app, estilo Duolingo. Generados desde `cadete-ok-mascot-helmet.png` (28-jul) |
+| `casco-icon-maskable-512.png` | 512 | Variante maskable (casco al 80% centrado, margen de seguridad para el recorte circular de Android) |
 
 ## Dónde se usa cada asset (en el código)
 
 ### `index.html` (cadete)
 - `logo-wordmark-80.png` → header sticky (pill blanco) + login screen
-- `logo-icon-{32,192}.png` → `<link rel="icon">` y `apple-touch-icon`
+- `casco-icon-{32,192}.png` → `<link rel="icon">` y `apple-touch-icon` (desde v152; antes logo-icon)
 - `mascot-moto-7tres7-256.png` → login screen splash + empty state ("Sin pedidos asignados")
 - `mascot-helmet-256.png` → modal de cierre de turno exitoso (en card blanco rounded por tener fondo blanco original)
 
 ### `manifest.json` (PWA)
-- `logo-icon-{192,384,512,1024}.png` → iconos any + maskable
+- `casco-icon-{192,384,512,1024}.png` → iconos any · `casco-icon-maskable-512.png` → maskable (desde v152; antes logo-icon)
 - `theme_color: #dc2626` (rojo Cadete OK), `background_color: #0a0a0f` (dark de la app)
 - `name: "Cadete OK"`, `short_name: "Cadete OK"`
 

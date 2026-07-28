@@ -1,11 +1,11 @@
-const CACHE = '737-cadete-v151';
+const CACHE = '737-cadete-v152';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/entrar', '/manifest.json',
   '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js',
   '/lib/qrcode.js',
   '/assets/brand/logo-wordmark-80.png',
-  '/assets/brand/logo-icon-192.png',
+  '/assets/brand/casco-icon-192.png',
   '/assets/brand/mascot-moto-v2.webp',
   '/assets/brand/mascot-casco-v2.webp',
   '/assets/brand/wordmark-v2-trans.png'
