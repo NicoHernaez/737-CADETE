@@ -17,6 +17,24 @@
 > - ⚠️5 → ✅ E2E positivo: sender=dueño vía alias → confirmed + auto-asignado ✓.
 > - ❌3 (prop. 8 aviso al dueño) → propuesta de opciones presentada, espera dale de diseño.
 > - Los 🕓 → compromiso registrado: E2E de cada uno en el próximo cierre (o ✅ o roto).
+>
+> **CIERRE FINAL 28-jul (~21:45 UTC):**
+> - ❌3 (aviso al dueño, opción b) → ✅ **construida y E2E**: pending 6+ min → botón
+>   "¿Tarda? Avisale por WhatsApp →" con wa.me al teléfono del tenant y mensaje íntegro
+>   (form v25 + edge v11, captura `e2e-reclamo-pendiente-v25.png`). (c) push PWA
+>   registrada como obra siguiente (el alta pedirá el permiso); (a) descartada-anotada.
+> - **Chooser 3+ sombreros (cabo suelto sumado al inventario)** → columna ⚠️: el chooser
+>   en sí es N-ILIMITADO y está SANO — E2E de hoy con 3 sombreros lo muestra perfecto
+>   (`e2e-chooser-3-sombreros.png`). La causa de lo que vio Nico es `bootWithSession()`
+>   en `/entrar`: cualquier SESIÓN DE APP PERSISTIDA redirige antes de mirar
+>   teléfono/sombreros (+ prioridad oculta app>despacho con dos sesiones vivas).
+>   **Fix (`hats`) diseñado pero CONGELADO** hasta cerrar el modelo de identidad
+>   (Manuel/Alejandro) — no se cimenta con el molde viejo.
+> - **Caso 3 del ciclo de avisos (pregunta de Nico)** → mapeado con evidencia: NO existe
+>   como flujo (el despacho solo carga contra su propia key). Negocio → cadete ajeno =
+>   vía el link público = circuito del caso 1 completo (no queda ciego). Registrado en
+>   spec §7-quinquies para el modelo Alejandro. Caso 2 (flota propia) correcto sin
+>   auto-avisos.
 
 > **Por qué existe:** 3 casos de "reportado como cerrado" que no era verdad (botón
 > avisar-precio ausente del mockup · cascadas aplanadas · wizard viejo con key viva).
