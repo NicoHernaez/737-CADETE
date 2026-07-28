@@ -248,9 +248,13 @@ primeros registros reales (dónde abandonan, qué preguntan).
 **PUERTA ÚNICA `/entrar`** (ambos hosts; raíz de app.cadeteok.com → `/entrar` — murió el 307 a /despacho):
 
 1. Teléfono → PIN solo si el rol lo pide (RPC `login_por_telefono`, multi-fila S9).
-2. **Ruteo por rol** tras autenticar: cadete → su app (tabs si `ui_tabs`) · encargado de
-   `restaurant_with_fleet` (7Tres7) → su panel · organizador de grupo/negocio → despacho.
-   El teléfono decide, nadie elige puerta.
+2. **Ruteo por rol** tras autenticar (corregido 28-jul, mig 126): cadete → su app (tabs si
+   `ui_tabs`) · encargado → **panel SOLO si `business_config.panel_enabled`** (hoy: únicamente
+   7Tres7) · todo otro encargado/organizador (grupo, negocio, comercio) → **despacho**.
+   El teléfono decide, nadie elige puerta. **El proxy "restaurant_with_fleet → panel" MURIÓ**:
+   el alta de negocio defaultea ese tipo y mandaba a todo comercio nuevo a la app de
+   cadete-empleado (caso Panadería Don Pedro, capturas 28-jul). La capability vive POR
+   TENANT en el server; un negocio NUNCA ve la app de cadete.
 3. **Multi-fila → chooser "¿A cuál entrás?"** listando los sombreros. Los defaults
    automáticos ("app prefiere 7Tres7", "despacho prefiere courier_group") **MURIERON** acá.
 4. "¿Sos nuevo? Crear cuenta" → `/onboard` (selector "¿Qué sos?").

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-sin-promo-install-2026-07-28-v4">
+<meta name="build-id" content="entrar-panel-capability-2026-07-28-v5">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -158,7 +158,7 @@ function showStep(name) {
 })();
 
 // ── Estado del flujo ──
-var st = { phone: '', sombreros: [], chosen: null };
+var st = { phone: '', sombreros: [], chosen: null, pinHash: null };
 
 // ── Paso 1 · teléfono → RPC (sin hash) → 1 sombrero: sigue solo · 2+: chooser ──
 async function doPhone() {
@@ -186,7 +186,7 @@ async function doPhone() {
     st.phone = digits;
     // Meta del negocio de cada fila → decide el sector (panel vs despacho) y etiqueta el chooser.
     var ids = rows.map(function (r) { return r.business_id; }).filter(Boolean);
-    var bc = await db.from('business_config').select('id, business_name, slug, operator_type').in('id', ids);
+    var bc = await db.from('business_config').select('id, business_name, slug, operator_type, panel_enabled').in('id', ids);
     if (bc.error) throw bc.error;
     var bizById = {}; (bc.data || []).forEach(function (b) { bizById[b.id] = b; });
     st.sombreros = rows.map(function (r) { return { row: r, biz: bizById[r.business_id] || null }; });
@@ -206,7 +206,10 @@ async function doPhone() {
 function sectorOf(s) {
   var role = String(s.row.role || '').toLowerCase();
   if (role === 'cadete') return 'app';
-  if (s.biz && s.biz.operator_type === 'restaurant_with_fleet') return 'panel';
+  // Mig 126: el panel Fleet es capability POR TENANT (business_config.panel_enabled,
+  // hoy solo 7Tres7). El proxy por operator_type MURIÓ: mandaba a todo negocio nuevo
+  // (alta con default restaurant_with_fleet) a la app de cadete-empleado.
+  if (s.biz && s.biz.panel_enabled === true) return 'panel';
   return 'despacho';
 }
 var SECTOR_UI = {
@@ -261,6 +264,7 @@ async function doPin() {
   var btn = $('btnPin'); btn.disabled = true; btn.textContent = 'Verificando…';
   try {
     var hash = await sha256Hex(pin);
+    st.pinHash = hash; // mig 127: route() lo usa para recuperar la intake_key del despacho
     var res = await db.rpc('login_por_telefono', { p_phone: st.phone, p_pin_hash: hash });
     if (res.error) throw res.error;
     var c = st.chosen;
@@ -286,7 +290,7 @@ async function doPin() {
 }
 
 // ── RUTEO POR ROL — el corazón de la puerta única ──
-function route(row, biz) {
+async function route(row, biz) {
   var session = {
     id: row.id, name: row.name, phone: row.phone, role: row.role,
     trip_fee: parseFloat(row.trip_fee != null ? row.trip_fee : 0),
@@ -308,6 +312,16 @@ function route(row, biz) {
     return;
   }
   // Organizador de grupo/negocio → despacho (sesión persistida, contrato despacho_session_v0).
+  // Mig 127: si este dispositivo no tiene la intake_key (llegaba UNA vez por URL), se
+  // recupera ROTÁNDOLA con las credenciales recién verificadas — el despacho queda con
+  // "Cargar pedido" en cualquier dispositivo, sin depender de URLs guardadas.
+  try {
+    if (!localStorage.getItem('despacho_intake_key') && st.pinHash) {
+      var rk = await db.rpc('recover_intake_key', { p_phone: st.phone, p_pin_hash: st.pinHash });
+      var k = rk && rk.data && rk.data.intake_key;
+      if (k) localStorage.setItem('despacho_intake_key', k);
+    }
+  } catch (e) {}
   try {
     localStorage.setItem(DESPACHO_SESSION_KEY, JSON.stringify({
       id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,

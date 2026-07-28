@@ -21,7 +21,17 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v152 (sw.js + meta build-id — 28 jul 2026, ÍCONO DE APP = CASCO: `casco-icon-*` en manifest + favicon/apple-touch de TODAS las superficies; nuevos assets `casco-icon-{32,192,384,512,1024}.png` + maskable). Otras superficies: entrar-v2 · despacho-v27 · wa-relay-v2 (`/wa`) · intake-form-v15 · intake-qr-v2 · onboard-v12 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v155 (sw.js + meta build-id — 28 jul 2026: ícono app = casco v152 · perfil link RPC v153 · banner PIN en flujo v154 · base $4.000 v155). Otras superficies: entrar-v5 · despacho-v27 · wa-relay-v2 (`/wa`) · intake-form-v15 · intake-qr-v2 · onboard-v12 (¡TODO archivo tocado bumpea su build-id!).
+
+### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
+
+| Fila de `staff` | Tenant | Superficie | Cómo |
+|---|---|---|---|
+| rol `cadete` | cualquiera | **App cadete** (`index.html`; tabs si `ui_tabs`/SaaS) | sesión persistida `737cadete_session_v1` |
+| rol `encargado/a` | `business_config.panel_enabled = true` (hoy SOLO 7Tres7) | **Panel Fleet** (`index.html` panel) | handoff one-shot, re-PIN por apertura |
+| rol `encargado/a` | `panel_enabled = false` (**default** — todo negocio/grupo/comercio SaaS) | **Despacho** (`/despacho`: Pedidos/Equipo/Flota/Pozo) | sesión `despacho_session_v0` + intake_key recuperable por RPC (mig 127) |
+
+**Regla:** la capability de superficie vive POR TENANT en el server (`panel_enabled`), NUNCA se infiere de `operator_type` (ese proxy mandó al primer negocio real a la app de cadete — capturas 28-jul). Un negocio JAMÁS ve la app de cadete-empleado. Multi-fila → chooser en `/entrar`, sin defaults por rol.
 
 ### 1.1 Vista cadete (PWA mobile)
 
