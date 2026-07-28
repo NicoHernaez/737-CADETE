@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-patron-home-2026-07-28-v28">
+<meta name="build-id" content="despacho-fix-altura-2026-07-28-v29">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -496,9 +496,14 @@ function buildIntakeLink() {
   sec.classList.remove('hidden');
 }
 // El motor manda su altura (latido postMessage) → el iframe crece con el despliegue.
+// Umbral anti-bucle (fix 28-jul): solo se toca la altura si el cambio es real.
 window.addEventListener('message', function (ev) {
   var h = ev && ev.data && ev.data.cadeteok_embed_h;
-  if (h && h > 120) { var fr = $('intakeFrame'); if (fr) fr.style.height = Math.min(h + 12, 2400) + 'px'; }
+  if (!h || h <= 120) return;
+  var fr = $('intakeFrame'); if (!fr) return;
+  var next = Math.min(h + 12, 2400);
+  var cur = parseInt(fr.style.height, 10) || 0;
+  if (Math.abs(next - cur) > 4) fr.style.height = next + 'px';
 });
 // Desktop ≥1024 (patrón §9): los tabs sueltos del fondo suben al header.
 (function () {

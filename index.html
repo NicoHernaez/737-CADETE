@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-patron-home-v156">
+    <meta name="build-id" content="2026-07-28-fix-altura-embed-v157">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -5334,9 +5334,15 @@ async function _initIndepCarga() {
         document.getElementById('indep-carga').classList.remove('hidden');
     } catch (_) {}
 }
+// Umbral anti-bucle (fix 28-jul): solo se toca la altura si el cambio es real.
 window.addEventListener('message', (ev) => {
     const h = ev && ev.data && ev.data.cadeteok_embed_h;
-    if (h && h > 120) { const fr = document.getElementById('indep-carga-frame'); if (fr) fr.style.height = Math.min(h + 12, 2400) + 'px'; }
+    if (!h || h <= 120) return;
+    const fr = document.getElementById('indep-carga-frame');
+    if (!fr) return;
+    const next = Math.min(h + 12, 2400);
+    const cur = parseInt(fr.style.height, 10) || 0;
+    if (Math.abs(next - cur) > 4) fr.style.height = next + 'px';
 });
 
 function switchSaasTab(tab) {
