@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-fix-altura-2026-07-28-v17">
+<meta name="build-id" content="intake-form-fix-altura-2026-07-28-v18">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -339,7 +339,9 @@ function revealForm() {
 if (EMBED) {
   try {
     var _st0 = document.createElement('style');
-    _st0.textContent = 'header{display:none!important}#inviteUnder{display:none!important}';
+    // min-height:0 mata el min-h-screen del body: SIN esto el body mide como el
+    // viewport del iframe y el latido de altura entra en bucle (+12px por latido).
+    _st0.textContent = 'header{display:none!important}#inviteUnder{display:none!important}body{min-height:0!important}';
     document.head.appendChild(_st0);
     // El marco (despacho/app) ajusta la altura del iframe con este latido.
     // OJO (fix 28-jul): scrollHeight en un iframe nunca baja del viewport → el marco
