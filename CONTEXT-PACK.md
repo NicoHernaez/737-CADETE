@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v155 (sw.js + meta build-id — 28 jul 2026: ícono app = casco v152 · perfil link RPC v153 · banner PIN en flujo v154 · base $4.000 v155). Otras superficies: entrar-v5 · despacho-v27 · wa-relay-v2 (`/wa`) · intake-form-v15 · intake-qr-v2 · onboard-v12 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v156 (sw.js + meta build-id — 28 jul 2026: ícono app = casco v152 · perfil link RPC v153 · banner PIN en flujo v154 · base $4.000 v155 · **PATRÓN HOME v156**: boca de carga del independiente embebida + éxitos sin key). Otras superficies: entrar-v5 · **despacho-v28 (motor embebido + desktop 2 columnas)** · wa-relay-v2 (`/wa`) · **intake-form-v16 (despliegue progresivo 3 bocas + modo embed)** · intake-qr-v2 · **onboard-v13 (éxito = sonrisa, sin key)** (¡TODO archivo tocado bumpea su build-id!).
 
 ### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
 
