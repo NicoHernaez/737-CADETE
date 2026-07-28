@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-icono-app-casco-v152">
+    <meta name="build-id" content="2026-07-28-perfil-link-rpc-v153">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -5316,6 +5316,16 @@ async function renderPerfil() {
     // despacho — intake_aliases tiene RLS cerrada a propósito, no se puede leer del browser).
     let alias = null;
     try { alias = localStorage.getItem('cadeteok_intake_alias'); } catch (_) {}
+    if (!alias) {
+        // Mig 124: el alias vivía SOLO en el localStorage del alta → en otro dispositivo
+        // el Perfil quedaba sin link (reporte Nico 28-jul). Fallback: RPC security definer
+        // por business_id (el alias es un link pensado para compartir; el business_id solo
+        // lo tiene quien ya entró al tenant). Se re-persiste para las próximas aperturas.
+        try {
+            const { data } = await db.rpc('get_intake_alias_for_business', { p_business_id: s.business_id });
+            if (data) { alias = data; try { localStorage.setItem('cadeteok_intake_alias', alias); } catch (_) {} }
+        } catch (_) {}
+    }
     const box = document.getElementById('perfil-link-box');
     const btns = document.getElementById('perfil-link-btns');
     const missing = document.getElementById('perfil-link-missing');
