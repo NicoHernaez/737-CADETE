@@ -21,7 +21,7 @@
 - **Single-tenant** para 7Tres7 (restaurante en General Pico, La Pampa) — diseñada con foco multi-tenant a futuro pero hoy hardcodeada al merchant.
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
-- **Build actual:** v148 (sw.js + meta build-id — 23 jul 2026, AVISO WHATSAPP al aceptar/rechazar). Otras superficies: entrar-v1 · despacho-chips-v25 · wa-relay-v1 (`/wa`) · intake-form-acept-v11 · onboard-v11 (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v152 (sw.js + meta build-id — 28 jul 2026, ÍCONO DE APP = CASCO: `casco-icon-*` en manifest + favicon/apple-touch de TODAS las superficies; nuevos assets `casco-icon-{32,192,384,512,1024}.png` + maskable). Otras superficies: entrar-v2 · despacho-v27 · wa-relay-v2 (`/wa`) · intake-form-v15 · intake-qr-v2 · onboard-v12 (¡TODO archivo tocado bumpea su build-id!).
 
 ### 1.1 Vista cadete (PWA mobile)
 
