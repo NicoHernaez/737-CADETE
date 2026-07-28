@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-fix-altura-2026-07-28-v29">
+<meta name="build-id" content="despacho-panel-dos-filas-2026-07-28-v30">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -71,6 +71,10 @@ try {
   .oChev { transition:transform .15s; color:#6b7280; font-size:11px; }
   .oCard.open .oChev { transform:rotate(180deg); }
   .pzTab.on { border-color:#dc2626; color:#fff; }
+  /* §7-quater: panel de dos filas — selección visible antes del disparo */
+  .acceptBtn.on { border-color:#16a34a !important; background:rgba(22,163,74,.25) !important; color:#bbf7d0 !important; }
+  .accChip { font-size:11px; padding:4px 9px; border:1px solid #2b2b36; border-radius:999px; background:#0f0f16; color:#cbd5e1; }
+  .accChip.on { border-color:#16a34a; background:rgba(22,163,74,.15); color:#86efac; }
   /* Aceptación v7: card pendiente (ámbar) + alerta fuerte pasado el timeout (rojo pulsante). */
   .oPend { border-color:#f59e0b !important; background:linear-gradient(180deg, rgba(245,158,11,.10), #15151d 55%) !important; }
   .oPendAlert { border-color:#ef4444 !important; background:linear-gradient(180deg, rgba(239,68,68,.14), #15151d 55%) !important; animation:pendPulse 1.6s infinite; }
@@ -660,22 +664,43 @@ async function loadOrders() {
   if (entregados.length) html += secHead('✅', entregados.length === 1 ? 'entregado' : 'entregados', entregados.length, 'text-gray-500')
     + entregados.map(function (o) { return renderOrder(o, 'entregado'); }).join('');
   box.innerHTML = html;
-  // Aceptación v7: wire de aceptar (5/15/30/45/otro) y rechazar.
+  // §7-quater: el panel selecciona (tiempo + cadete) y dispara cuando están los dos
+  // (o solo el tiempo si no hay equipo). Orden de toques LIBRE.
   var accBtns = box.querySelectorAll('.acceptBtn');
   for (var a = 0; a < accBtns.length; a++) {
     (function (b) {
       b.onclick = function (ev) {
         ev.stopPropagation();
+        var id = b.getAttribute('data-acc');
         var m = b.getAttribute('data-min');
         if (m === 'otro') {
-          var v = parseInt(window.prompt('¿En cuántos minutos lo buscás?') || '', 10);
+          var v = parseInt(window.prompt('¿En cuántos minutos lo buscan?') || '', 10);
           if (!v || v < 1) return;
-          acceptOrder(b.getAttribute('data-acc'), v);
-        } else {
-          acceptOrder(b.getAttribute('data-acc'), parseInt(m, 10));
-        }
+          m = v;
+        } else m = parseInt(m, 10);
+        (_accSel[id] = _accSel[id] || {}).min = m;
+        var hermanos = box.querySelectorAll('.acceptBtn[data-acc="' + id + '"]');
+        for (var i2 = 0; i2 < hermanos.length; i2++) hermanos[i2].classList.remove('on');
+        b.classList.add('on');
+        _accMaybe(id);
       };
     })(accBtns[a]);
+  }
+  var accChips = box.querySelectorAll('.accChip');
+  for (var ac = 0; ac < accChips.length; ac++) {
+    (function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var id = b.getAttribute('data-accd');
+        var s = (_accSel[id] = _accSel[id] || {});
+        s.driver = b.getAttribute('data-driver');
+        s.name = b.getAttribute('data-name');
+        var hermanos = box.querySelectorAll('.accChip[data-accd="' + id + '"]');
+        for (var i3 = 0; i3 < hermanos.length; i3++) hermanos[i3].classList.remove('on');
+        b.classList.add('on');
+        _accMaybe(id);
+      };
+    })(accChips[ac]);
   }
   var rejBtns = box.querySelectorAll('.rejBtn');
   for (var rj = 0; rj < rejBtns.length; rj++) {
@@ -763,31 +788,58 @@ function waAvisoRemitente(o, msg) {
 }
 // OJO wa.me: el redirect de WhatsApp MANGLEA los emojis con presentación emoji (✅, 🛵 →
 // "�"); los dingbats de TEXTO (✓ ✕ — ·) sobreviven. Mensajes wa.me = solo esos.
-function msgAceptado(o, minutes) {
-  var quien = SESSION.name || SESSION.business_name || 'Cadete';
+// §7-quater + ⚠️1 (laudo 28-jul): el aviso dice QUIÉN va cuando hay cadete asignado;
+// sin cadete NO firma con nombre personal (firma = el negocio) — nunca una firma falsa.
+function msgAceptado(o, minutes, driverName) {
+  var biz = SESSION.business_name || SESSION.name || 'Cadete OK';
+  var quien = driverName ? (driverName + ' lo busca') : 'lo buscan';
   var num = (o && o.order_number) ? ' · Pedido #' + o.order_number : '';
   var sd = o ? schedDate(o.scheduled_for) : null;
   if (sd) {
-    // Con hora pactada el tiempo se lee contra ELLA: "lo busco 21:15 para tu pedido de las 21:30".
+    // Con hora pactada el tiempo se lee contra ELLA: "Manuel lo busca 21:15 para tu pedido de las 21:30".
     var pick = new Date(sd.getTime() - minutes * 60000);
     var hh = String(pick.getHours()).padStart(2, '0') + ':' + String(pick.getMinutes()).padStart(2, '0');
-    return '✓ ¡Pedido aceptado! Lo busco ' + hh + ' para tu pedido de las ' + o.scheduled_for + ' — ' + quien + num + ' · Cadete OK';
+    return '✓ Pedido aceptado — ' + quien + ' ' + hh + ' para tu pedido de las ' + o.scheduled_for + num + ' · ' + biz + ' · Cadete OK';
   }
-  return '✓ ¡Pedido aceptado! Lo busco en ' + minutes + ' min. — ' + quien + num + ' · Cadete OK';
+  return '✓ Pedido aceptado — ' + quien + ' en ' + minutes + ' min' + num + ' · ' + biz + ' · Cadete OK';
 }
 function msgRechazado(motivo) {
   var quien = SESSION.name || SESSION.business_name || 'Cadete';
   return '✕ No pude tomar tu pedido' + (motivo ? ' — ' + motivo : '') + '. Reintentá más tarde o llamame. — ' + quien + ' · Cadete OK';
 }
-// Aceptar con tiempo → el MISMO vocabulario de Online: pending → confirmed.
-async function acceptOrder(orderId, minutes) {
+// §7-quater: selección del panel (tiempo + cadete) + fila de chips de la card pendiente.
+var _accSel = {};
+function accChipsRow(o) {
+  if (!CADETES.length) return ''; // cadete solo: sin fila de cadetes, un toque
+  var sorted = CADETES.slice().sort(function (a, b) {
+    var ao = a.driver_status === 'online' ? 0 : 1, bo = b.driver_status === 'online' ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  return '<div class="flex gap-1.5 flex-wrap items-center">' +
+    '<span class="text-[11px] text-sky-300 font-bold whitespace-nowrap">y va</span>' +
+    sorted.slice(0, 6).map(function (c) {
+      return '<button class="accChip" data-accd="' + o.id + '" data-driver="' + c.id + '" data-name="' + String(c.name || '').replace(/"/g, '&quot;') + '">'
+        + (c.driver_status === 'online' ? '🟢' : '⚪') + ' ' + c.name + '</button>';
+    }).join('') + '</div>';
+}
+function _accMaybe(id) {
+  var s = _accSel[id];
+  if (!s || !s.min) return;
+  if (CADETES.length && !s.driver) return; // con equipo, falta el segundo toque
+  acceptOrder(id, s.min, s.driver || null, s.name || null);
+}
+// Aceptar con tiempo (+ asignar en el mismo gesto, §7-quater) → vocabulario de Online.
+async function acceptOrder(orderId, minutes, driverId, driverName) {
   try {
-    var res = await db.from('orders').update({
-      status: 'confirmed', accepted_at: new Date().toISOString(), accepted_eta_minutes: minutes
-    }).eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
+    var upd = { status: 'confirmed', accepted_at: new Date().toISOString(), accepted_eta_minutes: minutes };
+    if (driverId) upd.driver_id = driverId; // REGLA 1: driver_id; assigned_to lo deriva el trigger
+    var res = await db.from('orders').update(upd)
+      .eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
     if (res.error) throw res.error;
-    toast('✓ Aceptado — lo buscás en ' + minutes + " min", 'ok');
-    waAvisoRemitente(ORDERS_BY_ID[orderId], msgAceptado(ORDERS_BY_ID[orderId], minutes));
+    delete _accSel[orderId];
+    toast(driverName ? ('✓ Aceptado — ' + driverName + ' lo busca en ' + minutes + ' min') : ('✓ Aceptado — lo buscan en ' + minutes + ' min'), 'ok');
+    waAvisoRemitente(ORDERS_BY_ID[orderId], msgAceptado(ORDERS_BY_ID[orderId], minutes, driverName));
     await loadOrders();
   } catch (e) { console.error('[accept]', e); toast('No se pudo aceptar. Reintentá.', 'err'); }
 }
@@ -902,12 +954,17 @@ function renderOrder(o, sec) {
         '<div class="text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>' +
       '</div>'
     : '<div class="flex-1 min-w-0 text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>';
-  // Aceptación v7: la card pendiente lleva botones ACEPTAR [5/15/30/45/otro] + rechazo.
+  // §7-quater (laudo 28-jul): PANEL ÚNICO de dos filas — tiempo arriba, cadetes abajo.
+  // Tocar tiempo + tocar cadete = aceptado con ETA + ASIGNADO, en dos toques, orden libre.
+  // Sin equipo (cadete solo en despacho): solo la fila de tiempo, un toque.
   var pendRow = sec === 'pendiente'
-    ? '<div class="flex gap-1.5 items-center pt-1">' +
-        '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">✓ Lo busco en</span>' +
-        [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
-        '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
+    ? '<div class="space-y-1.5 pt-1">' +
+        '<div class="flex gap-1.5 items-center">' +
+          '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">Lo buscan en</span>' +
+          [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
+          '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
+        '</div>' +
+        accChipsRow(o) +
       '</div>' +
       '<div class="text-center"><button class="rejBtn text-[11px] text-gray-500 underline" data-rej="' + o.id + '">✕ No puedo tomarlo</button></div>' +
       (pendAlerta(o) ? '<div class="text-[11px] text-red-300">Un negocio está esperando — aceptá o avisá que no.</div>' : '')

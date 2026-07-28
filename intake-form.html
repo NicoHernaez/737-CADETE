@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-laudo-friccion-2026-07-28-v22">
+<meta name="build-id" content="intake-form-tipos-plegados-fix-2026-07-28-v23">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -133,12 +133,13 @@
       <!-- Laudo 28-jul (prop. 4 con matiz): Comercio default visible; el resto se pliega. -->
       <div class="flex flex-wrap gap-1.5" id="tipoChips">
         <button type="button" data-tipo="comercio" class="tchip on">🏪 Comercio</button>
-        <span id="tipoMas" class="hidden" style="display:contents">
+        <!-- OJO: display:contents inline PISA la clase hidden — el pliegue va por style. -->
+        <span id="tipoMas" style="display:none">
           <button type="button" data-tipo="casa" class="tchip">🏠 Casa</button>
           <button type="button" data-tipo="depto" class="tchip">🏢 Depto</button>
           <button type="button" data-tipo="oficina" class="tchip">💼 Oficina</button>
         </span>
-        <button type="button" id="tipoMasBtn" class="tchip" onclick="document.getElementById('tipoMas').classList.remove('hidden');this.classList.add('hidden')">otro tipo ▾</button>
+        <button type="button" id="tipoMasBtn" class="tchip" onclick="document.getElementById('tipoMas').style.display='contents';this.style.display='none'">otro tipo ▾</button>
       </div>
 
       <div id="originWrap" class="space-y-2">
@@ -601,8 +602,8 @@ function setTipoChip(tipo) {
   // Prop. 4 (matiz): un tipo no-comercio (visión/borrador/origen guardado) despliega el resto.
   if (originTipo !== 'comercio') {
     var mas = document.getElementById('tipoMas'), btn = document.getElementById('tipoMasBtn');
-    if (mas) mas.classList.remove('hidden');
-    if (btn) btn.classList.add('hidden');
+    if (mas) mas.style.display = 'contents';
+    if (btn) btn.style.display = 'none';
   }
 }
 

@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-recuperar-cuenta-2026-07-28-v17">
+<meta name="build-id" content="onboard-tarifa-4000-2026-07-28-v18">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -363,7 +363,7 @@
         <div style="display:flex; align-items:center; gap:8px">
           <span class="lbl" style="margin:0; flex:1">Tu precio base por envío</span>
           <span style="font-size:15px; color:#a3a3a3">$</span>
-          <input id="cs-fee" class="inp" inputmode="numeric" value="3500" style="max-width:110px">
+          <input id="cs-fee" class="inp" inputmode="numeric" value="4000" style="max-width:110px">
         </div>
         <div style="font-size:11px; color:#a3a3a3; margin-top:4px">Es tu mínimo — los anillos suman extra si el viaje es más largo.</div>
       </div>
@@ -495,7 +495,7 @@
         <div class="card" style="padding:14px 16px; margin-bottom:10px">
           <div class="lbl">Precio base del envío</div>
           <div style="display:flex; align-items:center; gap:8px"><span style="color:#a3a3a3">$</span>
-            <input id="n-fee" class="inp" inputmode="numeric" value="3500" style="max-width:140px"></div>
+            <input id="n-fee" class="inp" inputmode="numeric" value="4000" style="max-width:140px"></div>
           <div style="font-size:12px; color:#a3a3a3; margin-top:5px">Sugerido. Los anillos del mapa suman extra cuando el envío es más lejos — arrastralos si querés.</div>
         </div>
         <div id="n2-zones-list" class="card" style="padding:6px 14px; margin-bottom:10px"></div>
@@ -1407,7 +1407,7 @@ async function csCreate() {
     const payload = {
       name: val('cs-name'), phone: val('cs-phone'),
       lat: c[0], lng: c[1],
-      base_fee: parseInt(val('cs-fee'),10) || 3500,
+      base_fee: parseInt(val('cs-fee'),10) || 4000,
       zones: csState.zones.map((z,i)=>({ name:z.name, radius:z.radius, surcharge:z.surcharge, sort_order:i+1 })),
     };
     if (REF_SLUG) payload.ref_slug = REF_SLUG;
@@ -1635,7 +1635,7 @@ function demoPmSplit(envios, pm, efectivoMonto){
 }
 // Demo del NEGOCIO ("Así te queda"): rendición POR CADETE con la config del dueño.
 function nDemoCierre(){
-  const base=parseInt(val('n-fee'),10)||3500;
+  const base=parseInt(val('n-fee'),10)||4000;
   const pm=nPmList();
   const pos=nState.zones.filter(z=>(parseInt(z.surcharge,10)||0)>0);
   const zA=pos.length?(parseInt(pos[0].surcharge,10)||0):0;
@@ -1665,7 +1665,7 @@ function nDemoCierre(){
 // le rindo $Z"); los totales del final son SUMAS de esas cuentas, jamás una bolsa.
 // csShow(3) lo rearma en cada entrada → volver Atrás y cambiar recalcula.
 function csDemoCierre(){
-  const base=parseInt(val('cs-fee'),10)||3500;
+  const base=parseInt(val('cs-fee'),10)||4000;
   const pos=csState.zones.filter(z=>(parseInt(z.surcharge,10)||0)>0);
   const zA=pos.length?(parseInt(pos[0].surcharge,10)||0):0;
   const zB=pos.length>1?(parseInt(pos[1].surcharge,10)||0):zA;
@@ -1698,7 +1698,7 @@ function nGo3(){
     '<b>'+esc2(val('n-name'))+'</b>' + (nState.rubro?' · '+N_RUBROS[nState.rubro]:'') + '<br>' +
     '📞 '+esc2(val('n-phone')) + (val('n-email')?' · ✉️ '+esc2(val('n-email')):' · ✉️ sin email (lo podés sumar después)') + '<br>' +
     '📍 '+esc2(nState.address||'Punto marcado en el mapa') + '<br>' +
-    '🛵 Envío base $'+(parseInt(val('n-fee'),10)||3500).toLocaleString('es-AR') + ' · ' + nState.zones.length + ' anillos hasta ' + nState.zones[nState.zones.length-1].radius + ' m<br>' +
+    '🛵 Envío base $'+(parseInt(val('n-fee'),10)||4000).toLocaleString('es-AR') + ' · ' + nState.zones.length + ' anillos hasta ' + nState.zones[nState.zones.length-1].radius + ' m<br>' +
     '➕ Extra por zona: lo paga ' + (paidby==='customer'?'el cliente':'tu negocio') + '<br>' +
     '💰 ' + (pm.length ? pm.map(k=>N_PM[k]).join(' · ') : 'sin medios elegidos');
   nShow(3);
@@ -1726,6 +1726,7 @@ async function nCreate(){
     const payload={
       business_name: val('n-name'), phone: val('n-phone'),
       address: nState.address||null, lat: nState.lat, lng: nState.lng,
+      base_fee: parseInt(val('n-fee'),10) || 4000, // mig 128: la tarifa del tenant que lee el cotizador
       rubro: nState.rubro, zone_surcharge_paid_by: paidby,
       payment_methods: nPmList(),
       zones: nState.zones.map((z,i)=>({name:z.name,radius:z.radius,surcharge:z.surcharge,sort_order:i+1})),

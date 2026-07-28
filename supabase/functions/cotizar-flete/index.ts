@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // Edge Function: cotizar-flete
 // ============================================================
 // El endpoint por el que CUALQUIER integración externa (VERDE, Tiendanube,
@@ -247,11 +247,16 @@ Deno.serve(async (req: Request) => {
     // default 'customer'. Determina si el surcharge de la zona se suma al flete que ve el comprador.
     const { data: bizRows } = await db
       .from("business_config")
-      .select("id, business_name, zone_surcharge_paid_by")
+      .select("id, business_name, zone_surcharge_paid_by, delivery_base_fee")
       .eq("id", businessId)
       .limit(1);
     const biz = bizRows?.[0];
     const surchargePaidBy: string = biz?.zone_surcharge_paid_by ?? "customer";
+    // v4 (mig 128, laudo 28-jul): la BASE es la tarifa del TENANT (configurada en su
+    // alta); NULL = default de plataforma. El TODO(pricing) queda saldado.
+    const tenantBase = biz?.delivery_base_fee != null && Number.isFinite(Number(biz.delivery_base_fee))
+      ? Number(biz.delivery_base_fee)
+      : DEFAULT_BASE;
 
     // ── 5) datos de la zona matcheada (surcharge + nombre + a qué negocio pertenece) ──
     // Multi-tenant (mig 94, A1): match_zone_by_coords ahora filtra por business_id → devuelve sólo
@@ -287,7 +292,7 @@ Deno.serve(async (req: Request) => {
         flete: null,
         zona_nombre: zoneBelongsToBusiness ? zoneName : null,
         surcharge: null,
-        base: DEFAULT_BASE,
+        base: tenantBase,
         surcharge_paid_by: surchargePaidBy,
         lat,
         lng,
@@ -304,7 +309,7 @@ Deno.serve(async (req: Request) => {
 
     // El comprador paga el surcharge sólo si el negocio NO lo absorbe.
     const surchargeCharged = surchargePaidBy === "business" ? 0 : surcharge;
-    const flete = DEFAULT_BASE + surchargeCharged;
+    const flete = tenantBase + surchargeCharged;
 
     return json({
       ok: true,
@@ -312,7 +317,7 @@ Deno.serve(async (req: Request) => {
       flete,
       zona_nombre: zoneName,
       surcharge, // recargo crudo de la zona (informativo, aunque el negocio lo absorba)
-      base: DEFAULT_BASE,
+      base: tenantBase,
       surcharge_paid_by: surchargePaidBy, // 'business' = absorbido (no se suma al flete) | 'customer'
       surcharge_cobrado: surchargeCharged, // lo que efectivamente se suma al flete del comprador
       lat,
