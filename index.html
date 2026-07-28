@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-banner-pin-flujo-v154">
+    <meta name="build-id" content="2026-07-28-base-4000-v155">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -778,7 +778,7 @@
             <!-- Rendición -->
             <div id="settlement-calc" class="border-t border-white/10 pt-3 space-y-1.5 text-sm">
                 <div class="flex justify-between"><span class="text-slate-400">Efectivo cobrado</span><span class="font-semibold text-emerald-400" id="calc-cash">$0</span></div>
-                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">3.500</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">4.000</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
                 <div class="flex justify-between" id="calc-zones-row"><span class="text-slate-400">Bonus zonas</span><span class="font-semibold text-red-400" id="calc-zones">-$0</span></div>
                 <div class="flex justify-between border-t border-white/10 pt-2">
                     <span class="font-bold" id="calc-balance-label">Cuadrado</span>
@@ -1518,7 +1518,7 @@ const HANDOFF_KEY = 'cadeteok_handoff_v1';
 
 // Fallback si el cadete no tiene staff.trip_fee cargado en DB.
 // El valor real por cadete viene de state.session.trip_fee (cargado en login).
-const BASE_PAY_PER_DELIVERY = 3500;
+const BASE_PAY_PER_DELIVERY = 4000;
 
 const PROBLEM_TYPES = [
     { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },

@@ -862,7 +862,7 @@
         const surcharge = zone ? zone.surcharge : 0;
         const total = Number(o.total) || 0;
         runningTotal += total;
-        runningPay += 3500 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
+        runningPay += 4000 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
 
         const icon = L.divIcon({
           className: '',
@@ -3107,7 +3107,7 @@
   // Hasta el 2026-05-02 esta constante era $3000 hardcoded y la rendición
   // del encargado no reflejaba el aumento a $3500 que sí mostraba la vista
   // mobile del cadete (que sí leía staff.trip_fee). Caso real Cami 2 may.
-  const BASE_PAY_FALLBACK = 3500;
+  const BASE_PAY_FALLBACK = 4000; // 28-jul-2026: base $3.500 → $4.000 (pedido de Nico; DB trip_fee actualizado a la par)
 
   // CAD-BL-5: el filtro de turno se mantiene entre re-aperturas del panel.
   let _cadeteDetailShift = null; // null = todavía no se eligió, _openCadeteDetail usa _currentShift()
