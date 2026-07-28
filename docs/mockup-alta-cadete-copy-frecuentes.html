@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOCKUP · Alta cadete: copy destape + frecuentes (propuesta 28-jul)</title>
+<!-- Propuesta para el dale de Nico. NO deployado.
+     Sin hash = pantalla "Buscamos que sea rápido" (copy post-destape).
+     #frecuentes = paso opcional de precarga de negocios frecuentes. -->
+<style>
+  body { background:#0a0a0f; color:#e5e5e5; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:390px; margin:0 auto; padding:20px 18px 30px; }
+  h2 { font-size:21px; font-weight:800; margin:2px 0 4px; }
+  .sub { color:#a3a3a3; font-size:13px; margin:0 0 12px; }
+  .card { background:#15151d; border:1px solid #26262f; border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#737373; margin-bottom:6px; }
+  .bocas { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+  .boca { text-align:center; padding:12px 6px; border-radius:11px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.16); font-size:12.5px; }
+  .boca b { display:block; font-size:22px; margin-bottom:3px; }
+  .link-mini { background:rgba(255,255,255,.06); border:1px dashed rgba(245,158,11,.5); border-radius:8px; padding:7px 9px; font-size:12px; color:#fbbf24; font-family:ui-monospace,Consolas,monospace; word-break:break-all; }
+  .btn-primary { display:block; width:100%; box-sizing:border-box; background:#dc2626; color:#fff; border:none; padding:13px; border-radius:12px; font-weight:700; font-size:15px; text-align:center; }
+  .btn-ghost { display:block; width:100%; box-sizing:border-box; background:rgba(255,255,255,.05); color:#a3a3a3; border:1px solid #26262f; padding:11px; border-radius:12px; font-weight:600; font-size:13px; text-align:center; margin-top:8px; }
+  .inp { width:100%; box-sizing:border-box; background:rgba(255,255,255,.05); border:1px solid #2b2b36; border-radius:9px; padding:9px 10px; color:#fff; font-size:14px; margin-bottom:8px; }
+  .freq-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #1f1f2b; font-size:13px; }
+  #paso-frecuentes { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══ PANTALLA 1 (ítem 1) — copy NUEVO post-destape ══ -->
+  <div id="pantalla-copy">
+    <h2>Buscamos que sea rápido</h2>
+    <p class="sub">El pedido te llega armado — dirección, monto, todo. Vos elegís por dónde.</p>
+
+    <div class="card" style="border-color:rgba(220,38,38,.45)">
+      <div class="lbl" style="color:#f87171">Así cargás un pedido</div>
+      <div class="bocas">
+        <div class="boca"><b>📷</b>Le sacás una foto al papel</div>
+        <div class="boca"><b>📋</b>Pegás el texto del WhatsApp</div>
+      </div>
+      <div class="lbl" style="margin-top:10px">Y tu enlace, para los negocios</div>
+      <div class="link-mini">app.cadeteok.com/envio-para-juan</div>
+      <div style="font-size:11.5px; color:#737373; margin-top:5px">Se lo mandás una vez y cada pedido entra solo.</div>
+    </div>
+
+    <div class="card" style="padding:12px 16px">
+      <div style="font-size:13px; color:#d4d4d4">🏪 Cargá los negocios para los que repartís seguido y las direcciones se llenan solas.</div>
+    </div>
+
+    <div style="display:flex; gap:10px">
+      <div class="btn-ghost" style="flex:0 0 90px; margin-top:0">Atrás</div>
+      <div class="btn-primary" style="flex:1">Seguir</div>
+    </div>
+  </div>
+
+  <!-- ══ PANTALLA 2 (ítem 2) — paso OPCIONAL de frecuentes, post-creación ══ -->
+  <div id="paso-frecuentes">
+    <h2>¿Para qué negocios repartís seguido?</h2>
+    <p class="sub">Cargalos y después las direcciones vuelan. Si lo saltás no pasa nada — la libreta aprende sola con cada pedido.</p>
+
+    <div class="card">
+      <div class="lbl">Ya cargados</div>
+      <div class="freq-row"><span style="flex:1">🏪 <b>Rotisería Don Luis</b> · Calle 9 nº 730</span><span style="color:#4ade80">✓</span></div>
+      <div class="freq-row" style="border-bottom:0"><span style="flex:1">🏪 <b>Kiosco El Paso</b> · Av. San Martín 340</span><span style="color:#4ade80">✓</span></div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">Agregar otro</div>
+      <input class="inp" placeholder="Nombre — ej. Pizzería del Centro">
+      <input class="inp" placeholder="Dirección — ej. Calle 25 nro 648">
+      <input class="inp" style="margin-bottom:4px" placeholder="📞 Teléfono (opcional)">
+      <div class="btn-ghost" style="margin-top:8px">➕ Agregar</div>
+    </div>
+
+    <div class="btn-primary">Listo, a repartir →</div>
+    <div class="btn-ghost">Lo hago después</div>
+  </div>
+
+</div>
+<script>
+  if (location.hash === '#frecuentes') {
+    document.getElementById('pantalla-copy').style.display = 'none';
+    document.getElementById('paso-frecuentes').style.display = 'block';
+  }
+</script>
+</body>
+</html>
