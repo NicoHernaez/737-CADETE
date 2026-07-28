@@ -142,8 +142,15 @@ Deno.serve(async (req: Request) => {
     const bearer = authHeader.toLowerCase().startsWith("bearer ")
       ? authHeader.slice(7).trim()
       : "";
-    const apiKey = (bearer || (body.api_key as string) || "").trim();
+    // El anon JWT de Supabase no es una api_key — si el bearer es un JWT (eyJ...), se ignora.
+    const bearerKey = bearer && !bearer.startsWith("eyJ") ? bearer : "";
+    const apiKey = (bearerKey || (body.api_key as string) || "").trim();
     const explicitBusinessId = String(body.business_id ?? "").trim();
+    // Camino C (28-jul, botón "avisar precio"): intake_slug — la misma credencial pública
+    // de solo-carga del form (mig 116). Cotizar un flete es información que el form del
+    // alias necesita mostrar; el slug resuelve a la integración server-side, como en
+    // merchant-intake. Scope idéntico: solo el tenant dueño del alias.
+    const intakeSlug = String(body.intake_slug ?? "").trim().toLowerCase();
 
     let businessId: string | null = null;
     let source: string | null = null;
@@ -158,6 +165,21 @@ Deno.serve(async (req: Request) => {
       }
       businessId = res.businessId;
       source = res.source;
+    } else if (intakeSlug) {
+      const { data: aliasRows, error: aliasErr } = await db
+        .from("intake_aliases")
+        .select("business_id, is_active")
+        .eq("slug", intakeSlug)
+        .eq("is_active", true)
+        .limit(1);
+      if (aliasErr) {
+        return json({ ok: false, error: "auth_lookup_failed", detail: aliasErr.message }, 500);
+      }
+      if (!aliasRows?.[0]) {
+        return json({ ok: false, error: "alias_invalid" }, 401);
+      }
+      businessId = aliasRows[0].business_id as string;
+      source = "alias";
     } else if (explicitBusinessId) {
       businessId = explicitBusinessId;
       source = "direct";

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-fix-altura-embed-v157">
+    <meta name="build-id" content="2026-07-28-perfil-frecuentes-v158">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -859,6 +859,17 @@
                     <a id="perfil-link-wa" href="#" target="_blank" class="btn-glow-green py-2.5 rounded-lg text-sm font-semibold text-center">💬 WhatsApp</a>
                 </div>
                 <p id="perfil-link-missing" class="hidden text-xs text-slate-500">🔗 Tu link se mostró al crear la cuenta. ¿No lo tenés a mano? Escribinos por Soporte y te lo reenviamos al toque 🙌</p>
+            </div>
+            <!-- MIS NEGOCIOS FRECUENTES (dale 28-jul): la libreta con tres puertas — esta es
+                 la de a mano. Misma tabla origins/origins_meta (save_origin, edge v9). -->
+            <div class="glass-card p-4 space-y-2 hidden" id="perfil-frecuentes">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Mis negocios frecuentes</h3>
+                <div id="pf-list" class="space-y-1 text-sm"></div>
+                <input id="pf-name" class="input-dark w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre — ej. Rotisería Don Luis" autocomplete="off">
+                <input id="pf-addr" class="input-dark w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección" autocomplete="off">
+                <input id="pf-tel" type="tel" inputmode="tel" class="input-dark w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono (opcional)">
+                <p id="pf-hint" class="text-xs text-red-400 hidden"></p>
+                <button onclick="pfAdd()" class="btn-ghost w-full py-2.5 rounded-lg text-sm font-semibold">➕ Agregar</button>
             </div>
             <div class="space-y-2">
                 <div id="perfil-row-grupo"></div>
@@ -5386,6 +5397,7 @@ async function renderPerfil() {
         missing.classList.add('hidden');
         document.getElementById('perfil-link-wa').href =
             'https://wa.me/?text=' + encodeURIComponent('Mandame los envíos por acá 🛵 ' + url);
+        _loadPerfilFrecuentes(alias); // dale 28-jul: la libreta, puerta de a mano
     } else {
         box.textContent = '—';
         btns.classList.add('hidden');
@@ -5400,6 +5412,55 @@ async function renderPerfil() {
         } catch (_) { state._perfilOwner = undefined; return; }
     }
     document.getElementById('perfil-row-zonas').classList.toggle('hidden', !state._perfilOwner);
+}
+
+// ── MIS NEGOCIOS FRECUENTES (dale 28-jul): tres puertas a la MISMA libreta ──
+// (aprende sola al cargar pedido · se busca al tipear en el form · se precarga acá/alta).
+// list_origins/save_origin van scopeados por el alias del tenant — jamás cross-tenant.
+async function _loadPerfilFrecuentes(alias) {
+    const boxF = document.getElementById('perfil-frecuentes');
+    if (!boxF) return;
+    boxF.classList.remove('hidden');
+    boxF.dataset.alias = alias;
+    try {
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/merchant-intake`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'list_origins', intake_slug: alias })
+        });
+        const d = await r.json();
+        const list = document.getElementById('pf-list');
+        const metas = (d && d.origins_meta) || {};
+        const names = (d && Array.isArray(d.origins)) ? d.origins : [];
+        list.innerHTML = names.length
+            ? names.map(n => {
+                const m = metas[n] || {};
+                return `<div class="flex items-center gap-2 border-b border-white/5 pb-1"><span class="flex-1 min-w-0 truncate">🏪 <b>${escHtml(n)}</b>${m.address ? ' <span class="text-slate-400">· ' + escHtml(String(m.address)) + '</span>' : ''}</span>${m.phone ? '<span class="text-slate-500 text-xs">📞</span>' : ''}</div>`;
+            }).join('')
+            : '<p class="text-xs text-slate-500">Todavía no hay ninguno — se aprenden solos con cada pedido, o cargalos acá.</p>';
+    } catch (_) {}
+}
+async function pfAdd() {
+    const name = (document.getElementById('pf-name').value || '').trim();
+    const addr = (document.getElementById('pf-addr').value || '').trim();
+    const tel = (document.getElementById('pf-tel').value || '').trim();
+    const hint = document.getElementById('pf-hint');
+    hint.classList.add('hidden');
+    const show = (t) => { hint.textContent = t; hint.classList.remove('hidden'); };
+    if (!name) return show('Poné el nombre.');
+    if (!addr) return show('Poné la dirección — es lo que después vuela solo.');
+    const alias = document.getElementById('perfil-frecuentes').dataset.alias;
+    if (!alias) return;
+    try {
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/merchant-intake`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'save_origin', intake_slug: alias, name, address: addr, phone: tel || null, tipo: 'comercio' })
+        });
+        const d = await r.json();
+        if (!d || !d.ok) throw new Error((d && d.error) || 'error');
+        ['pf-name', 'pf-addr', 'pf-tel'].forEach(id => document.getElementById(id).value = '');
+        showToast('Guardado 🏪', 'success');
+        _loadPerfilFrecuentes(alias);
+    } catch (_) { show('No se pudo guardar — probá de nuevo.'); }
 }
 
 function perfilCopyLink() {

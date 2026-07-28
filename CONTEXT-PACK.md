@@ -33,6 +33,10 @@
 
 **Regla:** la capability de superficie vive POR TENANT en el server (`panel_enabled`), NUNCA se infiere de `operator_type` (ese proxy mandó al primer negocio real a la app de cadete — capturas 28-jul). Un negocio JAMÁS ve la app de cadete-empleado. Multi-fila → chooser en `/entrar`, sin defaults por rol.
 
+### 📐 REGLA DE PROCESO — "LO QUE QUEDÓ AFUERA del mockup" (Nico 28-jul, por el botón de precio que desapareció en silencio)
+
+**El mockup aprobado es un CONTRATO.** Cuando una construcción entrega MENOS que el mockup aprobado (piezas afuera), el cierre lo declara EXPLÍCITO en una sección titulada "LO QUE QUEDÓ AFUERA del mockup", listando cada pieza no entregada y por qué. Nunca más una pieza aprobada que desaparece sin declararse. Corolario: una regresión declarada por Nico = buscar sus hermanas (comparar TODO el mockup aprobado contra lo construido, no solo la pieza señalada).
+
 ### 1.1 Vista cadete (PWA mobile)
 
 Flujo: **Login → Home con pedidos asignados (ordenados por `delivery_order` ASC) → Navegar / Entregar → Cierre de turno → Mis cierres 30d**.

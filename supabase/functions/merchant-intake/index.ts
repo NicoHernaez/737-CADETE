@@ -266,6 +266,44 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, origins, origins_meta: originsMeta, vision_enabled: visionEnabled, acceptance_mode: acceptanceMode, auth_via: authVia });
     }
 
+    // ── 2-bis) write-path liviano: save_origin (v9, 28-jul — precarga de frecuentes) ──
+    // Tres puertas a la MISMA libreta (origins/origins_meta): aprende sola al crear
+    // pedido (abajo), se busca al tipear (list_origins) y se PRECARGA acá (paso del
+    // alta del cadete + Perfil "Mis negocios frecuentes"). Tenant-scoped por la
+    // credencial de siempre (key o alias) — jamás cross-tenant. Mismo merge fail-soft
+    // que el aprendizaje del pedido; cap 200 para que el alias público no infle la lista.
+    if (String(body.action ?? "").trim() === "save_origin") {
+      const name = String(body.name ?? "").trim().slice(0, 80);
+      if (!name) return json({ ok: false, error: "name_required" }, 400);
+      const addr = String(body.address ?? "").trim().slice(0, 200) || null;
+      const phone = String(body.phone ?? "").replace(/\D/g, "").slice(0, 15) || null;
+      const tipo = String(body.tipo ?? "").trim().toLowerCase().slice(0, 20) || null;
+      const { data: bc, error: bcErr } = await supabase
+        .from("business_config")
+        .select("origins, origins_meta")
+        .eq("id", businessId)
+        .limit(1);
+      if (bcErr) return json({ ok: false, error: "origins_lookup_failed" }, 500);
+      const current = bc?.[0] && Array.isArray(bc[0].origins) ? [...bc[0].origins] : [];
+      const meta = bc?.[0]?.origins_meta && typeof bc[0].origins_meta === "object"
+        ? { ...(bc[0].origins_meta as Record<string, unknown>) }
+        : {};
+      const already = current.some((o) => String(o).trim().toLowerCase() === name.toLowerCase());
+      if (!already && current.length >= 200) return json({ ok: false, error: "origins_cap" }, 400);
+      const prevMeta = (meta[name] ?? {}) as Record<string, unknown>;
+      meta[name] = {
+        address: addr ?? prevMeta.address ?? null,
+        phone: phone ?? prevMeta.phone ?? null,
+        tipo: tipo ?? prevMeta.tipo ?? "comercio",
+      };
+      const { error: upErr } = await supabase
+        .from("business_config")
+        .update({ origins: already ? current : [...current, name], origins_meta: meta })
+        .eq("id", businessId);
+      if (upErr) return json({ ok: false, error: "save_failed" }, 500);
+      return json({ ok: true, saved: name, total_origins: already ? current.length : current.length + 1 });
+    }
+
     // ── 2-ter) v7 · order_status: la página de estados vivos del intake (polling 8s).
     // Scopeado por la credencial (RLS-safe): solo pedidos del MISMO tenant.
     if (String(body.action ?? "").trim() === "order_status") {

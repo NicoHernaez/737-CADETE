@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-buscador-origen-2026-07-28-v19">
+<meta name="build-id" content="intake-form-pago-cascada-aviso-2026-07-28-v20">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -125,7 +125,9 @@
          la 2ª carga desde el mismo número autocompleta su origen. -->
     <section id="senderSection" class="card p-3 space-y-1 hidden">
       <label class="text-sm font-semibold">📱 Tu WhatsApp <span id="senderReq" class="text-red-400 hidden">*</span></label>
-      <input id="senderPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Ej: 2302515656">
+      <!-- 28-jul: type/name/autocomplete=tel = la marca correcta para que el teclado del
+           celu ofrezca el número propio de un toque (el browser JAMÁS lo expone solo). -->
+      <input id="senderPhone" type="tel" name="tel" autocomplete="tel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Ej: 2302515656">
       <p class="text-[11px] text-gray-500" style="margin:2px 0 0">Sin 0 y sin 15 — igual lo corregimos solos. Es para avisarte cuando lo acepten.</p>
       <div id="senderReco" class="reco hidden"></div>
       <p id="senderErr" class="text-xs text-red-400 hidden" style="margin:2px 0 0"></p>
@@ -218,26 +220,39 @@
         <span id="cobroBadge" class="badge b-none">—</span>
       </div>
 
-      <!-- Estado del cobro: lo MÁS importante para el cadete, separado del método -->
+      <!-- REGRESIÓN CAZADA POR NICO 28-jul → cascada restaurada (regla del patrón §9):
+           inicial = SOLO los 3 chips de estado. A COBRAR despliega monto + método en
+           CHIPS (murió el dropdown y el texto de jerga). YA PAGÓ despliega solo el
+           método opcional. CTA CTE no despliega nada. La Boca 1 sigue mapeando igual:
+           setear cobro/método por visión despliega YA en el estado leído. -->
       <div class="grid grid-cols-3 gap-2">
         <button data-cobro="pagado"            type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">✓ YA PAGÓ</button>
         <button data-cobro="a_cobrar"          type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">💵 A COBRAR</button>
         <button data-cobro="cuenta_corriente"  type="button" class="cobroBtn py-3 rounded-lg text-xs font-bold cobro-off">🧾 CTA CTE</button>
       </div>
-      <p class="text-[11px] text-gray-500">¿El cadete maneja plata o solo entrega? El método lo sugiere, vos lo corregís.</p>
 
-      <label class="text-xs text-gray-400">Método</label>
-      <select id="pago" class="w-full px-3 py-2 rounded-lg text-sm">
-        <option value="">Método de pago…</option>
-        <option value="efectivo">Efectivo</option>
-        <option value="transferencia">Transferencia</option>
-        <option value="mp_app">MP (pagó desde la app online)</option>
-        <option value="qr">QR (generado en el momento)</option>
-        <option value="cuenta_corriente">Cuenta Corriente</option>
-      </select>
-
-      <label class="text-xs text-gray-400">Total a cobrar (opcional)</label>
-      <input id="total" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="$ solo si es a cobrar">
+      <div id="pagoDetalle" class="hidden space-y-2">
+        <div id="montoWrap">
+          <label class="text-xs text-gray-400">¿Cuánto cobra el cadete?</label>
+          <input id="total" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="$">
+        </div>
+        <label id="metodoLbl" class="text-xs text-gray-400">¿Cómo paga?</label>
+        <div id="metodoChips" class="flex flex-wrap gap-1.5">
+          <button type="button" data-met="efectivo" class="tchip">💵 Efectivo</button>
+          <button type="button" data-met="mp_app" class="tchip">📱 MP</button>
+          <button type="button" data-met="transferencia" class="tchip">🏦 Transferencia</button>
+          <button type="button" data-met="qr" class="tchip">🔳 QR</button>
+        </div>
+        <select id="pago" class="hidden w-full px-3 py-2 rounded-lg text-sm">
+          <option value="">Método de pago…</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="mp_app">MP (pagó desde la app online)</option>
+          <option value="qr">QR (generado en el momento)</option>
+          <option value="cuenta_corriente">Cuenta Corriente</option>
+        </select>
+        <p id="pagoHint" class="text-[11px] text-gray-500" style="margin:0"></p>
+      </div>
     </section>
 
     <button id="generar" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Enviar pedido</button>
@@ -471,6 +486,38 @@ function renderCobro() {
   else if (cobro === 'a_cobrar') { bad.className = 'badge b-block'; bad.textContent = '💵 A COBRAR'; }
   else if (cobro === 'cuenta_corriente') { bad.className = 'badge b-manual'; bad.textContent = '🧾 CUENTA CORRIENTE'; }
   else { bad.className = 'badge b-none'; bad.textContent = '—'; }
+  // Cascada de Pago (28-jul): el detalle se despliega según el estado elegido/leído.
+  var det = document.getElementById('pagoDetalle');
+  var monto = document.getElementById('montoWrap');
+  var mLbl = document.getElementById('metodoLbl');
+  if (det) {
+    if (cobro === 'a_cobrar') {
+      det.classList.remove('hidden'); monto.classList.remove('hidden');
+      mLbl.textContent = '¿Cómo paga?';
+    } else if (cobro === 'pagado') {
+      det.classList.remove('hidden'); monto.classList.add('hidden');
+      mLbl.textContent = '¿Cómo pagó? (opcional)';
+    } else {
+      det.classList.add('hidden');
+    }
+  }
+  renderMetodoChips();
+  renderPagoHint();
+}
+function renderMetodoChips() {
+  var sel = document.getElementById('pago');
+  var chips = document.querySelectorAll('#metodoChips [data-met]');
+  for (var i = 0; i < chips.length; i++) {
+    chips[i].className = 'tchip' + (sel && sel.value === chips[i].getAttribute('data-met') ? ' on' : '');
+  }
+}
+function renderPagoHint() {
+  var h = document.getElementById('pagoHint');
+  if (!h) return;
+  var t = (document.getElementById('total').value || '').replace(/[^0-9]/g, '');
+  h.textContent = (cobro === 'a_cobrar' && t)
+    ? 'El cadete cobra $' + Number(t).toLocaleString('es-AR') + ' al entregar.'
+    : '';
 }
 
 // ── Origen: dropdown de aprendidos + meta {address, phone, tipo} (22-jul) ──
@@ -888,6 +935,12 @@ function showDone(ref, orderId, statusInicial) {
   var d = document.getElementById('doneScreen');
   d.classList.remove('hidden');
   document.getElementById('doneRef').textContent = 'Ref: ' + ref;
+  // 28-jul: memoria del remitente en ESTE dispositivo (la próxima carga no re-tipea).
+  try {
+    var spv = (document.getElementById('senderPhone').value || '').replace(/\D/g, '');
+    if (spv.length >= 8) localStorage.setItem('cadeteok_last_sender', spv);
+  } catch (e) {}
+  _maybeAvisoPrecio(); // dale 28-jul: la pieza del mockup que faltó — cortesía post-envío
   try { window.scrollTo(0, 0); } catch (e) {}
 
   // ACEPTACIÓN v7: si nació 'pending', la pantalla pasa de éxito estático a ESTADOS
@@ -911,6 +964,70 @@ function stepHtml(state, title, sub) {
     '<div><div style="font-size:13px;font-weight:700;color:' + tcol + '">' + title + '</div>' +
     (sub ? '<div style="font-size:11px;color:#6b7280">' + sub + '</div>' : '') + '</div></div>';
 }
+// ── AVISO DE PRECIO AL COMERCIO (dale 28-jul — la pieza del mockup aprobado) ──
+// Solo superficies PROPIAS (embed: despacho + app del independiente); los pedidos por
+// link tienen su ciclo de aceptación con aviso — no se duplica. Sin teléfono del origen
+// en la libreta → el botón NO aparece (regla del botón-mentiroso). CORTESÍA, no
+// transacción: el pedido ya quedó cargado aunque el WhatsApp no se mande.
+function _origenTelActual() {
+  var sel = document.getElementById('originSelect');
+  var name = currentOrigin();
+  if (!name) return null;
+  var tel = '';
+  if (sel && sel.value && sel.value !== '__other__') {
+    tel = String((originsMeta[sel.value] || {}).phone || '');
+  } else {
+    tel = String(document.getElementById('oPhone').value || '');
+  }
+  tel = tel.replace(/\D/g, '');
+  return tel.length >= 8 ? { tel: tel, nombre: name } : null;
+}
+function _maybeAvisoPrecio() {
+  if (!EMBED) return;
+  var o = _origenTelActual();
+  if (!o) return;
+  var dAddr = (document.getElementById('dAddr').value || '').trim();
+  var body = { api_key: COMERCIO_KEY || null, intake_slug: COMERCIO_SLUG || null };
+  if (state.d && state.d.lat != null && state.d.lng != null) { body.lat = state.d.lat; body.lng = state.d.lng; }
+  else if (dAddr) { body.direccion = dAddr; }
+  else return;
+  // cotizar-flete = el punto único de precio (base plataforma + recargo de zona del tenant).
+  fetch(SUPABASE_URL + '/functions/v1/cotizar-flete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(function (r) { return r.json(); }).then(function (q) {
+    if (!q || !q.ok || q.fuera_de_cobertura || q.flete == null) return;
+    var precio = Number(q.flete).toLocaleString('es-AR');
+    var old = document.getElementById('avisoPrecioBtn');
+    if (old) old.remove();
+    var btn = document.createElement('button');
+    btn.id = 'avisoPrecioBtn';
+    btn.type = 'button';
+    btn.className = 'w-full py-3 rounded-xl font-bold text-sm text-white';
+    btn.style.cssText = 'background:linear-gradient(135deg,#16a34a,#15803d)';
+    btn.textContent = '💬 Avisar precio al comercio — Tu envío sale $' + precio;
+    // Mensaje wa.me-safe: SOLO dingbats de texto (✓ ✕ — ·) — los emojis se manglean.
+    var msg = 'Tu envío a ' + dAddr + ' sale $' + precio + '. Lo llevo yo. — ' + COMERCIO_NOMBRE + ' · Cadete OK';
+    btn.onclick = function () { _waAviso(o.tel, msg); };
+    document.getElementById('doneScreen').appendChild(btn);
+  }).catch(function () { /* cortesía: sin cotización no hay botón, el pedido ya está */ });
+}
+// Patrón wa.me de siempre: móvil directo (el SO intercepta), desktop relay /wa (pestaña única).
+var _waWinForm = null;
+function _waAviso(digits, msg) {
+  var phone = '549' + String(digits).slice(-10);
+  if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+    try { window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
+    return;
+  }
+  var relay = '/wa?phone=' + phone + '&text=' + encodeURIComponent(msg);
+  try {
+    if (_waWinForm && !_waWinForm.closed) { _waWinForm.location.href = relay; _waWinForm.focus(); }
+    else { _waWinForm = window.open(relay, 'cadeteok-wa'); }
+  } catch (e) { try { _waWinForm = window.open(relay, 'cadeteok-wa'); } catch (e2) {} }
+}
+
 function renderStatus(st) {
   var box = document.getElementById('statusSteps');
   box.classList.remove('hidden');
@@ -1421,7 +1538,33 @@ function init() {
     }
     renderCobro();
   });
+  // Cascada de Pago (28-jul): método en CHIPS — el select queda como estado interno
+  // (mismo patrón que el buscador de origen: visión/borradores le siguen hablando).
+  var metChips = document.querySelectorAll('#metodoChips [data-met]');
+  for (var mc = 0; mc < metChips.length; mc++) {
+    (function (b) {
+      b.onclick = function () {
+        var sel = document.getElementById('pago');
+        var v = b.getAttribute('data-met');
+        sel.value = (sel.value === v) ? '' : v;
+        sel.dispatchEvent(new Event('change'));
+        scheduleDraftSave();
+      };
+    })(metChips[mc]);
+  }
+  document.getElementById('total').addEventListener('input', renderPagoHint);
   renderCobro();
+  // Memoria del último remitente EN ESTE dispositivo (ajuste 28-jul): la primera carga
+  // del día no re-tipea. El campo queda editable (opción de cambiar); el lookup de
+  // frecuente se dispara solo con el valor precargado.
+  try {
+    var sp = document.getElementById('senderPhone');
+    var last = localStorage.getItem('cadeteok_last_sender') || '';
+    if (sp && !sp.value && /^\d{8,}$/.test(last)) {
+      sp.value = last;
+      sp.dispatchEvent(new Event('input'));
+    }
+  } catch (e) {}
 
   // PATRÓN HOME §9: las 3 bocas grandes del estado inicial delegan en la maquinaria
   // existente (mismo input de foto, mismo pasteWrap, mismo form). Cero lógica nueva.

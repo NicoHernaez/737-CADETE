@@ -195,3 +195,18 @@ canónico de campos. Cualquier frente de intake puede ofrecer el mismo botón de
 
 El contrato es siempre el mismo: **foto → visión → campos editables → confirmación humana → intake
 canónico (`merchant-intake`)**. Un solo edge de visión sirve a todos los puentes.
+
+---
+
+## LAUDO 28-jul (Nico) — el gate de 30 lecturas MUTA de barrera a MONITOREO
+
+El destape del 28-jul (mig 125, "carga al 100%") SE MANTIENE — re-tapar sería quitarle
+a los tenants algo que funciona. El airbag del diseño acota el riesgo que el gate
+protegía: el agente llena y JAMÁS envía; el humano revisa; los dudosos van marcados.
+
+**El gate no murió: cambió de rol.** La telemetría de sombra (`intake_vision_reads` +
+`shadow_feedback`) sigue midiendo cada lectura real. Regla de monitoreo:
+- Si en las primeras ~30-50 lecturas reales de cualquier tenant la dirección acierta
+  <85% o el monto <95% → se evalúa RE-TAPAR **la boca que falle** (foto o texto por
+  separado), con datos, por tenant o global según el patrón.
+- Query de control: `SELECT source_kind, fields_corrected FROM intake_vision_reads`.
