@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-base-4000-v155">
+    <meta name="build-id" content="2026-07-28-patron-home-v156">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -669,6 +669,18 @@
             </div>
         </div>
 
+        <!-- PATRÓN HOME §9 (dale 28-jul): boca de carga del cadete INDEPENDIENTE.
+             Solo dueños de tenant independent_courier (mismo dato que "Precios y zonas"
+             del Perfil) — el empleado no la ve jamás. El motor es SU propio form de
+             intake (alias) embebido: mismas 3 bocas, misma Boca 1, mismo reloj. -->
+        <div id="indep-carga" class="hidden">
+            <div class="glass-card p-3" style="border-color:rgba(220,38,38,.45)">
+                <div class="text-sm font-bold mb-2">➕ Te llegó un pedido — cargalo</div>
+                <iframe id="indep-carga-frame" title="Cargar pedido" src="about:blank"
+                        style="width:100%;border:0;border-radius:12px;background:transparent;min-height:170px;display:block"></iframe>
+            </div>
+        </div>
+
         <!-- Sección ENTREGAS (sin aceptar/rechazar — cadete solo entrega) -->
         <section id="section-deliveries">
             <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-2 px-1 flex items-center justify-between">
@@ -937,12 +949,12 @@
                 <p id="grupo-hint" class="text-xs text-red-400"></p>
                 <button id="grupo-crear-btn" onclick="submitCrearGrupo()" class="w-full py-3 rounded-lg font-semibold bg-violet-600 hover:bg-violet-500 text-white">Crear grupo</button>
             </div>
+            <!-- Dale ② 28-jul (misma clase que el éxito del alta): la key vive por detrás
+                 y el login la recupera (mig 127). Murió el "guardá este link una sola vez". -->
             <div id="grupo-paso-exito" class="hidden space-y-3">
                 <p class="text-sm text-emerald-300 font-semibold">🎉 ¡Grupo creado! Vos sos el administrador.</p>
-                <p class="text-xs text-amber-300">⚠️ Guardá este link — se muestra UNA sola vez. Es tu panel de despacho (cargar pedidos, asignar cadetes, ver la flota).</p>
-                <input id="grupo-link" readonly onclick="this.select()" class="w-full px-3 py-2 rounded-lg bg-slate-800/60 border border-amber-500/50 text-xs">
-                <button onclick="navigator.clipboard.writeText(document.getElementById('grupo-link').value).then(()=>{this.textContent='✅ Copiado'})" class="w-full py-2.5 rounded-lg font-semibold bg-slate-700/60 text-slate-200">Copiar link</button>
-                <p class="text-[11px] text-slate-500">Entrás al despacho con tu teléfono + tu PIN. Ahí sumás cadetes por teléfono.</p>
+                <p class="text-xs text-slate-400">Entrá a tu despacho con tu <b class="text-slate-200">teléfono + tu PIN</b> — ahí sumás cadetes y cargás pedidos. No hace falta guardar nada.</p>
+                <a href="/entrar" class="block w-full py-2.5 rounded-lg font-semibold bg-violet-600 hover:bg-violet-500 text-white text-center">Ir a mi despacho →</a>
             </div>
         </div>
     </div>
@@ -4969,8 +4981,6 @@ async function submitCrearGrupo() {
             if (data?.error === 'rate_limited') { hint.textContent = 'Demasiados intentos. Esperá un minuto.'; return; }
             throw new Error(data?.error || 'error');
         }
-        const url = 'https://app.cadeteok.com/despacho' + (data.intake_key ? ('?intake_key=' + encodeURIComponent(data.intake_key)) : '');
-        document.getElementById('grupo-link').value = url;
         document.getElementById('grupo-paso-form').classList.add('hidden');
         document.getElementById('grupo-paso-exito').classList.remove('hidden');
     } catch (e) {
@@ -5255,7 +5265,7 @@ function _saasTabsMode() {
 }
 
 const _SAAS_TAB_SECTIONS = {
-    envios: ['section-deliveries', 'empty-state', 'auto-delivered-strip'],
+    envios: ['indep-carga', 'section-deliveries', 'empty-state', 'auto-delivered-strip'],
     turno:  ['section-my-settlement', 'section-history'],
     perfil: ['section-perfil'],
 };
@@ -5293,7 +5303,41 @@ function initSaasTabs() {
         }
     }
     switchSaasTab(state._saasTab || 'envios');
+    _initIndepCarga(); // patrón §9: boca de carga si el tenant es independent_courier
 }
+
+// ── PATRÓN HOME §9 (dale 28-jul): boca de carga del cadete INDEPENDIENTE ──
+// Los pedidos cargados entran por la aceptación de siempre (card pendiente arriba →
+// un toque → asignado a él). Carga arriba, mirá abajo, nunca te vas.
+let _indepCargaDone = false;
+async function _initIndepCarga() {
+    if (_indepCargaDone || !_saasTabsMode()) return;
+    const s = state.session;
+    if (!s || !s.business_id) return;
+    try {
+        if (state._perfilOwner === undefined) {
+            const { data } = await db.from('business_config').select('operator_type').eq('id', s.business_id).limit(1);
+            state._perfilOwner = ((data && data[0] && data[0].operator_type) || '') === 'independent_courier';
+        }
+        if (!state._perfilOwner) return;
+        let alias = null;
+        try { alias = localStorage.getItem('cadeteok_intake_alias'); } catch (_) {}
+        if (!alias) {
+            const { data: a } = await db.rpc('get_intake_alias_for_business', { p_business_id: s.business_id });
+            if (a) { alias = a; try { localStorage.setItem('cadeteok_intake_alias', alias); } catch (_) {} }
+        }
+        if (!alias) return;
+        const fr = document.getElementById('indep-carga-frame');
+        const src = '/' + alias + '?embed=1';
+        if (fr.getAttribute('data-src') !== src) { fr.setAttribute('data-src', src); fr.src = src; }
+        _indepCargaDone = true;
+        document.getElementById('indep-carga').classList.remove('hidden');
+    } catch (_) {}
+}
+window.addEventListener('message', (ev) => {
+    const h = ev && ev.data && ev.data.cadeteok_embed_h;
+    if (h && h > 120) { const fr = document.getElementById('indep-carga-frame'); if (fr) fr.style.height = Math.min(h + 12, 2400) + 'px'; }
+});
 
 function switchSaasTab(tab) {
     if (!_saasTabsMode()) return;

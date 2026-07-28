@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-icono-casco-2026-07-28-v12">
+<meta name="build-id" content="onboard-exito-sonrisa-2026-07-28-v13">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -554,10 +554,16 @@
           <img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:106%; height:106%; object-fit:cover">
         </div>
       </div>
-      <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Tu negocio está en Cadete OK!</h2>
-      <p style="color:#a3a3a3; font-size:14px; margin:0 0 16px">Entrás al panel con tu <b>teléfono + el PIN que elegiste</b>.</p>
-      <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu negocio</div><div id="n-done-name" style="font-weight:700; font-size:16px"></div><div id="n-done-slug" style="color:#737373; font-size:13px; margin-top:3px"></div></div>
-      <div id="n-done-panel" class="card" style="padding:16px; text-align:left; margin-top:12px; display:none"></div>
+      <h2 style="font-size:22px; font-weight:800; margin:8px 0 4px">¡Tu negocio está en Cadete OK! 🎉</h2>
+      <!-- Dale ② 28-jul: pantalla de la sonrisa. CERO intake_key, CERO warning amarillo,
+           CERO "se muestra una vez" — la key vive por detrás y se recupera con el login
+           (mig 127). El enlace corto para recibir pedidos vive en el panel, no acá. -->
+      <p style="color:#a3a3a3; font-size:14px; margin:0 0 14px; line-height:1.55">Cuando tengas tu primer envío, entrá a tu panel con tu <b>teléfono</b> y el <b>PIN que elegiste</b>.<br>Desde ahí cargás envíos, asignás cadetes y ves la flota.</p>
+      <div class="card" style="padding:16px; text-align:left"><div class="lbl">Tu negocio</div><div id="n-done-name" style="font-weight:700; font-size:16px"></div></div>
+      <a href="/entrar" class="btn-primary" style="display:block; text-decoration:none; text-align:center; box-sizing:border-box; margin-top:14px">Entrar ahora →</a>
+      <button id="n-done-later" class="btn-ghost" style="display:block; width:100%; box-sizing:border-box; margin-top:8px"
+              onclick="this.style.display='none';document.getElementById('n-done-later-note').style.display='block'">Lo hago después</button>
+      <p id="n-done-later-note" style="display:none; color:#737373; font-size:12.5px; margin-top:10px; line-height:1.5">Cuando quieras: <b style="color:#a3a3a3">app.cadeteok.com</b> → tu teléfono + PIN.<br>Tu link y QR para recibir pedidos te esperan adentro del panel.</p>
     </section>
   </div>
 </div>
@@ -1681,17 +1687,9 @@ async function nCreate(){
       if(data && data.error==='email_en_uso'){ nHint('n3-hint','Ese email (o este teléfono) ya está registrado.'); return; }
       throw new Error((data&&data.error)||'error');
     }
+    // Dale ② 28-jul: la intake_key NO se muestra JAMÁS — vive por detrás y el despacho
+    // la recupera solo con teléfono+PIN (mig 127). Pantalla de éxito = solo la sonrisa.
     document.getElementById('n-done-name').textContent=payload.business_name;
-    document.getElementById('n-done-slug').textContent='cadeteok.app/'+data.slug;
-    if(data.intake_key){
-      const url='https://app.cadeteok.com/despacho?intake_key='+encodeURIComponent(data.intake_key);
-      const el=document.getElementById('n-done-panel');
-      el.style.display='block';
-      el.innerHTML='<div class="lbl" style="color:#f59e0b">⚠️ Guardá este link — se muestra UNA sola vez</div>'
-        +'<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel</b> (cargar envíos, asignar cadetes, ver la flota). Entrá con tu teléfono + tu PIN.</div>'
-        +'<input readonly value="'+url+'" onclick="this.select()" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(245,158,11,.5);border-radius:8px;padding:8px;color:#fff;font-size:12px">'
-        +'<button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'✅ Copiado\'})" class="btn-primary" style="margin-top:8px;width:100%">Copiar link</button>';
-    }
     nShow('n-done');
   } catch(e){
     console.error('[negocio]', e);
