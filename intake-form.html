@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-fix-altura-2026-07-28-v18">
+<meta name="build-id" content="intake-form-buscador-origen-2026-07-28-v19">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -146,7 +146,15 @@
       </div>
 
       <div id="originWrap" class="space-y-2">
-        <select id="originSelect" class="w-full px-3 py-2 rounded-lg text-sm">
+        <!-- FEATURE 28-jul (dale de Nico): BUSCADOR con autocompletado sobre los orígenes
+             aprendidos del tenant (scope server-side por credencial — jamás cross-tenant).
+             El dropdown "Elegí el origen / ➕ Otro" MURIÓ como cara visible; el select queda
+             oculto como estado interno (applyVision, borradores y el lookup del remitente
+             siguen hablándole igual). Segunda vez = todo más fácil, como el teléfono. -->
+        <input id="originSearch" class="w-full px-3 py-2 rounded-lg text-sm" autocomplete="off"
+               placeholder="🔎 ¿De dónde sale? — tipeá el negocio u origen">
+        <div id="originSug" class="hidden rounded-lg border border-[#2b2b36] bg-[#0f0f16] overflow-hidden"></div>
+        <select id="originSelect" class="hidden w-full px-3 py-2 rounded-lg text-sm">
           <option value="">Elegí un origen guardado…</option>
           <option value="__other__">➕ Origen nuevo…</option>
         </select>
@@ -498,6 +506,86 @@ function setTipoChip(tipo) {
   for (var i = 0; i < chips.length; i++) {
     chips[i].className = 'tchip' + (chips[i].getAttribute('data-tipo') === originTipo ? ' on' : '');
   }
+}
+
+// ── BUSCADOR DE ORIGEN (28-jul, dale de Nico) ────────────────────────────────
+// Autocompletado sobre los orígenes aprendidos (originsMeta, tenant-scoped por
+// credencial en list_origins). Dos estados con la maquinaria de siempre:
+//   matchea guardado → select.value=nombre (change) → dirección+tel ya guardados.
+//   no matchea → '__other__' + originOther=lo tipeado → origen NUEVO que se aprende.
+// La transición de modo dispara UNA vez, no por tecla.
+function _wireOriginSearch() {
+  var inp = document.getElementById('originSearch');
+  var sug = document.getElementById('originSug');
+  var sel = document.getElementById('originSelect');
+  var other = document.getElementById('originOther');
+  if (!inp || !sel) return;
+  function norm(s) {
+    try { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    catch (e) { return String(s || '').toLowerCase(); }
+  }
+  function saved() {
+    var out = [];
+    for (var i = 0; i < sel.options.length; i++) {
+      var v = sel.options[i].value;
+      if (v && v !== '__other__') out.push(v);
+    }
+    return out;
+  }
+  function hideSug() { sug.classList.add('hidden'); sug.innerHTML = ''; }
+  function pick(name) {
+    inp.value = name;
+    hideSug();
+    sel.value = name;
+    sel.dispatchEvent(new Event('change'));
+  }
+  inp.addEventListener('input', function () {
+    var raw = inp.value.trim();
+    var q = norm(raw);
+    if (!q) {
+      hideSug();
+      if (sel.value) { sel.value = ''; sel.dispatchEvent(new Event('change')); }
+      other.value = '';
+      scheduleDraftSave();
+      return;
+    }
+    var hits = saved().filter(function (n) { return norm(n).indexOf(q) !== -1; });
+    if (hits.length) {
+      sug.innerHTML = hits.slice(0, 6).map(function (n, i) {
+        var m = originsMeta[n] || {};
+        var addr = m.address ? ' · ' + String(m.address).slice(0, 26) : '';
+        return '<button type="button" data-sug="' + i + '" class="block w-full text-left px-3 py-2.5 text-sm" style="border-bottom:1px solid #1f1f2b">🏪 <b>'
+          + escHtmlLite(n) + '</b><span class="text-gray-500 text-xs">' + escHtmlLite(addr) + '</span></button>';
+      }).join('');
+      sug.classList.remove('hidden');
+      var btns = sug.querySelectorAll('[data-sug]');
+      for (var i = 0; i < btns.length; i++) (function (b, name) { b.onclick = function () { pick(name); }; })(btns[i], hits[i]);
+    } else hideSug();
+    // Mientras no eligió un guardado, lo tipeado es (potencial) origen nuevo.
+    if (sel.value !== '__other__') { sel.value = '__other__'; sel.dispatchEvent(new Event('change')); }
+    other.value = raw;
+    scheduleDraftSave();
+  });
+  inp.addEventListener('blur', function () {
+    setTimeout(function () {  // el click en una sugerencia gana antes de cerrar
+      hideSug();
+      var q = norm(inp.value.trim());
+      if (!q) return;
+      var list = saved();
+      for (var i = 0; i < list.length; i++) {
+        if (norm(list[i]) === q && sel.value !== list[i]) { pick(list[i]); return; }
+      }
+    }, 180);
+  });
+  // Espejo: cuando OTRO camino setea el origen (visión, borrador, lookup del
+  // remitente), el buscador muestra lo que quedó elegido.
+  sel.addEventListener('change', function () {
+    if (sel.value && sel.value !== '__other__') {
+      if (inp.value !== sel.value) inp.value = sel.value;
+    } else if (sel.value === '__other__' && !inp.value && other.value) {
+      inp.value = other.value;
+    }
+  });
 }
 
 function renderOrigins(origins) {
@@ -1282,8 +1370,8 @@ function init() {
       if (originSel.value === '__other__') {
         state.o.saved = false;
         setOriginMode('new');
-        other.classList.remove('hidden');
-        try { other.focus(); } catch (e) {}
+        // Buscador 28-jul: el nombre del origen nuevo vive en #originSearch;
+        // #originOther queda como estado interno oculto (sin robar foco).
       } else if (originSel.value) {
         var meta = originsMeta[originSel.value] || {};
         if (meta.tipo) setTipoChip(String(meta.tipo));
@@ -1308,6 +1396,7 @@ function init() {
   loadOrigins();
   wireLookup();
   wireSenderLookup(); // aceptación v7: memoria de frecuente del remitente
+  _wireOriginSearch(); // 28-jul: buscador con autocompletado sobre los orígenes del tenant
 
   var cobroBtns = document.querySelectorAll('.cobroBtn');
   for (var j = 0; j < cobroBtns.length; j++) {
