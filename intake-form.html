@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-icono-casco-2026-07-28-v15">
+<meta name="build-id" content="intake-form-patron-home-2026-07-28-v16">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -72,6 +72,19 @@
       </div>
     </header>
 
+    <!-- PATRÓN HOME §9 (dale 28-jul): "Cargá arriba, mirá abajo, nunca te vas."
+         Estado inicial = SOLO las 3 bocas. ✍️ despliega el form vacío; 📷/📋 leen y lo
+         despliegan YA LLENO. El form-todo-de-entrada MURIÓ. Foto/Texto aparecen recién
+         cuando list_origins confirma vision_enabled del tenant. -->
+    <section id="bocasHome" class="card p-3">
+      <div class="grid grid-cols-3 gap-2">
+        <button id="bocaFoto" type="button" class="hidden py-4 rounded-xl font-bold text-sm" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16)"><span style="display:block;font-size:22px;margin-bottom:4px">📷</span>Foto</button>
+        <button id="bocaTexto" type="button" class="hidden py-4 rounded-xl font-bold text-sm" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16)"><span style="display:block;font-size:22px;margin-bottom:4px">📋</span>Pegar texto</button>
+        <button id="bocaMano" type="button" class="py-4 rounded-xl font-bold text-sm" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16)"><span style="display:block;font-size:22px;margin-bottom:4px">✍️</span>A mano</button>
+      </div>
+      <p id="bocasHint" class="text-[11px] text-gray-600 text-center" style="margin:8px 0 0">La foto o el texto llenan los campos solos — vos revisás y enviás.</p>
+    </section>
+
     <!-- BOCA 1 — EL AGENTE LECTOR (dale de Nico 23-jul sobre mockup-boca1-lector).
          Foto O texto pegado → edge intake-vision (sombra, gated por tenant vía
          list_origins.vision_enabled) → LLENA el form; el humano SIEMPRE envía.
@@ -104,6 +117,8 @@
       </div>
     </section>
 
+    <!-- PATRÓN HOME §9: todo el form vive plegado hasta que se elige una boca. -->
+    <div id="formBody" class="hidden space-y-4">
     <!-- REMITENTE (aceptación v7, agregado 2 de Nico): el WhatsApp del QUE CARGA — el
          canal de respuesta. Obligatorio con aceptación 'required' (vía alias), opcional
          en 'direct'. 4º lugar con la normalización sin-0-sin-15. Memoria de frecuente:
@@ -225,6 +240,7 @@
     <p class="text-[10px] text-gray-600 text-center">Guardás y confirmás en el turno que corresponde. El borrador no entra al cierre hasta que lo enviás.</p>
 
     <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
+    </div><!-- /formBody -->
 
     <!-- Invitación SUAVE (principio spec: "el link del cadete es SU herramienta primero,
          nuestra puerta después"). Un cartel, no una trampa: sin pop-ups, sin datos. -->
@@ -306,6 +322,31 @@ var COMERCIO_TEL = qp('tel');                // teléfono del comercio (opcional
     }).catch(function () { /* fail-soft: queda el header genérico */ });
   }
 })();
+
+// ── PATRÓN HOME §9 (dale 28-jul) — despliegue progresivo + modo embebido ──
+// "Un motor, dos marcos": este form ES el motor; el despacho y la app lo embeben con
+// ?embed=1 (mismo código, misma validación, mismo geocode, misma Boca 1, mismo reloj).
+var EMBED = (function () { try { return /[?&]embed=1/.test(location.search); } catch (e) { return false; } })();
+function revealForm() {
+  var fb = document.getElementById('formBody');
+  if (!fb || !fb.classList.contains('hidden')) return;
+  fb.classList.remove('hidden');
+  var bh = document.getElementById('bocasHome');
+  if (bh) bh.classList.add('hidden');
+  // Con visión activa, la sección interna queda como switcher (mismas 2 bocas de siempre).
+  if (window._VISION_ON) document.getElementById('visionSection').classList.remove('hidden');
+}
+if (EMBED) {
+  try {
+    var _st0 = document.createElement('style');
+    _st0.textContent = 'header{display:none!important}#inviteUnder{display:none!important}';
+    document.head.appendChild(_st0);
+    // El marco (despacho/app) ajusta la altura del iframe con este latido.
+    setInterval(function () {
+      try { parent.postMessage({ cadeteok_embed_h: document.body.scrollHeight }, '*'); } catch (e) {}
+    }, 700);
+  } catch (e) {}
+}
 
 // external_id estable para idempotencia (UNIQUE business_id+source+external_id en el intake).
 // Se genera una vez por carga y se reusa en reintentos; se regenera tras un envío OK.
@@ -481,7 +522,15 @@ function loadOrigins() {
   }).then(function (r) { return r.json(); }).then(function (data) {
     if (!data || !data.ok) return;
     // BOCA 1 (sombra): el botón del lector solo aparece si el tenant está habilitado.
-    if (data.vision_enabled) document.getElementById('visionSection').classList.remove('hidden');
+    if (data.vision_enabled) {
+      // Patrón Home §9: la visión habilita las bocas 📷/📋 del home; la sección interna
+      // (status/preview/switcher) recién aparece cuando se elige una boca.
+      window._VISION_ON = true;
+      document.getElementById('bocaFoto').classList.remove('hidden');
+      document.getElementById('bocaTexto').classList.remove('hidden');
+    } else {
+      document.getElementById('bocasHint').textContent = 'Cargá el pedido y sale un cadete.';
+    }
     // ACEPTACIÓN v7: modo del tenant + por qué credencial entramos. El teléfono del
     // remitente se muestra solo en la boca pública (alias); obligatorio si 'required'.
     ACCEPTANCE_MODE = data.acceptance_mode || 'required';
@@ -908,6 +957,9 @@ function visionState(which, errMsg) {
   document.getElementById('visionError').classList.toggle('hidden', which !== 'error');
   document.getElementById('visionOk').classList.toggle('hidden', which !== 'ok');
   if (which === 'error' && errMsg) document.getElementById('visionErrorMsg').textContent = errMsg;
+  // Patrón §9: leyó (o falló) → el form se despliega — lleno para revisar, o vacío
+  // como salida a mano ("cargá a mano" del mensaje de error).
+  if (which === 'ok' || which === 'error') revealForm();
 }
 
 function sendVision(partialPayload) {
@@ -1117,6 +1169,7 @@ function openDraft(id) {
   if (!d) return;
   _currentDraftId = id;
   applyDraft(d);
+  revealForm(); // patrón §9: retomar un borrador despliega el form (con sus campos)
   setDraftsOpen(false);
   renderDraftsBar();
   try { window.scrollTo(0, 0); } catch (e) {}
@@ -1266,6 +1319,20 @@ function init() {
     renderCobro();
   });
   renderCobro();
+
+  // PATRÓN HOME §9: las 3 bocas grandes del estado inicial delegan en la maquinaria
+  // existente (mismo input de foto, mismo pasteWrap, mismo form). Cero lógica nueva.
+  document.getElementById('bocaMano').onclick = function () { revealForm(); };
+  document.getElementById('bocaFoto').onclick = function () {
+    document.getElementById('visionSection').classList.remove('hidden');
+    document.getElementById('pasteWrap').classList.add('hidden');
+    document.getElementById('shootInput').click();
+  };
+  document.getElementById('bocaTexto').onclick = function () {
+    document.getElementById('visionSection').classList.remove('hidden');
+    document.getElementById('pasteWrap').classList.remove('hidden');
+    try { document.getElementById('pasteText').focus(); } catch (e) {}
+  };
 
   // BOCA 1 — VIVA (dale 23-jul): dos bocas, foto y texto pegado.
   document.getElementById('shootBtn').onclick = function () {
