@@ -282,6 +282,25 @@ pickup NUNCA aparecen, en ningún tenant.** 7Tres7 es full-restaurante pero esa 
 contamina el molde SaaS: sus otras superficies (Caja/Mozo/panel) manejan lo demás. El intake
 crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afuera del filtro.
 
+## 8-ter. SESIONES EN PARALELO — registrado 28-jul (PRIORIDAD ALTA, definir ANTES de cuentas reales; NO construido)
+
+**Evidencia:** Nico abrió la misma cuenta en celu + compu simultáneamente (28-jul, alta
+Panadería Don Pedro). Hoy nada lo impide ni lo detecta.
+
+**Riesgo:** corrupción de estado — misma familia que "dos teléfonos en una cuenta
+corrompen GPS" (caso histórico de la flota). Con dos sesiones vivas del mismo staff:
+GPS/driver_status pisándose, borradores/turno divergentes, settlements dobles.
+
+**Decisión PENDIENTE de Nico (opciones, sin elegir):**
+1. **Permitir** multi-sesión (documentar qué estado es last-write-wins y qué se rompe).
+2. **Bloquear** la segunda sesión ("ya hay una sesión abierta en otro dispositivo").
+3. **Invalidar la anterior** al abrir una nueva (la última gana; la vieja se desloguea al
+   próximo request — patrón session_epoch por staff_id, server-side).
+
+Definir antes de que pase con cuentas reales de clientes. Relacionado pero distinto:
+el fix del chooser/sesión-viva (bug 28-jul) decide a qué SECTOR entrás; esto decide
+CUÁNTAS sesiones simultáneas puede tener una misma fila de staff.
+
 ## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
 
 - Mecánica fina del roster (quién tilda, qué pasa con el que llega tarde).
