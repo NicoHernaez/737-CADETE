@@ -245,6 +245,23 @@ de trabajo: es la única pantalla ABSTRACTA (campos + promesa) entre pantallas c
 (tu link con tu nombre, tus números). No se ajusta ahora — se resuelve observando los
 primeros registros reales (dónde abandonan, qué preguntan).
 
+## 7-quater. ACEPTAR + ASIGNAR EN UN GESTO — diseño fino APROBADO (Nico 28-jul; construir al reanudar el laudo)
+
+> Reemplaza la descripción anterior del "mini-popup de ETA". Rastro verificado en la
+> auditoría 28-jul: el mockup aprobado original (`mockup-aceptacion-v1.jpeg`, dale
+> 23-jul) tenía SOLO la fila de tiempos — el panel de dos filas es definición nueva
+> de Nico (28-jul), no una pieza perdida.
+
+**PANEL ÚNICO sobre la card pendiente, dos filas:**
+- Fila ARRIBA — tiempo: `[5'] [15'] [30'] [45'] [otro]`
+- Fila ABAJO — cadetes: los chips del equipo (online primero, MISMO componente de
+  chips ya construido en despacho v25)
+- Tocar tiempo + tocar cadete = **aceptado con ETA + asignado, en dos toques**, sin
+  modales encadenados. El orden de los toques es libre (tiempo→cadete o cadete→tiempo).
+- **Cadete solo (sin equipo):** la fila de cadetes no aparece — solo tiempo, un toque.
+- **El aviso al remitente pasa a incluir el QUIÉN:** "✓ Aceptado — [Cadete] lo busca
+  en [X] min" (formato wa.me-safe de siempre: solo dingbats de texto).
+
 ## 8. MAPA DE SUPERFICIES — UNA entrada, N sectores (corrección estructural 23-jul; respetar SIEMPRE)
 
 > **23-jul (freno de Nico a la fragmentación de logins):** el producto se había desviado

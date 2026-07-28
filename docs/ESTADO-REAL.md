@@ -1,0 +1,112 @@
+# ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026, ~19:30 UTC)
+
+> **Por qué existe:** 3 casos de "reportado como cerrado" que no era verdad (botón
+> avisar-precio ausente del mockup · cascadas aplanadas · wizard viejo con key viva).
+> Este documento es LA fuente de verdad de qué existe. **Regla: se actualiza en cada
+> cierre de obra — un cierre que no lo actualiza está incompleto** (registrada en
+> CONTEXT-PACK).
+>
+> **Método:** cada ítem ✅/⚠️ fue EJECUTADO HOY en producción (E2E browser, curl o SQL
+> con evidencia — capturas en `screenshots/`, la mayoría `e2e-*` y `audit-*` de hoy).
+> Lo no ejecutado hoy va aparte en 🕓, con su última evidencia — NO se marca vivo.
+>
+> **Estado congelado al momento del freno (declarado):** edge `merchant-intake` v10
+> (pedido-propio auto-confirmado, laudo prop. 3) quedó DEPLOYADO en prod antes del
+> freno y verificado (pedido de tercero sigue naciendo pending). Los edits de
+> `intake-form` v22 (props 1/2/4/7: re-ubicar, WhatsApp junto a Enviar, tipos
+> plegados, pie muerto) y `onboard` v17 (recuperar-cuenta) quedaron **en el working
+> tree, SIN commitear ni deployar** — congelados hasta el laudo. Prod hoy = form v21 ·
+> onboard v16 · despacho v29 · app v158 · entrar v5.
+
+---
+
+## ✅ VIVO Y COMO SE APROBÓ (verificado hoy, 28-jul)
+
+| # | Ítem | Evidencia de hoy |
+|---|---|---|
+| 1 | **Puerta única `/entrar`**: teléfono → PIN si corresponde → ruteo por rol | E2E logins múltiples (fixtures + captura `e2e-alta-limpia-despacho-directo-v5`) |
+| 2 | **Chooser multi-sombrero** (2+ filas → "¿A cuál entrás?", N ilimitado, sin defaults) | E2E `e2e-chooser-2-sombreros-v5.png` |
+| 3 | **Ruteo por capability `panel_enabled`** (mig 126): negocio → despacho SIEMPRE; panel solo 7Tres7 | E2E alta limpia → despacho directo + DB backfill (1 corregido) |
+| 4 | **Recuperación de credenciales post-login**: alias del cadete (RPC mig 124) + intake_key rotada (RPC mig 127) | E2E: botón Cargar pedido con key rotada + Perfil con link en dispositivo virgen |
+| 5 | **Patrón Home §9 en despacho**: motor embebido, 3 bocas arriba, pedidos abajo, sin navegación | E2E ciclo completo `e2e-patron-despacho-ciclo-completo.png` |
+| 6 | **Patrón Home en app del independiente** (gate `independent_courier`, alias propio embebido) | E2E `e2e-patron-app-independiente.png` |
+| 7 | **Despliegue progresivo del form**: inicial solo 3 bocas; ✍️ vacío; 📷/📋 lo llenan | E2E `e2e-patron-standalone-*.png` |
+| 8 | **Cascada por secciones retiro→entrega→pago** (restaurada hoy, form v21) | E2E `e2e-cascada-secciones-v21.png` |
+| 9 | **Cascada de Pago**: 3 chips → A COBRAR (monto+método chips+hint) / YA PAGÓ (sin monto) / CTA CTE (nada) | E2E 3/3 `e2e-pago-cascada-acobrar-v20.png` |
+| 10 | **Para-quién progresivo** (contacto plegado tras la dirección; visión/lookup lo abren) | E2E v21 (interpretación declarada en el cierre — sin mockup literal) |
+| 11 | **Boca 1 foto/texto DESTAPADA** (mig 125, laudo: gate→monitoreo) — lee y llena con confianza | E2E texto+foto reales hoy (~$0.02/lectura), `e2e-vision-despliega-todo-v21.png` |
+| 12 | **Buscador de origen con autocompletado** (tenant-scoped, candado cross-tenant verificado) | E2E `e2e-buscador-origen-despacho.png` + candado en tenant ajeno |
+| 13 | **Frecuentes — 3 puertas a una libreta**: aprende sola / buscador / precarga (alta CS-F + Perfil) | E2E alta→2 negocios→Perfil→buscador `e2e-alta-paso-frecuentes-v15.png`, `e2e-perfil-frecuentes-v158.png` |
+| 14 | **Botón "Avisar precio al comercio"** (embed + origen con tel; cotizar-flete v3 con slug) | E2E $500 + wa.me íntegro `e2e-aviso-precio-boton-v20.png`; sin tel → sin botón |
+| 15 | **Aceptación con tiempo (ciclo por link)**: pending → card arriba → [5/15/30/45] → wa.me con tiempo → estados vivos | Trace de hoy `audit-trace-card-pendiente-hoy.png` + wa.me capturado (ver foco abajo) |
+| 16 | **Alta cadete sin PIN** (tel+nombre; escalada crear-grupo exige PIN server-side) | E2E alta completa + `pin_requerido` verificado en RPC |
+| 17 | **Copy nuevo del alta "Buscamos que sea rápido"** (bocas protagonistas, enlace a la mitad) | E2E `e2e-alta-copy-rapido-v15.png` |
+| 18 | **Pantalla de éxito del alta de negocio** (sin key, sin warning, Entrar ahora / Lo hago después) | Verificación visual prod `e2e-exito-alta-negocio-v13.png` |
+| 19 | **Éxitos sin key en Crear-grupo (app) y wizard viejo (onboard)** — clase completa (3/3) | grep prod = 0 "se muestra UNA sola vez" (el 3º cazado y muerto HOY, onboard v16) |
+| 20 | **Asignación por chips en despacho** (online primero, reasignación) | E2E chip → "en curso · ZZTEST Cade" (recorrido negocio de hoy) |
+| 21 | **Fix bucle de altura del embed** (creció +12px/latido → estable) | Medición 5×"270" y 393 constante 35s |
+| 22 | **Desktop del despacho** (tabs arriba, 2 columnas) | Captura `e2e-patron-despacho-desktop-1280.png` |
+| 23 | **Ícono de app = casco** en manifest + todas las superficies; nombre "Cadete OK" | curl v152/entrar-v3 (hoy más temprano) |
+| 24 | **Banner PWA debajo del teclado del PIN** + sin promo Chrome en `/entrar` | Deploy v154 + código verificado (visual pendiente en celu real) |
+| 25 | **Base $4.000** (DB 8 cadetes + fallbacks) | SQL + curl constantes en prod |
+| 26 | **Teléfono del remitente**: `autocomplete=tel` + memoria por dispositivo (precarga 2ª carga) | E2E `senderPrecargado` ✓ |
+| 27 | **Regla pedido-propio (laudo 3, edge v10)**: remitente=staff cadete → confirmed+auto-asignado; tercero → pending intacto | curl de hoy: tercero → pending ✓ (el caso self quedó verificado solo por código — ver 🕓) |
+| 28 | **Rescates de datos**: #4822/#4823 cancelados con motivo · Ana viva / Anabella (typo) soft-inactiva | SQL con RETURNING |
+
+**28 ítems vivos y conformes.**
+
+## ⚠️ VIVO PERO DISTINTO (funciona, pero no como se aprobó — la diferencia exacta)
+
+| # | Ítem | Diferencia |
+|---|---|---|
+| 1 | **Aviso de aceptación desde el DESPACHO** | Dice "Lo busco en X min — [organizador]" aunque quien va puede ser OTRO cadete (se asigna después). En la APP es veraz (auto-asigna al aceptador). El diseño aprobado hoy (§7-quater) lo corrige con el panel de dos filas + "— [Cadete] lo busca". |
+| 2 | **Precio del envío (cotizar-flete)** | El botón de precio usa base de PLATAFORMA ($500 + zona), no la tarifa del negocio — `business_config` no tiene aún tarifa-base-por-tenant (TODO(pricing) registrado en el edge). El alta del cadete SÍ configura su base ($4.000 sugerido) pero el cotizador no la lee. |
+| 3 | **"Para-quién progresivo"** | Restaurado por interpretación (dirección primero + contacto plegado) — no había mockup literal de esta pieza; declarado en el cierre, flip barato si el aprobado era otro. |
+| 4 | **Defaults del alta SaaS** | cs-fee/n-fee sugieren $3.500 mientras 7Tres7 pasó a $4.000 — decisión pendiente de si la sugerencia SaaS acompaña. |
+| 5 | **Independiente: pedido propio por SU app embebida** | Con edge v10 nace confirmed+auto-asignado (laudo 3) — pero el flujo del despliegue de la app aún muestra la card de aceptación para pendings de terceros; el propio ya no pasa por ahí. Comportamiento nuevo de hoy sin captura E2E del caso self (ver 🕓). |
+
+## ❌ APROBADO Y NUNCA CONSTRUIDO (la clase del botón de precio)
+
+| # | Ítem | Rastro del dale |
+|---|---|---|
+| 1 | **Laudo props 1/2/4/7** (re-ubicar como link · WhatsApp junto a Enviar · tipos plegados con matiz · pie muerto) | Laudo 28-jul — **editado en working tree, congelado sin deploy por el freno** (form v22 + onboard v17 listos para commitear al reanudar) |
+| 2 | **Prop. 5 — aceptar+asignar en un gesto (panel único 2 filas + aviso con QUIÉN)** | Laudo 28-jul + diseño fino §7-quater (registrado hoy) — pausado por el freno |
+| 3 | **Prop. 8 — aviso al dueño de pedido pendiente** (hueco Ana) | Laudo P1: pide DISEÑO antes de construir — propuesta de opciones pendiente de presentar |
+| 4 | **Pase de mano CON aceptación** (spec §7-bis, anotado con dale de spec 23-jul) | Nunca tuvo dale de construcción explícito posterior — frontera con 📋; listado acá porque la spec lo da por "hermana anotada" |
+
+## 📋 SOLO SPEC (hablado/anotado, correcto que no exista)
+
+- Roster del día (§7-ter: chips muestran SOLO el roster) — bloqueado por la charla con los 8.
+- Reparto del pozo — bloqueado por la charla con los 8.
+- Boca 1 en DOS superficies del despacho (concepto §7-ter).
+- Sesiones en paralelo (§8-ter — decisión pendiente permitir/bloquear/invalidar).
+- Fix `hats` del chooser/sesión viva — CONGELADO explícito (modelo de identidad).
+- Cadete Plus / propina / GPS replay / marketplace (specs propias, sin dale).
+- Pieza B: imprimir cierre vía print_jobs en despacho — plan aprobado en spec, "construir con dale" (el botón existe solo si hay impresora; imprimir cierre del POZO sí está vivo desde v149 — no re-verificado hoy).
+- "Así cobrás" (cs2) queda COMO PANTALLA por decisión de diseño (laudo: es VENTA, no fricción — NO volver a proponer su fusión).
+- Grupo Pico sin staff: "el organizador se crea el día del piloto con el líder real delante" (laudo).
+
+## 🕓 EXISTE EN CÓDIGO, NO EJECUTADO HOY (última evidencia citada — honestidad: hoy no se corrió)
+
+- Auto-entregado geofence + monitoreo (evidencia 23-24 jul, migs 117-123).
+- Hora pactada E2E por link (evidencia 23-jul; el reloj se vio hoy en el form, sin envío programado hoy).
+- Share cierre WhatsApp cadete + imprimir cierre pozo (evidencia 22-24 jul).
+- QR de cobro MP (fail-loudly v138; "pago QR real" sigue pendiente desde el 22-jul).
+- Pase de mano (mig 105) · relay `/wa` desktop (evidencia 23-jul; hoy los wa.me se capturaron interceptados, sin abrir el relay).
+- Panel encargado 7Tres7 (Fleet/Intel/Histórico/Editor) — no tocado hoy; 7Tres7 verificado solo en: ruteo panel_enabled ✓, cero pedidos sintéticos ✓, gates de tabs/pending intactos por código.
+- Caso SELF de la regla v10 (remitente=dueño → confirmed+auto-asignado): deployado hoy, verificado el camino negativo; el positivo quedó sin E2E por el freno.
+
+---
+
+## FOCO ESPECIAL — Ciclo de aceptación/confirmación HOY (trace con capturas)
+
+**Qué pasa hoy cuando entra un pedido por link (trace ejecutado 28-jul, fixture ZZTEST Audit):**
+1. POST vía alias con remitente tercero → `pending` (#4827) ✓.
+2. **Quién ve qué:** el DUEÑO ve la card ámbar arriba de todo en su app/despacho ("🟡 1 esperando aceptación", timer, alerta roja a los 10') — captura `audit-trace-card-pendiente-hoy.png`. El REMITENTE ve la página de estados vivos (polling 8s): enviado → aceptado → en camino → entregado.
+3. **Aceptar 15' →** wa.me al remitente capturado: **"✓ ¡Pedido aceptado! Lo busco en 15 min. — ZZTEST Audit · Pedido #4827 · Cadete OK"**.
+4. **¿Incluye tiempo?** SÍ (y contra hora pactada cuando existe). **¿Incluye QUIÉN va?** A MEDIAS: primera persona + firma del que acepta — veraz en la app (auto-asigna), NO garantizado en despacho (asigna después) → fila ⚠️#1.
+
+**Comparaciones:**
+- (a) **Mockup aprobado** (`mockup-aceptacion-v1.jpeg`, dale 23-jul): card con SOLO fila de tiempos + estados vivos + rechazo honesto → lo construido COINCIDE con ese mockup. **El "quién va" NO estaba en el mockup aprobado** → no es pieza perdida; el panel dos-filas es **definición nueva de Nico (28-jul)**, registrada como §7-quater = EL diseño a construir al reanudar.
+- (b) **737 Online (referencia):** confirma con tiempo al cliente por WhatsApp; tampoco dice qué cadete va. Cadete OK ya está a paridad y el §7-quater lo supera.
+- (c) **Laudado pendiente:** prop. 5 pausada; diseño fino ya en spec.

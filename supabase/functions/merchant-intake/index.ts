@@ -31,6 +31,9 @@
 //   · acción sender_lookup (autocompleta al remitente frecuente, rate-limited).
 // v8 (23-jul): AVISO WHATSAPP (mig 122) — orders.sender_phone_digits: el teléfono del
 //   remitente viaja en el pedido para que despacho/app armen el wa.me al aceptar/rechazar.
+// v9 (28-jul): save_origin — precarga de negocios frecuentes (tres puertas, misma libreta).
+// v10 (28-jul, laudo prop. 3): pedido propio por alias — remitente == staff cadete activo
+//   del tenant → nace 'confirmed' + driver_id auto-asignado (nadie se acepta a sí mismo).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -526,16 +529,36 @@ Deno.serve(async (req: Request) => {
     // ese crudo rompería el wa.me del aviso (el slice(-10) agarraría el 15 adentro).
     const senderPhone = argPhoneDigits(String(sender.phone ?? body.sender_phone ?? ""));
     let initialStatus = "confirmed";
+    let selfDriverId: string | null = null;
     if (authVia === "slug") {
-      const { data: modeRow } = await supabase.from("business_config")
-        .select("intake_acceptance_mode").eq("id", businessId).limit(1);
-      const mode = (modeRow && modeRow[0] && (modeRow[0] as Record<string, unknown>).intake_acceptance_mode) || "required";
-      if (mode === "required") {
-        // El teléfono del remitente es el canal de respuesta → obligatorio acá.
-        if (senderPhone.length < 8) {
-          return json({ ok: false, error: "sender_phone_required" }, 400);
+      // v10 (laudo 28-jul, prop. 3): pedido PROPIO por alias — si el remitente ES un
+      // staff cadete activo del tenant (el dueño cargando en su superficie), nace
+      // 'confirmed' y AUTO-ASIGNADO (driver_id, REGLA 1) — nadie se acepta a sí mismo.
+      if (senderPhone.length >= 8) {
+        const { data: own } = await supabase
+          .from("staff")
+          .select("id, role, phone")
+          .eq("business_id", businessId)
+          .eq("is_active", true);
+        const suf = senderPhone.slice(-10);
+        const match = (own ?? []).find((s) =>
+          argPhoneDigits(String((s as Record<string, unknown>).phone ?? "")).slice(-10) === suf,
+        );
+        if (match && String((match as Record<string, unknown>).role ?? "").toLowerCase() === "cadete") {
+          selfDriverId = (match as Record<string, unknown>).id as string;
         }
-        initialStatus = "pending";
+      }
+      if (!selfDriverId) {
+        const { data: modeRow } = await supabase.from("business_config")
+          .select("intake_acceptance_mode").eq("id", businessId).limit(1);
+        const mode = (modeRow && modeRow[0] && (modeRow[0] as Record<string, unknown>).intake_acceptance_mode) || "required";
+        if (mode === "required") {
+          // El teléfono del remitente es el canal de respuesta → obligatorio acá.
+          if (senderPhone.length < 8) {
+            return json({ ok: false, error: "sender_phone_required" }, 400);
+          }
+          initialStatus = "pending";
+        }
       }
     }
 
@@ -570,6 +593,8 @@ Deno.serve(async (req: Request) => {
     // v8 (mig 122): el teléfono del remitente viaja EN el pedido — es el destino del
     // aviso wa.me al aceptar/rechazar (despacho/app). Sin teléfono (direct) queda NULL.
     if (senderPhone.length >= 8) insertRow.sender_phone_digits = senderPhone;
+    // v10: pedido propio del dueño → auto-asignado (el trigger deriva assigned_to, REGLA 1).
+    if (selfDriverId) insertRow.driver_id = selfDriverId;
 
     const { data: inserted, error: insErr } = await supabase
       .from("orders")

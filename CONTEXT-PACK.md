@@ -33,6 +33,10 @@
 
 **Regla:** la capability de superficie vive POR TENANT en el server (`panel_enabled`), NUNCA se infiere de `operator_type` (ese proxy mandó al primer negocio real a la app de cadete — capturas 28-jul). Un negocio JAMÁS ve la app de cadete-empleado. Multi-fila → chooser en `/entrar`, sin defaults por rol.
 
+### 📒 ESTADO-REAL.md — LA fuente de verdad de qué existe (Nico 28-jul, freno de reconciliación)
+
+**`docs/ESTADO-REAL.md` se actualiza en CADA cierre de obra** — inventario de 4 columnas (✅ vivo-como-se-aprobó · ⚠️ vivo-pero-distinto · ❌ aprobado-nunca-construido · 📋 solo-spec), cada ✅/⚠️ con verificación EJECUTADA en prod. **Un reporte de cierre que no lo actualiza está incompleto.** Nació del freno del 28-jul (3 casos de "reportado como cerrado" que no era verdad).
+
 ### 🔁 BUCLE PERMANENTE — repaso fricción-y-coherencia (Nico 28-jul)
 
 **Cada N semanas (o post-etapa de construcción), una vuelta de repaso fricción-y-coherencia.** Los productos engordan de a un campo por vez; el antídoto es el bucle. Dos barridos: (1) TÉCNICO — E2E por cada tipo de cuenta contra los mockups aprobados, lista de lo roto/viejo/inconsistente; (2) FRICCIÓN — por pantalla: toques, decisiones, ruido, texto, con la vara del principio §0 de la spec ("el flujo te lleva — nunca te frena"). Salida: listas para laudo de Nico, nunca construcción directa del barrido 2.
