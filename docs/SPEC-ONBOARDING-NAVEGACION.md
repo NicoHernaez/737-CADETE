@@ -1,5 +1,12 @@
 # SPEC — Onboarding + Navegación
 
+## §0 · PRINCIPIO RECTOR DEL PRODUCTO (Nico, 28-jul — arriba de todo, mide TODO lo demás)
+
+> **"El flujo te lleva — nunca te frena. Intuitivo, simple, cero burocracia. Cada
+> pantalla se mide por cuántos toques y cuántas decisiones le pide al usuario antes
+> de dejarlo avanzar. Ante la duda: sacar, fundir, posponer. Ese es el norte de las
+> apps de Nico."
+
 > **Fuente de verdad de DISEÑO de la entrada al producto (login, alta, navegación, grupos,
 > intake del cadete solo).** Cerrada por Nico + Claude el 21-jul-2026. Vive en el repo
 > (lección de la spec fantasma). Ante conflicto entre esta spec y lo construido, manda la

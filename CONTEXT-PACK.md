@@ -33,6 +33,14 @@
 
 **Regla:** la capability de superficie vive POR TENANT en el server (`panel_enabled`), NUNCA se infiere de `operator_type` (ese proxy mandó al primer negocio real a la app de cadete — capturas 28-jul). Un negocio JAMÁS ve la app de cadete-empleado. Multi-fila → chooser en `/entrar`, sin defaults por rol.
 
+### 🔁 BUCLE PERMANENTE — repaso fricción-y-coherencia (Nico 28-jul)
+
+**Cada N semanas (o post-etapa de construcción), una vuelta de repaso fricción-y-coherencia.** Los productos engordan de a un campo por vez; el antídoto es el bucle. Dos barridos: (1) TÉCNICO — E2E por cada tipo de cuenta contra los mockups aprobados, lista de lo roto/viejo/inconsistente; (2) FRICCIÓN — por pantalla: toques, decisiones, ruido, texto, con la vara del principio §0 de la spec ("el flujo te lleva — nunca te frena"). Salida: listas para laudo de Nico, nunca construcción directa del barrido 2.
+
+### 🧪 LECCIÓN — obra que muda un motor → E2E contra los mockups aprobados, sección por sección (28-jul)
+
+Cuando una obra grande muda un motor (ej. el intake-form al modo embebido), el E2E DEBE comparar contra los mockups aprobados **sección por sección** — el "funciona" no alcanza; tiene que funcionar **COMO SE APROBÓ**. La obra del patrón conservó un Pago plano y aplanó cascadas aprobadas sin que ningún E2E lo detectara, porque los E2E validaban flujo, no contrato visual.
+
 ### 📐 REGLA DE PROCESO — "LO QUE QUEDÓ AFUERA del mockup" (Nico 28-jul, por el botón de precio que desapareció en silencio)
 
 **El mockup aprobado es un CONTRATO.** Cuando una construcción entrega MENOS que el mockup aprobado (piezas afuera), el cierre lo declara EXPLÍCITO en una sección titulada "LO QUE QUEDÓ AFUERA del mockup", listando cada pieza no entregada y por qué. Nunca más una pieza aprobada que desaparece sin declararse. Corolario: una regresión declarada por Nico = buscar sus hermanas (comparar TODO el mockup aprobado contra lo construido, no solo la pieza señalada).

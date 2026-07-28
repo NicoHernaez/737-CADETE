@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-pago-cascada-aviso-2026-07-28-v20">
+<meta name="build-id" content="intake-form-cascadas-restauradas-2026-07-28-v21">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -137,7 +137,10 @@
          guardado (dropdown de aprendidos → cero fricción, sin teléfono) / nuevo (dirección
          + teléfono OPCIONAL que se aprende con el origen). Chips de tipo abren el uso a
          mandados. Regla spec: "no preguntar lo que el canal ya sabe". -->
-    <section class="card p-4 space-y-3">
+    <!-- CASCADA POR SECCIONES (restauración 28-jul — contrato: mockups aprobados):
+         retiro → (origen resuelto) → entrega → (dirección cargada) → pago + enviar.
+         La visión y los borradores despliegan todo de una (llegan con datos). -->
+    <section id="secRetiro" class="card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-o"></span><h2 class="font-semibold">Dónde se retira</h2></div>
 
       <div class="flex flex-wrap gap-1.5" id="tipoChips">
@@ -192,14 +195,8 @@
     <!-- ENTREGA FUSIONADA (rediseño 22-jul): teléfono PRIMERO — cliente conocido = la
          sección se resuelve en UN campo (lookup por tenant vía edge, jamás cross-tenant).
          El comentario desplegable absorbe el "qué se lleva" (el campo desapareció, el dato no). -->
-    <section class="card p-4 space-y-3">
+    <section id="secEntrega" class="hidden card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-d"></span><h2 class="font-semibold">Dónde se entrega</h2></div>
-      <div class="grid grid-cols-2 gap-2">
-        <input id="cPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono (opcional)">
-        <input id="cName" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre (opcional)">
-      </div>
-      <div id="recoBanner" class="reco hidden"></div>
-      <p class="text-[11px] text-gray-500" style="margin:0">Si cargás el teléfono, el cadete lo puede llamar — y si ya le mandaste antes, te completamos el resto.</p>
       <input id="dAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de entrega (ej. 14 e/13 y 15)">
       <button data-geo="d" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar entrega</button>
       <div id="dResult" class="hidden text-xs"></div>
@@ -211,10 +208,21 @@
         <div id="map" class="mt-2"></div>
       </div>
       <textarea id="dNote" rows="2" class="hidden w-full px-3 py-2 rounded-lg text-sm" placeholder="Qué se lleva + indicaciones — ej. 2 docenas de empanadas, timbre 2, llamar antes"></textarea>
+      <!-- PARA-QUIÉN PROGRESIVO (restauración 28-jul): dirección primero; el contacto es
+           un desplegable. El reconocimiento por teléfono sigue intacto adentro. -->
+      <div class="flex justify-end"><button type="button" id="paraQuienBtn" class="cmtBtn" onclick="_abrirParaQuien(true)">+ ¿para quién va?</button></div>
+      <div id="paraQuienWrap" class="hidden space-y-2">
+        <div class="grid grid-cols-2 gap-2">
+          <input id="cPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono (opcional)">
+          <input id="cName" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Nombre (opcional)">
+        </div>
+        <div id="recoBanner" class="reco hidden"></div>
+        <p class="text-[11px] text-gray-500" style="margin:0">Si cargás el teléfono, el cadete lo puede llamar — y si ya le mandaste antes, te completamos el resto.</p>
+      </div>
     </section>
 
     <!-- PAGO -->
-    <section class="card p-4 space-y-3">
+    <section id="secPago" class="hidden card p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h2 class="font-semibold text-sm">Pago</h2>
         <span id="cobroBadge" class="badge b-none">—</span>
@@ -255,6 +263,7 @@
       </div>
     </section>
 
+    <div id="secEnviar" class="hidden space-y-4">
     <button id="generar" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Enviar pedido</button>
     <div class="flex gap-2">
       <button id="saveDraft" type="button" class="flex-1 py-2 rounded-xl bg-[#1f1f2b] text-gray-300 font-semibold text-sm">💾 Guardar borrador</button>
@@ -263,6 +272,7 @@
     <p class="text-[10px] text-gray-600 text-center">Guardás y confirmás en el turno que corresponde. El borrador no entra al cierre hasta que lo enviás.</p>
 
     <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
+    </div><!-- /secEnviar -->
     </div><!-- /formBody -->
 
     <!-- Invitación SUAVE (principio spec: "el link del cadete es SU herramienta primero,
@@ -358,6 +368,39 @@ function revealForm() {
   if (bh) bh.classList.add('hidden');
   // Con visión activa, la sección interna queda como switcher (mismas 2 bocas de siempre).
   if (window._VISION_ON) document.getElementById('visionSection').classList.remove('hidden');
+}
+// ── CASCADA POR SECCIONES (restauración 28-jul — el contrato son los mockups) ──
+// A mano: retiro solo → origen resuelto → entrega → dirección cargada → pago + enviar.
+// Solo avanza, nunca re-esconde. Visión/borradores despliegan todo (llegan con datos).
+function _cascadeRevealEntrega() {
+  var s = document.getElementById('secEntrega');
+  if (!s || !s.classList.contains('hidden')) return;
+  s.classList.remove('hidden');
+  // El mapa nació dentro de la sección oculta → recalcular tamaño al revelarla.
+  try { setTimeout(function () { map.invalidateSize(); }, 150); } catch (e) {}
+}
+function _cascadeRevealPago() {
+  var s = document.getElementById('secPago'); if (s) s.classList.remove('hidden');
+  var e = document.getElementById('secEnviar'); if (e) e.classList.remove('hidden');
+}
+function _cascadeCheck() {
+  var oOk = (state.o && state.o.saved) || ((document.getElementById('oAddr').value || '').trim().length >= 4);
+  if (oOk) _cascadeRevealEntrega();
+  var dOk = ((document.getElementById('dAddr').value || '').trim().length >= 4);
+  if (oOk && dOk) _cascadeRevealPago();
+}
+function _cascadeRevealAll() {
+  _cascadeRevealEntrega();
+  _cascadeRevealPago();
+}
+// PARA-QUIÉN PROGRESIVO: el contacto del destinatario vive plegado; se abre a mano
+// o solo, cuando la visión/el borrador/el lookup traen teléfono o nombre.
+function _abrirParaQuien(focusTel) {
+  var w = document.getElementById('paraQuienWrap');
+  var b = document.getElementById('paraQuienBtn');
+  if (w) w.classList.remove('hidden');
+  if (b) b.classList.add('hidden');
+  if (focusTel) { try { document.getElementById('cPhone').focus(); } catch (e) {} }
 }
 if (EMBED) {
   try {
@@ -1119,7 +1162,9 @@ function setField(id, value, conf) {
 var lastReadId = null; // sombra: se manda shadow_feedback con los campos finales al enviar
 function applyVision(d) {
   if (!d) return;
+  _cascadeRevealAll(); // la visión llega con datos → el form se despliega entero
   var c = d.confianza_por_campo || {};
+  if (d.cliente_nombre || d.cliente_telefono) _abrirParaQuien(false);
   setField('cName', d.cliente_nombre, c.cliente_nombre);
   setField('cPhone', d.cliente_telefono, c.cliente_telefono);
   // items + notas van juntos al comentario de la entrega (desplegable).
@@ -1396,6 +1441,8 @@ function openDraft(id) {
 function applyDraft(s) {
   if (!s) return;
   _draftEnabled = false; // no re-guardar mientras cargamos
+  _cascadeRevealAll(); // el borrador llega con datos → todo desplegado
+  if (s.cPhone || s.cName) _abrirParaQuien(false);
   function setv(id, v) { var el = document.getElementById(id); if (el && v != null && v !== '') el.value = v; }
   setv('cName', s.cName); setv('cPhone', s.cPhone);
   setv('oAddr', s.oAddr); setv('oPhone', s.oPhone);
@@ -1514,6 +1561,10 @@ function init() {
   wireLookup();
   wireSenderLookup(); // aceptación v7: memoria de frecuente del remitente
   _wireOriginSearch(); // 28-jul: buscador con autocompletado sobre los orígenes del tenant
+  // Cascada por secciones (restauración 28-jul): avanzar cuando cada paso se resuelve.
+  document.getElementById('oAddr').addEventListener('input', _cascadeCheck);
+  document.getElementById('dAddr').addEventListener('input', _cascadeCheck);
+  document.getElementById('originSelect').addEventListener('change', _cascadeCheck);
 
   var cobroBtns = document.querySelectorAll('.cobroBtn');
   for (var j = 0; j < cobroBtns.length; j++) {
