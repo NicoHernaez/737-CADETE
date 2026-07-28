@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-rapido-frecuentes-2026-07-28-v15">
+<meta name="build-id" content="onboard-sin-key-wizard-2026-07-28-v16">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -1245,18 +1245,13 @@ async function finish() {
     if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'error');
     document.getElementById('done-name').textContent = payload.business_name;
     document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
-    // mig 109: la intake_key viaja SOLO en esta respuesta — mostrarla UNA vez con el link del despacho.
-    if (data.intake_key) {
-      // Paso 4 (16-jul): dominio canónico del despacho = app.cadeteok.com (URL limpia, cleanUrls)
-      var despachoUrl = 'https://app.cadeteok.com/despacho?intake_key=' + encodeURIComponent(data.intake_key);
-      var el = document.getElementById('done-intake');
-      if (el) {
-        el.style.display = 'block';
-        el.innerHTML = '<div class="lbl" style="color:#f59e0b">⚠️ Guardá este link — se muestra UNA sola vez</div>'
-          + '<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Es tu <b>panel de despacho</b> (cargar pedidos, asignar cadetes, ver la flota). Entrá con tu teléfono + tu PIN. El link lleva tu clave de intake y el panel la recuerda.</div>'
-          + '<input readonly value="' + despachoUrl + '" onclick="this.select()" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(245,158,11,.5);border-radius:8px;padding:8px;color:#fff;font-size:12px">'
-          + '<button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'✅ Copiado\'})" class="btn-primary" style="margin-top:8px;width:100%">Copiar link</button>';
-      }
+    // Dale ② 28-jul (tercer hermano de la clase, cazado en el repaso): la key vive por
+    // detrás y el login la recupera (mig 127). Murió el "guardá este link una sola vez".
+    var el = document.getElementById('done-intake');
+    if (el) {
+      el.style.display = 'block';
+      el.innerHTML = '<div style="font-size:13px;color:#a3a3a3;margin:4px 0 8px">Entrá a tu <b>despacho</b> (cargar pedidos, asignar cadetes, ver la flota) con tu <b>teléfono + tu PIN</b>. No hace falta guardar nada.</div>'
+        + '<a href="/entrar" class="btn-primary" style="display:block;text-decoration:none;text-align:center;box-sizing:border-box;margin-top:4px">Ir a mi despacho →</a>';
     }
     [1,2,3,4].forEach(s => document.getElementById('p'+s).style.display='none');
     document.getElementById('done').style.display='block';
