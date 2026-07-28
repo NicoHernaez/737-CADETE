@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-cascadas-restauradas-2026-07-28-v21">
+<meta name="build-id" content="intake-form-laudo-friccion-2026-07-28-v22">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -119,19 +119,6 @@
 
     <!-- PATRÓN HOME §9: todo el form vive plegado hasta que se elige una boca. -->
     <div id="formBody" class="hidden space-y-4">
-    <!-- REMITENTE (aceptación v7, agregado 2 de Nico): el WhatsApp del QUE CARGA — el
-         canal de respuesta. Obligatorio con aceptación 'required' (vía alias), opcional
-         en 'direct'. 4º lugar con la normalización sin-0-sin-15. Memoria de frecuente:
-         la 2ª carga desde el mismo número autocompleta su origen. -->
-    <section id="senderSection" class="card p-3 space-y-1 hidden">
-      <label class="text-sm font-semibold">📱 Tu WhatsApp <span id="senderReq" class="text-red-400 hidden">*</span></label>
-      <!-- 28-jul: type/name/autocomplete=tel = la marca correcta para que el teclado del
-           celu ofrezca el número propio de un toque (el browser JAMÁS lo expone solo). -->
-      <input id="senderPhone" type="tel" name="tel" autocomplete="tel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Ej: 2302515656">
-      <p class="text-[11px] text-gray-500" style="margin:2px 0 0">Sin 0 y sin 15 — igual lo corregimos solos. Es para avisarte cuando lo acepten.</p>
-      <div id="senderReco" class="reco hidden"></div>
-      <p id="senderErr" class="text-xs text-red-400 hidden" style="margin:2px 0 0"></p>
-    </section>
 
     <!-- RETIRO — UN SOLO BLOQUE, DOS ESTADOS (rediseño 22-jul, dale de Nico):
          guardado (dropdown de aprendidos → cero fricción, sin teléfono) / nuevo (dirección
@@ -143,11 +130,15 @@
     <section id="secRetiro" class="card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-o"></span><h2 class="font-semibold">Dónde se retira</h2></div>
 
+      <!-- Laudo 28-jul (prop. 4 con matiz): Comercio default visible; el resto se pliega. -->
       <div class="flex flex-wrap gap-1.5" id="tipoChips">
         <button type="button" data-tipo="comercio" class="tchip on">🏪 Comercio</button>
-        <button type="button" data-tipo="casa" class="tchip">🏠 Casa</button>
-        <button type="button" data-tipo="depto" class="tchip">🏢 Depto</button>
-        <button type="button" data-tipo="oficina" class="tchip">💼 Oficina</button>
+        <span id="tipoMas" class="hidden" style="display:contents">
+          <button type="button" data-tipo="casa" class="tchip">🏠 Casa</button>
+          <button type="button" data-tipo="depto" class="tchip">🏢 Depto</button>
+          <button type="button" data-tipo="oficina" class="tchip">💼 Oficina</button>
+        </span>
+        <button type="button" id="tipoMasBtn" class="tchip" onclick="document.getElementById('tipoMas').classList.remove('hidden');this.classList.add('hidden')">otro tipo ▾</button>
       </div>
 
       <div id="originWrap" class="space-y-2">
@@ -174,8 +165,10 @@
         </button>
       </div>
       <div id="originInputs" class="space-y-2">
+        <!-- Laudo 28-jul (prop. 1): geocode-al-salir es EL camino; el botón murió.
+             "re-ubicar" queda como red chica para el pin corrido. -->
         <input id="oAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de retiro (ej. 25 648)">
-        <button data-geo="o" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar retiro</button>
+        <div class="flex justify-end"><button data-geo="o" type="button" class="geoBtn cmtBtn">↺ re-ubicar</button></div>
         <input id="oPhone" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="📞 Teléfono de contacto (opcional)">
         <p class="text-[11px] text-gray-500" style="margin:0">Si lo cargás, el cadete puede llamar al llegar a buscar el pedido. Queda guardado con el origen — la próxima vez no se pide.</p>
       </div>
@@ -198,7 +191,7 @@
     <section id="secEntrega" class="hidden card p-4 space-y-3">
       <div class="flex items-center gap-2"><span class="pindot pin-d"></span><h2 class="font-semibold">Dónde se entrega</h2></div>
       <input id="dAddr" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Dirección de entrega (ej. 14 e/13 y 15)">
-      <button data-geo="d" type="button" class="geoBtn w-full py-2 rounded-lg bg-red-600 text-white text-sm font-semibold">Ubicar entrega</button>
+      <div class="flex justify-end"><button data-geo="d" type="button" class="geoBtn cmtBtn">↺ re-ubicar</button></div>
       <div id="dResult" class="hidden text-xs"></div>
       <div>
         <div class="flex items-center justify-between">
@@ -264,13 +257,21 @@
     </section>
 
     <div id="secEnviar" class="hidden space-y-4">
+    <!-- REMITENTE (laudo 28-jul, prop. 2: MUDADO junto al Enviar — la memoria del
+         dispositivo lo precarga y la mayoría ni lo toca). Obligatorio con aceptación
+         'required' (vía alias); teclado del celu ofrece el número propio (autocomplete=tel). -->
+    <section id="senderSection" class="card p-3 space-y-1 hidden">
+      <label class="text-sm font-semibold">📱 Tu WhatsApp <span id="senderReq" class="text-red-400 hidden">*</span></label>
+      <input id="senderPhone" type="tel" name="tel" autocomplete="tel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm" placeholder="Ej: 2302515656">
+      <p class="text-[11px] text-gray-500" style="margin:2px 0 0">Sin 0 y sin 15 — igual lo corregimos solos. Es para avisarte cuando lo acepten.</p>
+      <div id="senderReco" class="reco hidden"></div>
+      <p id="senderErr" class="text-xs text-red-400 hidden" style="margin:2px 0 0"></p>
+    </section>
     <button id="generar" type="button" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">Enviar pedido</button>
     <div class="flex gap-2">
       <button id="saveDraft" type="button" class="flex-1 py-2 rounded-xl bg-[#1f1f2b] text-gray-300 font-semibold text-sm">💾 Guardar borrador</button>
       <button id="deleteDraft" type="button" class="flex-1 py-2 rounded-xl bg-red-900/30 text-red-300 border border-red-800/50 font-semibold text-sm">🗑️ Cancelar pedido</button>
     </div>
-    <p class="text-[10px] text-gray-600 text-center">Guardás y confirmás en el turno que corresponde. El borrador no entra al cierre hasta que lo enviás.</p>
-
     <div id="formErr" class="hidden text-xs text-red-400 text-center"></div>
     </div><!-- /secEnviar -->
     </div><!-- /formBody -->
@@ -594,7 +595,14 @@ function setTipoChip(tipo) {
   originTipo = tipo || 'comercio';
   var chips = document.querySelectorAll('#tipoChips .tchip');
   for (var i = 0; i < chips.length; i++) {
+    if (!chips[i].getAttribute('data-tipo')) continue; // el "otro tipo ▾" no es un tipo
     chips[i].className = 'tchip' + (chips[i].getAttribute('data-tipo') === originTipo ? ' on' : '');
+  }
+  // Prop. 4 (matiz): un tipo no-comercio (visión/borrador/origen guardado) despliega el resto.
+  if (originTipo !== 'comercio') {
+    var mas = document.getElementById('tipoMas'), btn = document.getElementById('tipoMasBtn');
+    if (mas) mas.classList.remove('hidden');
+    if (btn) btn.classList.add('hidden');
   }
 }
 
