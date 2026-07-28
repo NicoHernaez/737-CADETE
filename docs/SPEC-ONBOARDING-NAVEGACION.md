@@ -262,6 +262,30 @@ primeros registros reales (dónde abandonan, qué preguntan).
 - **El aviso al remitente pasa a incluir el QUIÉN:** "✓ Aceptado — [Cadete] lo busca
   en [X] min" (formato wa.me-safe de siempre: solo dingbats de texto).
 
+## 7-quinquies. AVISO AL DUEÑO DE PEDIDO PENDIENTE — decisión de diseño (Nico 28-jul, hueco Ana)
+
+- **(b) CONSTRUIDA (form v25 + edge v11):** en estados vivos, tras ~5 min pendiente →
+  "¿Tarda? Avisale por WhatsApp →" con wa.me al teléfono del tenant y mensaje armado.
+  Cero infra, el remitente es el canal.
+- **(c) OBRA ESTRUCTURAL SIGUIENTE — registrada:** push PWA real al dueño (suscripción
+  en el SW + tabla de subscriptions + trigger pg_net → edge). **Nota de diseño: el ALTA
+  pide el permiso de notificaciones — cada cuenta nueva nace con la campana.**
+- **(a) DESCARTADA-ANOTADA:** WhatsApp automático server-side (Twilio template). Rompe
+  la regla "wa.me, nunca API" y cuesta por mensaje. **Se reevalúa SOLO si el SaaS
+  escala, con ingresos.**
+
+### Caso 3 del ciclo de avisos — negocio → cadetería AJENA (registrado 28-jul, NO existe como flujo)
+
+Mapeo de Nico verificado: hoy el despacho del negocio carga SOLO contra su propia key
+(pedido propio, confirmed). **No existe puente "cargar desde MI despacho hacia un
+cadete/grupo ajeno".** Si un negocio le manda a un cadete ajeno, lo hace por el LINK
+público del cadete = cae en el circuito del caso 1 (remitente con estados vivos + wa.me
+al aceptar + reclamo a los 5') — NO queda ciego. Cuando exista el puente
+despacho→tenant-ajeno (el corazón del modelo Alejandro: cadetes que trabajan para
+varios negocios), el aviso de aceptación se EXTIENDE al teléfono del tenant remitente
+(`business_config.phone`), mismo wa.me, mismo mensaje "✓ Aceptado — [cadete] lo busca
+en [X] min", y el despacho muestra el estado del pedido enviado.
+
 ## 8. MAPA DE SUPERFICIES — UNA entrada, N sectores (corrección estructural 23-jul; respetar SIEMPRE)
 
 > **23-jul (freno de Nico a la fragmentación de logins):** el producto se había desviado

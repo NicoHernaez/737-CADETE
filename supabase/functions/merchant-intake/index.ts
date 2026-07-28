@@ -314,18 +314,30 @@ Deno.serve(async (req: Request) => {
       if (!orderId) return json({ ok: false, error: "order_id_required" }, 400);
       const { data: ord } = await supabase
         .from("orders")
-        .select("id, order_number, status, accepted_at, accepted_eta_minutes, rejected_reason, scheduled_for, delivering_at, delivered_at")
+        .select("id, order_number, status, accepted_at, accepted_eta_minutes, rejected_reason, scheduled_for, delivering_at, delivered_at, delivery_address, created_at")
         .eq("id", orderId)
         .eq("business_id", businessId)
         .limit(1);
       if (!ord || !ord[0]) return json({ ok: false, error: "order_not_found" }, 404);
       const o = ord[0] as Record<string, unknown>;
+      // v11 (dale 28-jul, hueco Ana opción b): con el pedido PENDIENTE, la página de
+      // estados vivos ofrece "¿Tarda? Avisale por WhatsApp" → necesita el teléfono
+      // del tenant (su contacto comercial — el remitente ya tiene su link).
+      let bizPhone: string | null = null;
+      if (String(o.status) === "pending") {
+        const { data: bp } = await supabase.from("business_config")
+          .select("phone").eq("id", businessId).limit(1);
+        const digits = bp?.[0]?.phone ? String(bp[0].phone).replace(/\D/g, "") : "";
+        bizPhone = digits.length >= 8 ? digits : null;
+      }
       return json({
         ok: true,
         order_number: o.order_number, status: o.status,
         accepted_at: o.accepted_at, accepted_eta_minutes: o.accepted_eta_minutes,
         rejected_reason: o.rejected_reason, scheduled_for: o.scheduled_for,
         delivering_at: o.delivering_at, delivered_at: o.delivered_at,
+        delivery_address: o.delivery_address, created_at: o.created_at,
+        business_phone: bizPhone,
       });
     }
 

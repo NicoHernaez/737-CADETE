@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-tipos-despliegue-fix-2026-07-28-v24">
+<meta name="build-id" content="intake-form-reclamo-pendiente-2026-07-28-v25">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -1093,6 +1093,17 @@ function renderStatus(st) {
   }
   if (st.status === 'pending') {
     html += stepHtml('wait', 'Esperando aceptación…', 'te avisamos acá mismo');
+    // HUECO ANA opción b (dale 28-jul): a los ~5 min pendiente, el remitente puede
+    // reclamar por WhatsApp al teléfono del tenant. Cortesía wa.me-safe, cero infra.
+    var esperaMs = st.created_at ? (Date.now() - new Date(st.created_at).getTime()) : 0;
+    if (esperaMs > 5 * 60000 && st.business_phone) {
+      var digitsB = String(st.business_phone).replace(/\D/g, '');
+      var addr = String(st.delivery_address || '').replace(/</g, '&lt;');
+      var msgB = 'Hola! Cargué un pedido por tu link de Cadete OK y está esperando que lo aceptes' + (addr ? ' — ' + addr : '');
+      html += '<a href="https://wa.me/549' + digitsB.slice(-10) + '?text=' + encodeURIComponent(msgB) + '" target="_blank" rel="noopener" ' +
+        'class="block text-center py-2.5 rounded-lg text-sm font-bold" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fcd34d">' +
+        '¿Tarda? Avisale por WhatsApp →</a>';
+    }
   } else {
     var etaTxt = st.accepted_eta_minutes ? ('lo buscan en ' + st.accepted_eta_minutes + ' min') : 'aceptado';
     html += stepHtml('done', 'Aceptado — ' + etaTxt, st.scheduled_for ? ('pedido para las ' + st.scheduled_for) : '');
