@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOCKUP · Cadete independiente con boca de carga (propuesta 28-jul)</title>
+<!-- Propuesta para el dale de Nico. NO deployado. Tab Envíos del cadete INDEPENDIENTE
+     (operator_type=independent_courier — el empleado NO ve nada de esto).
+     Boca de carga arriba (reusa el form del intake con Boca 1 foto/texto) +
+     post-carga: aviso de precio al comercio por wa.me. -->
+<style>
+  body { background:#0a0a0f; color:#e5e7eb; margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:390px; margin:0 auto; padding:14px 14px 80px; }
+  .hdr { display:flex; align-items:center; gap:10px; padding:4px 2px 12px; }
+  .pill { background:#fff; border-radius:8px; padding:4px 8px; font-weight:800; color:#111; font-size:13px; }
+  .pill span { color:#dc2626; }
+  .avatar { width:34px; height:34px; border-radius:50%; background:linear-gradient(135deg,#3b82f6,#6366f1); display:flex; align-items:center; justify-content:center; font-weight:700; margin-left:auto; }
+  .card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .boca { border:1px solid rgba(220,38,38,.45); background:linear-gradient(135deg, rgba(220,38,38,.12), rgba(17,17,24,.6)); }
+  .boca h3 { margin:0 0 10px; font-size:15px; }
+  .btn-carga { display:block; width:100%; box-sizing:border-box; background:linear-gradient(135deg,#dc2626,#b91c1c); color:#fff; border:none; padding:13px; border-radius:11px; font-weight:800; font-size:15px; }
+  .chips { display:flex; gap:8px; margin-top:10px; }
+  .chip { flex:1; text-align:center; font-size:12px; padding:8px 4px; border-radius:9px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); color:#cbd5e1; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:#64748b; margin-bottom:6px; }
+  .addr { font-weight:700; font-size:14px; }
+  .sub { color:#94a3b8; font-size:12.5px; margin-top:2px; }
+  .ok { color:#4ade80; font-weight:700; font-size:13px; }
+  .btn-wa { display:block; width:100%; box-sizing:border-box; margin-top:10px; background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; border:none; padding:11px; border-radius:10px; font-weight:700; font-size:14px; }
+  .btn-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .btn-ghost { background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.35); color:#93c5fd; padding:10px; border-radius:10px; font-weight:600; font-size:13px; text-align:center; }
+  .tabbar { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0d0d13; border-top:1px solid #26262f; max-width:390px; margin:0 auto; }
+  .tabbar div { flex:1; text-align:center; padding:9px 0 12px; font-size:11px; color:#64748b; }
+  .tabbar .on { color:#f87171; font-weight:700; }
+  .tabbar .tic { display:block; font-size:17px; margin-bottom:2px; }
+  .nota { font-size:11px; color:#475569; text-align:center; margin-top:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr"><div class="pill">Cadete <span>OK</span></div><div class="avatar">n</div></div>
+
+  <!-- BOCA DE CARGA — solo tenants independent_courier -->
+  <div class="card boca">
+    <h3>➕ Te llegó un pedido — cargalo</h3>
+    <button class="btn-carga">Cargar pedido</button>
+    <div class="chips">
+      <div class="chip">📷 Foto</div>
+      <div class="chip">📋 Pegar texto</div>
+      <div class="chip">✍️ A mano</div>
+    </div>
+    <div class="nota">Abre tu form de siempre — la foto o el texto llenan los campos solos</div>
+  </div>
+
+  <!-- POST-CARGA: aviso de precio al comercio -->
+  <div class="card" style="border-color:rgba(34,197,94,.35)">
+    <div class="ok">✓ Pedido #12 cargado</div>
+    <div class="lbl" style="margin-top:8px">Hasta</div>
+    <div class="addr">Calle 22 nº 1450</div>
+    <div class="sub">Kiosco ZZTEST → envío Zona 2 · <b style="color:#e5e7eb">$2.500</b></div>
+    <button class="btn-wa">💬 Avisar precio al comercio — "Tu envío sale $2.500"</button>
+  </div>
+
+  <!-- Pedido en curso (lo de siempre, sin cambios) -->
+  <div class="card">
+    <div class="lbl">En curso</div>
+    <div class="addr">📍 Calle 9 nº 730</div>
+    <div class="sub">Rotisería Don Luis · 💵 Efectivo $8.200</div>
+    <div class="btn-row"><div class="btn-ghost">🗺️ Navegar</div><div class="btn-ghost" style="background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.35);color:#86efac">✓ Entregado</div></div>
+  </div>
+</div>
+<div class="tabbar">
+  <div class="on"><span class="tic">📦</span>Envíos</div>
+  <div><span class="tic">🕐</span>Mi turno</div>
+  <div><span class="tic">👤</span>Perfil</div>
+</div>
+</body>
+</html>

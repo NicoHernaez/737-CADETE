@@ -286,6 +286,40 @@ pickup NUNCA aparecen, en ningún tenant.** 7Tres7 es full-restaurante pero esa 
 contamina el molde SaaS: sus otras superficies (Caja/Mozo/panel) manejan lo demás. El intake
 crea siempre `delivery_type='delivery'`, así que ningún pedido SaaS queda afuera del filtro.
 
+## 9. PATRÓN HOME CANÓNICO — "Cargá arriba, mirá abajo, nunca te vas." (Nico 28-jul, regla de TODAS las superficies de carga)
+
+> Norte explícito de Nico: **"nuestras apps son como norte intuitivas."** El producto se
+> construyó por piezas y cada superficie cargaba distinto; la vista del cadete
+> independiente (carga arriba + estados abajo, todo inline) es la más clara y pasa a
+> ser EL patrón.
+
+**Esqueleto canónico del home de carga:**
+1. **Bloque de carga ARRIBA** — 3 bocas: 📷 Foto · 📋 Pegar texto · ✍️ A mano.
+2. **Estados ABAJO** — pendientes / en curso / entregados del día.
+3. **CERO navegación para cargar** — todo pasa inline en el mismo home. Un botón que
+   navega a otra página para cargar es un BUG de patrón (error señalado por Nico en
+   el despacho 28-jul).
+
+**Despliegue progresivo del form (cascada — vale en TODAS las superficies de carga):**
+- Estado inicial: SOLO las 3 bocas visibles. Nada de campos.
+- ✍️ A mano → se despliega el form VACÍO (cascada ya definida: retiro → entrega → pago).
+- 📷 Foto / 📋 Texto → el agente lee → el form se despliega YA LLENO (confianza <0.8
+  marcada "⚠️ REVISÁ ESTE") solo para revisar y enviar.
+- El form que muestra todos los campos de entrada, antes de elegir boca, MURIÓ.
+
+**Adopción:** vista del cadete independiente (referencia) · despacho negocio/grupo
+(tab Pedidos: carga arriba + pedidos del día abajo; murió el "➕ Cargar pedido" que
+navegaba) · toda superficie de carga futura nace con este esqueleto.
+
+**Desktop ≥1024px (despacho):** mismo patrón con layout consistente — tabs arriba (o
+sidebar), carga y estados aprovechando el ancho en columnas. Coherencia, no rediseño.
+(El negocio real usa el despacho en compu: dejó de ser "pulido no urgente".)
+
+**LÍMITE EXPLÍCITO:** el modelo de identidad del cadete (selector de fuente, sombreros,
+chooser) sigue CONGELADO esperando definición Nico+Claude. Este patrón es UI pura,
+compatible con cualquier modelo. Si una obra del patrón parece necesitar esa
+definición: PARAR y preguntar.
+
 ## 8-ter. SESIONES EN PARALELO — registrado 28-jul (PRIORIDAD ALTA, definir ANTES de cuentas reales; NO construido)
 
 **Evidencia:** Nico abrió la misma cuenta en celu + compu simultáneamente (28-jul, alta
