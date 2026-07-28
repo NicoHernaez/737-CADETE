@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-perfil-link-rpc-v153">
+    <meta name="build-id" content="2026-07-28-banner-pin-flujo-v154">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -5589,7 +5589,13 @@ if ('serviceWorker' in navigator) {
 
     const banner = document.createElement('div');
     banner.id = 'pwa-banner';
-    banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+    // Reporte Nico 28-jul: flotando abajo TAPABA las filas 7-8-9/0 del teclado del PIN
+    // en el login (si no lo cerrabas, no podías terminar de escribir el PIN). En el
+    // login va EN EL FLUJO, debajo del teclado; flotante solo fuera del login.
+    const loginCard = document.querySelector('#screen-login.active #login-card');
+    banner.style.cssText = loginCard
+        ? 'margin-top:12px;width:100%;max-width:24rem'
+        : 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
     banner.innerHTML = `
       <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
         <img src="/assets/brand/logo-icon-128.png" alt="Cadete OK" style="width:48px;height:48px;flex-shrink:0">
@@ -5603,7 +5609,8 @@ if ('serviceWorker' in navigator) {
         </div>
       </div>
     `;
-    document.body.appendChild(banner);
+    if (loginCard) loginCard.insertAdjacentElement('afterend', banner);
+    else document.body.appendChild(banner);
 
     document.getElementById('pwa-install-btn').addEventListener('click', async function() {
       if (!deferredPrompt) {
@@ -5637,7 +5644,11 @@ if ('serviceWorker' in navigator) {
       setTimeout(() => {
         const banner = document.createElement('div');
         banner.id = 'pwa-ios-banner';
-        banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+        // Misma regla que el banner Android: en el login va debajo del teclado, no encima.
+        const loginCard = document.querySelector('#screen-login.active #login-card');
+        banner.style.cssText = loginCard
+            ? 'margin-top:12px;width:100%;max-width:24rem'
+            : 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
         banner.innerHTML = `
           <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;text-align:center;">
             <img src="/assets/brand/logo-icon-128.png" alt="" style="width:56px;height:56px;margin:0 auto 6px;display:block">

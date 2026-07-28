@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-nombre-app-2026-07-28-v3">
+<meta name="build-id" content="entrar-sin-promo-install-2026-07-28-v4">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -13,6 +13,12 @@
      como nombre de la app. El manifest + el meta de iOS fijan "Cadete OK" a secas. -->
 <link rel="manifest" href="/manifest.json">
 <meta name="apple-mobile-web-app-title" content="Cadete OK">
+<script>
+// El manifest (28-jul) hizo /entrar "instalable" → Chrome empezó a ofrecer su cartel de
+// instalación ENCIMA del login (tapaba el paso del PIN). En la puerta no se promociona
+// nada: se suprime el prompt automático (instalar desde el menú del navegador sigue ok).
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); });
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   /* PUERTA ÚNICA (23-jul) — la del casco. Mismo lenguaje visual dark del login del
