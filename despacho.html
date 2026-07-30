@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-roster-6am-2026-07-30-v33">
+<meta name="build-id" content="despacho-roster-nopisa-2026-07-30-v34">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -590,14 +590,19 @@ async function loadRoster() {
   var rep = $('rosterRepeat'); if (rep) rep.classList.toggle('hidden', !ROSTER_YDAY);
 }
 
-async function _rosterSet(staffId, m, n) {
+// patch = SOLO los flags tocados ({mediodia:x} · {noche:x} · ambos si fue el nombre).
+// El upsert escribe únicamente esas columnas → dos superficies abiertas a la vez
+// (panel/Caja/despacho) no se pisan el flag que no tocaron (pedido Nico 30-jul).
+async function _rosterSet(staffId, patch) {
   var prev = ROSTER[staffId];
-  ROSTER[staffId] = { mediodia: m, noche: n };
+  var merged = { mediodia: !!(prev && prev.mediodia), noche: !!(prev && prev.noche) };
+  for (var k in patch) merged[k] = patch[k];
+  ROSTER[staffId] = merged;
   renderTeam(); // optimista: el toggle responde al toque
   try {
-    var res = await db.from('daily_roster').upsert({
-      business_id: BIZ, staff_id: staffId, roster_date: rosterDay(0), mediodia: m, noche: n
-    }, { onConflict: 'business_id,staff_id,roster_date' });
+    var row = { business_id: BIZ, staff_id: staffId, roster_date: rosterDay(0) };
+    for (var k2 in patch) row[k2] = patch[k2];
+    var res = await db.from('daily_roster').upsert(row, { onConflict: 'business_id,staff_id,roster_date' });
     if (res.error) throw res.error;
     var rep = $('rosterRepeat'); if (rep) rep.classList.add('hidden');
     loadOrders(); // los chips de las cards se ponen al día
@@ -683,8 +688,8 @@ function wireRoster(root) {
         var id = b.getAttribute('data-rname');
         var r = ROSTER[id] || {};
         var works = r.mediodia || r.noche;
-        // nombre = interruptor de día entero: nada→todo · algo→nada
-        _rosterSet(id, !works, !works);
+        // nombre = interruptor de día entero: nada→todo · algo→nada (escribe ambos a propósito)
+        _rosterSet(id, { mediodia: !works, noche: !works });
       };
     })(names[i]);
   }
@@ -696,9 +701,7 @@ function wireRoster(root) {
         var id = b.getAttribute('data-rid');
         var sh = b.getAttribute('data-rshift');
         var r = ROSTER[id] || { mediodia: false, noche: false };
-        var m = sh === 'mediodia' ? !r.mediodia : !!r.mediodia;
-        var n = sh === 'noche' ? !r.noche : !!r.noche;
-        _rosterSet(id, m, n);
+        _rosterSet(id, sh === 'mediodia' ? { mediodia: !r.mediodia } : { noche: !r.noche });
       };
     })(shifts[j]);
   }

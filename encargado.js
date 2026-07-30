@@ -4169,26 +4169,26 @@
   }
   async function _rosterToggle(staffId, which, ev) {
     if (ev) ev.stopPropagation(); // la fila abre el editor del cadete; el toggle no
+    // El upsert escribe SOLO los flags tocados: panel y Caja abiertos a la vez
+    // no se pisan el flag que no tocaron.
     const r = _rosterCache[staffId] || { mediodia: false, noche: false };
-    let m = !!r.mediodia, n = !!r.noche;
-    if (which === 'dia') { const works = m || n; m = !works; n = !works; }
-    else if (which === 'mediodia') m = !m;
-    else n = !n;
-    const prev = _rosterCache[staffId];
-    _rosterCache[staffId] = { mediodia: m, noche: n };
-    _renderCadetesTab();
+    let patch;
+    if (which === 'dia') { const works = r.mediodia || r.noche; patch = { mediodia: !works, noche: !works }; }
+    else if (which === 'mediodia') patch = { mediodia: !r.mediodia };
+    else patch = { noche: !r.noche };
+    // Guardar PRIMERO y re-renderizar después: _renderCadetesTab recarga el roster
+    // desde la DB — si corriera antes del upsert, pisaría el toggle con el estado viejo.
     try {
       const { error } = await _db.from('daily_roster').upsert({
         business_id: _cadetesBizId, staff_id: staffId,
-        roster_date: _rosterDay(), mediodia: m, noche: n
+        roster_date: _rosterDay(), ...patch
       }, { onConflict: 'business_id,staff_id,roster_date' });
       if (error) throw error;
     } catch (e) {
       console.error('[roster] save', e);
       alert('No se pudo guardar quién trabaja hoy. Reintentá.');
-      if (prev) _rosterCache[staffId] = prev; else delete _rosterCache[staffId];
-      _renderCadetesTab();
     }
+    _renderCadetesTab(); // re-lee de la DB (autoridad) — refleja también lo tocado en Caja
   }
 
   async function _renderCadetesTab() {
