@@ -4149,6 +4149,48 @@
     await _renderCadetesTab();
   }
 
+  // ── Roster del día (30-jul, tabla daily_roster — la misma que Caja y el despacho
+  // SaaS): acá el encargado marca quiénes trabajan HOY; la SELECCIÓN filtrada vive
+  // en Caja (modal Enviar, dropdown del detalle, batch). Fecha = día operativo 6 AM.
+  let _rosterCache = {};
+  function _rosterDay() {
+    return new Date(Date.now() - 9 * 3600 * 1000).toISOString().slice(0, 10); // ART − 6h
+  }
+  async function _loadRoster() {
+    try {
+      const { data, error } = await _db.from('daily_roster')
+        .select('staff_id, mediodia, noche')
+        .eq('business_id', _cadetesBizId)
+        .eq('roster_date', _rosterDay());
+      if (error) throw error;
+      _rosterCache = {};
+      (data || []).forEach(r => { _rosterCache[r.staff_id] = { mediodia: r.mediodia, noche: r.noche }; });
+    } catch (e) { console.warn('[roster]', e); _rosterCache = {}; }
+  }
+  async function _rosterToggle(staffId, which, ev) {
+    if (ev) ev.stopPropagation(); // la fila abre el editor del cadete; el toggle no
+    const r = _rosterCache[staffId] || { mediodia: false, noche: false };
+    let m = !!r.mediodia, n = !!r.noche;
+    if (which === 'dia') { const works = m || n; m = !works; n = !works; }
+    else if (which === 'mediodia') m = !m;
+    else n = !n;
+    const prev = _rosterCache[staffId];
+    _rosterCache[staffId] = { mediodia: m, noche: n };
+    _renderCadetesTab();
+    try {
+      const { error } = await _db.from('daily_roster').upsert({
+        business_id: _cadetesBizId, staff_id: staffId,
+        roster_date: _rosterDay(), mediodia: m, noche: n
+      }, { onConflict: 'business_id,staff_id,roster_date' });
+      if (error) throw error;
+    } catch (e) {
+      console.error('[roster] save', e);
+      alert('No se pudo guardar quién trabaja hoy. Reintentá.');
+      if (prev) _rosterCache[staffId] = prev; else delete _rosterCache[staffId];
+      _renderCadetesTab();
+    }
+  }
+
   async function _renderCadetesTab() {
     const panel = document.getElementById('enc-cadetes-panel');
     if (!panel) return;
@@ -4161,18 +4203,28 @@
     if (_cadetesBizId) q = q.eq('business_id', _cadetesBizId);
     const { data: cadetes, error } = await q.order('name');
     if (error) { panel.innerHTML = `<div style="color:#ef4444;padding:1rem">Error: ${_esc(error.message)}</div>`; return; }
+    await _loadRoster(); // fail-soft: sin roster, todo queda como antes
     const activos = (cadetes || []).filter(c => c.is_active !== false);
     const inactivos = (cadetes || []).filter(c => c.is_active === false);
-    const row = c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
+    const hoy = activos.filter(c => { const r = _rosterCache[c.id]; return r && (r.mediodia || r.noche); }).length;
+    const tBase = 'border-radius:.5rem;padding:2px 8px;font-size:.85rem;cursor:pointer;border:1px solid ';
+    const row = c => {
+      const r = _rosterCache[c.id] || {};
+      const works = !!(r.mediodia || r.noche);
+      return `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
         <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
-        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
+        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}${works ? ' <span style="color:#4ade80;font-size:.65rem;font-weight:700">· hoy</span>' : ''}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
+        <button title="Trabaja al mediodía" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${r.mediodia ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">☀️</button>
+        <button title="Trabaja a la noche" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${r.noche ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">🌙</button>
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
       </div>`;
+    };
     panel.innerHTML = `<div style="max-width:560px;margin:0 auto">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
           <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
-          <span style="font-size:.8rem;color:#9ca3af">${activos.length} activo${activos.length === 1 ? '' : 's'}</span>
+          <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
         </div>
+        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">Marcá con ☀️/🌙 quiénes trabajan <b>hoy</b> — en Caja, al elegir cadete para un envío, se muestran solo esos. Sin marcar, se ve la lista completa.</p>
         ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
         <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
         <div id="enc-devices-card" style="margin-top:1.5rem"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
@@ -4443,6 +4495,6 @@
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone,
     _z2InputPreview, _z2InputCommit, _z2DeleteRing,
-    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal,
+    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal, _rosterToggle,
     _deviceQr, _saveSupportWa };
 })(window);
