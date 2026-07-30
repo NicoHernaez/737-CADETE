@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-roster-2026-07-30-v32">
+<meta name="build-id" content="despacho-roster-6am-2026-07-30-v33">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -555,8 +555,11 @@ async function loadCadetes() {
 var ROSTER = {};        // staff_id → { mediodia, noche } (solo HOY)
 var ROSTER_YDAY = null; // filas activas de ayer (para el botón repetir) o null
 
-function artDayOffset(days) {
-  var a = new Date(Date.now() - 3 * 3600 * 1000 + days * 86400000);
+// Fecha del roster = DÍA OPERATIVO 6 AM (v33, fix del corte a medianoche): a la
+// 01:30 de un turno noche el roster sigue siendo el de "hoy a la noche" — con el
+// corte a las 00:00 los chips volvían al equipo completo en medio del servicio.
+function rosterDay(offsetDays) {
+  var a = new Date(Date.now() - 9 * 3600 * 1000 + (offsetDays || 0) * 86400000); // ART − 6h
   return a.toISOString().slice(0, 10);
 }
 // Turno en curso — espejo de _currentShift de la app cadete (mediodía 10-16;
@@ -567,7 +570,7 @@ function currentShift() {
 }
 
 async function loadRoster() {
-  var day = artDay().dateStr;
+  var day = rosterDay(0);
   var res = await db.from('daily_roster')
     .select('staff_id, mediodia, noche')
     .eq('business_id', BIZ).eq('roster_date', day);
@@ -580,7 +583,7 @@ async function loadRoster() {
   if (!anyToday) {
     var y = await db.from('daily_roster')
       .select('staff_id, mediodia, noche')
-      .eq('business_id', BIZ).eq('roster_date', artDayOffset(-1))
+      .eq('business_id', BIZ).eq('roster_date', rosterDay(-1))
       .or('mediodia.eq.true,noche.eq.true');
     if (!y.error && y.data && y.data.length) ROSTER_YDAY = y.data;
   }
@@ -593,7 +596,7 @@ async function _rosterSet(staffId, m, n) {
   renderTeam(); // optimista: el toggle responde al toque
   try {
     var res = await db.from('daily_roster').upsert({
-      business_id: BIZ, staff_id: staffId, roster_date: artDay().dateStr, mediodia: m, noche: n
+      business_id: BIZ, staff_id: staffId, roster_date: rosterDay(0), mediodia: m, noche: n
     }, { onConflict: 'business_id,staff_id,roster_date' });
     if (res.error) throw res.error;
     var rep = $('rosterRepeat'); if (rep) rep.classList.add('hidden');
@@ -608,7 +611,7 @@ async function _rosterSet(staffId, m, n) {
 
 async function repeatYesterdayRoster() {
   if (!ROSTER_YDAY) return;
-  var day = artDay().dateStr;
+  var day = rosterDay(0);
   var rows = ROSTER_YDAY.map(function (r) {
     return { business_id: BIZ, staff_id: r.staff_id, roster_date: day, mediodia: r.mediodia, noche: r.noche };
   });
