@@ -4219,7 +4219,10 @@
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
       </div>`;
     };
-    panel.innerHTML = `<div style="max-width:560px;margin:0 auto">
+    // Layout 2 columnas (pedido Nico 30-jul): Mis cadetes a la izquierda, Dispositivos
+    // a la PAR (no abajo — dividido confundía). En pantalla angosta cae a 1 columna solo.
+    panel.innerHTML = `<div style="max-width:1160px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:1.5rem;align-items:start">
+      <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
           <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
           <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
@@ -4227,11 +4230,15 @@
         <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">Marcá con ☀️/🌙 quiénes trabajan <b>hoy</b> — en Caja, al elegir cadete para un envío, se muestran solo esos. Sin marcar, se ve la lista completa.</p>
         ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
         <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
-        <div id="enc-devices-card" style="margin-top:1.5rem"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
         ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
           <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
-      </div>`;
-    _renderDevicesSection(activos);
+      </div>
+      <div id="enc-devices-card"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
+    </div>`;
+    // Dispositivos muestra SOLO los que trabajan hoy (roster); sin marcados, todos
+    // (una columna vacía parecería rota). Se actualiza en vivo al tocar los toggles.
+    const deHoy = activos.filter(c => { const r = _rosterCache[c.id]; return r && (r.mediodia || r.noche); });
+    _renderDevicesSection(deHoy.length ? deHoy : activos, deHoy.length > 0);
   }
 
   // ─── Card "Dispositivos" (display-only) — alta de teléfono en 3 minutos ─────
@@ -4240,7 +4247,7 @@
   // de GPS con precisión, y la versión de app viva que reporta gps_debug. Solo lectura:
   // acá NO se toca nada operativo. El botón QR genera el link de alta por cadete.
   const _WEBVIEW_MIN = 90;
-  async function _renderDevicesSection(cadetes) {
+  async function _renderDevicesSection(cadetes, soloHoy) {
     const el = document.getElementById('enc-devices-card');
     if (!el) return;
     // Último device_check por cadete (tabla chica, 200 alcanza para "el último de cada uno")
@@ -4324,11 +4331,13 @@
         </div>`;
     }
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;border-top:1px solid #262633;padding-top:1rem">
-        <h3 style="font-size:.95rem;font-weight:700">📱 Dispositivos</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+        <h3 style="font-size:1.1rem;font-weight:700">📱 Dispositivos</h3>
         <button onclick="EncargadoModule._deviceQr(null,null,null)" style="font-size:.72rem;padding:5px 10px;border:none;border-radius:.5rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">QR de alta</button>
       </div>
-      <div style="font-size:.7rem;color:#6b7280;margin-bottom:.6rem">Alta de teléfono self-service: el cadete escanea el QR desde su equipo, el wizard lo chequea (equipo, permisos, GPS) y el resultado aparece acá. Solo lectura.</div>
+      <div style="font-size:.7rem;color:#6b7280;margin-bottom:.6rem">${soloHoy
+        ? 'Mostrando <b>solo los que trabajan hoy</b> (los del roster de la izquierda). El cadete escanea el QR y el wizard chequea equipo, permisos y GPS.'
+        : 'Alta de teléfono self-service: el cadete escanea el QR desde su equipo, el wizard lo chequea (equipo, permisos, GPS) y el resultado aparece acá. Solo lectura.'}</div>
       ${rows || '<div style="color:#9ca3af;font-size:.8rem">No hay cadetes activos.</div>'}
       ${supportHtml}`;
   }
