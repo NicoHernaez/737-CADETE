@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-30-push-avisos-v160">
+    <meta name="build-id" content="2026-07-30-sesion-epoch-v161">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2021,6 +2021,7 @@ async function enterHome() {
     // Avisos push (mig 129): con permiso ya dado re-sincroniza en silencio; sin permiso
     // ofrece el banner. Demorado para no competir con el wizard GPS ni el banner PWA.
     if (isCadete) setTimeout(() => { initPushAvisos().catch(() => {}); }, 6000);
+    _startEpochGuard(); // §8-ter: solo arma si la sesión tiene epoch (cadete post-v161)
     await loadZones();
     await loadCadetes();
     await loadDriverStatus();
@@ -2364,6 +2365,37 @@ function startOrdersPolling() {
 function stopOrdersPolling() {
     if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
+
+// ── §8-ter (mig 131): guard de sesión única del CADETE ─────────────────────
+// Otra sesión de esta cuenta bumpeó el epoch → esta se desloguea sola (boot +
+// foreground + cada 60s). Organizador/encargado: multi-sesión permitida (laudo).
+let _epochTimer = null;
+async function _checkSessionEpoch() {
+    const s = state.session;
+    if (!s || (s.role || '').toLowerCase() !== 'cadete' || s.epoch == null) return;
+    try {
+        const { data } = await db.from('staff').select('session_epoch').eq('id', s.id).limit(1);
+        const cur = data && data[0] && data[0].session_epoch;
+        if (typeof cur === 'number' && cur !== s.epoch) _forceLogoutOtraSesion();
+    } catch (_) { /* red caída ≠ sesión robada: no deslogueamos por un fetch fallido */ }
+}
+function _startEpochGuard() {
+    if (_epochTimer || !state.session || state.session.epoch == null) return;
+    _epochTimer = setInterval(_checkSessionEpoch, 60000);
+}
+function _forceLogoutOtraSesion() {
+    // NO se marca offline ni se toca la DB: el dispositivo online ahora es el NUEVO.
+    if (_epochTimer) { clearInterval(_epochTimer); _epochTimer = null; }
+    try { if (state.geofence) state.geofence.stop(); } catch (_) {}
+    try { stopBackgroundTracking(); } catch (_) {}
+    try { stopOrdersPolling(); } catch (_) {}
+    try { stopHandoffPolling(); } catch (_) {}
+    localStorage.removeItem(SESSION_KEY);
+    location.replace('/entrar?otra_sesion=1');
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') _checkSessionEpoch();
+});
 
 // ─── Render ─────────────────────────────────────────────────
 // ─── Timer en vivo ───────────────────────────────────────────
@@ -5637,7 +5669,7 @@ async function saveZonas() {
         // vuelve vacío y se re-loguea una vez (la RPC persiste business_id desde v125).
         state.session = saved;
         const { data, error } = await db
-            .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id, ui_tabs')
+            .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id, ui_tabs, session_epoch')
             .eq('id', saved.id).single();
         if (error || !data || data.is_active === false) {
             state.session = null;
@@ -5652,7 +5684,21 @@ async function saveZonas() {
             localStorage.removeItem(SESSION_KEY);
             location.replace('/entrar'); return;
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true };
+        // §8-ter (mig 131, laudo híbrido 30-jul): cadete = UNA sesión viva.
+        // Epoch distinto = otra sesión reclamó la cuenta DESPUÉS que esta → afuera.
+        // Sesión legacy (sin epoch guardado) ADOPTA el actual — nadie de la flota
+        // se desloguea por el deploy; el candado rige desde su próximo login ajeno.
+        if ((data.role || '').toLowerCase() === 'cadete') {
+            if (saved.epoch == null) {
+                saved.epoch = data.session_epoch;
+                try { localStorage.setItem(SESSION_KEY, JSON.stringify(saved)); } catch (_) {}
+            } else if (saved.epoch !== data.session_epoch) {
+                state.session = null;
+                localStorage.removeItem(SESSION_KEY);
+                location.replace('/entrar?otra_sesion=1'); return;
+            }
+        }
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true, epoch: saved.epoch ?? null };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
