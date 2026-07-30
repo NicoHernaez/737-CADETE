@@ -4149,35 +4149,57 @@
     await _renderCadetesTab();
   }
 
-  // ── Roster del día (30-jul, tabla daily_roster — la misma que Caja y el despacho
-  // SaaS): acá el encargado marca quiénes trabajan HOY; la SELECCIÓN filtrada vive
-  // en Caja (modal Enviar, dropdown del detalle, batch). Fecha = día operativo 6 AM.
-  let _rosterCache = {};
+  // ── Roster del día + FIJOS (30-jul, migs 130-133 — tablas compartidas con Caja y
+  // el despacho SaaS): la plantilla semanal (`roster_template`, chips 📌 L-D) dice
+  // quién trabaja "siempre o casi siempre" (Manuel todos los días, Fernando los
+  // findes); el roster diario es el OVERRIDE de excepción (flags nulleables:
+  // NULL = vale la plantilla, true/false = hoy sí/no explícito, POR FLAG).
+  // La SELECCIÓN filtrada vive en Caja (modal Enviar, dropdown, batch).
+  let _rosterCache = {}; // daily: staff_id → {mediodia, noche} (null = sin override)
+  let _rosterTpl = {};   // plantilla: staff_id → { dow: {mediodia, noche} }
   function _rosterDay() {
-    return new Date(Date.now() - 9 * 3600 * 1000).toISOString().slice(0, 10); // ART − 6h
+    return new Date(Date.now() - 9 * 3600 * 1000).toISOString().slice(0, 10); // día operativo (ART − 6h)
   }
+  function _rosterDow() { return new Date(_rosterDay() + 'T12:00:00Z').getUTCDay(); } // 0=dom
   async function _loadRoster() {
     try {
-      const { data, error } = await _db.from('daily_roster')
-        .select('staff_id, mediodia, noche')
-        .eq('business_id', _cadetesBizId)
-        .eq('roster_date', _rosterDay());
-      if (error) throw error;
+      const [daily, tpl] = await Promise.all([
+        _db.from('daily_roster').select('staff_id, mediodia, noche')
+          .eq('business_id', _cadetesBizId).eq('roster_date', _rosterDay()),
+        _db.from('roster_template').select('staff_id, dow, mediodia, noche')
+          .eq('business_id', _cadetesBizId)
+      ]);
+      if (daily.error) throw daily.error;
+      if (tpl.error) throw tpl.error;
       _rosterCache = {};
-      (data || []).forEach(r => { _rosterCache[r.staff_id] = { mediodia: r.mediodia, noche: r.noche }; });
-    } catch (e) { console.warn('[roster]', e); _rosterCache = {}; }
+      (daily.data || []).forEach(r => { _rosterCache[r.staff_id] = { mediodia: r.mediodia, noche: r.noche }; });
+      _rosterTpl = {};
+      (tpl.data || []).forEach(t => { (_rosterTpl[t.staff_id] = _rosterTpl[t.staff_id] || {})[t.dow] = { mediodia: t.mediodia, noche: t.noche }; });
+    } catch (e) { console.warn('[roster]', e); _rosterCache = {}; _rosterTpl = {}; }
+  }
+  // Efectivo POR FLAG: override del día si es true/false; NULL/sin fila → plantilla del dow.
+  function _rosterEff(staffId, shift) {
+    const d = _rosterCache[staffId];
+    const v = d ? d[shift] : null;
+    if (v === true || v === false) return v;
+    const t = _rosterTpl[staffId];
+    const day = t && t[_rosterDow()];
+    return !!(day && day[shift]);
+  }
+  function _rosterWorksToday(staffId) { return _rosterEff(staffId, 'mediodia') || _rosterEff(staffId, 'noche'); }
+  function _rosterEsFijoHoy(staffId) {
+    const t = _rosterTpl[staffId]; const day = t && t[_rosterDow()];
+    return !!(day && (day.mediodia || day.noche));
   }
   async function _rosterToggle(staffId, which, ev) {
     if (ev) ev.stopPropagation(); // la fila abre el editor del cadete; el toggle no
-    // El upsert escribe SOLO los flags tocados: panel y Caja abiertos a la vez
-    // no se pisan el flag que no tocaron.
-    const r = _rosterCache[staffId] || { mediodia: false, noche: false };
+    // Upsert de SOLO los flags tocados (no-se-pisan). El valor nuevo se calcula
+    // contra lo EFECTIVO: destildar a un fijo = override "hoy no" (la excepción).
     let patch;
-    if (which === 'dia') { const works = r.mediodia || r.noche; patch = { mediodia: !works, noche: !works }; }
-    else if (which === 'mediodia') patch = { mediodia: !r.mediodia };
-    else patch = { noche: !r.noche };
-    // Guardar PRIMERO y re-renderizar después: _renderCadetesTab recarga el roster
-    // desde la DB — si corriera antes del upsert, pisaría el toggle con el estado viejo.
+    if (which === 'dia') { const works = _rosterWorksToday(staffId); patch = { mediodia: !works, noche: !works }; }
+    else if (which === 'mediodia') patch = { mediodia: !_rosterEff(staffId, 'mediodia') };
+    else patch = { noche: !_rosterEff(staffId, 'noche') };
+    // Guardar PRIMERO y re-renderizar después (el re-render re-lee de la DB, autoridad).
     try {
       const { error } = await _db.from('daily_roster').upsert({
         business_id: _cadetesBizId, staff_id: staffId,
@@ -4188,7 +4210,24 @@
       console.error('[roster] save', e);
       alert('No se pudo guardar quién trabaja hoy. Reintentá.');
     }
-    _renderCadetesTab(); // re-lee de la DB (autoridad) — refleja también lo tocado en Caja
+    _renderCadetesTab();
+  }
+  // Chips 📌 L-D: el fijo semanal. Tocar un día lo prende/apaga (ambos turnos).
+  async function _tplToggle(staffId, dow, ev) {
+    if (ev) ev.stopPropagation();
+    const t = _rosterTpl[staffId]; const day = t && t[dow];
+    const works = !!(day && (day.mediodia || day.noche));
+    try {
+      const { error } = await _db.from('roster_template').upsert({
+        business_id: _cadetesBizId, staff_id: staffId, dow: dow,
+        mediodia: !works, noche: !works
+      }, { onConflict: 'business_id,staff_id,dow' });
+      if (error) throw error;
+    } catch (e) {
+      console.error('[roster] tpl', e);
+      alert('No se pudo guardar el fijo. Reintentá.');
+    }
+    _renderCadetesTab();
   }
 
   async function _renderCadetesTab() {
@@ -4206,16 +4245,27 @@
     await _loadRoster(); // fail-soft: sin roster, todo queda como antes
     const activos = (cadetes || []).filter(c => c.is_active !== false);
     const inactivos = (cadetes || []).filter(c => c.is_active === false);
-    const hoy = activos.filter(c => { const r = _rosterCache[c.id]; return r && (r.mediodia || r.noche); }).length;
+    const hoy = activos.filter(c => _rosterWorksToday(c.id)).length;
     const tBase = 'border-radius:.5rem;padding:2px 8px;font-size:.85rem;cursor:pointer;border:1px solid ';
+    const DOWS = [['L', 1], ['M', 2], ['X', 3], ['J', 4], ['V', 5], ['S', 6], ['D', 0]];
     const row = c => {
-      const r = _rosterCache[c.id] || {};
-      const works = !!(r.mediodia || r.noche);
+      const effM = _rosterEff(c.id, 'mediodia'), effN = _rosterEff(c.id, 'noche');
+      const works = effM || effN;
+      const fijoHoy = _rosterEsFijoHoy(c.id);
+      const tplChips = DOWS.map(([lbl, dw]) => {
+        const day = (_rosterTpl[c.id] || {})[dw];
+        const on = !!(day && (day.mediodia || day.noche));
+        return `<button title="Fijo los días ${lbl}" onclick="EncargadoModule._tplToggle('${c.id}',${dw},event)" style="font-size:.6rem;line-height:1;padding:3px 6px;border-radius:.35rem;cursor:pointer;border:1px solid ${on ? '#0ea5e9;background:#0c4a6e;color:#7dd3fc' : '#2d2d3d;background:#0f0f16;color:#6b7280'}">${lbl}</button>`;
+      }).join('');
       return `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
         <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
-        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}${works ? ' <span style="color:#4ade80;font-size:.65rem;font-weight:700">· hoy</span>' : ''}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
-        <button title="Trabaja al mediodía" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${r.mediodia ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">☀️</button>
-        <button title="Trabaja a la noche" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${r.noche ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">🌙</button>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600">${_esc(c.name)}${works ? ` <span style="color:#4ade80;font-size:.65rem;font-weight:700">· hoy${fijoHoy ? ' 📌' : ''}</span>` : ''}</div>
+          <div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div>
+          <div style="display:flex;align-items:center;gap:.22rem;margin-top:4px"><span style="font-size:.58rem;color:#6b7280;margin-right:2px">📌 fijo</span>${tplChips}</div>
+        </div>
+        <button title="Trabaja HOY al mediodía${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">☀️</button>
+        <button title="Trabaja HOY a la noche${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">🌙</button>
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
       </div>`;
     };
@@ -4227,7 +4277,7 @@
           <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
           <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
         </div>
-        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">Marcá con ☀️/🌙 quiénes trabajan <b>hoy</b> — en Caja, al elegir cadete para un envío, se muestran solo esos. Sin marcar, se ve la lista completa.</p>
+        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">📌 <b>Fijo</b> = los días que trabaja siempre (Manuel todos, Fernando los findes). ☀️/🌙 = <b>hoy</b>: pisa al fijo solo por hoy (la excepción). En Caja, al elegir cadete se muestran solo los de hoy; sin nadie marcado, la lista completa.</p>
         ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
         <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
         ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
@@ -4235,9 +4285,9 @@
       </div>
       <div id="enc-devices-card"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
     </div>`;
-    // Dispositivos muestra SOLO los que trabajan hoy (roster); sin marcados, todos
-    // (una columna vacía parecería rota). Se actualiza en vivo al tocar los toggles.
-    const deHoy = activos.filter(c => { const r = _rosterCache[c.id]; return r && (r.mediodia || r.noche); });
+    // Dispositivos muestra SOLO los que trabajan hoy (roster efectivo: fijo + override);
+    // sin nadie efectivo, todos (una columna vacía parecería rota). Vivo con los toggles.
+    const deHoy = activos.filter(c => _rosterWorksToday(c.id));
     _renderDevicesSection(deHoy.length ? deHoy : activos, deHoy.length > 0);
   }
 
@@ -4504,6 +4554,6 @@
 
   global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone,
     _z2InputPreview, _z2InputCommit, _z2DeleteRing,
-    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal, _rosterToggle,
+    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal, _rosterToggle, _tplToggle,
     _deviceQr, _saveSupportWa };
 })(window);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-roster-nopisa-2026-07-30-v34">
+<meta name="build-id" content="despacho-fijos-2026-07-30-v35">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -84,6 +84,9 @@ try {
   /* Roster del día (mig 130, §7-ter): toggles ☀️/🌙 por persona en Equipo. */
   .rT { padding: 2px 8px; border-radius: 8px; border: 1px solid #2b2b36; background: #0f0f16; opacity: .35; font-size: 13px; cursor: pointer; }
   .rT.onT { opacity: 1; border-color: #059669; background: #064e3b; }
+  /* Fijos semanales (mig 133): chips L-D por persona. */
+  .rTd { padding: 2px 6px; border-radius: 6px; border: 1px solid #2b2b36; background: #0f0f16; color: #6b7280; font-size: 10px; line-height: 1; cursor: pointer; }
+  .rTd.onTd { border-color: #0ea5e9; background: #0c4a6e; color: #7dd3fc; }
   /* Asignar por CHIPS (mini-obra 23-jul, patrón de los botones de minutos): un toque = asignado. */
   .chip { padding:7px 12px; border-radius:999px; border:1px solid #2b2b36; background:#0f0f16; color:#9ca3af; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .chip.on { border-color:rgba(22,163,74,.55); color:#d1d5db; }
@@ -188,7 +191,7 @@ try {
         <!-- Roster del día (mig 130, §7-ter — dale Nico 30-jul): tocar el nombre = trabaja
              todo el día; ☀️/🌙 afinan por turno. Los chips de asignar muestran SOLO los
              marcados del turno en curso; sin marcados caen al equipo completo. -->
-        <p class="text-[11px] text-gray-500">Marcá quiénes trabajan <b>hoy</b>: tocá el nombre (día entero) o ☀️/🌙 por turno. Los chips de asignar muestran solo esos — sin marcar, se ve todo el equipo.</p>
+        <p class="text-[11px] text-gray-500">📌 <b>Fijo</b> = los días que trabaja siempre (chips L a D). ☀️/🌙 = <b>hoy</b>: pisa al fijo solo por hoy (la excepción). Los chips de asignar muestran solo los de hoy — sin nadie marcado, todo el equipo.</p>
         <button id="rosterRepeat" class="hidden text-[11px] text-sky-300 border border-[#2b2b36] rounded-lg px-3 py-1.5" onclick="repeatYesterdayRoster()">⟳ Repetir los de ayer</button>
         <div id="teamList" class="space-y-1 text-sm"></div>
       </section>
@@ -552,8 +555,20 @@ async function loadCadetes() {
 // trabajan 1 o 2": marcás quiénes trabajan hoy y los chips muestran SOLO esos.
 // Híbrido día/turno: tocar el nombre = día entero (ambos flags); ☀️/🌙 afinan.
 // Arranca vacío cada día operativo; "repetir los de ayer" en un toque.
-var ROSTER = {};        // staff_id → { mediodia, noche } (solo HOY)
+var ROSTER = {};        // daily: staff_id → { mediodia, noche } (null = sin override, vale el fijo)
+var ROSTER_TPL = {};    // fijos (mig 133): staff_id → { dow: {mediodia, noche} }
 var ROSTER_YDAY = null; // filas activas de ayer (para el botón repetir) o null
+function rosterDow() { return new Date(rosterDay(0) + 'T12:00:00Z').getUTCDay(); } // 0=dom
+// Efectivo POR FLAG (mig 133): override del día si es true/false; NULL/sin fila → fijo del dow.
+function rosterEff(staffId, shift) {
+  var d = ROSTER[staffId];
+  var v = d ? d[shift] : null;
+  if (v === true || v === false) return v;
+  var t = ROSTER_TPL[staffId];
+  var day = t && t[rosterDow()];
+  return !!(day && day[shift]);
+}
+function rosterWorksToday(staffId) { return rosterEff(staffId, 'mediodia') || rosterEff(staffId, 'noche'); }
 
 // Fecha del roster = DÍA OPERATIVO 6 AM (v33, fix del corte a medianoche): a la
 // 01:30 de un turno noche el roster sigue siendo el de "hoy a la noche" — con el
@@ -577,8 +592,13 @@ async function loadRoster() {
   if (res.error) throw res.error;
   ROSTER = {};
   (res.data || []).forEach(function (r) { ROSTER[r.staff_id] = { mediodia: r.mediodia, noche: r.noche }; });
-  // "Repetir los de ayer": solo si HOY no hay nadie marcado y ayer sí hubo.
-  var anyToday = Object.keys(ROSTER).some(function (k) { return ROSTER[k].mediodia || ROSTER[k].noche; });
+  try {
+    var tp = await db.from('roster_template').select('staff_id, dow, mediodia, noche').eq('business_id', BIZ);
+    ROSTER_TPL = {};
+    (tp.data || []).forEach(function (t) { (ROSTER_TPL[t.staff_id] = ROSTER_TPL[t.staff_id] || {})[t.dow] = { mediodia: t.mediodia, noche: t.noche }; });
+  } catch (e) { console.warn('[roster] tpl', e); ROSTER_TPL = {}; }
+  // "Repetir los de ayer": solo si HOY no hay nadie EFECTIVO (ni override ni fijo) y ayer sí hubo.
+  var anyToday = CADETES.some(function (c) { return rosterWorksToday(c.id); });
   ROSTER_YDAY = null;
   if (!anyToday) {
     var y = await db.from('daily_roster')
@@ -636,10 +656,7 @@ async function repeatYesterdayRoster() {
 // (aunque no esté en el roster) para poder verlo/desasignarlo.
 function cadetesParaAsignar(assignedId) {
   var shift = currentShift();
-  var marcados = CADETES.filter(function (c) {
-    var r = ROSTER[c.id];
-    return r && (shift === 'mediodia' ? r.mediodia : r.noche);
-  });
+  var marcados = CADETES.filter(function (c) { return rosterEff(c.id, shift); });
   if (!marcados.length) return CADETES;
   if (assignedId && !marcados.some(function (c) { return c.id === assignedId; })) {
     marcados = marcados.concat(CADETES.filter(function (c) { return c.id === assignedId; }));
@@ -652,7 +669,7 @@ function cadetesParaAsignar(assignedId) {
 // hoy" (día entero), ☀️/🌙 afinan por turno. El placeholder del roster murió.
 function renderTeam() {
   var list = $('teamList'); if (!list) return;
-  var hoy = CADETES.filter(function (c) { var r = ROSTER[c.id]; return r && (r.mediodia || r.noche); }).length;
+  var hoy = CADETES.filter(function (c) { return rosterWorksToday(c.id); }).length;
   $('teamCount').textContent = hoy
     ? (hoy + ' hoy · ' + CADETES.length + ' en el equipo')
     : (CADETES.length + (CADETES.length === 1 ? ' cadete' : ' cadetes'));
@@ -663,21 +680,50 @@ function renderTeam() {
     if (ao !== bo) return ao - bo;
     return String(a.name || '').localeCompare(String(b.name || ''));
   });
+  var DOWS = [['L', 1], ['M', 2], ['X', 3], ['J', 4], ['V', 5], ['S', 6], ['D', 0]];
   list.innerHTML = sorted.map(function (c) {
     var on = c.driver_status === 'online';
-    var r = ROSTER[c.id] || {};
-    var works = !!(r.mediodia || r.noche);
+    var effM = rosterEff(c.id, 'mediodia'), effN = rosterEff(c.id, 'noche');
+    var works = effM || effN;
+    var tDay = ROSTER_TPL[c.id] && ROSTER_TPL[c.id][rosterDow()];
+    var fijoHoy = !!(tDay && (tDay.mediodia || tDay.noche));
     var name = String(c.name || '').replace(/</g, '&lt;');
-    return '<div class="flex items-center gap-1.5 border-b border-neutral-800 pb-1' + (on ? '' : ' opacity-60') + '">'
+    var tplChips = DOWS.map(function (dw) {
+      var day = (ROSTER_TPL[c.id] || {})[dw[1]];
+      var onD = !!(day && (day.mediodia || day.noche));
+      return '<button class="rTd' + (onD ? ' onTd' : '') + '" data-tpl-dow="' + dw[1] + '" data-tpl-id="' + c.id + '" title="Fijo los días ' + dw[0] + '">' + dw[0] + '</button>';
+    }).join('');
+    return '<div class="border-b border-neutral-800 pb-1' + (on ? '' : ' opacity-60') + '">'
+      + '<div class="flex items-center gap-1.5">'
       + '<button class="flex-1 min-w-0 text-left truncate" data-rname="' + c.id + '">'
       + (on ? '🟢' : '⚪') + ' ' + name
-      + (works ? ' <span class="text-emerald-400 text-[11px] font-bold">· hoy</span>' : '')
+      + (works ? ' <span class="text-emerald-400 text-[11px] font-bold">· hoy' + (fijoHoy ? ' 📌' : '') + '</span>' : '')
       + '</button>'
-      + '<button class="rT' + (r.mediodia ? ' onT' : '') + '" data-rshift="mediodia" data-rid="' + c.id + '" title="Trabaja al mediodía">☀️</button>'
-      + '<button class="rT' + (r.noche ? ' onT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="Trabaja a la noche">🌙</button>'
-      + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>';
+      + '<button class="rT' + (effM ? ' onT' : '') + '" data-rshift="mediodia" data-rid="' + c.id + '" title="Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '') + '">☀️</button>'
+      + '<button class="rT' + (effN ? ' onT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '') + '">🌙</button>'
+      + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>'
+      + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips + '</div>'
+      + '</div>';
   }).join('');
   wireRoster(list);
+}
+
+// Fijo semanal (mig 133): tocar un día lo prende/apaga (ambos turnos). Guardar
+// primero, re-render después (la DB es la autoridad).
+async function _tplSet(staffId, dow) {
+  var t = ROSTER_TPL[staffId]; var day = t && t[dow];
+  var works = !!(day && (day.mediodia || day.noche));
+  try {
+    var res = await db.from('roster_template').upsert({
+      business_id: BIZ, staff_id: staffId, dow: dow, mediodia: !works, noche: !works
+    }, { onConflict: 'business_id,staff_id,dow' });
+    if (res.error) throw res.error;
+  } catch (e) {
+    console.error('[roster] tpl', e);
+    toast('No se pudo guardar el fijo. Reintentá.', 'err');
+  }
+  try { await loadRoster(); } catch (e) {}
+  renderTeam(); loadOrders();
 }
 
 function wireRoster(root) {
@@ -686,8 +732,7 @@ function wireRoster(root) {
     (function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-rname');
-        var r = ROSTER[id] || {};
-        var works = r.mediodia || r.noche;
+        var works = rosterWorksToday(id); // EFECTIVO: fijo + override
         // nombre = interruptor de día entero: nada→todo · algo→nada (escribe ambos a propósito)
         _rosterSet(id, { mediodia: !works, noche: !works });
       };
@@ -700,10 +745,19 @@ function wireRoster(root) {
         ev.stopPropagation();
         var id = b.getAttribute('data-rid');
         var sh = b.getAttribute('data-rshift');
-        var r = ROSTER[id] || { mediodia: false, noche: false };
-        _rosterSet(id, sh === 'mediodia' ? { mediodia: !r.mediodia } : { noche: !r.noche });
+        // Valor nuevo contra lo EFECTIVO: destildar a un fijo = override "hoy no"
+        _rosterSet(id, sh === 'mediodia' ? { mediodia: !rosterEff(id, 'mediodia') } : { noche: !rosterEff(id, 'noche') });
       };
     })(shifts[j]);
+  }
+  var tpls = root.querySelectorAll('[data-tpl-dow]');
+  for (var k = 0; k < tpls.length; k++) {
+    (function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        _tplSet(b.getAttribute('data-tpl-id'), parseInt(b.getAttribute('data-tpl-dow'), 10));
+      };
+    })(tpls[k]);
   }
 }
 
