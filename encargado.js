@@ -4278,6 +4278,9 @@
     const hoy = activos.filter(c => _rosterWorksToday(c.id)).length;
     const tBase = 'border-radius:.5rem;padding:2px 8px;font-size:.85rem;cursor:pointer;border:1px solid ';
     const DOWS = [['L', 1], ['M', 2], ['X', 3], ['J', 4], ['V', 5], ['S', 6], ['D', 0]];
+    // UNA sola lista (pedido Nico 30-jul): el estado del equipo y el QR viven EN la
+    // fila de cada cadete — murió la sección Dispositivos con los nombres repetidos.
+    const dev = await _loadDeviceData();
     const row = c => {
       const effM = _rosterEff(c.id, 'mediodia'), effN = _rosterEff(c.id, 'noche');
       const works = effM || effN;
@@ -4291,7 +4294,7 @@
         <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
         <div style="flex:1;min-width:0">
           <div style="font-weight:600">${_esc(c.name)}${works ? ` <span style="color:#4ade80;font-size:.65rem;font-weight:700">· hoy${fijoHoy ? ' 📌' : ''}</span>` : ''}</div>
-          <div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div>
+          <div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')} ${_devChipHtml(c.id, dev)}</div>
           <div style="display:flex;align-items:center;gap:.22rem;margin-top:4px"><span style="font-size:.58rem;color:#6b7280;margin-right:2px">📌 fijo</span>${tplChips}</div>
         </div>
         <span style="font-size:.58rem;color:#6b7280">hoy</span>
@@ -4299,44 +4302,36 @@
         <button title="${_esExcepcionHoy(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'noche') ? ';border-color:#dc2626;opacity:1' : ''}">🌙</button>
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
         <button title="Editar / desactivar cadete" onclick="EncargadoModule._cadeteEdit('${c.id}');event.stopPropagation()" style="border:1px solid #2d2d3d;background:#0f0f16;border-radius:.5rem;padding:2px 7px;font-size:.8rem;cursor:pointer">✏️</button>
+        <button title="QR de alta de teléfono para ${_esc(c.name)}" onclick="EncargadoModule._deviceQr('${c.id}','${_esc(c.name)}','${_esc(c.phone || '')}');event.stopPropagation()" style="border:none;background:#1f2937;color:#e5e7eb;border-radius:.5rem;padding:3px 9px;font-size:.72rem;cursor:pointer">QR</button>
       </div>`;
     };
-    // Layout 2 columnas (pedidos Nico 30-jul): 📱 Dispositivos como columna ANGOSTA a
-    // la IZQUIERDA, Mis cadetes ancha a la derecha. En pantalla angosta cae a 1
-    // columna con Mis cadetes primero (el orden se invierte por media query).
-    panel.innerHTML = `<style>
-      #enc-cad-grid{display:grid;grid-template-columns:minmax(280px,340px) 1fr;gap:1.5rem;align-items:start;max-width:1160px;margin:0 auto}
-      @media(max-width:900px){#enc-cad-grid{grid-template-columns:1fr}#enc-devices-card{order:2}}
-    </style>
-    <div id="enc-cad-grid">
-      <div id="enc-devices-card"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+    // UNA lista, una columna (pedido Nico 30-jul): todo lo del cadete vive en SU fila
+    // (fijo, hoy, PIN, ✏️, estado de equipo y QR). "QR de alta" general en el header;
+    // WhatsApp de soporte abajo. La sección Dispositivos aparte MURIÓ.
+    const supportHtml = await _supportWaHtml();
+    panel.innerHTML = `<div style="max-width:720px;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.4rem">
           <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
-          <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
+          <div style="display:flex;align-items:center;gap:.6rem">
+            <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
+            <button onclick="EncargadoModule._deviceQr(null,null,null)" style="font-size:.72rem;padding:5px 10px;border:none;border-radius:.5rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">QR de alta</button>
+          </div>
         </div>
-        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">📌 <b>Fijo</b> = los días que trabaja siempre (Manuel todos, Fernando los findes). ☀️/🌙 = <b>hoy</b>: pisa al fijo solo por hoy (la excepción). En Caja, al elegir cadete se muestran solo los de hoy; sin nadie marcado, la lista completa.</p>
+        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">📌 <b>Fijo</b> = los días que trabaja siempre. ☀️/🌙 = <b>hoy</b> (pisa al fijo solo por hoy; borde rojo = excepción activa). El chip del equipo muestra el último chequeo del wizard — <b>QR</b> le genera el link de alta a ese cadete.</p>
         ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
         <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
+        ${supportHtml}
         ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
           <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
-      </div>
-    </div>`;
-    // Dispositivos muestra SOLO los que trabajan hoy (roster efectivo: fijo + override);
-    // sin nadie efectivo, todos (una columna vacía parecería rota). Vivo con los toggles.
-    const deHoy = activos.filter(c => _rosterWorksToday(c.id));
-    _renderDevicesSection(deHoy.length ? deHoy : activos, deHoy.length > 0);
+      </div>`;
   }
 
-  // ─── Card "Dispositivos" (display-only) — alta de teléfono en 3 minutos ─────
-  // Muestra por cadete el último chequeo del wizard self-service (onboard.html?equipo=1):
-  // equipo, Android/WebView (flag ámbar si WebView < 90 = clase J7), resultado de la prueba
-  // de GPS con precisión, y la versión de app viva que reporta gps_debug. Solo lectura:
-  // acá NO se toca nada operativo. El botón QR genera el link de alta por cadete.
+  // ─── Estado de equipo por cadete (ex sección "Dispositivos", fusionada 30-jul) ──
+  // El último chequeo del wizard (onboard.html?equipo=1) + la versión de app viva
+  // (gps_debug) se muestran como UN chip en la fila del cadete; el detalle completo
+  // (equipo, Android/WebView, fecha) va en el tooltip. Solo lectura.
   const _WEBVIEW_MIN = 90;
-  async function _renderDevicesSection(cadetes, soloHoy) {
-    const el = document.getElementById('enc-devices-card');
-    if (!el) return;
+  async function _loadDeviceData() {
     // Último device_check por cadete (tabla chica, 200 alcanza para "el último de cada uno")
     const checkMap = {};
     try {
@@ -4358,75 +4353,51 @@
         }
       });
     } catch (_) {}
+    return { checkMap, buildMap };
+  }
+  function _devChipHtml(staffId, dev) {
+    const ck = dev.checkMap[staffId];
+    const bl = dev.buildMap[staffId];
     const fmt = iso => {
       const d = new Date(iso);
       return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' +
              d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
     };
-    const chip = (txt, kind) => {
-      const c = kind === 'ok' ? 'background:#22c55e22;color:#4ade80' :
+    const chip = (txt, kind, title) => {
+      const s = kind === 'ok' ? 'background:#22c55e22;color:#4ade80' :
                 kind === 'warn' ? 'background:#f59e0b22;color:#fbbf24' :
                 kind === 'bad' ? 'background:#ef444422;color:#f87171' : 'background:#33415522;color:#94a3b8';
-      return `<span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;white-space:nowrap;${c}">${txt}</span>`;
+      return `<span title="${_esc(title || '')}" style="font-size:.62rem;padding:2px 7px;border-radius:9999px;white-space:nowrap;cursor:help;${s}">${txt}</span>`;
     };
-    const rows = (cadetes || []).map(c => {
-      const ck = checkMap[c.id];
-      const bl = buildMap[c.id];
-      let gpsChip, devLine;
-      if (!ck) {
-        gpsChip = chip('sin chequeo', 'na');
-        devLine = '<span style="color:#6b7280">Nunca corrió el wizard — mandale el QR</span>';
-      } else {
-        gpsChip = ck.result === 'ok' ? chip(`✅ GPS ${Math.round(ck.gps_accuracy_m)}m`, 'ok')
-          : ck.result === 'aprox' ? chip(`⚠️ ~${Math.round(ck.gps_accuracy_m)}m aprox`, 'warn')
-          : ck.result === 'fail' ? chip('❌ sin GPS', 'bad') : chip('GPS sin probar', 'na');
-        const wvOld = ck.webview_old || (ck.webview_major != null && ck.webview_major < _WEBVIEW_MIN);
-        const so = ck.platform === 'ios' ? _esc(ck.os_version || 'iOS') + ' (web, GPS solo en 1er plano)'
-          : `${_esc(ck.os_version || '')}${ck.webview_major ? ' · WV ' + ck.webview_major : ''}`;
-        devLine = `${_esc(ck.model || (ck.platform === 'ios' ? 'iPhone' : 'equipo ?'))} · ${so}` +
-          (wvOld ? ` ${chip('⚠️ WebView viejo', 'warn')}` : '') +
-          (ck.is_native ? ` ${chip('APK', 'ok')}` : '') +
-          ` <span style="color:#6b7280">· ${fmt(ck.created_at)}</span>`;
-      }
-      const buildChip = bl ? chip(`app ${_esc(bl.build)}`, 'na') : '';
-      return `<div style="display:flex;align-items:center;gap:.6rem;padding:.55rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.45rem">
-          <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap"><span style="font-weight:600;font-size:.85rem">${_esc(c.name)}</span>${gpsChip}${buildChip}</div>
-            <div style="font-size:.7rem;color:#9ca3af;margin-top:2px">${devLine}</div>
-          </div>
-          <button onclick="EncargadoModule._deviceQr('${c.id}','${_esc(c.name)}','${_esc(c.phone || '')}')" title="QR de alta para ${_esc(c.name)}"
-            style="flex:0 0 auto;font-size:.72rem;padding:5px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#e5e7eb;cursor:pointer">QR</button>
-        </div>`;
-    }).join('');
-    // WhatsApp de soporte del negocio (adenda 4-jul): lo ve el cadete en el wizard
-    // (botones "🆘 Escribir a soporte" + aviso final). Editable acá vía RPC
-    // set_cadete_support_whatsapp (security definer — RLS solo deja UPDATE a authenticated).
-    let supportHtml = '';
-    if (_cadetesBizId) {
-      let supportVal = '';
-      try {
-        const { data } = await _db.from('business_config').select('cadete_support_whatsapp').eq('id', _cadetesBizId).maybeSingle();
-        supportVal = (data && data.cadete_support_whatsapp) || '';
-      } catch (_) {}
-      supportHtml = `<div style="margin-top:.85rem;padding:.6rem .75rem;border:1px dashed #262633;border-radius:.6rem">
-          <label style="font-size:.68rem;color:#9ca3af;display:block;margin-bottom:.3rem">WhatsApp de soporte — lo ve el cadete en el wizard si algo falla (vacío = "avisale al encargado")</label>
-          <div style="display:flex;gap:.4rem">
-            <input id="enc-support-wa" value="${_esc(supportVal)}" placeholder="+549..." inputmode="tel"
-              style="flex:1;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.45rem .6rem;color:#e5e7eb;font-size:.82rem">
-            <button onclick="EncargadoModule._saveSupportWa()" style="flex:0 0 auto;font-size:.75rem;padding:.45rem .8rem;border:none;border-radius:.5rem;background:#1f2937;color:#e5e7eb;cursor:pointer">Guardar</button>
-          </div>
-        </div>`;
-    }
-    el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
-        <h3 style="font-size:1.1rem;font-weight:700">📱 Dispositivos</h3>
-        <button onclick="EncargadoModule._deviceQr(null,null,null)" style="font-size:.72rem;padding:5px 10px;border:none;border-radius:.5rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">QR de alta</button>
-      </div>
-      <div style="font-size:.7rem;color:#6b7280;margin-bottom:.6rem">${soloHoy
-        ? 'Mostrando <b>solo los que trabajan hoy</b> (los del roster de la izquierda). El cadete escanea el QR y el wizard chequea equipo, permisos y GPS.'
-        : 'Alta de teléfono self-service: el cadete escanea el QR desde su equipo, el wizard lo chequea (equipo, permisos, GPS) y el resultado aparece acá. Solo lectura.'}</div>
-      ${rows || '<div style="color:#9ca3af;font-size:.8rem">No hay cadetes activos.</div>'}
-      ${supportHtml}`;
+    const appTag = bl ? ` · app ${bl.build}` : '';
+    if (!ck) return chip('📵 sin chequeo', 'na', 'Nunca corrió el wizard — mandale el QR de la derecha' + appTag);
+    const wvOld = ck.webview_old || (ck.webview_major != null && ck.webview_major < _WEBVIEW_MIN);
+    const so = ck.platform === 'ios' ? (ck.os_version || 'iOS') + ' (web, GPS solo en 1er plano)'
+      : `${ck.os_version || ''}${ck.webview_major ? ' · WV ' + ck.webview_major : ''}`;
+    const detail = `${ck.model || (ck.platform === 'ios' ? 'iPhone' : 'equipo ?')} · ${so}` +
+      (wvOld ? ' · ⚠️ WebView viejo' : '') + (ck.is_native ? ' · APK' : '') + appTag + ` · ${fmt(ck.created_at)}`;
+    if (ck.result === 'ok') return chip(`✅ GPS ${Math.round(ck.gps_accuracy_m)}m`, 'ok', detail);
+    if (ck.result === 'aprox') return chip(`⚠️ ~${Math.round(ck.gps_accuracy_m)}m`, 'warn', detail);
+    if (ck.result === 'fail') return chip('❌ sin GPS', 'bad', detail);
+    return chip('GPS sin probar', 'na', detail);
+  }
+  // WhatsApp de soporte del negocio (adenda 4-jul): lo ve el cadete en el wizard.
+  // Editable vía RPC set_cadete_support_whatsapp (security definer).
+  async function _supportWaHtml() {
+    if (!_cadetesBizId) return '';
+    let supportVal = '';
+    try {
+      const { data } = await _db.from('business_config').select('cadete_support_whatsapp').eq('id', _cadetesBizId).maybeSingle();
+      supportVal = (data && data.cadete_support_whatsapp) || '';
+    } catch (_) {}
+    return `<div style="margin-top:.85rem;padding:.6rem .75rem;border:1px dashed #262633;border-radius:.6rem">
+        <label style="font-size:.68rem;color:#9ca3af;display:block;margin-bottom:.3rem">WhatsApp de soporte — lo ve el cadete en el wizard si algo falla (vacío = "avisale al encargado")</label>
+        <div style="display:flex;gap:.4rem">
+          <input id="enc-support-wa" value="${_esc(supportVal)}" placeholder="+549..." inputmode="tel"
+            style="flex:1;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.45rem .6rem;color:#e5e7eb;font-size:.82rem">
+          <button onclick="EncargadoModule._saveSupportWa()" style="flex:0 0 auto;font-size:.75rem;padding:.45rem .8rem;border:none;border-radius:.5rem;background:#1f2937;color:#e5e7eb;cursor:pointer">Guardar</button>
+        </div>
+      </div>`;
   }
 
   async function _saveSupportWa() {
