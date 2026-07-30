@@ -268,6 +268,11 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   **v11**. Fila de prueba del roster borrada (roster_rows=0 — arranca virgen esta noche).
 - ⏳ Ojo de Nico: marcar el roster de esta noche desde el panel y abrir el modal 🛵
   ENVIAR en Caja — debería listar solo los marcados.
+- **+ v164 (pedido Nico con capturas):** tab Cadetes en DOS COLUMNAS — 📱 Dispositivos a
+  la PAR de Mis cadetes (estaba abajo, "dividido confunde"; grid auto-fit, 1 columna en
+  angosto) y Dispositivos lista **SOLO los del roster de hoy** (hint "Mostrando solo los
+  que trabajan hoy"; sin marcados → todos, para que la columna no parezca rota). Se
+  actualiza en vivo al tocar los toggles.
 
 ### Jornada 30 jul 2026 (cierre 3) — 🔐 SESIONES §8-ter CONSTRUIDA (mig 131, v161) + 📋 roster en CAJA (mig 132) + fix roster 6 AM (despacho v33)
 
