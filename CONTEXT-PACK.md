@@ -269,6 +269,13 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   sw v12. Datos de prueba borrados; la marca REAL de Nico (Manuel hoy, ambos turnos)
   quedó intacta. ⏳ Ojo de Nico: poner los fijos reales (Manuel L-D, Fernando S-D) desde
   el panel y verificar el modal 🛵 ENVIAR esta noche.
+- **+ v166/despacho-v36 (reporte Nico con capturas, causa diagnosticada en DB):** Manuel
+  fijo L-D pero la lista seguía completa — un override viejo de sus pruebas
+  (`noche:false` = "hoy a la noche no") le ganaba al fijo EN SILENCIO. **REGLA nueva:
+  tocar un chip del fijo del día de HOY resetea el override de hoy a NULL ("tocaste el
+  fijo → hoy manda el fijo")** — en panel y despacho; el override de Manuel se limpió a
+  mano por SQL. Además layout: 📱 Dispositivos pasa a columna ANGOSTA a la IZQUIERDA
+  (grid 280-340px + 1fr; media query <900px = 1 columna con Mis cadetes primero).
 
 ### Jornada 30 jul 2026 (cierre 4) — 📋 roster TAMBIÉN en el panel (Cadetes → Mis cadetes, v163) + "no se pisan" (despacho v34, Caja v22)
 
