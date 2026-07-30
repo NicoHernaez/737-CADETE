@@ -862,7 +862,7 @@
         const surcharge = zone ? zone.surcharge : 0;
         const total = Number(o.total) || 0;
         runningTotal += total;
-        runningPay += 4000 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
+        runningPay += (Z2_DEFAULTS.base || 4000) + surcharge; // base del tenant (DB) + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
 
         const icon = L.divIcon({
           className: '',
@@ -2316,13 +2316,26 @@
   // Guarda sobre delivery_zones existente (update/insert; sobrantes se DESACTIVAN, no se
   // borran). El precio por anillo = base + surcharge; la fórmula se recuerda en localStorage.
   const Z2_LS_KEY = 'cadete_z2_formula_v1';
-  const Z2_DEFAULTS = { base: 3500, reach: 1000, step: 500, inc: 500, count: 5 };
+  // base 4000 = fallback; la fuente real es business_config.delivery_base_fee
+  // (window.getTenantBaseFee del index, fix 30-jul $3500/$4000). Se resuelve
+  // async y pisa el default apenas llega — los usos leen Z2_DEFAULTS.base tarde.
+  const Z2_DEFAULTS = { base: 4000, reach: 1000, step: 500, inc: 500, count: 5 };
+  try { window.getTenantBaseFee && window.getTenantBaseFee().then(v => { if (v > 0) Z2_DEFAULTS.base = v; }); } catch (_) {}
   let _z2 = null;          // { base, reach, step, inc, count, mode:'formula'|'manual', rings:[{name,radius,price,color,id?}], dirty }
   let _z2Layers = [];      // circles + price labels propios (se limpian en cada redraw / switch)
   let _z2ByIdx = {};       // ringIdx → {circle,label,handle} para el preview en vivo de los inputs
 
   function _z2LoadFormulaLS() {
-    try { const s = JSON.parse(localStorage.getItem(Z2_LS_KEY)); if (s && s.base > 0) return s; } catch (_) {}
+    try {
+      const s = JSON.parse(localStorage.getItem(Z2_LS_KEY));
+      // Migración 30-jul: 3500 era el DEFAULT viejo horneado en localStorage antes
+      // de la suba a $4000 — se descarta para que caiga al default actual (DB).
+      // Un 3500 elegido a propósito en el editor post-30-jul se re-guarda y persiste
+      // (esta poda solo corre sobre lo ya guardado con el default viejo una vez,
+      // porque al guardar de nuevo el valor vuelve a escribirse explícito).
+      if (s && s.base === 3500) delete s.base;
+      if (s && (s.base == null || s.base > 0)) return s;
+    } catch (_) {}
     return null;
   }
 

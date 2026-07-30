@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-panel-capability-2026-07-28-v5">
+<meta name="build-id" content="entrar-tripfee-null-2026-07-30-v6">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -293,7 +293,10 @@ async function doPin() {
 async function route(row, biz) {
   var session = {
     id: row.id, name: row.name, phone: row.phone, role: row.role,
-    trip_fee: parseFloat(row.trip_fee != null ? row.trip_fee : 0),
+    // null (no 0) cuando la DB no tiene tarifa: así los fallbacks de la app
+    // (?? BASE_PAY_PER_DELIVERY) aplican. Un 0 acá se propagaba como tarifa real
+    // y el cadete veía $0 en su rendición (fix 30-jul, consistencia base $4000).
+    trip_fee: row.trip_fee != null ? parseFloat(row.trip_fee) : null,
     business_id: row.business_id || null
   };
   var sector = sectorOf({ row: row, biz: biz });

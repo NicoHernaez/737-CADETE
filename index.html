@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-28-perfil-frecuentes-v158">
+    <meta name="build-id" content="2026-07-30-base-fee-tenant-v159">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -1542,6 +1542,31 @@ const HANDOFF_KEY = 'cadeteok_handoff_v1';
 // Fallback si el cadete no tiene staff.trip_fee cargado en DB.
 // El valor real por cadete viene de state.session.trip_fee (cargado en login).
 const BASE_PAY_PER_DELIVERY = 4000;
+
+// ── TARIFA BASE DEL TENANT — ÚNICA FUENTE (30-jul-2026, fix $3500/$4000) ──
+// La base del viaje vive en business_config.delivery_base_fee (por tenant).
+// Historial de la clase de bug: 2-may Cami $3000 vs $3500 (encargado.js atrás),
+// 30-jul heatmap/Editor Zonas en $3500 con staff ya en $4000. Cada suba de
+// tarifa tocaba N archivos y siempre quedaba uno viejo. Desde hoy: los lectores
+// de "precio base" llaman getTenantBaseFee() (DB, cacheada); la constante de
+// arriba es SOLO fallback y se loguea fuerte cuando se usa.
+let _tenantBaseFeeCache = null;
+async function getTenantBaseFee() {
+    if (_tenantBaseFeeCache != null) return _tenantBaseFeeCache;
+    try {
+        const bid = (state.session && state.session.business_id) || null;
+        if (bid && db) {
+            const { data } = await db.from('business_config')
+                .select('delivery_base_fee').eq('id', bid).limit(1);
+            const v = parseFloat(data && data[0] && data[0].delivery_base_fee);
+            if (v > 0) { _tenantBaseFeeCache = v; return v; }
+        }
+    } catch (_) { /* cae al fallback ruidoso */ }
+    console.warn('[base-fee] business_config.delivery_base_fee sin valor para este tenant — usando fallback', BASE_PAY_PER_DELIVERY);
+    _tenantBaseFeeCache = BASE_PAY_PER_DELIVERY;
+    return _tenantBaseFeeCache;
+}
+window.getTenantBaseFee = getTenantBaseFee; // encargado.js la reusa
 
 const PROBLEM_TYPES = [
     { id: 'no_estaba',             label: '😕 No había nadie',           needsNote: false },
@@ -4122,10 +4147,11 @@ function initHeatmap() {
         });
     });
 
-    // Render zone pricing
+    // Render zone pricing — la base sale de la DB (getTenantBaseFee), NUNCA hardcode:
+    // este 3500 hardcodeado quedó viejo cuando staff pasó a $4000 (fix 30-jul).
     const pricesEl = document.getElementById('heatmap-zone-prices');
     if (pricesEl && state.zones.length) {
-        const deliveryBase = 3500; // precio base envío al cliente (ajustable)
+        getTenantBaseFee().then(deliveryBase => {
         pricesEl.innerHTML = state.zones.map(z => {
             const totalPrice = deliveryBase + z.surcharge;
             const colors = { Centro: '#22c55e', 'Zona 1': '#3b82f6', 'Zona 2': '#f59e0b', 'Zona 3': '#ef4444' };
@@ -4141,6 +4167,7 @@ function initHeatmap() {
                 </div>
             </div>`;
         }).join('');
+        });
     }
 
     // Load default (todo)
