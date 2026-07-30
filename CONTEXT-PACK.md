@@ -250,6 +250,26 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
+### Jornada 30 jul 2026 (cierre 5) — 📌 CADETES FIJOS: plantilla semanal + roster diario como OVERRIDE (mig 133; panel/app v165, despacho v35, Caja v23)
+
+- **Pedido de Nico:** "Manuel trabaja todos los días excepto excepción, Fernando los
+  findes". Modelo: **`roster_template`** (staff × día de semana, chips 📌 L M X J V S D;
+  RLS claimless espejo mig 132) + **`daily_roster` pasa a flags NULLEABLES**: NULL = vale
+  la plantilla · true/false = override explícito del día, POR FLAG. **Efectivo(turno) =
+  override ?? plantilla[dow]** — destildar SOLO la noche de un fijo no le toca el
+  mediodía (verificado REST: patch {noche:false} deja `{mediodia:null,noche:false}` →
+  mediodía sigue del fijo). No-se-pisan intacto.
+- **Dónde se edita el fijo:** panel (Cadetes → Mis cadetes, chips bajo cada nombre) y
+  despacho (Equipo). **Caja solo resuelve** (los fijos aparecen ya prendidos con 📌;
+  destildar ahí = la excepción de hoy). Toggles ☀️/🌙 en las 3 superficies muestran lo
+  EFECTIVO; "· hoy 📌" cuando viene del fijo. Dispositivos del panel filtra por efectivo.
+  "Repetir los de ayer" (despacho) solo aparece si no hay NADIE efectivo (con fijos es
+  redundante). Fallback intacto: sin nadie efectivo → lista completa.
+- **Cadena de deploys verificada por curl:** app/sw v165 · despacho v35 · Caja v23 +
+  sw v12. Datos de prueba borrados; la marca REAL de Nico (Manuel hoy, ambos turnos)
+  quedó intacta. ⏳ Ojo de Nico: poner los fijos reales (Manuel L-D, Fernando S-D) desde
+  el panel y verificar el modal 🛵 ENVIAR esta noche.
+
 ### Jornada 30 jul 2026 (cierre 4) — 📋 roster TAMBIÉN en el panel (Cadetes → Mis cadetes, v163) + "no se pisan" (despacho v34, Caja v22)
 
 - **Nico buscó "admin cadetes" en el PANEL de Cadete OK (captura)** → el roster ahora
