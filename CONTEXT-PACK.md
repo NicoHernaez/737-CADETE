@@ -22,7 +22,7 @@
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
 - **💰 TARIFA BASE = UNA FUENTE (30-jul, build v159 — cierra la clase de bug $3000/$3500/$4000):** la base del viaje vive en **`business_config.delivery_base_fee`** (7Tres7 backfilleada a 4000, script `20260730_delivery_base_fee_7tres7.sql`; la mig 128 no backfilleaba). Lectores: `getTenantBaseFee()` en index.html (cacheada, fallback `BASE_PAY_PER_DELIVERY=4000` con console.warn) → heatmap de precios (antes hardcode 3500) · `Z2_DEFAULTS.base` de encargado.js (antes 3500; poda del 3500 viejo horneado en localStorage `cadete_z2_formula_v1`) · `runningPay` del mapa · alta rápida de despacho.html (antes insertaba `trip_fee: 0` → Caja lo excluía del arqueo en silencio) · entrar.html propaga `trip_fee: null` (no 0) para que apliquen los fallbacks. **Regla: NUNCA más un precio base hardcodeado — se lee `getTenantBaseFee()`/`delivery_base_fee`.** `staff.trip_fee` sigue siendo el valor POR CADETE (Caja arqueo + app cadete lo leen directo).
-- **Build actual:** v160 (sw.js + meta build-id — 30 jul 2026: avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 · perfil link RPC v153 · banner PIN v154 · base $4.000 v155 · patrón home v156 · fix altura embed v157 · frecuentes en Perfil v158). despacho-v32 (roster del día, mig 130; v31 base fee en alta) · entrar-v6 (trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v161 (sw.js + meta build-id — 30 jul 2026: sesión única cadete v161, avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 … frecuentes en Perfil v158). despacho-v33 (roster día operativo 6 AM; v32 roster mig 130; v31 base fee en alta) · entrar-v7 (claim de sesión cadete + aviso otra_sesion; v6 trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
 
 ### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
 
@@ -249,6 +249,32 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 30 jul 2026 (cierre 3) — 🔐 SESIONES §8-ter CONSTRUIDA (mig 131, v161) + 📋 roster en CAJA (mig 132) + fix roster 6 AM (despacho v33)
+
+- **🔐 §8-ter LAUDADA Y CONSTRUIDA — laudo Nico: HÍBRIDO POR ROL.** Cadete = UNA sesión
+  viva (`staff.session_epoch`, last-login-wins): /entrar bumpea el epoch vía RPC
+  `cadete_claim_session` (fail-soft) y la app compara al boot + foreground + cada 60s →
+  distinto = logout SIN marcar offline → `/entrar?otra_sesion=1` ("entraste desde otro
+  dispositivo"). Organizador/encargado = multi-sesión permitida (celu+compu del despacho,
+  caso real de Nico — cero cambios). Sesiones legacy ADOPTAN epoch en su próximo boot
+  (la flota 7Tres7 no se deslogueó por el deploy). **E2E prod (2 contextos browser,
+  fixture ZZTEST grupo-pico, residuo cero):** A entra (epoch 1) → B entra (epoch 2) → A
+  expulsado al boot con aviso ✓ → A re-entra (epoch 3) → B expulsado por el guard EN VIVO
+  sin reload ✓ · RPC con teléfono ajeno = NULL sin bump ✓. Captura
+  `screenshots/e2e-sesion-otra-sesion-aviso-v161.png`. Detalle canónico: spec §8-ter.
+  El fix `hats` (chooser/sesión viva) sigue CONGELADO — es otro problema (sector, no cantidad).
+- **📋 ROSTER LLEGÓ A CAJA (7Tres7-Caja v20 + sw v9, mig 132):** misma tabla
+  `daily_roster`. Se marca en ⚙️ Administrar cadetes (nombre = día entero, ☀️/🌙 por
+  turno) y filtra los 3 puntos de selección de Caja: modal ENVIAR CON CADETE (+ pie
+  "Solo los de hoy"), dropdown Cadete-y-orden, despacho batch. **Mig 132 = RLS claimless
+  al tenant default** (patrón exacto del fix Realtime 24-jul; Caja NO suma headers —
+  REGLA 4 CORS intacta). E2E REST: claimless escribe/lee SOLO 7Tres7 ✓ · claim
+  grupo-pico no ve filas ajenas ✓ · INSERT claimless cross-tenant = 42501 ✓.
+- **🐛 FIX cazado en auto-revisión (despacho v33): fecha del roster = día operativo 6 AM.**
+  v32 usaba corte a medianoche → a las 00:00 de un turno noche el roster "desaparecía" y
+  los chips volvían al equipo completo en pleno servicio. `rosterDay()` = ART − 6h en
+  despacho Y Caja (los dos escriben la misma fecha).
 
 ### Jornada 30 jul 2026 (cierre 2) — 📋 ROSTER DEL DÍA en el despacho (mig 130, despacho v32) — spec §7-ter CONSTRUIDA
 

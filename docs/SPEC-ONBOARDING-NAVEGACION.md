@@ -368,24 +368,28 @@ chooser) sigue CONGELADO esperando definición Nico+Claude. Este patrón es UI p
 compatible con cualquier modelo. Si una obra del patrón parece necesitar esa
 definición: PARAR y preguntar.
 
-## 8-ter. SESIONES EN PARALELO — registrado 28-jul (PRIORIDAD ALTA, definir ANTES de cuentas reales; NO construido)
+## 8-ter. SESIONES EN PARALELO — ✅ LAUDADO Y CONSTRUIDO 30-jul (mig 131, entrar v7, app v161)
 
-**Evidencia:** Nico abrió la misma cuenta en celu + compu simultáneamente (28-jul, alta
-Panadería Don Pedro). Hoy nada lo impide ni lo detecta.
+**Evidencia original:** Nico abrió la misma cuenta en celu + compu simultáneamente (28-jul,
+alta Panadería Don Pedro). Hasta el 30-jul nada lo impedía ni lo detectaba.
 
-**Riesgo:** corrupción de estado — misma familia que "dos teléfonos en una cuenta
-corrompen GPS" (caso histórico de la flota). Con dos sesiones vivas del mismo staff:
-GPS/driver_status pisándose, borradores/turno divergentes, settlements dobles.
+**LAUDO Nico 30-jul: HÍBRIDO POR ROL.**
+- **CADETE → invalidar la anterior** (opción 3, session_epoch last-login-wins): el estado
+  vivo (GPS/driver_status, turno, settlements) no tolera dos sesiones — familia del caso
+  "dos teléfonos corrompen GPS".
+- **ORGANIZADOR/ENCARGADO → multi-sesión permitida**: el despacho en celu+compu es uso
+  legítimo (el propio caso de Nico); no trackea GPS ni cierra turno propio. Cero cambios.
 
-**Decisión PENDIENTE de Nico (opciones, sin elegir):**
-1. **Permitir** multi-sesión (documentar qué estado es last-write-wins y qué se rompe).
-2. **Bloquear** la segunda sesión ("ya hay una sesión abierta en otro dispositivo").
-3. **Invalidar la anterior** al abrir una nueva (la última gana; la vieja se desloguea al
-   próximo request — patrón session_epoch por staff_id, server-side).
+**Mecánica construida:** `staff.session_epoch` + RPC `cadete_claim_session` (bump en el
+login de /entrar, exige id+teléfono+rol; fail-soft — el candado jamás rompe un login) →
+la app compara su epoch al boot + foreground + cada 60s → distinto = logout SIN marcar
+offline (el online es el dispositivo nuevo) → `/entrar?otra_sesion=1` con aviso "entraste
+desde otro dispositivo". Sesiones legacy ADOPTAN el epoch en su próximo boot (nadie se
+deslogueó por el deploy). E2E prod 30-jul con dos contextos browser: boot-kick ✓ +
+guard vivo sin reload ✓ + re-entrada ✓ + RPC con teléfono ajeno = NULL sin bump ✓.
 
-Definir antes de que pase con cuentas reales de clientes. Relacionado pero distinto:
-el fix del chooser/sesión-viva (bug 28-jul) decide a qué SECTOR entrás; esto decide
-CUÁNTAS sesiones simultáneas puede tener una misma fila de staff.
+Relacionado pero distinto: el fix del chooser/sesión-viva (`hats`, bug 28-jul) decide a
+qué SECTOR entrás — ese sigue CONGELADO por el modelo de identidad.
 
 ## 7. PENDIENTES BLOQUEADOS POR LA CHARLA CON LOS 8 (no diseñar a ojo)
 

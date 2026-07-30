@@ -95,9 +95,11 @@
 | 28 | **Rescates de datos**: #4822/#4823 cancelados con motivo · Ana viva / Anabella (typo) soft-inactiva | SQL con RETURNING |
 
 | 29 | **Avisos push al cadete (mig 129, 30-jul)**: asignación → trigger pg_net → edge push-notify → Web Push VAPID → notificación; banner de permiso + badge + limpieza al abrir | E2E prod 30-jul (fixture ZZTEST grupo-pico, residuo cero): trigger→edge→FCM 410→sub soft-desactivada `{"sent":0,"gone":1,"failed":0,"subs":1}` + curl externo v160. El TAP REAL en celu queda en 🕓 |
-| 30 | **Roster del día en despacho (mig 130, 30-jul, §7-ter)**: Equipo marca quiénes trabajan hoy (nombre=día entero, ☀️/🌙 por turno) → chips de asignar y panel aceptar muestran SOLO esos; vacío→equipo completo; "repetir los de ayer"; asignado siempre visible | E2E prod browser 30-jul (org ZZTEST + 3 cadetes + 2 pedidos en grupo-pico, residuo cero): filtrado en ambas superficies + fallback + repetir-ayer, capturas `e2e-roster-*.png` + curl externo despacho-v32 |
+| 30 | **Roster del día en despacho (mig 130, 30-jul, §7-ter)**: Equipo marca quiénes trabajan hoy (nombre=día entero, ☀️/🌙 por turno) → chips de asignar y panel aceptar muestran SOLO esos; vacío→equipo completo; "repetir los de ayer"; asignado siempre visible. **v33: fecha = día operativo 6 AM** (v32 cortaba a medianoche en pleno turno noche) | E2E prod browser 30-jul (org ZZTEST + 3 cadetes + 2 pedidos en grupo-pico, residuo cero): filtrado en ambas superficies + fallback + repetir-ayer, capturas `e2e-roster-*.png` + curl externo despacho-v33 |
+| 31 | **Roster en CAJA 7Tres7 (mig 132, Caja v20)**: misma tabla; ⚙️ Administrar cadetes marca; filtra modal Enviar + dropdown detalle + batch; RLS claimless→tenant default (patrón fix Realtime 24-jul) | E2E REST 30-jul: claimless escribe/lee solo 7Tres7 ✓, claim ajeno aislado ✓, cross-tenant 42501 ✓ + curl externo caja v20/sw v9. Uso visual en Caja real queda a la noche |
+| 32 | **Sesiones §8-ter (mig 131, laudo híbrido 30-jul)**: cadete = una sesión viva (epoch, last-login-wins, logout sin marcar offline, aviso "otro dispositivo"); organizador = multi-sesión OK; legacy adopta epoch sin desloguear | E2E prod 2 contextos browser (residuo cero): boot-kick ✓ + guard vivo sin reload ✓ + re-entrada ✓ + RPC teléfono ajeno NULL ✓, captura `e2e-sesion-otra-sesion-aviso-v161.png` + curl entrar-v7/app v161 |
 
-**30 ítems vivos y conformes** (28 del inventario 28-jul + push y roster 30-jul).
+**32 ítems vivos y conformes** (28 del inventario 28-jul + push, roster ×2 y sesiones 30-jul).
 
 ## ⚠️ VIVO PERO DISTINTO (funciona, pero no como se aprobó — la diferencia exacta)
 
@@ -120,13 +122,12 @@
 
 ## 📋 SOLO SPEC (hablado/anotado, correcto que no exista)
 
-- Roster del día en 7Tres7/Caja: el roster del DESPACHO ya existe (fila ✅30, 30-jul);
-  la asignación de la flota 7Tres7 vive en Caja (otro repo) y sigue SIN roster — obra
-  aparte si Nico la pide. (El "bloqueado por la charla con los 8" aplicaba a la flota
-  7Tres7/pozo, no al SaaS.)
+- ~~Roster del día en 7Tres7/Caja~~ → **CONSTRUIDO 30-jul** (fila ✅31, Caja v20 + mig
+  132). La "mecánica fina del roster con los 8" (quién tilda, el que llega tarde) sigue
+  siendo charla pendiente — pero la herramienta ya existe y no bloquea.
 - Reparto del pozo — bloqueado por la charla con los 8.
 - Boca 1 en DOS superficies del despacho (concepto §7-ter).
-- Sesiones en paralelo (§8-ter — decisión pendiente permitir/bloquear/invalidar).
+- ~~Sesiones en paralelo~~ → **LAUDADA Y CONSTRUIDA 30-jul** (fila ✅32, laudo híbrido por rol — ver spec §8-ter).
 - Fix `hats` del chooser/sesión viva — CONGELADO explícito (modelo de identidad).
 - Cadete Plus / propina / GPS replay / marketplace (specs propias, sin dale).
 - Pieza B: imprimir cierre vía print_jobs en despacho — plan aprobado en spec, "construir con dale" (el botón existe solo si hay impresora; imprimir cierre del POZO sí está vivo desde v149 — no re-verificado hoy).
