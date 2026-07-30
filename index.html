@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-07-30-base-fee-tenant-v159">
+    <meta name="build-id" content="2026-07-30-push-avisos-v160">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2018,6 +2018,9 @@ async function enterHome() {
     initGeofence();
     startBackgroundTracking();
     if (isCadete) _maybeOpenGpsWizard();   // camino A: asistente de permisos GPS (se abre solo si falta alguno)
+    // Avisos push (mig 129): con permiso ya dado re-sincroniza en silencio; sin permiso
+    // ofrece el banner. Demorado para no competir con el wizard GPS ni el banner PWA.
+    if (isCadete) setTimeout(() => { initPushAvisos().catch(() => {}); }, 6000);
     await loadZones();
     await loadCadetes();
     await loadDriverStatus();
@@ -2101,6 +2104,10 @@ document.getElementById('btn-toggle-status').addEventListener('click', async () 
 });
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
+    // Avisos push (mig 129): al salir, esta suscripción deja de avisar (soft en DB,
+    // fire-and-forget — el logout no espera). El endpoint del browser queda vivo:
+    // si entra otro cadete en este teléfono, push_save_subscription lo re-asigna.
+    _pushDeactivateCurrent();
     if (state.geofence) state.geofence.stop();
     stopBackgroundTracking();
     stopOrdersPolling(); // CAD-01
@@ -2414,6 +2421,10 @@ function renderOrders() {
             || ((a.delivery_order ?? 9999) - (b.delivery_order ?? 9999))
             || (new Date(a.created_at) - new Date(b.created_at)));
     const delivered = state.orders.filter(o => o.delivered_at);
+
+    // Avisos push (mig 129): el badge del ícono refleja los pedidos SIN entregar.
+    // Con la app abierta esta es la fuente de verdad (pisa el count que mandó el push).
+    _setBadge(undelivered.length);
 
     const container = document.getElementById('deliveries-container');
     const countEl = document.getElementById('deliveries-count');
@@ -5701,6 +5712,144 @@ if ('serviceWorker' in navigator) {
     setInterval(_checkAppVersion, 5 * 60 * 1000);
     setTimeout(_checkAppVersion, 8000);
 }
+
+// ─── Avisos push de pedidos (mig 129, 30-jul-2026) ────────────
+// El aviso llega por Web Push con la app CERRADA: Caja/despacho asigna →
+// trigger DB → edge push-notify → notificación en el celu del cadete.
+// Android pone solo el globito/número en el ícono mientras la notificación
+// esté sin leer (Chrome Android NO expone setAppBadge — el badge nativo se
+// usa además donde exista: desktop, iOS PWA). Al abrir la app, las
+// notificaciones de pedidos se cierran y el badge lo gobierna renderOrders.
+// NOTA APK Capacitor: el WebView no tiene PushManager → _pushSupported()
+// da false y todo esto queda dormido (los avisos del APK serían FCM, obra aparte).
+const VAPID_PUBLIC_KEY = 'BME7ZxCj_9vVqPHaMxoyyvSrnoP4RsgU-1myoquoJnPkEX9d7QqQir37cP5fZwwTn1APKSsa_O-QTs2DpnZTZ7k';
+const PUSH_DISMISS_KEY = 'cadete-push-dismissed';
+
+function _urlB64ToU8(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+}
+
+function _pushSupported() {
+    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function _setBadge(n) {
+    try {
+        if (!('setAppBadge' in navigator)) return;
+        if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge();
+    } catch (_) {}
+}
+
+// Al volver a la app, las notificaciones de pedidos ya cumplieron su función
+async function _clearPushNotifications() {
+    try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg || !reg.getNotifications) return;
+        const ns = await reg.getNotifications();
+        ns.forEach(n => { if ((n.tag || '').startsWith('pedido-')) n.close(); });
+    } catch (_) {}
+}
+
+async function _pushEnsureSubscription({ loud = false } = {}) {
+    try {
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+            sub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: _urlB64ToU8(VAPID_PUBLIC_KEY)
+            });
+        }
+        const j = sub.toJSON();
+        const { error } = await db.rpc('push_save_subscription', {
+            p_staff_id: state.session.id,
+            p_endpoint: sub.endpoint,
+            p_p256dh: j.keys.p256dh,
+            p_auth: j.keys.auth,
+            p_ua: navigator.userAgent
+        });
+        if (error) throw error;
+        return true;
+    } catch (e) {
+        console.warn('[push] suscripción falló', e);
+        if (loud) showToast('No se pudieron activar los avisos — probá de nuevo', 'error');
+        return false;
+    }
+}
+
+function _pushDeactivateCurrent() {
+    if (!_pushSupported()) return;
+    navigator.serviceWorker.getRegistration()
+        .then(reg => reg && reg.pushManager.getSubscription())
+        .then(sub => { if (sub) return db.rpc('push_deactivate_subscription', { p_endpoint: sub.endpoint }); })
+        .catch(() => {});
+}
+
+async function initPushAvisos() {
+    if (!state.session || (state.session.role || '').toLowerCase() !== 'cadete') return;
+    if (!_pushSupported()) return; // WebView viejo / APK Capacitor: dormido, sin ruido
+    if (Notification.permission === 'granted') { _pushEnsureSubscription(); return; }
+    if (Notification.permission === 'denied') return;
+    const dismissed = localStorage.getItem(PUSH_DISMISS_KEY);
+    if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
+    // No apilar sobre el banner de instalación PWA — el push re-ofrece en la próxima apertura
+    if (document.getElementById('pwa-banner') || document.getElementById('pwa-ios-banner')) return;
+    _showPushBanner();
+}
+
+function _showPushBanner() {
+    const old = document.getElementById('push-banner');
+    if (old) old.remove();
+    const banner = document.createElement('div');
+    banner.id = 'push-banner';
+    banner.style.cssText = 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+    banner.innerHTML = `
+      <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
+        <div style="font-size:32px;flex-shrink:0">🔔</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;color:#1a1a2e;font-size:15px">Activá los avisos de pedidos</div>
+          <div style="color:#666;font-size:13px">Te suena aunque tengas la app cerrada</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button id="push-close-btn" style="background:none;border:1px solid #ddd;color:#999;font-size:13px;cursor:pointer;padding:8px 12px;border-radius:8px">Ahora no</button>
+          <button id="push-on-btn" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">Activar</button>
+        </div>
+      </div>`;
+    document.body.appendChild(banner);
+    document.getElementById('push-on-btn').addEventListener('click', _activarPush);
+    document.getElementById('push-close-btn').addEventListener('click', () => {
+        localStorage.setItem(PUSH_DISMISS_KEY, Date.now().toString());
+        banner.remove();
+    });
+}
+
+async function _activarPush() {
+    document.getElementById('push-banner')?.remove();
+    try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+            const ok = await _pushEnsureSubscription({ loud: true });
+            if (ok) showToast('✓ Avisos activados — te suena aunque la app esté cerrada', 'success');
+        } else if (perm === 'denied') {
+            showToast('Los avisos quedaron bloqueados en el navegador', 'info');
+        }
+    } catch (e) { console.warn('[push] permiso', e); }
+}
+
+// Push recibido con la app VISIBLE → el SW no notifica y nos pasa el evento:
+// refrescamos la lista (Realtime casi siempre ya lo hizo; esto es la red).
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', ev => {
+        if (ev.data && ev.data.type === 'push' && state.session) loadOrders().catch(() => {});
+    });
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.session) _clearPushNotifications();
+});
 
 // ─── PWA install banner (Cadete OK) ───────────────────────────
 // Mismo patrón que 7Tres7-Online. Se muestra después de 3s en
