@@ -22,7 +22,7 @@
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
 - **💰 TARIFA BASE = UNA FUENTE (30-jul, build v159 — cierra la clase de bug $3000/$3500/$4000):** la base del viaje vive en **`business_config.delivery_base_fee`** (7Tres7 backfilleada a 4000, script `20260730_delivery_base_fee_7tres7.sql`; la mig 128 no backfilleaba). Lectores: `getTenantBaseFee()` en index.html (cacheada, fallback `BASE_PAY_PER_DELIVERY=4000` con console.warn) → heatmap de precios (antes hardcode 3500) · `Z2_DEFAULTS.base` de encargado.js (antes 3500; poda del 3500 viejo horneado en localStorage `cadete_z2_formula_v1`) · `runningPay` del mapa · alta rápida de despacho.html (antes insertaba `trip_fee: 0` → Caja lo excluía del arqueo en silencio) · entrar.html propaga `trip_fee: null` (no 0) para que apliquen los fallbacks. **Regla: NUNCA más un precio base hardcodeado — se lee `getTenantBaseFee()`/`delivery_base_fee`.** `staff.trip_fee` sigue siendo el valor POR CADETE (Caja arqueo + app cadete lo leen directo).
-- **Build actual:** v161 (sw.js + meta build-id — 30 jul 2026: sesión única cadete v161, avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 … frecuentes en Perfil v158). despacho-v33 (roster día operativo 6 AM; v32 roster mig 130; v31 base fee en alta) · entrar-v7 (claim de sesión cadete + aviso otra_sesion; v6 trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v163 (sw.js + meta build-id — 30 jul 2026: roster en panel + no-pisa v162/v163, sesión única cadete v161, avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 … frecuentes en Perfil v158). despacho-v34 (toggle escribe solo su flag; v33 día operativo 6 AM; v32 roster mig 130) · entrar-v7 (claim de sesión cadete + aviso otra_sesion; v6 trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
 
 ### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
 
@@ -249,6 +249,25 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 30 jul 2026 (cierre 4) — 📋 roster TAMBIÉN en el panel (Cadetes → Mis cadetes, v163) + "no se pisan" (despacho v34, Caja v22)
+
+- **Nico buscó "admin cadetes" en el PANEL de Cadete OK (captura)** → el roster ahora
+  también se marca ahí: tab **Cadetes → Mis cadetes**, toggles ☀️/🌙 por fila + chip
+  "· hoy" + contador "X hoy · N en el equipo" + leyenda ("en Caja, al elegir cadete se
+  muestran solo esos"). Misma tabla `daily_roster`; el panel usa `dbEncargado` sin claim
+  → RLS claimless→7Tres7 (mig 132). El panel MARCA; la selección filtrada vive en Caja.
+- **"Que se pueda seleccionar de los lados, conectado, sin pisarse" (pedido Nico):**
+  (a) Caja refresca el roster al abrir modal Enviar / Administrar / batch (lo marcado en
+  el panel llega sin F5; el panel re-lee al entrar al tab). (b) **Cada toggle upsertea
+  SOLO su flag** (`Prefer: merge-duplicates` con columnas parciales) → dos superficies
+  abiertas a la vez no se pisan el flag que no tocaron — probado por REST: {mediodia:true}
+  + {noche:true} con "cache vieja" = ambos true. (c) En el panel se guarda ANTES de
+  re-renderizar (el re-render re-lee de la DB = autoridad).
+- Builds verificados por curl: app/sw **v163** · despacho **v34** · Caja **v22** + sw
+  **v11**. Fila de prueba del roster borrada (roster_rows=0 — arranca virgen esta noche).
+- ⏳ Ojo de Nico: marcar el roster de esta noche desde el panel y abrir el modal 🛵
+  ENVIAR en Caja — debería listar solo los marcados.
 
 ### Jornada 30 jul 2026 (cierre 3) — 🔐 SESIONES §8-ter CONSTRUIDA (mig 131, v161) + 📋 roster en CAJA (mig 132) + fix roster 6 AM (despacho v33)
 
