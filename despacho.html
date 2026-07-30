@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-fijos-2026-07-30-v35">
+<meta name="build-id" content="despacho-fijo-manda-hoy-2026-07-30-v36">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -710,6 +710,9 @@ function renderTeam() {
 
 // Fijo semanal (mig 133): tocar un día lo prende/apaga (ambos turnos). Guardar
 // primero, re-render después (la DB es la autoridad).
+// REGLA (fix 30-jul, caso Manuel): si el día tocado es HOY, el override diario se
+// resetea a NULL — "tocaste el fijo → hoy manda el fijo" (un "hoy no" viejo no
+// puede bloquear al fijo en silencio).
 async function _tplSet(staffId, dow) {
   var t = ROSTER_TPL[staffId]; var day = t && t[dow];
   var works = !!(day && (day.mediodia || day.noche));
@@ -718,6 +721,12 @@ async function _tplSet(staffId, dow) {
       business_id: BIZ, staff_id: staffId, dow: dow, mediodia: !works, noche: !works
     }, { onConflict: 'business_id,staff_id,dow' });
     if (res.error) throw res.error;
+    if (dow === rosterDow()) {
+      var r2 = await db.from('daily_roster').upsert({
+        business_id: BIZ, staff_id: staffId, roster_date: rosterDay(0), mediodia: null, noche: null
+      }, { onConflict: 'business_id,staff_id,roster_date' });
+      if (r2.error) throw r2.error;
+    }
   } catch (e) {
     console.error('[roster] tpl', e);
     toast('No se pudo guardar el fijo. Reintentá.', 'err');

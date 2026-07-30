@@ -4213,6 +4213,10 @@
     _renderCadetesTab();
   }
   // Chips 📌 L-D: el fijo semanal. Tocar un día lo prende/apaga (ambos turnos).
+  // REGLA (fix 30-jul, caso Manuel): si el día tocado es HOY, el override diario de
+  // hoy se RESETEA a NULL — "tocaste el fijo → hoy manda el fijo". Sin esto, un
+  // "hoy no" viejo (de pruebas o de ayer a la tarde) bloqueaba al fijo en silencio
+  // y el usuario no tenía forma de ver por qué no aparecía.
   async function _tplToggle(staffId, dow, ev) {
     if (ev) ev.stopPropagation();
     const t = _rosterTpl[staffId]; const day = t && t[dow];
@@ -4223,6 +4227,13 @@
         mediodia: !works, noche: !works
       }, { onConflict: 'business_id,staff_id,dow' });
       if (error) throw error;
+      if (dow === _rosterDow()) {
+        const r2 = await _db.from('daily_roster').upsert({
+          business_id: _cadetesBizId, staff_id: staffId,
+          roster_date: _rosterDay(), mediodia: null, noche: null
+        }, { onConflict: 'business_id,staff_id,roster_date' });
+        if (r2.error) throw r2.error;
+      }
     } catch (e) {
       console.error('[roster] tpl', e);
       alert('No se pudo guardar el fijo. Reintentá.');
@@ -4269,9 +4280,15 @@
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
       </div>`;
     };
-    // Layout 2 columnas (pedido Nico 30-jul): Mis cadetes a la izquierda, Dispositivos
-    // a la PAR (no abajo — dividido confundía). En pantalla angosta cae a 1 columna solo.
-    panel.innerHTML = `<div style="max-width:1160px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:1.5rem;align-items:start">
+    // Layout 2 columnas (pedidos Nico 30-jul): 📱 Dispositivos como columna ANGOSTA a
+    // la IZQUIERDA, Mis cadetes ancha a la derecha. En pantalla angosta cae a 1
+    // columna con Mis cadetes primero (el orden se invierte por media query).
+    panel.innerHTML = `<style>
+      #enc-cad-grid{display:grid;grid-template-columns:minmax(280px,340px) 1fr;gap:1.5rem;align-items:start;max-width:1160px;margin:0 auto}
+      @media(max-width:900px){#enc-cad-grid{grid-template-columns:1fr}#enc-devices-card{order:2}}
+    </style>
+    <div id="enc-cad-grid">
+      <div id="enc-devices-card"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
           <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
@@ -4283,7 +4300,6 @@
         ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
           <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
       </div>
-      <div id="enc-devices-card"><div style="color:#6b7280;font-size:.8rem">Cargando dispositivos…</div></div>
     </div>`;
     // Dispositivos muestra SOLO los que trabajan hoy (roster efectivo: fijo + override);
     // sin nadie efectivo, todos (una columna vacía parecería rota). Vivo con los toggles.
