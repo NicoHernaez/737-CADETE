@@ -269,6 +269,13 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   sw v12. Datos de prueba borrados; la marca REAL de Nico (Manuel hoy, ambos turnos)
   quedó intacta. ⏳ Ojo de Nico: poner los fijos reales (Manuel L-D, Fernando S-D) desde
   el panel y verificar el modal 🛵 ENVIAR esta noche.
+- **+ v168/despacho-v37/Caja-v24 (2º tropiezo de Nico con overrides invisibles):** al
+  destildar ☀️/🌙 quedaban excepciones "hoy no" que pisaban al fijo SIN verse. Tres
+  fixes de raíz en las 3 superficies: (1) **excepción visible** — borde ROJO + tooltip
+  "excepción de hoy, tocá para volver a lo de siempre" cuando el override difiere del
+  fijo; (2) **auto-limpieza** — tildar hacia lo que ya dice el fijo guarda NULL (sin
+  excepción pegajosa), no un true/false; (3) etiqueta "hoy" junto a ☀️/🌙. Overrides
+  del 30-jul limpiados por SQL (Manuel vuelve a regirse por su fijo L-D).
 - **+ v167:** botón ✏️ visible por fila en Mis cadetes (el editor con Desactivar solo se
   abría tocando la fila y con los chips ya no era obvio — reporte Nico).
 - **+ v166/despacho-v36 (reporte Nico con capturas, causa diagnosticada en DB):** Manuel
