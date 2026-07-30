@@ -22,7 +22,7 @@
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
 - **💰 TARIFA BASE = UNA FUENTE (30-jul, build v159 — cierra la clase de bug $3000/$3500/$4000):** la base del viaje vive en **`business_config.delivery_base_fee`** (7Tres7 backfilleada a 4000, script `20260730_delivery_base_fee_7tres7.sql`; la mig 128 no backfilleaba). Lectores: `getTenantBaseFee()` en index.html (cacheada, fallback `BASE_PAY_PER_DELIVERY=4000` con console.warn) → heatmap de precios (antes hardcode 3500) · `Z2_DEFAULTS.base` de encargado.js (antes 3500; poda del 3500 viejo horneado en localStorage `cadete_z2_formula_v1`) · `runningPay` del mapa · alta rápida de despacho.html (antes insertaba `trip_fee: 0` → Caja lo excluía del arqueo en silencio) · entrar.html propaga `trip_fee: null` (no 0) para que apliquen los fallbacks. **Regla: NUNCA más un precio base hardcodeado — se lee `getTenantBaseFee()`/`delivery_base_fee`.** `staff.trip_fee` sigue siendo el valor POR CADETE (Caja arqueo + app cadete lo leen directo).
-- **Build actual:** v160 (sw.js + meta build-id — 30 jul 2026: avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 · perfil link RPC v153 · banner PIN v154 · base $4.000 v155 · patrón home v156 · fix altura embed v157 · frecuentes en Perfil v158). despacho-v31 (base fee en alta) · entrar-v6 (trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v160 (sw.js + meta build-id — 30 jul 2026: avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 · perfil link RPC v153 · banner PIN v154 · base $4.000 v155 · patrón home v156 · fix altura embed v157 · frecuentes en Perfil v158). despacho-v32 (roster del día, mig 130; v31 base fee en alta) · entrar-v6 (trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
 
 ### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
 
@@ -249,6 +249,38 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 ---
 
 ## 5. Lo último que se sumó
+
+### Jornada 30 jul 2026 (cierre 2) — 📋 ROSTER DEL DÍA en el despacho (mig 130, despacho v32) — spec §7-ter CONSTRUIDA
+
+**Pedido directo de Nico (= el dale):** "si el equipo tiene 7-10 y esa noche trabajan 1-2,
+que al asignar aparezcan ESOS, no toda la lista" — para negocio con flota Y grupos. Es la
+regla §7-ter que estaba anotada; el placeholder "bloqueado por la charla con los 8" del tab
+Equipo MURIÓ (la charla bloqueaba el roster de la flota 7Tres7/pozo — el despacho SaaS no
+la necesitaba y Nico lo pidió explícito).
+
+- **Laudo de diseño (30-jul):** arranca VACÍO cada día operativo (sin marcados → chips con
+  el equipo completo, nunca frena) + botón "⟳ Repetir los de ayer" (solo aparece si hoy está
+  vacío y ayer hubo marcados; repite solo filas ACTIVAS) · granularidad HÍBRIDA día/turno:
+  tocar el NOMBRE = día entero (ambos flags), toggles ☀️/🌙 afinan por turno — un negocio
+  sin turnos ni se entera.
+- **Mig 130:** tabla `daily_roster` (business_id, staff_id FK CASCADE, roster_date,
+  mediodia, noche; UNIQUE por día; trigger `update_updated_at`). RLS espejo EXACTO de
+  `staff` (`fn_business_claim`), sin policy DELETE — ambos flags false ≡ no trabaja (soft).
+- **Despacho v32:** la lista de Equipo ES el roster (chip "· hoy" + contador "X hoy · N en
+  el equipo") · `cadetesParaAsignar()` alimenta los chips de asignación Y el panel
+  aceptar+asignar: marcados del turno en curso (mediodía 10-16 / resto noche, espejo
+  `_currentShift` de la app, reloj ART por UTC-3) · **el asignado aparece SIEMPRE** aunque
+  salga del roster (para verlo/desasignar) · guardado optimista con rollback ruidoso.
+- **E2E prod browser (fixtures ZZTEST en grupo-pico: org con PIN + 3 cadetes + 2 pedidos,
+  residuo cero):** login /entrar→PIN→despacho ✓ · sin roster = 3 chips en ambas cards ✓ ·
+  nombre→"· hoy"+contador ✓ · 🌙 individual ✓ · chips filtrados a 2 (Tres desapareció) en
+  panel aceptar Y asignación ✓ · asignar desde chip filtrado ✓ · desmarcar al asignado →
+  su ✓ sigue visible y el pool de aceptar queda en 1 ✓ · día siguiente (simulado) arranca
+  vacío → equipo completo ✓ · "Repetir los de ayer" aplica solo filas activas y el botón
+  muere ✓ · DB consistente + updated_at ✓ · consola limpia. Capturas
+  `screenshots/e2e-roster-*.png`. Curl externo: `despacho-roster-2026-07-30-v32`.
+- **Fuera de alcance (sin cambio):** panel 7Tres7 / Caja siguen sin roster (la asignación
+  de 7Tres7 vive en Caja, otro repo — si Nico lo quiere ahí, es obra aparte con su dale).
 
 ### Jornada 30 jul 2026 — 🔔 AVISOS PUSH al cadete con la app cerrada + badge en el ícono (mig 129, edge push-notify v1, sw/app v160)
 

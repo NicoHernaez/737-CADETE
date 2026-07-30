@@ -95,8 +95,9 @@
 | 28 | **Rescates de datos**: #4822/#4823 cancelados con motivo · Ana viva / Anabella (typo) soft-inactiva | SQL con RETURNING |
 
 | 29 | **Avisos push al cadete (mig 129, 30-jul)**: asignación → trigger pg_net → edge push-notify → Web Push VAPID → notificación; banner de permiso + badge + limpieza al abrir | E2E prod 30-jul (fixture ZZTEST grupo-pico, residuo cero): trigger→edge→FCM 410→sub soft-desactivada `{"sent":0,"gone":1,"failed":0,"subs":1}` + curl externo v160. El TAP REAL en celu queda en 🕓 |
+| 30 | **Roster del día en despacho (mig 130, 30-jul, §7-ter)**: Equipo marca quiénes trabajan hoy (nombre=día entero, ☀️/🌙 por turno) → chips de asignar y panel aceptar muestran SOLO esos; vacío→equipo completo; "repetir los de ayer"; asignado siempre visible | E2E prod browser 30-jul (org ZZTEST + 3 cadetes + 2 pedidos en grupo-pico, residuo cero): filtrado en ambas superficies + fallback + repetir-ayer, capturas `e2e-roster-*.png` + curl externo despacho-v32 |
 
-**29 ítems vivos y conformes** (28 del inventario 28-jul + push 30-jul).
+**30 ítems vivos y conformes** (28 del inventario 28-jul + push y roster 30-jul).
 
 ## ⚠️ VIVO PERO DISTINTO (funciona, pero no como se aprobó — la diferencia exacta)
 
@@ -119,7 +120,10 @@
 
 ## 📋 SOLO SPEC (hablado/anotado, correcto que no exista)
 
-- Roster del día (§7-ter: chips muestran SOLO el roster) — bloqueado por la charla con los 8.
+- Roster del día en 7Tres7/Caja: el roster del DESPACHO ya existe (fila ✅30, 30-jul);
+  la asignación de la flota 7Tres7 vive en Caja (otro repo) y sigue SIN roster — obra
+  aparte si Nico la pide. (El "bloqueado por la charla con los 8" aplicaba a la flota
+  7Tres7/pozo, no al SaaS.)
 - Reparto del pozo — bloqueado por la charla con los 8.
 - Boca 1 en DOS superficies del despacho (concepto §7-ter).
 - Sesiones en paralelo (§8-ter — decisión pendiente permitir/bloquear/invalidar).
