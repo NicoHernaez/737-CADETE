@@ -22,7 +22,7 @@
 - **Stack:** HTML single-file (`index.html`), Tailwind CDN, Leaflet maps, Supabase JS v2, vanilla JS, sin build step.
 - **Supabase compartido** (mismo proyecto que toda la suite 7Tres7): `yfdustfjfmifvgybwinr`.
 - **💰 TARIFA BASE = UNA FUENTE (30-jul, build v159 — cierra la clase de bug $3000/$3500/$4000):** la base del viaje vive en **`business_config.delivery_base_fee`** (7Tres7 backfilleada a 4000, script `20260730_delivery_base_fee_7tres7.sql`; la mig 128 no backfilleaba). Lectores: `getTenantBaseFee()` en index.html (cacheada, fallback `BASE_PAY_PER_DELIVERY=4000` con console.warn) → heatmap de precios (antes hardcode 3500) · `Z2_DEFAULTS.base` de encargado.js (antes 3500; poda del 3500 viejo horneado en localStorage `cadete_z2_formula_v1`) · `runningPay` del mapa · alta rápida de despacho.html (antes insertaba `trip_fee: 0` → Caja lo excluía del arqueo en silencio) · entrar.html propaga `trip_fee: null` (no 0) para que apliquen los fallbacks. **Regla: NUNCA más un precio base hardcodeado — se lee `getTenantBaseFee()`/`delivery_base_fee`.** `staff.trip_fee` sigue siendo el valor POR CADETE (Caja arqueo + app cadete lo leen directo).
-- **Build actual:** v159 (sw.js + meta build-id — 30 jul 2026: base fee por tenant v159; 28 jul: ícono casco v152 · perfil link RPC v153 · banner PIN v154 · base $4.000 v155 · patrón home v156 · fix altura embed v157 · frecuentes en Perfil v158). despacho-v31 (base fee en alta) · entrar-v6 (trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
+- **Build actual:** v160 (sw.js + meta build-id — 30 jul 2026: avisos push + badge v160, base fee por tenant v159; 28 jul: ícono casco v152 · perfil link RPC v153 · banner PIN v154 · base $4.000 v155 · patrón home v156 · fix altura embed v157 · frecuentes en Perfil v158). despacho-v31 (base fee en alta) · entrar-v6 (trip_fee null). Otras superficies: entrar-v5 · despacho-v29 (motor embebido + fix altura + desktop) · wa-relay-v2 · **intake-form-v20 (3 bocas + embed + buscador de origen + PAGO EN CASCADA + aviso de precio wa.me + memoria remitente)** · intake-qr-v2 · **onboard-v15 (alta sin PIN + copy "Buscamos que sea rápido" + paso frecuentes CS-F)**. Edges: merchant-intake v9 (save_origin) · cotizar-flete v3 (intake_slug) (¡TODO archivo tocado bumpea su build-id!).
 
 ### ⚖️ TABLA CANÓNICA rol → superficie (28-jul, mig 126 — TODO ruteo respeta esto)
 
@@ -250,7 +250,48 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
 
 ## 5. Lo último que se sumó
 
-### Jornada 23 jul 2026 (cierre 3) — 🪟 pestaña ÚNICA de WhatsApp (relay /wa, despacho v24) + 🎛️ ASIGNAR POR CHIPS (despacho v25)
+### Jornada 30 jul 2026 — 🔔 AVISOS PUSH al cadete con la app cerrada + badge en el ícono (mig 129, edge push-notify v1, sw/app v160)
+
+**La obra "(c) push PWA" registrada en ESTADO-REAL el 28-jul. Circuito:** Caja/despacho/app
+asigna (`orders.driver_id` INSERT o cambio) → trigger `trg_orders_notify_driver_push`
+(pg_net fire-and-forget, WARNING ruidoso si falla, JAMÁS bloquea la asignación) → edge
+**`push-notify`** (service role) → Web Push VAPID (`jsr:@negrel/webpush@0.5.0`) a las
+suscripciones activas del cadete → `sw.js` muestra la notificación (casco, vibración,
+tag `pedido-<id>`).
+
+- **El "número tipo WhatsApp" en el ícono:** Chrome Android NO expone `setAppBadge`
+  (verificado en docs 30-jul) — el globito/número lo pone el LAUNCHER de Android por
+  notificación NO LEÍDA, que es exactamente el comportamiento WhatsApp. `setAppBadge`
+  se usa además donde existe (desktop, iOS PWA): el push manda `count` (activos del día
+  operativo 6AM) y `renderOrders` lo gobierna con la app abierta (= pedidos sin entregar).
+  Al volver a la app, las notificaciones `pedido-*` se cierran solas.
+- **App VISIBLE = sin notificación:** el SW detecta ventana visible y le pasa el evento a
+  la página (`postMessage`) — la app ya toast+vibra por Realtime; el push con app abierta
+  solo refresca la lista (red de seguridad del Realtime mudo).
+- **Permiso:** banner "🔔 Activá los avisos de pedidos [Activar/Ahora no]" (estilo banner
+  PWA, re-ofrece a los 7 días, NO se apila con el banner PWA ni compite con el wizard GPS
+  — demora 6s). Con permiso ya dado: re-sync silencioso en cada apertura (el endpoint
+  puede rotar). Logout → `push_deactivate_subscription` (soft; si entra otro cadete en el
+  mismo teléfono, el upsert por endpoint re-asigna la suscripción).
+- **Seguridad (mig 129):** `push_subscriptions` RLS ON + CERO policies; RPCs SECURITY
+  DEFINER (`push_save_subscription` valida staff activo y falla ruidoso). El edge NO
+  confía en el body: relee el pedido y solo manda si `driver_id` coincide (spoof = como
+  mucho un aviso legítimo duplicado). **Claves VAPID en Supabase Vault** (secret
+  `cadete_push_vapid`, NUNCA en el repo; `push_get_vapid()` solo service_role; el
+  appServerKey público vive en index.html). Suscripciones muertas (410/404) →
+  `is_active=false` + `last_error` (soft-delete, regla robusto-no-parche).
+- **E2E prod (fixture ZZTEST en grupo-pico, residuo cero):** RPC por PostgREST anon
+  guarda ✓ y rechaza staff inexistente ruidoso ✓ · INSERT pedido + UPDATE driver_id →
+  trigger → pg_net → edge → **FCM real respondió 410** al endpoint fake (410 = VAPID JWT
+  válido y procesado) → sub soft-desactivada `gone 410` ✓ · respuesta
+  `{"sent":0,"gone":1,"failed":0,"subs":1}` en `net._http_response` ✓ · fixtures
+  borrados (orders GP=0, subs=0, staff zztest=0). Curl externo: build-id v160 + sw v160
+  + handlers en prod.
+- **🕓 Pendiente físico (lo que el server-side no puede probar):** tap real en un celu —
+  cadete activa avisos desde el banner y recibe la notificación con la app cerrada. Ideal:
+  dogfooding de Nico (2302999999) + una asignación real. **NOTA APK Capacitor:** el
+  WebView no tiene PushManager → todo queda dormido sin ruido; avisos en APK = FCM nativo
+  (obra aparte, no arrancada).
 
 - **🪟 Ajuste del aviso (molestia de Nico: N pestañas de WhatsApp acumuladas en desktop).**
   El pedido original era `window.open(url, 'cadeteok-wa')` — NO ALCANZA y quedó demostrado

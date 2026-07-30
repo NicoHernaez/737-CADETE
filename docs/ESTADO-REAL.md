@@ -1,5 +1,10 @@
 # ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026)
 
+> **CIERRE 30-jul (obra push):** la "(c) push PWA" del cierre 28-jul pasó de anotada a
+> **construida y deployada (v160, mig 129, edge push-notify v1)** — ver fila 29 de ✅ y
+> el 🕓 nuevo. Aviso al cadete con la app cerrada + globito en el ícono por notificación
+> no leída (Android launcher; Chrome Android no expone setAppBadge — verificado en docs).
+
 > **ACTUALIZACIÓN post-laudo final (28-jul ~21:00 UTC)** — todo verificado E2E hoy:
 > - ❌1 (props 1/2/4/7) → ✅ deployado (form v24: re-ubicar link · WhatsApp junto a
 >   Enviar · tipos plegados con "otro tipo ▾" — dos bugs de pliegue cazados y muertos
@@ -89,7 +94,9 @@
 | 27 | **Regla pedido-propio (laudo 3, edge v10)**: remitente=staff cadete → confirmed+auto-asignado; tercero → pending intacto | curl de hoy: tercero → pending ✓ (el caso self quedó verificado solo por código — ver 🕓) |
 | 28 | **Rescates de datos**: #4822/#4823 cancelados con motivo · Ana viva / Anabella (typo) soft-inactiva | SQL con RETURNING |
 
-**28 ítems vivos y conformes.**
+| 29 | **Avisos push al cadete (mig 129, 30-jul)**: asignación → trigger pg_net → edge push-notify → Web Push VAPID → notificación; banner de permiso + badge + limpieza al abrir | E2E prod 30-jul (fixture ZZTEST grupo-pico, residuo cero): trigger→edge→FCM 410→sub soft-desactivada `{"sent":0,"gone":1,"failed":0,"subs":1}` + curl externo v160. El TAP REAL en celu queda en 🕓 |
+
+**29 ítems vivos y conformes** (28 del inventario 28-jul + push 30-jul).
 
 ## ⚠️ VIVO PERO DISTINTO (funciona, pero no como se aprobó — la diferencia exacta)
 
@@ -131,6 +138,10 @@
 - Pase de mano (mig 105) · relay `/wa` desktop (evidencia 23-jul; hoy los wa.me se capturaron interceptados, sin abrir el relay).
 - Panel encargado 7Tres7 (Fleet/Intel/Histórico/Editor) — no tocado hoy; 7Tres7 verificado solo en: ruteo panel_enabled ✓, cero pedidos sintéticos ✓, gates de tabs/pending intactos por código.
 - Caso SELF de la regla v10 (remitente=dueño → confirmed+auto-asignado): deployado hoy, verificado el camino negativo; el positivo quedó sin E2E por el freno.
+- **Push en celu REAL (30-jul):** el circuito server-side está E2E (fila ✅29), pero nadie
+  tocó todavía "Activar" en un teléfono ni recibió la notificación con la app cerrada.
+  Camino de prueba: dogfooding 2302999999 → banner 🔔 → asignarle un pedido desde Caja.
+  APK Capacitor: sin PushManager, módulo dormido (avisos FCM nativos = obra aparte).
 
 ---
 
