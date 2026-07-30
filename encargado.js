@@ -4191,14 +4191,33 @@
     const t = _rosterTpl[staffId]; const day = t && t[_rosterDow()];
     return !!(day && (day.mediodia || day.noche));
   }
+  // Lo que dice el FIJO para hoy (sin overrides) y si hay excepción activa en un turno.
+  function _tplHoy(staffId, shift) {
+    const t = _rosterTpl[staffId]; const day = t && t[_rosterDow()];
+    return !!(day && day[shift]);
+  }
+  function _esExcepcionHoy(staffId, shift) {
+    const d = _rosterCache[staffId]; const v = d ? d[shift] : null;
+    return (v === true || v === false) && v !== _tplHoy(staffId, shift);
+  }
+  // AUTO-LIMPIEZA (fix 30-jul, 2º tropiezo de Nico): si el valor deseado COINCIDE
+  // con el fijo, se guarda NULL (sin excepción) en vez de un true/false pegajoso.
+  // Así re-tildar "vuelve a lo de siempre" y no quedan overrides viejos invisibles.
+  function _ovrValue(staffId, shift, desired) {
+    return desired === _tplHoy(staffId, shift) ? null : desired;
+  }
   async function _rosterToggle(staffId, which, ev) {
     if (ev) ev.stopPropagation(); // la fila abre el editor del cadete; el toggle no
     // Upsert de SOLO los flags tocados (no-se-pisan). El valor nuevo se calcula
-    // contra lo EFECTIVO: destildar a un fijo = override "hoy no" (la excepción).
+    // contra lo EFECTIVO: destildar a un fijo = excepción "hoy no"; volver a
+    // tildarlo = NULL (manda el fijo de nuevo).
     let patch;
-    if (which === 'dia') { const works = _rosterWorksToday(staffId); patch = { mediodia: !works, noche: !works }; }
-    else if (which === 'mediodia') patch = { mediodia: !_rosterEff(staffId, 'mediodia') };
-    else patch = { noche: !_rosterEff(staffId, 'noche') };
+    if (which === 'dia') {
+      const desired = !_rosterWorksToday(staffId);
+      patch = { mediodia: _ovrValue(staffId, 'mediodia', desired), noche: _ovrValue(staffId, 'noche', desired) };
+    }
+    else if (which === 'mediodia') patch = { mediodia: _ovrValue(staffId, 'mediodia', !_rosterEff(staffId, 'mediodia')) };
+    else patch = { noche: _ovrValue(staffId, 'noche', !_rosterEff(staffId, 'noche')) };
     // Guardar PRIMERO y re-renderizar después (el re-render re-lee de la DB, autoridad).
     try {
       const { error } = await _db.from('daily_roster').upsert({
@@ -4275,8 +4294,9 @@
           <div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div>
           <div style="display:flex;align-items:center;gap:.22rem;margin-top:4px"><span style="font-size:.58rem;color:#6b7280;margin-right:2px">📌 fijo</span>${tplChips}</div>
         </div>
-        <button title="Trabaja HOY al mediodía${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">☀️</button>
-        <button title="Trabaja HOY a la noche${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">🌙</button>
+        <span style="font-size:.58rem;color:#6b7280">hoy</span>
+        <button title="${_esExcepcionHoy(c.id, 'mediodia') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'mediodia') ? ';border-color:#dc2626;opacity:1' : ''}">☀️</button>
+        <button title="${_esExcepcionHoy(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'noche') ? ';border-color:#dc2626;opacity:1' : ''}">🌙</button>
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
         <button title="Editar / desactivar cadete" onclick="EncargadoModule._cadeteEdit('${c.id}');event.stopPropagation()" style="border:1px solid #2d2d3d;background:#0f0f16;border-radius:.5rem;padding:2px 7px;font-size:.8rem;cursor:pointer">✏️</button>
       </div>`;

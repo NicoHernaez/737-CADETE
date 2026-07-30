@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-fijo-manda-hoy-2026-07-30-v36">
+<meta name="build-id" content="despacho-excepcion-visible-2026-07-30-v37">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -84,6 +84,7 @@ try {
   /* Roster del día (mig 130, §7-ter): toggles ☀️/🌙 por persona en Equipo. */
   .rT { padding: 2px 8px; border-radius: 8px; border: 1px solid #2b2b36; background: #0f0f16; opacity: .35; font-size: 13px; cursor: pointer; }
   .rT.onT { opacity: 1; border-color: #059669; background: #064e3b; }
+  .rT.exT { opacity: 1; border-color: #dc2626; } /* excepción de hoy: difiere del fijo */
   /* Fijos semanales (mig 133): chips L-D por persona. */
   .rTd { padding: 2px 6px; border-radius: 6px; border: 1px solid #2b2b36; background: #0f0f16; color: #6b7280; font-size: 10px; line-height: 1; cursor: pointer; }
   .rTd.onTd { border-color: #0ea5e9; background: #0c4a6e; color: #7dd3fc; }
@@ -569,6 +570,19 @@ function rosterEff(staffId, shift) {
   return !!(day && day[shift]);
 }
 function rosterWorksToday(staffId) { return rosterEff(staffId, 'mediodia') || rosterEff(staffId, 'noche'); }
+// Lo que dice el FIJO para hoy · excepción activa (override ≠ fijo) · auto-limpieza:
+// un valor deseado que COINCIDE con el fijo se guarda NULL (sin excepción pegajosa).
+function rosterTplHoy(staffId, shift) {
+  var t = ROSTER_TPL[staffId]; var day = t && t[rosterDow()];
+  return !!(day && day[shift]);
+}
+function rosterEsExcepcion(staffId, shift) {
+  var d = ROSTER[staffId]; var v = d ? d[shift] : null;
+  return (v === true || v === false) && v !== rosterTplHoy(staffId, shift);
+}
+function rosterOvrValue(staffId, shift, desired) {
+  return desired === rosterTplHoy(staffId, shift) ? null : desired;
+}
 
 // Fecha del roster = DÍA OPERATIVO 6 AM (v33, fix del corte a medianoche): a la
 // 01:30 de un turno noche el roster sigue siendo el de "hoy a la noche" — con el
@@ -699,8 +713,9 @@ function renderTeam() {
       + (on ? '🟢' : '⚪') + ' ' + name
       + (works ? ' <span class="text-emerald-400 text-[11px] font-bold">· hoy' + (fijoHoy ? ' 📌' : '') + '</span>' : '')
       + '</button>'
-      + '<button class="rT' + (effM ? ' onT' : '') + '" data-rshift="mediodia" data-rid="' + c.id + '" title="Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '') + '">☀️</button>'
-      + '<button class="rT' + (effN ? ' onT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '') + '">🌙</button>'
+      + '<span class="text-[10px] text-gray-600">hoy</span>'
+      + '<button class="rT' + (effM ? ' onT' : '') + (rosterEsExcepcion(c.id, 'mediodia') ? ' exT' : '') + '" data-rshift="mediodia" data-rid="' + c.id + '" title="' + (rosterEsExcepcion(c.id, 'mediodia') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '')) + '">☀️</button>'
+      + '<button class="rT' + (effN ? ' onT' : '') + (rosterEsExcepcion(c.id, 'noche') ? ' exT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="' + (rosterEsExcepcion(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')) + '">🌙</button>'
       + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>'
       + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips + '</div>'
       + '</div>';
@@ -741,9 +756,12 @@ function wireRoster(root) {
     (function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-rname');
-        var works = rosterWorksToday(id); // EFECTIVO: fijo + override
-        // nombre = interruptor de día entero: nada→todo · algo→nada (escribe ambos a propósito)
-        _rosterSet(id, { mediodia: !works, noche: !works });
+        var desired = !rosterWorksToday(id); // EFECTIVO: fijo + override
+        // nombre = interruptor de día entero; lo que coincide con el fijo va como NULL
+        _rosterSet(id, {
+          mediodia: rosterOvrValue(id, 'mediodia', desired),
+          noche: rosterOvrValue(id, 'noche', desired)
+        });
       };
     })(names[i]);
   }
@@ -754,8 +772,9 @@ function wireRoster(root) {
         ev.stopPropagation();
         var id = b.getAttribute('data-rid');
         var sh = b.getAttribute('data-rshift');
-        // Valor nuevo contra lo EFECTIVO: destildar a un fijo = override "hoy no"
-        _rosterSet(id, sh === 'mediodia' ? { mediodia: !rosterEff(id, 'mediodia') } : { noche: !rosterEff(id, 'noche') });
+        // Destildar a un fijo = excepción "hoy no"; volver a tildarlo = NULL (manda el fijo)
+        var des = !rosterEff(id, sh);
+        _rosterSet(id, sh === 'mediodia' ? { mediodia: rosterOvrValue(id, 'mediodia', des) } : { noche: rosterOvrValue(id, 'noche', des) });
       };
     })(shifts[j]);
   }
