@@ -4278,6 +4278,7 @@
         <button title="Trabaja HOY al mediodía${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">☀️</button>
         <button title="Trabaja HOY a la noche${fijoHoy ? ' (viene del fijo; tocá para la excepción de hoy)' : ''}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}">🌙</button>
         <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
+        <button title="Editar / desactivar cadete" onclick="EncargadoModule._cadeteEdit('${c.id}');event.stopPropagation()" style="border:1px solid #2d2d3d;background:#0f0f16;border-radius:.5rem;padding:2px 7px;font-size:.8rem;cursor:pointer">✏️</button>
       </div>`;
     };
     // Layout 2 columnas (pedidos Nico 30-jul): 📱 Dispositivos como columna ANGOSTA a
