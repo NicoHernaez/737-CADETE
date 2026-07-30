@@ -269,6 +269,12 @@ Acceso: **solo el teléfono `2302515656`** (Nico) ve este panel. `isEncargado(se
   sw v12. Datos de prueba borrados; la marca REAL de Nico (Manuel hoy, ambos turnos)
   quedó intacta. ⏳ Ojo de Nico: poner los fijos reales (Manuel L-D, Fernando S-D) desde
   el panel y verificar el modal 🛵 ENVIAR esta noche.
+- **+ v169 (pedido Nico: "una sola lista, por qué otras filas más"):** la sección
+  Dispositivos MURIÓ — el estado del equipo es un CHIP en la fila de cada cadete
+  (detalle completo en el tooltip: modelo, Android/WV, APK, app viva, fecha) y el botón
+  **QR** de alta vive al final de la misma fila. "QR de alta" general pasó al header de
+  Mis cadetes; WhatsApp de soporte quedó abajo de "+ Agregar cadete". Una lista, una
+  columna (max 720px). `_renderDevicesSection` → `_loadDeviceData`/`_devChipHtml`/`_supportWaHtml`.
 - **+ v168/despacho-v37/Caja-v24 (2º tropiezo de Nico con overrides invisibles):** al
   destildar ☀️/🌙 quedaban excepciones "hoy no" que pisaban al fijo SIN verse. Tres
   fixes de raíz en las 3 superficies: (1) **excepción visible** — borde ROJO + tooltip
