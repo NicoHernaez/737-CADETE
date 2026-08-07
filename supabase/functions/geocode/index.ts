@@ -246,30 +246,39 @@ Deno.serve(async (req: Request) => {
   if (!forceRefresh) {
     const { data: cached } = await supabase
       .from("geocode_cache")
-      .select("lat, lng, found, source, formatted_address")
+      .select("lat, lng, found, source, formatted_address, updated_at")
       .eq("address_key", key)
       .limit(1);
 
     if (cached && cached[0]) {
       const c = cached[0];
-      const directionalRecognized = hasDirectional
-        ? DIRECTIONAL_IN_FORMATTED_RE.test(c.formatted_address ?? "")
-        : true;
-      return new Response(
-        JSON.stringify({
-          lat: c.lat,
-          lng: c.lng,
-          found: c.found,
-          source: c.source ?? "cache",
-          formatted_address: c.formatted_address,
-          directional_recognized: directionalRecognized,
-          canonical_used: canonicalApplied,
-          cached: true,
-        }),
-        {
-          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-        },
-      );
+      // FIX 3 (7-ago, mata el sticky miss): un fallo cacheado (found=false) ya NO es
+      // eterno — se sirve solo si tiene <24h (protege a Google de basura repetida en
+      // la misma noche). Más viejo → cae al re-geocode y el paso 5 lo refresca.
+      // Un hit (found=true) sigue siendo permanente, igual que siempre.
+      const NEG_TTL_MS = 24 * 60 * 60 * 1000;
+      const negExpired = c.found === false &&
+        (!c.updated_at || Date.now() - new Date(c.updated_at).getTime() > NEG_TTL_MS);
+      if (!negExpired) {
+        const directionalRecognized = hasDirectional
+          ? DIRECTIONAL_IN_FORMATTED_RE.test(c.formatted_address ?? "")
+          : true;
+        return new Response(
+          JSON.stringify({
+            lat: c.lat,
+            lng: c.lng,
+            found: c.found,
+            source: c.source ?? "cache",
+            formatted_address: c.formatted_address,
+            directional_recognized: directionalRecognized,
+            canonical_used: canonicalApplied,
+            cached: true,
+          }),
+          {
+            headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+          },
+        );
+      }
     }
   }
 
