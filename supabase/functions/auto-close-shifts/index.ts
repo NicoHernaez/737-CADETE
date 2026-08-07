@@ -16,7 +16,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const BASE_PAY_FALLBACK = 3500;
+// Última red si el cadete no tiene trip_fee Y el tenant no tiene delivery_base_fee.
+// Alineado con BASE_PAY_PER_DELIVERY del front (regla 30-jul: una fuente = business_config).
+const BASE_PAY_FALLBACK = 4000;
 const CASH_METHODS = new Set(["cash", "efectivo", "contado"]);
 const TRANSFER_METHODS = new Set(["transfer", "transferencia"]);
 const MP_METHODS = new Set(["mercadopago", "qr"]);
@@ -97,6 +99,17 @@ Deno.serve(async (req: Request) => {
   if (cadetesErr) {
     return new Response(JSON.stringify({ error: cadetesErr.message }), { status: 500 });
   }
+
+  // 1b) Base fee por tenant (business_config.delivery_base_fee) — fallback cuando el
+  //     cadete no tiene trip_fee propio (NULL o 0). Última red: BASE_PAY_FALLBACK.
+  const { data: bizFees } = await supabase
+    .from("business_config")
+    .select("id, delivery_base_fee");
+  const tenantFee = new Map<string, number>(
+    (bizFees || [])
+      .filter((b) => Number(b.delivery_base_fee) > 0)
+      .map((b) => [b.id as string, Number(b.delivery_base_fee)]),
+  );
 
   // 2) Pedidos delivered en la ventana, con zonas
   //    IMPORTANTE: el filtro gte/lte sobre delivered_at garantiza que
@@ -190,7 +203,15 @@ Deno.serve(async (req: Request) => {
       orderIds.push(o.id as string);
     }
 
-    const tripFee = Number(cadete.trip_fee) || BASE_PAY_FALLBACK;
+    const tripFee = Number(cadete.trip_fee) ||
+      tenantFee.get(cadete.business_id as string) ||
+      BASE_PAY_FALLBACK;
+    if (!(Number(cadete.trip_fee) > 0)) {
+      console.warn(
+        `[auto-close] ${cadete.name}: staff.trip_fee vacío/0 → fallback $${tripFee} ` +
+        (tenantFee.has(cadete.business_id as string) ? "(delivery_base_fee del tenant)" : "(BASE_PAY_FALLBACK)"),
+      );
+    }
     const basePay = cadeteOrders.length * tripFee;
     const balance = cash - basePay - zoneBonuses;
 
