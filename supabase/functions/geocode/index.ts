@@ -343,6 +343,55 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  // ── 4b) FIX 1 (7-ago): guard de "bis" perdido / cardinal fantasma.
+  // Caso real #5240: "Calle 444 Bis Esquina 415" → Google devolvió "C. 444 415"
+  // (la 444 SIN bis, a 2,1 km). Caso #5235: "Calle 103 Bis 476 oeste" → "103
+  // Oeste 476" (otra calle). Mismo mecanismo que el detector de direccional:
+  // si el resultado no conservó el "bis" pedido, o trae un cardinal que la
+  // dirección enviada NO tenía, el match no se acepta con confianza:
+  // suspect=true → process-geocode-queue lo manda a needs_review, y acá NO se
+  // cachea como bueno (paso 5). Solo aplica a resultados de GOOGLE: el
+  // display_name de Nominatim siempre incluye el barrio "Norte" → daría falso
+  // positivo en todo resultado nominatim.
+  // Datos al 7-ago: Google conserva el bis en 123/193 direcciones bis del
+  // cache — el guard solo frena el tercio riesgoso, no todo bis.
+  const isGoogleResult = source === "google";
+  const expectsBis = /\bbis\b/i.test(geocodeAddress);
+  const bisLost = isGoogleResult && expectsBis && !!result &&
+    !/\bbis\b/i.test(result.formatted);
+  const FORMATTED_CARD_RES: Array<[string, RegExp]> = [
+    ["norte", /(?:\bNte\.?\b|\bNorte\b|\(N\))/i],
+    ["sur", /(?:\bSur\b|\bSud\b|\(S\))/i],
+    ["oeste", /(?:\bOeste\b|\(O\))/i],
+    ["este", /(?:\bEste\b|\(E\))/i],
+  ];
+  const inputCards = new Set(
+    geocodeAddress.toLowerCase().match(/\b(norte|sur|este|oeste)\b/g) || [],
+  );
+  let cardinalAdded: string | null = null;
+  if (isGoogleResult && result) {
+    for (const [card, re] of FORMATTED_CARD_RES) {
+      if (re.test(result.formatted) && !inputCards.has(card)) {
+        cardinalAdded = card;
+        break;
+      }
+    }
+  }
+  const suspect = bisLost || cardinalAdded !== null;
+  const suspectReason = bisLost
+    ? "bis_lost"
+    : (cardinalAdded ? `cardinal_added_${cardinalAdded}` : null);
+  if (suspect && result) {
+    console.warn(
+      "[geocode] SUSPECT",
+      suspectReason,
+      "para:",
+      geocodeAddress,
+      "-> formatted:",
+      result.formatted,
+    );
+  }
+
   // 5) Persistir en cache (hit o miss). canonical_address = telemetría (qué canónico usó la capa).
   // GUARD: nunca pisar una corrección humana (source='manual_pin'), ni siquiera con force_refresh.
   // El lookup normal (paso 1) ya la devuelve y retorna antes; este guard cubre el camino force_refresh,
@@ -378,7 +427,9 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       };
 
-  if (!isManualPin) {
+  // FIX 1: un resultado sospechoso NO se cachea — si se cacheara como bueno, el
+  // pin corrido quedaría pegado para todos los pedidos futuros de esa dirección.
+  if (!isManualPin && !suspect) {
     await supabase
       .from("geocode_cache")
       .upsert(upsertPayload, { onConflict: "address_key" });
@@ -393,6 +444,8 @@ Deno.serve(async (req: Request) => {
       formatted_address: result?.formatted ?? null,
       directional_recognized: directionalRecognized,
       canonical_used: canonicalApplied,
+      suspect,
+      suspect_reason: suspectReason,
       cached: false,
     }),
     {

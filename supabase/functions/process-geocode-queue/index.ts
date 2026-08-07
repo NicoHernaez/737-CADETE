@@ -137,6 +137,8 @@ async function processOne(
     lng: number | null;
     source: "cache" | "google" | "nominatim" | null;
     formatted_address: string | null;
+    suspect?: boolean;
+    suspect_reason?: string | null;
   } | null = null;
 
   try {
@@ -183,6 +185,35 @@ async function processOne(
         update.processed_at = nowIso();
       }
       await supabase.from("geocode_queue").update(update).eq("id", row.id);
+    }
+    logRow(out);
+    return out;
+  }
+
+  // 2b) FIX 1 (7-ago): resultado SOSPECHOSO (bis perdido / cardinal fantasma,
+  //     ver guard 4b de la edge geocode). NO escribimos orders: un pin corrido
+  //     activo es peor que sin pin — engaña al cadete y a la auto-entrega
+  //     (#5240 quedó a 2,1 km del destino real). La fila pasa a needs_review
+  //     con las coords propuestas para que el humano confirme o pinche el pin
+  //     manual. Telemetría medible: last_error = 'suspect: <razón>'.
+  if (geo.suspect === true) {
+    const reason = `suspect: ${geo.suspect_reason ?? "unknown"}`;
+    const out: ProcessOutcome = {
+      ...base,
+      status_final: "needs_review",
+      source: geo.source,
+      duration_ms: Date.now() - start,
+      error: reason,
+    };
+    if (!dryRun) {
+      await supabase.from("geocode_queue").update({
+        status: "needs_review",
+        result_lat: geo.lat,
+        result_lng: geo.lng,
+        result_source: geo.source,
+        processed_at: nowIso(),
+        last_error: reason,
+      }).eq("id", row.id);
     }
     logRow(out);
     return out;
