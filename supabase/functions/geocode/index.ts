@@ -377,10 +377,34 @@ Deno.serve(async (req: Request) => {
       }
     }
   }
-  const suspect = bisLost || cardinalAdded !== null;
+  // ── 4c) FIX 6 (7-ago): guard de radio para NOMINATIM. Caso real #4928: "ruta 1,
+  // 1636 entre 32 y 34" → Google no matcheó → Nominatim devolvió un punto a 25 km
+  // de General Pico y quedó cacheado como bueno (pedido entregado con pin a 25 km).
+  // Un resultado nominatim fuera del radio razonable de GP no se acepta con
+  // confianza: suspect → needs_review, sin cachear. Solo aplica cuando la ciudad
+  // es General Pico (default) — no rompe un tenant futuro de otra ciudad.
+  const GP_CENTER = { lat: -35.6566, lng: -63.7568 };
+  const NOMINATIM_MAX_RADIUS_M = 15000;
+  let nominatimFar = false;
+  if (result && source === "nominatim" && /general pico/i.test(city)) {
+    const R = 6371000;
+    const toRad = (d: number) => d * Math.PI / 180;
+    const dLat = toRad(result.lat - GP_CENTER.lat);
+    const dLng = toRad(result.lng - GP_CENTER.lng);
+    const a = Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(GP_CENTER.lat)) * Math.cos(toRad(result.lat)) *
+      Math.sin(dLng / 2) ** 2;
+    nominatimFar = 2 * R * Math.asin(Math.sqrt(a)) > NOMINATIM_MAX_RADIUS_M;
+  }
+
+  const suspect = bisLost || cardinalAdded !== null || nominatimFar;
   const suspectReason = bisLost
     ? "bis_lost"
-    : (cardinalAdded ? `cardinal_added_${cardinalAdded}` : null);
+    : cardinalAdded
+    ? `cardinal_added_${cardinalAdded}`
+    : nominatimFar
+    ? "nominatim_out_of_radius"
+    : null;
   if (suspect && result) {
     console.warn(
       "[geocode] SUSPECT",
