@@ -162,3 +162,16 @@
 - (a) **Mockup aprobado** (`mockup-aceptacion-v1.jpeg`, dale 23-jul): card con SOLO fila de tiempos + estados vivos + rechazo honesto → lo construido COINCIDE con ese mockup. **El "quién va" NO estaba en el mockup aprobado** → no es pieza perdida; el panel dos-filas es **definición nueva de Nico (28-jul)**, registrada como §7-quater = EL diseño a construir al reanudar.
 - (b) **737 Online (referencia):** confirma con tiempo al cliente por WhatsApp; tampoco dice qué cadete va. Cadete OK ya está a paridad y el §7-quater lo supera.
 - (c) **Laudado pendiente:** prop. 5 pausada; diseño fino ya en spec.
+
+## Sesión 7-ago-2026 — Diagnóstico de regresión (4 problemas) + fixes de la clase
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Bis-guard geocode (bis_lost / cardinal fantasma → needs_review, no cachea) | ✅ vivo | edge geocode v12 + queue v7; smoke real: "444 Bis Esq 415" → suspect bis_lost, no cacheado; "22 560" limpio; manual_pin intacto |
+| Guard radio nominatim (>15km GP → suspect) | ✅ vivo | smoke "ruta 1 1636" → suspect nominatim_out_of_radius, no cacheado |
+| Sticky miss muerto (found=false TTL 24h) + purga 492 entries | ✅ vivo | edge v12 + DELETE verificado |
+| Fallbacks $ alineados (auto-close-shifts v9: trip_fee → delivery_base_fee → 4000 con warn; z2-base 4000) | ✅ vivo | deploy v9 + curl v170 |
+| Badge fail-loud "trazado aproximado" en breadcrumb (cubre source:fallback del impago GCP) | ✅ vivo | curl externo build v171 + sw v171 |
+| Pin manual #5240 "444 bis esq 415" → -35.63550,-63.75122 (stop cluster GPS) | ✅ | set_manual OK, key canónica manual_pin |
+| delivery_fee CLIENTE 3500→4000 en business_config (fuente única; ≠ delivery_base_fee CADETE) | ✅ | smoke 4444 en Online/Caja/wa.me/ticket + revert a 4000 |
+| 🕓 Verificación nocturna auto-entregas (GPS Manuel sano hoy: 1.199 pts gap 31s; 5-6 ago 0 auto por GPS bufferizado) | pendiente 8-ago temprano | query delivery_events |
