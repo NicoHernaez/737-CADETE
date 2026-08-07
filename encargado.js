@@ -177,6 +177,7 @@
     _routeCache = new Map();
     Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
     _breadcrumbLayers = {};
+    _setSnapFallbackBadge(false);
     _clearDestMarkers();
     if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
     _heatMarkerGroup.clearLayers();
@@ -699,7 +700,7 @@
       // Mapa limpio por defecto (solo los puntitos); todo otro rastro — incluidos TODOS
       // cuando no hay selección — se limpia. Se consulta puntualmente, no ocupa la vista.
       const _showTrail = (c.id === _selectedCadeteId);
-      if (!_showTrail && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
+      if (!_showTrail && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; _setSnapFallbackBadge(false); }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -914,6 +915,28 @@
     return out;
   }
 
+  // FIX 5 (7-ago, regla fail-loud): cuando el breadcrumb queda en puntos crudos
+  // (snap-to-road caído O degradado a source:'fallback' — caso impago GCP ago-2026,
+  // que pintaba líneas rectas EN SILENCIO), se muestra un badge chico sobre el mapa.
+  function _setSnapFallbackBadge(on) {
+    try {
+      const cont = _map && _map.getContainer ? _map.getContainer() : null;
+      if (!cont) return;
+      let b = cont.querySelector('#snap-fallback-badge');
+      if (on) {
+        if (!b) {
+          b = document.createElement('div');
+          b.id = 'snap-fallback-badge';
+          b.textContent = '⚠ Trazado aproximado — sin ajuste a calles';
+          b.style.cssText = 'position:absolute;bottom:14px;left:10px;z-index:800;background:rgba(120,53,15,.92);color:#fcd34d;font-size:11px;font-weight:600;padding:4px 10px;border-radius:9999px;border:1px solid rgba(245,158,11,.5);pointer-events:none;';
+          cont.appendChild(b);
+        }
+      } else if (b) {
+        b.remove();
+      }
+    } catch (_) {}
+  }
+
   // ─── Sprint 5: breadcrumb del recorrido del cadete con snap-to-road ──
   // Trazado A DEMANDA (Nico 24-jul): solo se llama para el cadete seleccionado, y muestra
   // el recorrido DE HOY (día operativo 6 AM ART), no los últimos 30 min. El histórico de
@@ -935,34 +958,43 @@
           try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
           delete _breadcrumbLayers[cadete.id];
         }
+        _setSnapFallbackBadge(false);
         return;
       }
 
       // Cache: si el último timestamp no cambió, reusar snap previo (no llamar Roads API)
+      // FIX 5: la entry del cache ahora es { pts, approx } — approx=true cuando quedó
+      // en puntos crudos (invoke falló, respuesta malformada, o la edge degradó a
+      // source:'fallback'). El badge se gobierna con ese flag.
       const lastTs = locs[locs.length - 1].created_at;
       const cacheKey = `${cadete.id}|${lastTs}|${locs.length}`;
-      let snappedPoints = _snapCache.get(cacheKey);
+      let snapEntry = _snapCache.get(cacheKey);
 
-      if (!snappedPoints) {
+      if (!snapEntry || !Array.isArray(snapEntry.pts)) {
         const points = locs
           .map(l => [Number(l.latitude), Number(l.longitude)])
           .filter(p => !Number.isNaN(p[0]) && !Number.isNaN(p[1]));
         if (points.length < 2) return;
+        let snappedPts, approx;
         try {
           const { data: snapResp } = await _db.functions.invoke('snap-to-road', { body: { points } });
-          snappedPoints = (snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length)
-            ? snapResp.snapped
-            : points;
+          const ok = snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length;
+          snappedPts = ok ? snapResp.snapped : points;
+          approx = !ok || snapResp.source === 'fallback';
         } catch (e) {
-          snappedPoints = points;
+          snappedPts = points;
+          approx = true;
         }
-        _snapCache.set(cacheKey, snappedPoints);
+        snapEntry = { pts: snappedPts, approx };
+        _snapCache.set(cacheKey, snapEntry);
         // Limpiar cache vieja (mantener máx 20 entries)
         if (_snapCache.size > 20) {
           const firstKey = _snapCache.keys().next().value;
           _snapCache.delete(firstKey);
         }
       }
+      const snappedPoints = snapEntry.pts;
+      _setSnapFallbackBadge(snapEntry.approx === true);
 
       // Reemplazar rastro previo
       if (_breadcrumbLayers[cadete.id]) {
