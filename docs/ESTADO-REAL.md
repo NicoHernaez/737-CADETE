@@ -184,3 +184,10 @@
 | ¿Por qué #5304 y #5337 (calles 400) NO auto-entregaron? | ✅ DIAGNOSTICADO — pin corrido, NO bug | Trail denso (30s): en #5304 el cadete paró a **71-87m** del pin y en #5337 a **~180-230m** → nunca entraron al radio de 50m. Geocoding flojo del barrio 400 (familia del "bis"). |
 | Pin manual de ambas casas (stop cluster real) | ✅ | "Calle 403 Bis 3721" → -35.64137,-63.73273 · "Calle 409 3444" → -35.63855,-63.73633; actualizado en `geocode_cache` (source=manual_pin, 4 variantes) + `lucy_addresses` (4 filas). Próximo pedido de esas casas hereda el pin bueno. |
 | 🧭 Recorrido a demanda v2 (panel encargado) | ✅ vivo | Seleccionar cadete YA NO dibuja el breadcrumb (Nico: "el mapa se ve sucio"). Botón "🧭 Recorrido" en el detalle (junto a los pills de turno), arranca apagado, muere al cambiar de cadete/deseleccionar. Ruta proyectada (capa 5) intacta. Curl externo: build v172 + sw v172. |
+
+## Sesión 8-ago-2026 (2ª parte) — 🤖 VESPA APRENDE PINES SOLA (edge vespa-pin-learn v2 + cron diario)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Edge `vespa-pin-learn` (v2) | ✅ viva | Cada mañana (cron `vespa-pin-learn-daily`, 06:20 ART) analiza los entregados SIN auto_delivered: stop cluster del trail (excluye hangout del local, gana el más cercano al pin) vs pin. 45-400m + trail sano + sin ambigüedad de batch → aprende el pin vía geocode `set_manual` (clave canónica, source manual_pin protegido) + audita en `vespa_corrections` (🤖 Automático) + `delivery_events` 'pin_aprendido'. Dudas (>400m, parada ambigua, pin manual HUMANO existente) → `vespa_questions` (tab Preguntas), jamás silencio ni pisa una corrección humana. |
+| Dry run contra la noche real del 7-ago | ✅ PASS | #5304 detectado a 75m y #5337 a 210m → ambos a "pregunta" PORQUE ya tienen pin manual de hoy (guard anti-pisada probado); sin ese pin habrían sido APRENDERÍA. Resto filtrado sano: 4× pin_ya_bien (15-29m), 4× trail_pobre (cadete con GPS ralo), 1× sin_stop_cluster. 0 errores. |
