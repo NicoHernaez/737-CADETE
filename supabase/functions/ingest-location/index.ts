@@ -49,12 +49,26 @@ Deno.serve(async (req) => {
   const raw = body?.location ?? body;
   const list = Array.isArray(raw) ? raw : [raw];
 
+  // 8-ago-2026: hora REAL del fix (it.timestamp del plugin; el autoSync buferea offline y
+  // sube el viaje en ráfaga → created_at era la hora de SUBIDA y el motor de auto-entrega
+  // veía el viaje entero en 10s = dudoso S2/S5). recorded_at inválido/futuro → se omite
+  // (el eval cae a created_at, nunca peor).
+  const parseFixTime = (t: unknown): string | null => {
+    if (t == null) return null;
+    const d = typeof t === 'number' ? new Date(t) : new Date(String(t));
+    if (isNaN(d.getTime())) return null;
+    if (d.getTime() > Date.now() + 2 * 60 * 1000) return null; // reloj del celu roto
+    if (d.getTime() < Date.now() - 14 * 24 * 3600 * 1000) return null; // basura vieja
+    return d.toISOString();
+  };
+
   const rows: Record<string, unknown>[] = [];
   for (const it of list) {
     if (!it || typeof it !== 'object') continue;
     const c = it.coords ?? it;                         // body rico (it.coords) o plano
     const driver_id = body?.driver_id ?? it.driver_id; // params se mergea al root del body
     if (!driver_id || c.latitude == null || c.longitude == null) continue;
+    const fixAt = parseFixTime(it.timestamp ?? c.timestamp ?? it.recorded_at);
     rows.push({
       driver_id,
       latitude: Number(c.latitude),
@@ -65,6 +79,7 @@ Deno.serve(async (req) => {
       ...(c.speed != null && Number(c.speed) >= 0 ? { speed: Number(c.speed) } : {}),
       ...(c.heading != null && Number(c.heading) >= 0 ? { heading: Number(c.heading) } : {}),
       ...(it.battery?.level != null ? { battery_level: Math.round(Number(it.battery.level) * 100) } : {}),
+      ...(fixAt ? { recorded_at: fixAt } : {}),
     });
   }
 

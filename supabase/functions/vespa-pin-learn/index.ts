@@ -153,16 +153,21 @@ Deno.serve(async (req: Request) => {
       );
       const toMs = deliveredMs + 90 * 1000;
 
+      // 8-ago v3: hora REAL del fix (recorded_at, fallback created_at). El autoSync sube
+      // el viaje en ráfaga DESPUÉS de delivered_at → la query por created_at estira la
+      // cola +20 min y el filtro fino va por el tiempo efectivo del fix.
       const { data: locs } = await supabase
         .from("delivery_locations")
-        .select("latitude, longitude, accuracy, created_at")
+        .select("latitude, longitude, accuracy, created_at, recorded_at")
         .eq("driver_id", o.driver_id)
         .gte("created_at", new Date(fromMs).toISOString())
-        .lte("created_at", new Date(toMs).toISOString())
+        .lte("created_at", new Date(toMs + 20 * 60 * 1000).toISOString())
         .order("created_at");
       const pts: Pt[] = (locs ?? [])
         .filter((l) => l.latitude != null && (l.accuracy == null || Number(l.accuracy) <= MAX_ACC_M))
-        .map((l) => ({ lat: Number(l.latitude), lng: Number(l.longitude), t: new Date(l.created_at).getTime(), acc: Number(l.accuracy ?? 0) }));
+        .map((l) => ({ lat: Number(l.latitude), lng: Number(l.longitude), t: new Date(l.recorded_at ?? l.created_at).getTime(), acc: Number(l.accuracy ?? 0) }))
+        .filter((p) => p.t >= fromMs && p.t <= toMs)
+        .sort((a, b) => a.t - b.t);
       if (pts.length < MIN_TRAIL_PTS) { out.skipped.push({ n: o.order_number, why: "trail_pobre", pts: pts.length }); continue; }
 
       // v2: el hangout del local queda AFUERA del clustering (era siempre el

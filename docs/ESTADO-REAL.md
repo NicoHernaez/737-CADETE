@@ -191,3 +191,14 @@
 |---|---|---|
 | Edge `vespa-pin-learn` (v2) | ✅ viva | Cada mañana (cron `vespa-pin-learn-daily`, 06:20 ART) analiza los entregados SIN auto_delivered: stop cluster del trail (excluye hangout del local, gana el más cercano al pin) vs pin. 45-400m + trail sano + sin ambigüedad de batch → aprende el pin vía geocode `set_manual` (clave canónica, source manual_pin protegido) + audita en `vespa_corrections` (🤖 Automático) + `delivery_events` 'pin_aprendido'. Dudas (>400m, parada ambigua, pin manual HUMANO existente) → `vespa_questions` (tab Preguntas), jamás silencio ni pisa una corrección humana. |
 | Dry run contra la noche real del 7-ago | ✅ PASS | #5304 detectado a 75m y #5337 a 210m → ambos a "pregunta" PORQUE ya tienen pin manual de hoy (guard anti-pisada probado); sin ese pin habrían sido APRENDERÍA. Resto filtrado sano: 4× pin_ya_bien (15-29m), 4× trail_pobre (cadete con GPS ralo), 1× sin_stop_cluster. 0 errores. |
+
+## Sesión 8-ago-2026 (3ª parte) — ⏱️ GPS HORA REAL: recorded_at mata los "dudoso" por ráfaga (v173)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Causa raíz mediodía 8-ago (#5345/#5347/#5352 sin auto-entrega con pin PERFECTO, arr_dist 12-40m) | ✅ DIAGNOSTICADA | Trail crudo: en el local 1 punto/30s; en viaje SILENCIO 6-18 min y ráfaga de ~30 puntos en 10s al volver (autoSync bufferizado). created_at = hora de SUBIDA → dwell 1s + hueco 1060s → S2/S5. NO era el pin (ayer sí lo era). |
+| `delivery_locations.recorded_at` (mig) + eval por hora real | ✅ vivo | fn_autodeliver_eval_order usa coalesce(recorded_at, created_at) en todo; health_detail suma time_base. Filas viejas/clientes sin actualizar → fallback = comportamiento anterior, nunca peor. |
+| ingest-location v4 (mapea it.timestamp del plugin → recorded_at, valida futuro/basura) | ✅ vivo | E2E: fix de hace 17 min → recorded_at real (min_buffered=17) ✓ · timestamp 2030 → NULL ✓. **Manuel NO necesita tocar su celu: su plugin YA manda timestamp, solo lo tirábamos.** |
+| Eval con ráfaga sintética (fixture ZZTEST grupo-pico, residuo cero) | ✅ PASS | 15 pts recorded_at cada 30s / created_at todos iguales + eval shadow → auto_delivered/ok, gps_healthy true, max_gap 30. El patrón exacto del mediodía. |
+| geofence.js manda pos.timestamp + vespa-pin-learn v3 clustering por hora real | ✅ vivo | build v173 + sw v173; edge v3 deployada. |
+| 🕓 Verificación próxima al servicio | pendiente | query: filas nuevas de delivery_locations con recorded_at poblado + próximo reparto de Manuel con buffer → debería auto-entregar al aterrizar la ráfaga. |
