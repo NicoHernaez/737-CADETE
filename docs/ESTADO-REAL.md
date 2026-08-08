@@ -175,3 +175,12 @@
 | Pin manual #5240 "444 bis esq 415" → -35.63550,-63.75122 (stop cluster GPS) | ✅ | set_manual OK, key canónica manual_pin |
 | delivery_fee CLIENTE 3500→4000 en business_config (fuente única; ≠ delivery_base_fee CADETE) | ✅ | smoke 4444 en Online/Caja/wa.me/ticket + revert a 4000 |
 | 🕓 Verificación nocturna auto-entregas (GPS Manuel sano hoy: 1.199 pts gap 31s; 5-6 ago 0 auto por GPS bufferizado) | pendiente 8-ago temprano | query delivery_events |
+
+## Sesión 8-ago-2026 — Verificación nocturna auto-entregas + recorrido a demanda v2 (v172)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Verificación nocturna 7-ago (pendiente de ayer) | ✅ CERRADA | `delivery_events` de la noche: **6 auto_delivered sanos** (#5299/5313/5314/5312/5320/5335, dwell_only, gps_healthy) + 1 dudoso S2_hueco (#5326, gap 278s) + 2 aviso no_arrival (#5310/#5337). El motor funciona. |
+| ¿Por qué #5304 y #5337 (calles 400) NO auto-entregaron? | ✅ DIAGNOSTICADO — pin corrido, NO bug | Trail denso (30s): en #5304 el cadete paró a **71-87m** del pin y en #5337 a **~180-230m** → nunca entraron al radio de 50m. Geocoding flojo del barrio 400 (familia del "bis"). |
+| Pin manual de ambas casas (stop cluster real) | ✅ | "Calle 403 Bis 3721" → -35.64137,-63.73273 · "Calle 409 3444" → -35.63855,-63.73633; actualizado en `geocode_cache` (source=manual_pin, 4 variantes) + `lucy_addresses` (4 filas). Próximo pedido de esas casas hereda el pin bueno. |
+| 🧭 Recorrido a demanda v2 (panel encargado) | ✅ vivo | Seleccionar cadete YA NO dibuja el breadcrumb (Nico: "el mapa se ve sucio"). Botón "🧭 Recorrido" en el detalle (junto a los pills de turno), arranca apagado, muere al cambiar de cadete/deseleccionar. Ruta proyectada (capa 5) intacta. Curl externo: build v172 + sw v172. |
