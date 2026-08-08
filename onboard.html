@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-tarifa-4000-2026-07-28-v18">
+<meta name="build-id" content="onboard-guia-por-equipo-2026-08-08-v19">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/guias-gps.js"></script>
 <style>
   :root { --rojo:#dc2626; --bg:#0a0a0f; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -653,6 +654,21 @@
     if (/tcl|hisense|zte|alcatel|infinix|tecno/.test(s)) return 'tcl';
     return 'generico';
   })();
+  // 8-ago: el UA de Chrome moderno MIENTE (modelo "K", Android "10") → la detección de arriba
+  // caía a "generico" y la guía salía hardcodeada (caso Fernando). Client Hints trae el modelo
+  // y la versión REALES; cuando resuelve, pisa D y re-renderiza el paso de permisos si está a
+  // la vista. El cadete además puede corregir la marca a mano (pills en renderPerms).
+  if (window.CADETE_GPS) {
+    CADETE_GPS.detect().then(function (info) {
+      if (info.model) { D.model = info.model; }
+      if (info.androidV) { D.androidVer = String(info.androidV); }
+      var override = localStorage.getItem('onboard_brand_override');
+      D.brand = override || (info.model ? CADETE_GPS.brandOf(info.model) : D.brand);
+      var perms = document.getElementById('eq-perms-body');
+      if (perms && perms.innerHTML) renderPerms();
+      if (typeof renderDetect === 'function') { try { renderDetect(); } catch (_) {} }
+    }).catch(function () {});
+  }
 
   var qs = new URLSearchParams(window.location.search);
   var state = {
@@ -782,59 +798,109 @@
         + '<div style="font-size:12.5px; color:#a3a3a3; margin-top:8px; line-height:1.5">No hay "Permitir siempre" para webs: el GPS corre solo con la app a la vista. Para repartir, pantalla prendida.</div>'
         + '</div>';
     } else {
-      var comun = '<div class="card" style="padding:16px; margin-bottom:10px">'
-        + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">A. Ubicación: "Permitir siempre"</div>'
-        + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Permisos → Ubicación → <b>"Permitir siempre"</b></div>'
-        + diag('Permitir siempre', 'No "solo mientras se usa"', true)
-        + diag('Usar ubicación precisa', 'Si está apagada, la app te ve a 2000m', true)
+      // 8-ago v19 — GUÍA VIVA POR EQUIPO (caso Fernando): pasos exactos por marca desde
+      // guias-gps.js, con detección real (Client Hints), pills para corregir la marca,
+      // check REAL del permiso de ubicación (Permissions API, se re-verifica al volver
+      // de Ajustes) y "Ya lo hice" persistente por paso. Ya no hay tarjeta genérica muda.
+      var G = (window.CADETE_GPS && CADETE_GPS.GUIDES) || null;
+      if (!G) { $('eq-perms-body').innerHTML = '<div class="card" style="padding:16px">No cargó la guía — recargá la página.</div>'; return; }
+      var brand = localStorage.getItem('onboard_brand_override') || D.brand || 'generico';
+      if (!G[brand]) brand = 'generico';
+      var guide = G[brand];
+      var doneMap = {};
+      try { doneMap = JSON.parse(localStorage.getItem('onboard_gps_steps_v1') || '{}'); } catch (_) {}
+      var bDone = doneMap[brand] || {};
+      var v11 = D.androidVer && parseInt(D.androidVer, 10) <= 11;
+
+      // Header: equipo detectado + pills de marca
+      var brandKeys = ['samsung', 'motorola', 'xiaomi', 'tcl', 'generico'];
+      var pills = brandKeys.map(function (k) {
+        var on = k === brand;
+        var short = { samsung: 'Samsung', motorola: 'Motorola', xiaomi: 'Xiaomi', tcl: 'TCL/otros', generico: 'Otro' }[k];
+        return '<button onclick="_obSetBrand(\'' + k + '\')" style="padding:6px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid ' + (on ? 'var(--rojo)' : 'rgba(255,255,255,.16)') + ';background:' + (on ? 'rgba(220,38,38,.25)' : 'rgba(255,255,255,.05)') + ';color:#fff">' + short + '</button>';
+      }).join(' ');
+      h = '<div class="card" style="padding:14px 16px; margin-bottom:10px">'
+        + '<div style="font-size:12px; color:#a3a3a3">Tu equipo' + (D.model ? ': <b style="color:#fff">' + esc(D.model) + '</b>' : ' (no pudimos leer el modelo)') + (D.androidVer ? ' · Android ' + esc(String(D.androidVer)) : '') + '</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + pills + '</div>'
         + '</div>';
-      var marca = '';
-      if (D.brand === 'xiaomi') {
-        marca = '<div class="card" style="padding:16px">'
-          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Xiaomi/Redmi/POCO — MIUI)</div>'
-          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → Administrar aplicaciones → <b>Cadete OK</b> →</div>'
-          + diag('Ahorro de batería: Sin restricciones', 'En "Ahorro de batería de la app"', true)
-          + diag('Inicio automático', 'MIUI mata las apps sin esto', true)
-          + '<div style="font-size:12.5px; color:#fbbf24; margin-top:8px; line-height:1.5">MIUI es de los sistemas que más matan el GPS de fondo: los DOS ajustes son obligatorios.</div>'
-          + '</div>';
-      } else if (D.brand === 'samsung') {
-        marca = '<div class="card" style="padding:16px">'
-          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Samsung)</div>'
-          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería →</div>'
-          + diag('Sin restricciones', 'En uso de batería en segundo plano', true)
-          + '<div class="ruta" style="margin:8px 0">Además: Ajustes → Batería → Límites de uso en segundo plano → <b>sacá a Cadete OK</b> de "Aplicaciones en suspensión profunda".</div>'
-          + diag('Suspensión profunda: Cadete OK afuera', 'La lista debe quedar SIN la app', false)
-          + '</div>';
-      } else if (D.brand === 'motorola') {
-        marca = '<div class="card" style="padding:16px">'
-          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (Motorola)</div>'
-          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería →</div>'
-          + diag('Sin restricciones', 'Uso de batería en segundo plano', true)
-          + '<div style="font-size:12.5px; color:#a3a3a3; margin-top:8px">Motorola es de los que menos molestan: con esto suele alcanzar.</div>'
-          + '</div>';
-      } else if (D.brand === 'tcl') {
-        marca = '<div class="card" style="padding:16px; border-color:rgba(245,158,11,.4)">'
-          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería (' + esc(D.model || 'tu marca') + ') — a mano, con ayuda</div>'
-          + '<div style="font-size:12.5px; color:#fbbf24; margin-bottom:8px; line-height:1.5">⚠️ En equipos de esta marca la app NO puede abrir la pantalla justa sola (pasó con un TCL real: el GPS se moría en ruta). Hacelo a mano y avisale al encargado para que lo verifique:</div>'
-          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería → desactivá <b>"optimización"</b> / <b>"suspensión inteligente"</b> y permití <b>"ejecutar en segundo plano"</b>.</div>'
-          + diag('Optimización de batería: OFF para Cadete OK', '', false)
-          + diag('Ejecutar en segundo plano', '', true)
-          + supportBtnHtml('Permisos de batería difíciles en este equipo')
-          + '</div>';
-      } else {
-        marca = '<div class="card" style="padding:16px">'
-          + '<div style="font-weight:700; font-size:14px; margin-bottom:6px">B. Batería</div>'
-          + '<div class="ruta" style="margin-bottom:8px">Ajustes → Aplicaciones → <b>Cadete OK</b> → Batería → <b>"Sin restricciones"</b> (o "No optimizar").</div>'
-          + diag('Sin restricciones / No optimizar', 'Uso en segundo plano permitido', true)
+
+      // Progreso
+      var total = guide.steps.length, okCount = 0;
+      guide.steps.forEach(function (s) { if ((s.check === 'loc' && window._obLocGranted) || (s.check !== 'loc' && bDone[s.id])) okCount++; });
+      h += '<div style="font-size:12.5px;color:' + (okCount === total ? '#34d399' : '#fbbf24') + ';font-weight:700;margin:2px 2px 8px">' + (okCount === total ? '✅ ¡Los ' + total + ' pasos listos!' : okCount + ' de ' + total + ' pasos listos') + '</div>';
+
+      // Pasos
+      guide.steps.forEach(function (s, i) {
+        var isLoc = s.check === 'loc';
+        var done = isLoc ? window._obLocGranted === true : !!bDone[s.id];
+        h += '<div class="card" style="padding:14px 16px;margin-bottom:8px;' + (done ? 'opacity:.55;' : '') + '">'
+          + '<div style="display:flex;gap:10px;align-items:flex-start">'
+          + '<div style="flex-shrink:0;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;background:' + (done ? 'rgba(52,211,153,.25);color:#34d399' : 'rgba(245,158,11,.25);color:#fbbf24') + '">' + (done ? '✓' : (i + 1)) + '</div>'
+          + '<div style="flex:1;min-width:0">'
+          + '<div style="font-weight:700;font-size:13.5px">' + s.t + '</div>'
+          + '<div class="ruta" style="margin-top:6px">' + s.d + '</div>'
+          + (s.v11 && v11 ? '<div style="font-size:12px;color:#fbbf24;margin-top:6px">📱 Tu Android: ' + s.v11 + '</div>' : '')
+          + (s.v11 && !D.androidVer ? '<div style="font-size:11.5px;color:#a3a3a3;margin-top:6px">' + s.v11 + '</div>' : '')
+          + (isLoc
+              ? (done
+                  ? '<div style="font-size:12px;color:#34d399;margin-top:8px;font-weight:600">✓ Verificado: el permiso está dado</div>'
+                  : '<button onclick="_obAskLoc()" style="margin-top:8px;padding:8px 14px;border-radius:10px;font-size:12.5px;font-weight:700;background:rgba(220,38,38,.85);color:#fff;border:none">Pedir permiso / probar</button>'
+                    + (window._obLocGranted === false ? '<div style="font-size:12px;color:#f87171;margin-top:6px">Todavía figura sin permiso — hacé el paso y volvé, se re-verifica solo.</div>' : ''))
+              : '<button onclick="_obToggleStep(\'' + brand + '\',\'' + s.id + '\')" style="margin-top:8px;padding:8px 14px;border-radius:10px;font-size:12.5px;font-weight:700;border:1px solid ' + (done ? 'rgba(52,211,153,.5)' : 'rgba(255,255,255,.2)') + ';background:' + (done ? 'rgba(52,211,153,.15);color:#34d399' : 'rgba(255,255,255,.07);color:#fff') + '">' + (done ? '✓ Hecho (tocar para desmarcar)' : 'Ya lo hice ✓') + '</button>')
+          + '</div></div></div>';
+      });
+
+      // Quirks
+      if (guide.quirks && guide.quirks.length) {
+        h += '<div class="card" style="padding:14px 16px;border-color:rgba(245,158,11,.35)">'
+          + '<div style="font-weight:700;font-size:13px;color:#fbbf24;margin-bottom:6px">⚠️ Ojo con esto en tu equipo</div>'
+          + guide.quirks.map(function (q) { return '<div style="font-size:12.5px;color:#e5e5e5;line-height:1.5;margin-bottom:6px">• ' + q + '</div>'; }).join('')
+          + (brand === 'tcl' ? supportBtnHtml('Permisos de batería difíciles en este equipo') : '')
           + '</div>';
       }
-      var nota = D.isNative
+
+      h += (D.isNative
         ? '<div style="font-size:12px; color:#a3a3a3; margin-top:10px; line-height:1.5">💡 La app también te guía con estos permisos al entrar (asistente con botones directos). Esta lista es para chequear que quedaron bien.</div>'
-        : '<div style="font-size:12px; color:#a3a3a3; margin-top:10px; line-height:1.5">💡 Cuando instales la app, adentro hay un asistente que abre estas pantallas con un toque. Esta guía te sirve para dejarlo listo desde ya.</div>';
-      h = comun + marca + nota;
+        : '<div style="font-size:12px; color:#a3a3a3; margin-top:10px; line-height:1.5">💡 Cuando instales la app, adentro hay un asistente que abre estas pantallas con un toque. Esta guía te sirve para dejarlo listo desde ya.</div>');
     }
     $('eq-perms-body').innerHTML = h;
+    _obRefreshLoc();
   }
+
+  // ── Guía viva: helpers (8-ago v19) ─────────────────────────────────────────
+  window._obLocGranted = null;   // null = sin verificar aún · true/false = estado real
+  function _obRefreshLoc() {
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    try {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
+        var g = st.state === 'granted';
+        if (g !== window._obLocGranted) { window._obLocGranted = g; if ($('eq-perms-body').innerHTML) renderPerms(); }
+        st.onchange = function () { var g2 = st.state === 'granted'; if (g2 !== window._obLocGranted) { window._obLocGranted = g2; if ($('eq-perms-body').innerHTML) renderPerms(); } };
+      }).catch(function () {});
+    } catch (_) {}
+  }
+  window._obSetBrand = function (b) { localStorage.setItem('onboard_brand_override', b); renderPerms(); };
+  window._obToggleStep = function (brand, id) {
+    var m = {};
+    try { m = JSON.parse(localStorage.getItem('onboard_gps_steps_v1') || '{}'); } catch (_) {}
+    m[brand] = m[brand] || {};
+    m[brand][id] = !m[brand][id];
+    localStorage.setItem('onboard_gps_steps_v1', JSON.stringify(m));
+    renderPerms();
+  };
+  window._obAskLoc = function () {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      function () { window._obLocGranted = true; renderPerms(); },
+      function () { window._obLocGranted = false; renderPerms(); },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    );
+  };
+  // EL BUCLE: al volver de Ajustes (la página recupera foco) se re-verifica el permiso
+  // y el checklist avanza solo — nada de listas muertas.
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && $('eq-perms-body') && $('eq-perms-body').innerHTML) _obRefreshLoc();
+  });
 
   // ── Paso 3: quién sos + prueba de GPS ──────────────────────────────────────
   // 21-jul (pre-req flip de staff, 107 FLIP 2.6): la lista va por la RPC definer

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-08-gps-hora-real-v173">
+    <meta name="build-id" content="2026-08-08-guia-gps-por-equipo-v174">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -47,6 +47,7 @@
     <script src="/encargado.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
+    <script src="/guias-gps.js" defer></script>
     <script src="/geocoding.js" defer></script>
     <script src="/lib/qrcode.js" defer></script>
     <style>
@@ -4576,7 +4577,11 @@ async function _reportPerms(st) {
 // Llamado tras el login del cadete. Reporta SIEMPRE el estado (para el semáforo del panel) y, si
 // falta algún permiso, abre el asistente solo (decisión de Nico: se abre solo la 1ra vez).
 async function _maybeOpenGpsWizard() {
-    if (!_isNativeApp()) return;
+    // 8-ago (caso Fernando): el wizard TAMBIÉN existe para el cadete que entra por el
+    // NAVEGADOR (PWA) — antes acá había un return seco y el cadete web quedaba sin guía
+    // (solo la lista estática del onboarding). La rama web usa guias-gps.js: detección
+    // real del equipo + pasos por marca + verificación en vivo del permiso de ubicación.
+    if (!_isNativeApp()) { await _maybeOpenWebGpsWizard(); return; }
     const Bg = _gpsBg();
     if (!Bg || typeof Bg.getProviderState !== 'function') return; // APK viejo sin Transistorsoft → no aplica
     const st = await _gpsPermState();
@@ -4607,9 +4612,14 @@ async function _renderGpsWizard(stIn) {
     // verificable, y el dato (26-28 jun) mostró que pm verde NO evitó los huecos del A03 de Fernando.
     const allOk = st.loc && st.bat;
     const body = document.getElementById('gps-wizard-body');
-    const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió: Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".</div>` : '';
+    // 8-ago: los fallbacks manuales ya no son genéricos — salen de la guía POR MARCA
+    // (guias-gps.js), con el camino de menú exacto del equipo detectado.
+    const _g = (window.CADETE_GPS && CADETE_GPS.GUIDES[CADETE_GPS.brandOf(st.model || _deviceModel())]) || null;
+    const _gBat = _g && _g.steps.find(s => s.id === 'bat');
+    const _gPm = _g && _g.steps.find(s => ['susp', 'smartbat', 'smartstart', 'autostart', 'adapt'].includes(s.id));
+    const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió, a mano: ${_gBat ? _gBat.d : 'Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".'}</div>` : '';
     // Guía manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
-    const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">⚠️ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: Ajustes → Aplicaciones → Cadete OK → Batería → desactivá "suspensión profunda" / "optimización" y permití "Ejecutar en segundo plano".</div>` : '';
+    const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">⚠️ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: ${_gPm ? _gPm.d : 'Ajustes → Aplicaciones → Cadete OK → Batería → desactivá "suspensión profunda" / "optimización" y permití "Ejecutar en segundo plano".'}</div>` : '';
     if (body) body.innerHTML =
         _wizStep(1, 'Ubicación "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
         _wizStep(2, 'Batería sin restricciones', 'Para que el teléfono no apague la app en segundo plano.', st.bat, 'Quitar restricción', '_wizBattery()') + fbBat +
@@ -4662,6 +4672,98 @@ async function _wizPowerManager() {
     await _renderGpsWizard();
     await _reportPerms();
 }
+
+// ─── Wizard GPS WEB (8-ago, caso Fernando) ──────────────────────────────────
+// El cadete que usa la app por Chrome no tiene los intents nativos, pero SÍ puede
+// tener una guía VIVA: detección real del equipo (Client Hints — el UA moderno
+// miente "K"), pasos exactos por marca (guias-gps.js, investigados por equipo),
+// verificación en vivo del permiso de ubicación (Permissions API + re-check al
+// volver de Ajustes) y "Ya lo hice" persistente por paso. Reporta a gps_debug
+// para que el panel vea el avance por cadete.
+let _webWizInfo = null;
+const WEBWIZ_DONE_KEY = 'cadete_gps_websteps_v1';
+const WEBWIZ_BRAND_KEY = 'cadete_brand_override';
+
+function _webWizDone() { try { return JSON.parse(localStorage.getItem(WEBWIZ_DONE_KEY) || '{}'); } catch (_) { return {}; } }
+function _webWizBrand() {
+    return localStorage.getItem(WEBWIZ_BRAND_KEY) || (_webWizInfo && _webWizInfo.brand) || 'generico';
+}
+async function _webWizLoc() {
+    try { const st = await navigator.permissions.query({ name: 'geolocation' }); return st.state === 'granted'; }
+    catch (_) { return null; } // Permissions API no disponible → no verificable
+}
+
+async function _maybeOpenWebGpsWizard() {
+    if (!window.CADETE_GPS || !state.session?.id) return;
+    try { _webWizInfo = await CADETE_GPS.detect(); } catch (_) { _webWizInfo = { brand: 'generico', model: null, androidV: null }; }
+    const brand = _webWizBrand();
+    const guide = CADETE_GPS.GUIDES[brand] || CADETE_GPS.GUIDES.generico;
+    const loc = await _webWizLoc();
+    const done = _webWizDone()[brand] || {};
+    const pending = guide.steps.filter(s => s.check === 'loc' ? loc !== true : !done[s.id]).length;
+    _gpsDebug('web_wizard_status', { model: _webWizInfo.model, brand, android: _webWizInfo.androidV, loc, pending, total: guide.steps.length });
+    if (pending > 0) { await _renderWebGpsWizard(); const m = document.getElementById('gps-wizard-modal'); if (m) m.classList.remove('hidden'); }
+}
+
+async function _renderWebGpsWizard() {
+    const body = document.getElementById('gps-wizard-body');
+    if (!body || !window.CADETE_GPS) return;
+    const brand = _webWizBrand();
+    const guide = CADETE_GPS.GUIDES[brand] || CADETE_GPS.GUIDES.generico;
+    const loc = await _webWizLoc();
+    const done = _webWizDone()[brand] || {};
+    const v11 = _webWizInfo && _webWizInfo.androidV && _webWizInfo.androidV <= 11;
+    const brandKeys = ['samsung', 'motorola', 'xiaomi', 'tcl', 'generico'];
+    const names = { samsung: 'Samsung', motorola: 'Motorola', xiaomi: 'Xiaomi', tcl: 'TCL/otros', generico: 'Otro' };
+    const pills = brandKeys.map(k => `<button onclick="_webWizSetBrand('${k}')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border ${k === brand ? 'bg-red-500/25 border-red-500 text-white' : 'bg-white/5 border-white/15 text-white/70'}">${names[k]}</button>`).join(' ');
+    let okCount = 0;
+    guide.steps.forEach(s => { if ((s.check === 'loc' && loc === true) || (s.check !== 'loc' && done[s.id])) okCount++; });
+    const allOk = okCount === guide.steps.length;
+    let h = `<div class="py-2 text-[11px] text-white/50">Tu equipo${_webWizInfo?.model ? ': <b class="text-white/90">' + _webWizInfo.model + '</b>' : ''}${_webWizInfo?.androidV ? ' · Android ' + _webWizInfo.androidV : ''}<div class="flex flex-wrap gap-1.5 mt-1.5">${pills}</div></div>`;
+    h += `<div class="text-xs font-bold py-1 ${allOk ? 'text-emerald-300' : 'text-amber-300'}">${allOk ? '✅ ¡Todo listo!' : okCount + ' de ' + guide.steps.length + ' pasos listos'}</div>`;
+    guide.steps.forEach((s, i) => {
+        const isLoc = s.check === 'loc';
+        const ok = isLoc ? loc === true : !!done[s.id];
+        h += `<div class="flex gap-3 items-start py-2.5 ${ok ? 'opacity-50' : ''}">
+            <div class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${ok ? 'bg-emerald-500/30 text-emerald-300' : 'bg-amber-500/30 text-amber-200'}">${ok ? '✓' : i + 1}</div>
+            <div class="flex-1 min-w-0">
+                <div class="font-semibold text-[13px]">${s.t}</div>
+                <div class="text-[11.5px] text-white/60 mt-0.5 leading-snug">${s.d}</div>
+                ${s.v11 && v11 ? `<div class="text-[11px] text-amber-300/90 mt-1">📱 Tu Android: ${s.v11}</div>` : ''}
+                ${ok ? '' : isLoc
+                    ? `<button onclick="_webWizAskLoc()" class="mt-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/25 text-red-200 border border-red-500/30">Pedir permiso / probar</button>${loc === false ? '<div class="text-[11px] text-red-300 mt-1">Todavía sin permiso — hacé el paso y volvé a la app: se re-verifica solo.</div>' : ''}`
+                    : `<button onclick="_webWizToggle('${brand}','${s.id}')" class="mt-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 text-white border border-white/20">Ya lo hice ✓</button>`}
+            </div></div>`;
+    });
+    if (guide.quirks?.length) {
+        h += `<div class="py-2"><div class="text-[11px] font-bold text-amber-300 mb-1">⚠️ Ojo con esto en tu equipo</div>${guide.quirks.map(q => `<div class="text-[11px] text-white/60 leading-snug mb-1">• ${q}</div>`).join('')}</div>`;
+    }
+    body.innerHTML = h;
+    const doneEl = document.getElementById('gps-wizard-done'), pend = document.getElementById('gps-wizard-pending');
+    if (doneEl) doneEl.classList.toggle('hidden', !allOk);
+    if (pend) pend.classList.toggle('hidden', allOk);
+    if (allOk) _gpsDebug('web_wizard_status', { model: _webWizInfo?.model, brand, loc: true, pending: 0, total: guide.steps.length });
+}
+
+function _webWizSetBrand(b) { localStorage.setItem(WEBWIZ_BRAND_KEY, b); _renderWebGpsWizard(); }
+function _webWizToggle(brand, id) {
+    const m = _webWizDone();
+    m[brand] = m[brand] || {};
+    m[brand][id] = !m[brand][id];
+    localStorage.setItem(WEBWIZ_DONE_KEY, JSON.stringify(m));
+    _renderWebGpsWizard();
+}
+function _webWizAskLoc() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(() => _renderWebGpsWizard(), () => _renderWebGpsWizard(), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+}
+// EL BUCLE: al volver de Ajustes (la app recupera foco) el wizard abierto se
+// re-verifica y avanza solo — vale para la rama web Y la nativa.
+document.addEventListener('visibilitychange', () => {
+    const m = document.getElementById('gps-wizard-modal');
+    if (document.visibilityState !== 'visible' || !m || m.classList.contains('hidden')) return;
+    if (_isNativeApp()) { _renderGpsWizard(); } else { _renderWebGpsWizard(); }
+});
 
 function startBackgroundTracking() {
     stopBackgroundTracking();

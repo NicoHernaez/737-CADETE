@@ -202,3 +202,13 @@
 | Eval con ráfaga sintética (fixture ZZTEST grupo-pico, residuo cero) | ✅ PASS | 15 pts recorded_at cada 30s / created_at todos iguales + eval shadow → auto_delivered/ok, gps_healthy true, max_gap 30. El patrón exacto del mediodía. |
 | geofence.js manda pos.timestamp + vespa-pin-learn v3 clustering por hora real | ✅ vivo | build v173 + sw v173; edge v3 deployada. |
 | 🕓 Verificación próxima al servicio | pendiente | query: filas nuevas de delivery_locations con recorded_at poblado + próximo reparto de Manuel con buffer → debería auto-entregar al aterrizar la ráfaga. |
+
+## Sesión 8-ago-2026 (4ª parte) — 📱 GUÍA DE PERMISOS VIVA POR EQUIPO (guias-gps.js; onboard v19, app v174)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Causa del reporte de Nico ("a Fernando le mostró un paso a paso hardcodeado") | ✅ DIAGNOSTICADA | Fernando entra por Chrome (PWA): el UA moderno miente el modelo ("K") → la detección de marca del onboard caía a "genérico" → tarjeta estática. El wizard bueno (el del J7 de Manuel) es solo del APK y para web había un `return` seco. |
+| `guias-gps.js` (módulo compartido) | ✅ vivo | Detección REAL vía User-Agent Client Hints (modelo+Android reales) + guías por marca investigadas con 4 agentes (8-ago): Samsung One UI (incl. suspensión profunda/"nunca se suspenden"), Motorola My UX, Xiaomi MIUI/HyperOS (autostart+candado), TCL/ZTE (Smart Manager). Pasos en lenguaje cadete, notas por versión de Android, quirks por marca. |
+| Onboard v19 — paso 2 "permisos" INTERACTIVO | ✅ vivo | Equipo detectado en header + pills para corregir marca + checklist "Ya lo hice" persistente + permiso de ubicación VERIFICADO en vivo (Permissions API, re-check al volver de Ajustes por visibilitychange = el bucle) + progreso X/N + quirks. Murió la tarjeta genérica. |
+| App v174 — wizard GPS también en WEB | ✅ vivo | `_maybeOpenGpsWizard` ya no hace return en web: abre el mismo checklist por marca en el modal, con loop por visibilitychange y reporte `web_wizard_status` a gps_debug (el panel ve avance/modelo/marca por cadete). El wizard NATIVO conserva sus intents y sus fallbacks manuales ahora salen de la guía de la marca (no más texto genérico). |
+| 🕓 Pendiente físico | — | Reenviar el enlace de alta a Fernando (mismo link) → ahora ve SU guía con verificación; y al entrar a la app por Chrome le aparece el asistente. |
