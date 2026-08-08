@@ -49,6 +49,7 @@
   let _vespaPollInterval = null;
   // Sprint 5 — tracking moto vivo
   let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
+  let _trailOn = false; // 8-ago: el recorrido histórico NO se dibuja ni al seleccionar — solo con el botón 🧭 Recorrido del detalle
   let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
   // Capa 4 — marker direccional (flecha/beak orientada al rumbo)
   let _cadetePosHistory = {}; // cadeteId → { pts:[{lat,lng}], moving:bool, heading:deg }
@@ -696,10 +697,10 @@
       // C4 (2026-06-03): con un cadete seleccionado, los demás NO se ocultan — se
       // atenúan (opacity baja) para no perder el contexto del mapa.
       const _dim = !!(_selectedCadeteId && c.id !== _selectedCadeteId);
-      // Trazado A DEMANDA (Nico 24-jul): el recorrido vive SOLO para el cadete SELECCIONADO.
-      // Mapa limpio por defecto (solo los puntitos); todo otro rastro — incluidos TODOS
-      // cuando no hay selección — se limpia. Se consulta puntualmente, no ocupa la vista.
-      const _showTrail = (c.id === _selectedCadeteId);
+      // Trazado A DEMANDA v2 (Nico 8-ago): seleccionar un cadete YA NO dibuja el
+      // recorrido (ensuciaba el mapa). Solo se dibuja con el botón 🧭 Recorrido del
+      // panel de detalle (_trailOn), y siempre solo para el cadete seleccionado.
+      const _showTrail = (c.id === _selectedCadeteId) && _trailOn;
       if (!_showTrail && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; _setSnapFallbackBadge(false); }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
@@ -3204,7 +3205,9 @@
     } catch (_) {}
     const autoDelivered = delivered.filter(o => autoIds.has(o.id));
 
-    // Filtrar el mapa a este cadete
+    // Filtrar el mapa a este cadete. Si cambió el cadete, el toggle de recorrido
+    // arranca apagado (mapa limpio por defecto — 8-ago).
+    if (_selectedCadeteId !== cadeteId) _trailOn = false;
     _selectedCadeteId = cadeteId;
     _updateFleet();
 
@@ -3264,9 +3267,11 @@
       { key: 'noche', label: 'Noche' },
       { key: 'all', label: 'Todo el día' }
     ];
-    html += `<div class="flex gap-1 mb-2">${shiftPills.map(s => `
+    html += `<div class="flex gap-1 mb-2 items-center">${shiftPills.map(s => `
       <button data-shift-pill="${s.key}" class="text-xs px-2 py-1 rounded font-semibold transition ${shiftFilter === s.key ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">${s.label}</button>
-    `).join('')}</div>`;
+    `).join('')}
+      <button data-trail-toggle title="Mostrar/ocultar el recorrido de hoy en el mapa" class="text-xs px-2 py-1 rounded font-semibold transition ml-auto ${_trailOn ? 'bg-emerald-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">🧭 Recorrido</button>
+    </div>`;
 
     // Delivered summary
     const turnoLabel = shiftFilter === 'mediodia' ? 'mediodía' : shiftFilter === 'noche' ? 'noche' : 'todo el día';
@@ -3401,6 +3406,17 @@
     // CAD-BL-5: click en pill de turno → re-render con shift seleccionado
     body.querySelectorAll('[data-shift-pill]').forEach(el => {
       el.addEventListener('click', () => _openCadeteDetail(cadeteId, el.dataset.shiftPill));
+    });
+
+    // 🧭 Recorrido a demanda (8-ago): toggle del breadcrumb del cadete seleccionado.
+    body.querySelector('[data-trail-toggle]')?.addEventListener('click', (ev) => {
+      _trailOn = !_trailOn;
+      const btn = ev.currentTarget;
+      btn.classList.toggle('bg-emerald-500', _trailOn);
+      btn.classList.toggle('text-white', _trailOn);
+      btn.classList.toggle('bg-white/5', !_trailOn);
+      btn.classList.toggle('text-slate-400', !_trailOn);
+      _updateFleet();
     });
 
     // CAD-BL-2a: cerrar turno
@@ -3812,6 +3828,7 @@
     document.getElementById('enc-cadete-detail')?.classList.add('hidden');
     _selectedCadeteId = null;
     _focusedOrderId = null;
+    _trailOn = false; // el recorrido muere con la selección (8-ago)
     _updateFleet();
   }
   document.getElementById('enc-det-close')?.addEventListener('click', _deselectCadete);
