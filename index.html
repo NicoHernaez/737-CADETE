@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-08-guia-gps-por-equipo-v174">
+    <meta name="build-id" content="2026-08-08-apk-exige-todo-v175">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -4570,7 +4570,21 @@ async function _gpsPermState() {
 // pudo abrir la pantalla. Verde honesto, nunca mentiroso.
 async function _reportPerms(st) {
     const s = st || await _gpsPermState();
-    _gpsDebug('permissions_status', { loc: s.loc, bat: s.bat, pm: s.pm, pm_blocked: !!s.pmBlocked, pm_state: s.pmState, model: s.model || null });
+    // v175: también reporta el avance de los AJUSTES FINOS por marca (el panel ve
+    // cuántos pasos manuales confirmó el cadete, no solo los 3 verificables).
+    let fine = null;
+    try {
+        if (window.CADETE_GPS) {
+            const brand = CADETE_GPS.brandOf(s.model || _deviceModel());
+            const g = CADETE_GPS.GUIDES[brand];
+            if (g) {
+                const steps = g.steps.filter(x => x.id !== 'loc' && x.id !== 'bat');
+                const done = (_wizFineDone()[brand]) || {};
+                fine = { brand, done: steps.filter(x => done[x.id]).length, total: steps.length };
+            }
+        }
+    } catch (_) {}
+    _gpsDebug('permissions_status', { loc: s.loc, bat: s.bat, pm: s.pm, pm_blocked: !!s.pmBlocked, pm_state: s.pmState, model: s.model || null, fine });
     return s;
 }
 
@@ -4620,14 +4634,52 @@ async function _renderGpsWizard(stIn) {
     const fbBat = (_wizFallback.bat && !st.bat) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">Si no se abrió, a mano: ${_gBat ? _gBat.d : 'Ajustes → Aplicaciones → Cadete OK → Batería → "Sin restricciones".'}</div>` : '';
     // Guía manual cuando el wizard NO pudo abrir el power-manager (equipo fuera del mapeo del plugin).
     const fbPm = ((_wizFallback.pm || st.pmBlocked) && !st.pm) ? `<div class="text-xs text-amber-300/80 pl-10 -mt-1 pb-2">⚠️ Tu equipo${st.model ? ' (' + st.model + ')' : ''} no abre esta pantalla solo. Hacelo a mano: ${_gPm ? _gPm.d : 'Ajustes → Aplicaciones → Cadete OK → Batería → desactivá "suspensión profunda" / "optimización" y permití "Ejecutar en segundo plano".'}</div>` : '';
+    // 8-ago v175 — EL APK EXIGE TODO (laudo Nico: "lo único que sirve es potenciar desde
+    // lo que exige el APK"): después de las 3 pantallas con botón, el MISMO asistente
+    // lista los AJUSTES FINOS de la marca del equipo (los que Android no deja abrir con
+    // intent: suspensión/nunca-se-suspenden, autostart, candado, datos 2do plano) con
+    // "Ya lo hice ✓" persistente. Todo pasa ADENTRO de la app — nada de guías en paralelo.
+    let fineHtml = '';
+    if (_g) {
+        const fine = _g.steps.filter(s => s.id !== 'loc' && s.id !== 'bat');
+        const fDone = _wizFineDone();
+        const fBrand = fDone[CADETE_GPS.brandOf(st.model || _deviceModel())] || {};
+        const fOk = fine.filter(s => fBrand[s.id]).length;
+        if (fine.length) {
+            fineHtml = `<div class="pt-3"><div class="text-[11px] font-bold uppercase tracking-wide ${fOk === fine.length ? 'text-emerald-300' : 'text-amber-300'}">Ajustes finos de tu equipo (${_g.label}) · ${fOk}/${fine.length}</div></div>`;
+            fine.forEach((s, i) => {
+                const ok = !!fBrand[s.id];
+                fineHtml += `<div class="flex gap-3 items-start py-2.5 ${ok ? 'opacity-50' : ''}">
+                    <div class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${ok ? 'bg-emerald-500/30 text-emerald-300' : 'bg-amber-500/30 text-amber-200'}">${ok ? '✓' : (i + 4)}</div>
+                    <div class="flex-1 min-w-0">
+                        <div class="font-semibold text-[13px]">${s.t}</div>
+                        <div class="text-[11.5px] text-white/60 mt-0.5 leading-snug">${s.d}</div>
+                        <button onclick="_wizFineToggle('${s.id}')" class="mt-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-white/10 text-white border-white/20'}">${ok ? '✓ Hecho' : 'Ya lo hice ✓'}</button>
+                    </div></div>`;
+            });
+        }
+    }
     if (body) body.innerHTML =
         _wizStep(1, 'Ubicación "Permitir siempre"', 'Para que el GPS ande con la pantalla apagada.', st.loc, 'Permitir', '_wizLocation()') +
         _wizStep(2, 'Batería sin restricciones', 'Para que el teléfono no apague la app en segundo plano.', st.bat, 'Quitar restricción', '_wizBattery()') + fbBat +
-        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu teléfono suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()') + fbPm;
+        _wizStep(3, 'Sacar de "suspensión profunda"', 'Tu teléfono suspende la app solo — hay que destrabarla.', st.pm, 'Abrir ajuste', '_wizPowerManager()') + fbPm +
+        fineHtml;
     const done = document.getElementById('gps-wizard-done'), pend = document.getElementById('gps-wizard-pending');
     if (done) done.classList.toggle('hidden', !allOk);
     if (pend) pend.classList.toggle('hidden', allOk);
     if (allOk) _reportPerms(st);
+}
+
+const WIZ_FINE_KEY = 'cadete_gps_finesteps_v1';
+function _wizFineDone() { try { return JSON.parse(localStorage.getItem(WIZ_FINE_KEY) || '{}'); } catch (_) { return {}; } }
+async function _wizFineToggle(id) {
+    const brand = (window.CADETE_GPS && CADETE_GPS.brandOf(_deviceModel())) || 'generico';
+    const m = _wizFineDone();
+    m[brand] = m[brand] || {};
+    m[brand][id] = !m[brand][id];
+    localStorage.setItem(WIZ_FINE_KEY, JSON.stringify(m));
+    await _renderGpsWizard();
+    await _reportPerms();
 }
 
 async function _wizLocation() { const Bg = _gpsBg(); if (Bg) { try { await Bg.requestPermission(); } catch (_) {} } await _renderGpsWizard(); await _reportPerms(); }

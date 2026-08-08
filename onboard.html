@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-guia-por-equipo-2026-08-08-v19">
+<meta name="build-id" content="onboard-app-primero-2026-08-08-v20">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -819,7 +819,17 @@
         var short = { samsung: 'Samsung', motorola: 'Motorola', xiaomi: 'Xiaomi', tcl: 'TCL/otros', generico: 'Otro' }[k];
         return '<button onclick="_obSetBrand(\'' + k + '\')" style="padding:6px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid ' + (on ? 'var(--rojo)' : 'rgba(255,255,255,.16)') + ';background:' + (on ? 'rgba(220,38,38,.25)' : 'rgba(255,255,255,.05)') + ';color:#fff">' + short + '</button>';
       }).join(' ');
-      h = '<div class="card" style="padding:14px 16px; margin-bottom:10px">'
+      // 8-ago v20 (laudo Nico): NADIE navega "en paralelo". El camino canónico es el APK
+      // — su asistente exige y lleva todo ADENTRO (botones + ajustes finos por marca).
+      // Esta lista queda como RESPALDO/verificación, no como el camino.
+      h = (D.isNative ? '' :
+          '<div class="card" style="padding:14px 16px;margin-bottom:10px;border-color:rgba(220,38,38,.5);background:rgba(220,38,38,.08)">'
+        + '<div style="font-weight:800;font-size:14px">⚡ El camino de verdad es LA APP</div>'
+        + '<div style="font-size:12.5px;color:#e5e5e5;margin-top:6px;line-height:1.5">Instalá la app y ABRILA: el asistente de adentro te pide todo él mismo, con botones que abren las pantallas justas y ajustes guiados para tu equipo. No hace falta buscar menús a mano.</div>'
+        + '<button onclick="eqGo(1)" class="btn-ghost" style="margin-top:10px">📦 Ir a instalar la app</button>'
+        + '<div style="font-size:11.5px;color:#a3a3a3;margin-top:8px">La lista de abajo es solo respaldo (por si querés chequear o adelantar algo).</div>'
+        + '</div>');
+      h += '<div class="card" style="padding:14px 16px; margin-bottom:10px">'
         + '<div style="font-size:12px; color:#a3a3a3">Tu equipo' + (D.model ? ': <b style="color:#fff">' + esc(D.model) + '</b>' : ' (no pudimos leer el modelo)') + (D.androidVer ? ' · Android ' + esc(String(D.androidVer)) : '') + '</div>'
         + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + pills + '</div>'
         + '</div>';

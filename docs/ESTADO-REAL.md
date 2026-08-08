@@ -212,3 +212,10 @@
 | Onboard v19 — paso 2 "permisos" INTERACTIVO | ✅ vivo | Equipo detectado en header + pills para corregir marca + checklist "Ya lo hice" persistente + permiso de ubicación VERIFICADO en vivo (Permissions API, re-check al volver de Ajustes por visibilitychange = el bucle) + progreso X/N + quirks. Murió la tarjeta genérica. |
 | App v174 — wizard GPS también en WEB | ✅ vivo | `_maybeOpenGpsWizard` ya no hace return en web: abre el mismo checklist por marca en el modal, con loop por visibilitychange y reporte `web_wizard_status` a gps_debug (el panel ve avance/modelo/marca por cadete). El wizard NATIVO conserva sus intents y sus fallbacks manuales ahora salen de la guía de la marca (no más texto genérico). |
 | 🕓 Pendiente físico | — | Reenviar el enlace de alta a Fernando (mismo link) → ahora ve SU guía con verificación; y al entrar a la app por Chrome le aparece el asistente. |
+
+## Sesión 8-ago-2026 (5ª parte) — ⚡ EL APK EXIGE TODO (laudo Nico; app v175, onboard v20)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Laudo Nico: "nadie navega en paralelo — lo único escalable es potenciar desde lo que exige el APK" | ✅ aplicado | El asistente NATIVO ahora, después de las 3 pantallas con botón, lista los AJUSTES FINOS de la marca (suspensión/nunca-se-suspenden, autostart, candado, datos 2do plano — desde guias-gps.js) con "Ya lo hice ✓" persistente, TODO adentro de la app. `permissions_status` reporta también `fine: {brand, done, total}` → el panel ve el avance completo por cadete. |
+| Onboard v20 degradado a respaldo | ✅ vivo | Para no-nativos, el paso de permisos abre con la card "⚡ El camino de verdad es LA APP → instalala y abrila" (botón a instalación); el checklist queda explícitamente como respaldo/verificación. |
