@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-11-rutas-por-calles-todos-v176">
+    <meta name="build-id" content="2026-08-11-apk-canonico-gate-pwa-v177">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -5996,8 +5996,8 @@ async function initPushAvisos() {
     if (Notification.permission === 'denied') return;
     const dismissed = localStorage.getItem(PUSH_DISMISS_KEY);
     if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
-    // No apilar sobre el banner de instalación PWA — el push re-ofrece en la próxima apertura
-    if (document.getElementById('pwa-banner') || document.getElementById('pwa-ios-banner')) return;
+    // No apilar sobre el banner de instalación (APK/PWA) — el push re-ofrece en la próxima apertura
+    if (document.getElementById('apk-banner') || document.getElementById('pwa-banner') || document.getElementById('pwa-ios-banner')) return;
     _showPushBanner();
 }
 
@@ -6051,18 +6051,73 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state.session) _clearPushNotifications();
 });
 
-// ─── PWA install banner (Cadete OK) ───────────────────────────
-// Mismo patrón que 7Tres7-Online. Se muestra después de 3s en
-// Android/Chrome (beforeinstallprompt) y después de 5s en iOS Safari
-// (instrucciones manuales). No se muestra si el cadete ya instaló
-// la PWA (display-mode: standalone) o si descartó el banner hace
-// menos de 7 días.
+// ─── Install banner (Cadete OK) ───────────────────────────────
+// GATE POR ROL (11-ago, dale Nico — mata la fábrica de "2 íconos"):
+// · Dentro del APK (Capacitor): NADA, nunca.
+// · Rol cadete (o login sin sesión en Android = un cadete por definición de la
+//   tabla canónica rol→superficie): NUNCA se ofrece la PWA — Chrome duerme el
+//   GPS en background (los "dudoso" de Fernando, 9-ago). Se ofrece /apk, la app
+//   real. Se muestra TAMBIÉN en standalone (PWA casco ya instalada): ese usuario
+//   es exactamente el que hay que migrar.
+// · Rol no-cadete (panel/desktop): PWA como siempre (beforeinstallprompt).
+// · iOS: instrucciones PWA intactas — no existe APK para iPhone; dejarlo sin
+//   nada sería peor que la PWA.
 (function() {
   let deferredPrompt = null;
+  const _isNativeApk = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (_isNativeApk) return; // dentro del APK no se ofrece nada
+  const _gateCadete = () => {
+    try {
+      const s = (typeof state !== 'undefined') && state.session;
+      return !s || (s.role || '').toLowerCase() === 'cadete';
+    } catch (_) { return true; }
+  };
+
+  // Camino cadete: banner /apk propio, SIN depender de beforeinstallprompt
+  // (en standalone ese evento no dispara nunca y es justo el caso a migrar).
+  if (/Android/i.test(navigator.userAgent)) {
+    window.addEventListener('load', () => setTimeout(() => {
+      if (!_gateCadete()) return;
+      const dismissed = localStorage.getItem('cadete-apk-dismissed');
+      if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
+      showApkBanner();
+    }, 3000));
+  }
+
+  function showApkBanner() {
+    if (document.getElementById('apk-banner')) return;
+    const banner = document.createElement('div');
+    banner.id = 'apk-banner';
+    // Misma regla que el banner viejo: en el login va debajo del teclado del PIN
+    const loginCard = document.querySelector('#screen-login.active #login-card');
+    banner.style.cssText = loginCard
+        ? 'margin-top:12px;width:100%;max-width:24rem'
+        : 'position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:99999;';
+    banner.innerHTML = `
+      <div style="background:white;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.5);padding:16px;display:flex;align-items:center;gap:12px;">
+        <img src="/assets/brand/logo-icon-128.png" alt="Cadete OK" style="width:48px;height:48px;flex-shrink:0">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;color:#1a1a2e;font-size:15px">Instalá la app de Cadete OK</div>
+          <div style="color:#666;font-size:13px">GPS que no se corta y la lista siempre al día</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button id="apk-close-btn" style="background:none;border:1px solid #ddd;color:#999;font-size:13px;cursor:pointer;padding:8px 12px;border-radius:8px">No</button>
+          <a id="apk-dl-btn" href="/apk" style="background:#dc2626;color:white;border:none;padding:8px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block">Instalar</a>
+        </div>
+      </div>
+    `;
+    if (loginCard) loginCard.insertAdjacentElement('afterend', banner);
+    else document.body.appendChild(banner);
+    document.getElementById('apk-close-btn').addEventListener('click', function() {
+      localStorage.setItem('cadete-apk-dismissed', Date.now().toString());
+      banner.remove();
+    });
+  }
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
+    if (_gateCadete()) return; // cadete: jamás PWA — su banner es el de /apk
     const dismissed = localStorage.getItem('cadete-pwa-dismissed');
     if (dismissed && (Date.now() - parseInt(dismissed)) < 7 * 24 * 60 * 60 * 1000) return;
     setTimeout(showInstallBanner, 3000);
@@ -6070,6 +6125,7 @@ document.addEventListener('visibilitychange', () => {
 
   function showInstallBanner() {
     if (!deferredPrompt) return;
+    if (_gateCadete()) return;
     if (window.matchMedia('(display-mode: standalone)').matches) return;
     const old = document.getElementById('pwa-banner');
     if (old) old.remove();
