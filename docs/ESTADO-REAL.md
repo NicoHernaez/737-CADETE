@@ -219,3 +219,10 @@
 |---|---|---|
 | Laudo Nico: "nadie navega en paralelo — lo único escalable es potenciar desde lo que exige el APK" | ✅ aplicado | El asistente NATIVO ahora, después de las 3 pantallas con botón, lista los AJUSTES FINOS de la marca (suspensión/nunca-se-suspenden, autostart, candado, datos 2do plano — desde guias-gps.js) con "Ya lo hice ✓" persistente, TODO adentro de la app. `permissions_status` reporta también `fine: {brand, done, total}` → el panel ve el avance completo por cadete. |
 | Onboard v20 degradado a respaldo | ✅ vivo | Para no-nativos, el paso de permisos abre con la card "⚡ El camino de verdad es LA APP → instalala y abrila" (botón a instalación); el checklist queda explícitamente como respaldo/verificación. |
+
+## Sesión 11-ago-2026 — 🛣️ Rutas por calles para TODOS los cadetes (panel, v176)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Capa 5 generalizada (pedido Nico con capturas del domingo: "siempre por calles, esté seleccionado o no, y en simultáneo") | ✅ vivo | `_updateProjectedRoute` dibuja la polyline de Google (routes-eta, optimize=false) para CADA cadete con pedidos en `delivering`, cada uno con su color; seleccionado resalta, ajenas se atenúan (espejo _dimC). El conector recto cadete→parada MURIÓ; la recta solo queda como fallback gris ruidoso con tooltip si Google no responde. Cache por cadete intacto (60s/120m/set) + guard anti-solape. Curl externo: build-id `2026-08-11-rutas-por-calles-todos-v176` + sw v176 + 10 refs `_routeLayers` en encargado.js de prod. 🕓 Verificación visual queda para el próximo servicio con 2 cadetes en calle a la vez. |
+| Informe domingo 9-ago (pedido Nico) | ✅ | 21 deliveries; Manuel noche 8/8 auto-entregas (`recorded_at` 95% poblado → pendiente 9-ago cerrado); Fernando 3 dudoso con PWA Chrome → 1 auto (#5490) tras instalar APK; #5498 manual (le ganó por segundos, pero hueco GPS 194s>180 lo habría hecho "dudoso"); vespa-pin-learn 1ª corrida real domingo 06:20 aprendió 2 pines "bis" (#5386/#5361), lunes-martes sin nada que aprender (pines ya buenos). |
