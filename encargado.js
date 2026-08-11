@@ -57,11 +57,15 @@
   const HEADING_HISTORY = 4;  // 4 puntos = 3 deltas para la histéresis del smoothing
   const MOVE_MIN_M = 6;       // desplazamiento mínimo entre samples para contar como "se movió"
   const MOVE_SIMPLE_M = 8;    // umbral simple cuando todavía hay <3 deltas (recién logueado)
-  // Capa 5 — ruta proyectada (polyline multi-stop del cadete seleccionado, solo delivering).
-  // Cache en memoria (NO en DB: ver Deuda registrada — escribir orders cada 60s dispararía
-  // create_print_jobs_for_order y trigger_update_customer_stats). Solo Nico ve esta vista.
-  let _routeLayer = null;     // L.polyline de la ruta proyectada del cadete seleccionado
-  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng }
+  // Capa 5 — ruta proyectada POR CALLES de TODOS los cadetes en recorrido (11-ago, pedido
+  // Nico: "siempre por calles, esté seleccionado o no, y en simultáneo" — el conector recto
+  // murió). Una polyline por cadete con su color; con un cadete seleccionado, las ajenas se
+  // atenúan (espejo del _dimC de los markers). Cache en memoria (NO en DB: ver Deuda
+  // registrada — escribir orders cada 60s dispararía create_print_jobs_for_order y
+  // trigger_update_customer_stats). Solo Nico ve esta vista.
+  let _routeLayers = {};      // cadeteId → L.polyline de su ruta proyectada
+  let _routeInFlight = {};    // cadeteId → true mientras espera routes-eta (no solapar)
+  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng, fallback }
   const ROUTE_TTL_MS = 60000; // recomputar pasados 60s
   const ROUTE_MOVE_M = 120;   // ...o si el cadete se movió >120m desde el último cómputo
 
@@ -113,7 +117,8 @@
     _fleetMarkers = {};
     _markerSig = {};
     _cadetePosHistory = {};
-    _routeLayer = null;
+    _routeLayers = {};
+    _routeInFlight = {};
     _routeCache = new Map();
     _zoneLayers = [];
     _barrioLayers = [];
@@ -174,7 +179,9 @@
     _fleetMarkers = {};
     _markerSig = {};
     _cadetePosHistory = {};
-    if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    Object.values(_routeLayers).forEach(r => { try { _map.removeLayer(r); } catch(_){} });
+    _routeLayers = {};
+    _routeInFlight = {};
     _routeCache = new Map();
     Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
     _breadcrumbLayers = {};
@@ -781,7 +788,6 @@
       const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const initial = (cadete?.name || '?').charAt(0);
-      let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
 
       // 2026-06-11 FIX: numerar pines + dibujar la ruta por delivery_order (el orden que
       // el operador FIJÓ en Caja), NO por created_at/numero de pedido. activeOrders venía
@@ -823,15 +829,9 @@
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
-        // Conector recto cadete→parada→parada. Para el cadete SELECCIONADO no lo dibujamos:
-        // Capa 5 le pinta la ruta real (sigue calles) por encima. Para el resto, queda el
-        // conector recto tenue como contexto.
-        if (prevLat && prevLng && cId !== _selectedCadeteId) {
-          const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
-            { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
-          _fleetDestMarkers.push(line);
-        }
-        prevLat = coords.lat; prevLng = coords.lng;
+        // 11-ago: el conector recto cadete→parada MURIÓ — Capa 5 pinta la ruta real por
+        // calles para TODOS los cadetes en recorrido (la recta solo sobrevive como fallback
+        // gris de emergencia dentro de _updateProjectedRoute cuando Google no responde).
       });
     }
 
@@ -1040,77 +1040,100 @@
     return coords;
   }
 
-  // Dibuja/actualiza la ruta proyectada multi-stop del cadete SELECCIONADO, SOLO para
-  // sus pedidos en 'delivering', ordenados por delivery_order (NULLS last → created_at).
-  // optimize=false → respeta el orden manual del encargado (consistente con C3). El cache
-  // en memoria evita recomputar: solo recalcula si pasaron >60s, se movió >120m, o cambió
-  // el set de pedidos. resolveCoords se inyecta (es closure de _updateFleet).
+  // Dibuja/actualiza la ruta proyectada multi-stop de TODOS los cadetes con pedidos en
+  // 'delivering' (11-ago: antes solo el seleccionado), ordenados por delivery_order
+  // (NULLS last → created_at). optimize=false → respeta el orden manual del encargado
+  // (consistente con C3). El cache en memoria evita recomputar por cadete: solo recalcula
+  // si pasaron >60s, se movió >120m, o cambió su set de pedidos. Con un cadete
+  // seleccionado, las rutas ajenas se atenúan (espejo del _dimC de los markers).
+  // resolveCoords se inyecta (es closure de _updateFleet).
   async function _updateProjectedRoute(cadetes, activeOrders, resolveCoords) {
-    const clearRoute = () => {
-      if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    const removeRoute = (cId) => {
+      if (_routeLayers[cId]) { try { _map.removeLayer(_routeLayers[cId]); } catch(_){} delete _routeLayers[cId]; }
     };
-    if (!_selectedCadeteId) { clearRoute(); return; }
-    const cadete = cadetes.find(c => c.id === _selectedCadeteId);
-    if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) { clearRoute(); return; }
 
-    const stops = activeOrders
-      .filter(o => o.status === 'delivering' && _ownerIdOf(o, cadetes) === _selectedCadeteId)
-      .map(o => ({ o, coords: resolveCoords(o) }))
-      .filter(s => s.coords)
-      .sort((a, b) => {
-        const ao = a.o.delivery_order, bo = b.o.delivery_order;
-        if (ao != null && bo != null) return ao - bo;
-        if (ao != null) return -1;
-        if (bo != null) return 1;
-        return new Date(a.o.created_at) - new Date(b.o.created_at);
+    // Paradas en curso agrupadas por cadete
+    const stopsByCadete = {};
+    activeOrders.forEach(o => {
+      if (o.status !== 'delivering') return;
+      const cId = _ownerIdOf(o, cadetes);
+      if (!cId) return;
+      const coords = resolveCoords(o);
+      if (!coords) return;
+      (stopsByCadete[cId] = stopsByCadete[cId] || []).push({ o, coords });
+    });
+    Object.values(stopsByCadete).forEach(stops => stops.sort((a, b) => {
+      const ao = a.o.delivery_order, bo = b.o.delivery_order;
+      if (ao != null && bo != null) return ao - bo;
+      if (ao != null) return -1;
+      if (bo != null) return 1;
+      return new Date(a.o.created_at) - new Date(b.o.created_at);
+    }));
+
+    // Rutas huérfanas (cadete sin paradas en curso o sin posición) → fuera del mapa
+    Object.keys(_routeLayers).forEach(cId => {
+      const cadete = cadetes.find(c => c.id === cId);
+      if (!stopsByCadete[cId] || !cadete?.last_location_lat) removeRoute(cId);
+    });
+
+    await Promise.all(Object.entries(stopsByCadete).map(async ([cId, stops]) => {
+      const cadete = cadetes.find(c => c.id === cId);
+      if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) return;
+      const dim = !!(_selectedCadeteId && cId !== _selectedCadeteId); // espejo C4
+      const styleOf = (fallback) => ({
+        color: fallback ? '#9ca3af' : _getCadeteColor(cId), // gris = recta de emergencia
+        weight: fallback ? 2.5 : (dim ? 3 : 4),
+        opacity: dim ? 0.2 : (fallback ? 0.55 : 0.6),
+        dashArray: fallback ? '3,9' : '10,10', // punteado finito y espaciado avisa "ruta aproximada"
+        smoothFactor: 1.3
       });
-    if (!stops.length) { clearRoute(); return; }
 
-    const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
-    const orderKey = stops.map(s => s.o.id).join(',');
-    const now = Date.now();
-    const cached = _routeCache.get(_selectedCadeteId);
-    const fresh = cached
-      && cached.orderKey === orderKey
-      && (now - cached.computedAt) <= ROUTE_TTL_MS
-      && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
-    if (fresh && _routeLayer) return; // ruta vigente, no recomputar
-
-    let coords = null;
-    let usedFallback = false;
-    try {
-      const { data, error } = await _db.functions.invoke('routes-eta', {
-        body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
-      });
-      if (error) throw error;
-      if (data && data.polyline) coords = _decodePolyline(data.polyline);
-    } catch (e) {
-      console.warn('[capa5 route]', e?.message);
-    }
-    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden. Se marca
-    // VISUALMENTE distinta (gris, más fina, punteado espaciado) + tooltip, para que el encargado
-    // sepa que NO es la ruta real por calles sino una recta de emergencia (Google no respondió).
-    if (!coords || coords.length < 2) {
-      coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
-      usedFallback = true;
-    }
-    // El cadete pudo deseleccionarse mientras esperábamos la edge: revalidar
-    if (!_selectedCadeteId || _selectedCadeteId !== cadete.id) { clearRoute(); return; }
-
-    _routeCache.set(_selectedCadeteId, { orderKey, computedAt: now, fromLat, fromLng });
-    clearRoute();
-    _routeLayer = L.polyline(coords, {
-      color: usedFallback ? '#9ca3af' : _getCadeteColor(_selectedCadeteId), // gris = recta de emergencia
-      weight: usedFallback ? 2.5 : 4,
-      opacity: usedFallback ? 0.55 : 0.6,
-      dashArray: usedFallback ? '3,9' : '10,10', // punteado finito y espaciado avisa "ruta aproximada"
-      smoothFactor: 1.3
-    }).addTo(_map);
-    if (usedFallback) {
-      _routeLayer.bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió', {
-        sticky: true, direction: 'top', opacity: 0.9
-      });
-    }
+      const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
+      const orderKey = stops.map(s => s.o.id).join(',');
+      const now = Date.now();
+      const cached = _routeCache.get(cId);
+      const fresh = cached
+        && cached.orderKey === orderKey
+        && (now - cached.computedAt) <= ROUTE_TTL_MS
+        && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
+      if (fresh && _routeLayers[cId]) {
+        // Ruta vigente: solo refrescar estilo (la selección/atenuado pudo cambiar)
+        try { _routeLayers[cId].setStyle(styleOf(cached.fallback)); } catch (_) {}
+        return;
+      }
+      if (_routeInFlight[cId]) return; // cómputo ya en vuelo para este cadete
+      _routeInFlight[cId] = true;
+      try {
+        let coords = null;
+        let usedFallback = false;
+        try {
+          const { data, error } = await _db.functions.invoke('routes-eta', {
+            body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
+          });
+          if (error) throw error;
+          if (data && data.polyline) coords = _decodePolyline(data.polyline);
+        } catch (e) {
+          console.warn('[capa5 route]', cadete.name, e?.message);
+        }
+        // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden. Se
+        // marca VISUALMENTE distinta (gris, más fina, punteado espaciado) + tooltip, para que
+        // el encargado sepa que NO es la ruta real por calles (Google no respondió).
+        if (!coords || coords.length < 2) {
+          coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
+          usedFallback = true;
+        }
+        _routeCache.set(cId, { orderKey, computedAt: now, fromLat, fromLng, fallback: usedFallback });
+        removeRoute(cId);
+        _routeLayers[cId] = L.polyline(coords, styleOf(usedFallback)).addTo(_map);
+        if (usedFallback) {
+          _routeLayers[cId].bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió', {
+            sticky: true, direction: 'top', opacity: 0.9
+          });
+        }
+      } finally {
+        _routeInFlight[cId] = false;
+      }
+    }));
   }
 
   // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
