@@ -155,3 +155,22 @@ caso Alejandro** — y no cimenta nada que después impida C. A simplifica el mo
 costa del único multi-fila real que ya existe. C es correcta pero prematura mientras el
 dueño multi-negocio sea hipotético. Si las respuestas son No / Sí / Uno-por-vez, el fix
 `hats` se descongela como obra chica sobre B.
+
+---
+
+## LAUDO (Nico, 13-ago-2026) — OPCIÓN B ELEGIDA · hats DESCONGELADO
+
+Respuestas: **(1) NO** — cadete multi-negocio mezclado no existe hoy (mundo Alejandro = Sprint 10+,
+spec aparte). **(2) SÍ pero NO siempre** — hay cadeterías donde el organizador solo despacha y otras
+donde despacha Y reparte en el mismo servicio/celular; el sistema debe permitir AMBAS sin forzar.
+**(3) De a una** — el dueño multi-negocio cambia de sucursal, no opera N en paralelo (tablero
+solo-lectura = `SPEC-MULTI-SUCURSAL-BASE-TABLERO.md`).
+
+**Por qué B cubre la respuesta 2:** sesión por superficie = la app persiste el sombrero cadete y el
+despacho el de organizador, conviven en el mismo teléfono; despachar y repartir en el mismo servicio
+es tener las dos superficies vivas. Quien solo despacha, no abre la app. Nada se fuerza.
+
+**Construido (entrar v9, 13-ago):** murió la prioridad oculta app>despacho de `bootWithSession` —
+una sesión viva → directo; DOS sesiones vivas → mini-chooser "¿A cuál entrás?" con los dos sombreros
+guardados (sin re-login); `?next=` explícito sigue directo a su superficie. Cero cambios en DB,
+`session_epoch` intacto, index/despacho sin tocar (ya eran B de facto).

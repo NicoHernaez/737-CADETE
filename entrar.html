@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-negocio-principal-2026-08-13-v8">
+<meta name="build-id" content="entrar-hats-opcion-b-2026-08-13-v9">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -144,16 +144,48 @@ function showStep(name) {
   ['stepPhone', 'stepChooser', 'stepPin'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
 }
 
-// ── Con sesión válida NO se re-loguea: directo a su sector (regla 5 de la corrección) ──
+// ── HATS DESCONGELADO (v9, opción B — laudo Nico 13-ago, ver docs/DECISION-IDENTIDAD-CADETE.md) ──
+// Sesión POR SUPERFICIE: la app recuerda su sombrero cadete y el despacho el suyo de
+// organizador — CONVIVEN en el mismo teléfono (caso Alejandro: despacha Y reparte en el
+// mismo servicio; la cadetería donde el organizador solo despacha, simplemente no abre
+// la app). La PRIORIDAD OCULTA app>despacho MURIÓ: con UNA sesión viva vas directo,
+// con DOS elegís vos. session_epoch (sesión única del cadete) intacto — es de la app.
+function _savedAppSession() {
+  try { var a = JSON.parse(localStorage.getItem(APP_SESSION_KEY)); if (a && a.id) return a; } catch (e) {}
+  return null;
+}
+function _savedDespachoSession() {
+  try { var d = JSON.parse(localStorage.getItem(DESPACHO_SESSION_KEY)); if (d && d.business_id) return d; } catch (e) {}
+  return null;
+}
+function renderSessionChooser(appS, despS) {
+  $('gate').classList.remove('hidden');
+  var list = $('sombreroList'); list.innerHTML = '';
+  [
+    { icon: '🛵', title: (appS.name || 'Cadete'), sub: 'Repartir — tu app de cadete', href: (NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET },
+    { icon: '📦', title: (despS.business_name || despS.name || 'Tu negocio'), sub: 'Despachar', href: (NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho' }
+  ].forEach(function (o) {
+    var b = document.createElement('button');
+    b.className = 'sombrero';
+    b.innerHTML = '<span class="sic">' + o.icon + '</span>'
+      + '<span><span class="stitle"></span><br><span class="ssub"></span></span>'
+      + '<span class="sarrow">→</span>';
+    b.querySelector('.stitle').textContent = o.title;
+    b.querySelector('.ssub').textContent = o.sub;
+    b.addEventListener('click', function () { location.replace(o.href); });
+    list.appendChild(b);
+  });
+  showStep('stepChooser');
+}
 (function bootWithSession() {
-  try {
-    var app = localStorage.getItem(APP_SESSION_KEY);
-    if (app && JSON.parse(app).id) { location.replace((NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET); return; }
-  } catch (e) {}
-  try {
-    var d = localStorage.getItem(DESPACHO_SESSION_KEY);
-    if (d && JSON.parse(d).business_id) { location.replace((NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho'); return; }
-  } catch (e) {}
+  var appS = _savedAppSession();
+  var despS = _savedDespachoSession();
+  // ?next= explícito con SU sesión viva → directo (deep links siguen enteros)
+  if (NEXT && NEXT.indexOf('/app') === 0 && appS) { location.replace(NEXT); return; }
+  if (NEXT && NEXT.indexOf('/despacho') === 0 && despS) { location.replace(NEXT); return; }
+  if (appS && !despS) { location.replace(APP_TARGET); return; }
+  if (despS && !appS) { location.replace('/despacho'); return; }
+  if (appS && despS) { renderSessionChooser(appS, despS); return; }
   $('gate').classList.remove('hidden');
   $('inPhone').focus();
   // §8-ter (mig 131): la app cadete manda acá cuando otra sesión tomó la cuenta.
