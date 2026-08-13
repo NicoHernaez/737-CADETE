@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-hats-opcion-b-2026-08-13-v9">
+<meta name="build-id" content="entrar-dueno-elige-2026-08-13-v10">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -229,6 +229,19 @@ async function doPhone() {
     if (bc.error) throw bc.error;
     var bizById = {}; (bc.data || []).forEach(function (b) { bizById[b.id] = b; });
     st.sombreros = rows.map(function (r) { return { row: r, biz: bizById[r.business_id] || null }; });
+    // v10 (13-ago, "que lo que abro sea lo nuevo"): el encargado de un tenant con
+    // panel se DESDOBLA en dos destinos — Panel (mapa/inteligencia) y Despacho
+    // (la operación del negocio). El dueño ELIGE; ya no hace falta URL a mano.
+    var expandidos = [];
+    st.sombreros.forEach(function (s) {
+      if (sectorOf(s) === 'panel') {
+        expandidos.push({ row: s.row, biz: s.biz, dest: 'despacho' });
+        expandidos.push({ row: s.row, biz: s.biz, dest: 'panel' });
+      } else {
+        expandidos.push(s);
+      }
+    });
+    st.sombreros = expandidos;
     if (st.sombreros.length === 1) { await proceed(st.sombreros[0]); return; }
     renderChooser();
   } catch (err) {
@@ -260,9 +273,13 @@ var SECTOR_UI = {
 function renderChooser() {
   var list = $('sombreroList'); list.innerHTML = '';
   st.sombreros.forEach(function (s, i) {
-    var ui = SECTOR_UI[sectorOf(s)];
+    var dest = s.dest || sectorOf(s);   // v10: el desdoble manda; sin dest, el sector
+    var ui = SECTOR_UI[dest];
     var role = String(s.row.role || '').toLowerCase();
-    var roleLabel = role === 'cadete' ? 'Cadete' : 'Encargado';
+    var roleLabel = role === 'cadete' ? 'Cadete'
+      : dest === 'despacho' ? 'Despacho — operar el negocio'
+      : dest === 'panel' ? 'Panel — mapa e inteligencia'
+      : 'Encargado';
     // v8 (dale Nico 13-ago): el NEGOCIO es lo principal del sombrero — la persona
     // elige "a cuál de mis negocios entro", no "qué rol soy". El rol baja a subtítulo.
     var bizName = (s.biz && s.biz.business_name) || 'Mi cuenta';
@@ -282,7 +299,7 @@ function renderChooser() {
 async function proceed(s) {
   st.chosen = s;
   var status = s.row.login_status;
-  if (status === 'ok') { route(s.row, s.biz); return; }
+  if (status === 'ok') { route(s.row, s.biz, s.dest); return; }
   if (status === 'requiere_pin') {
     $('pinHello').textContent = (s.row.name || '').split(' ')[0] || '—';
     hideErr($('errPin')); $('inPin').value = '';
@@ -313,7 +330,7 @@ async function doPin() {
     var row = (res.data || []).find(function (r) {
       return r.business_id === c.row.business_id && String(r.role || '') === String(c.row.role || '') && r.name === c.row.name;
     });
-    if (row && row.login_status === 'ok') { route(row, c.biz); return; }
+    if (row && row.login_status === 'ok') { route(row, c.biz, c.dest); return; }
     if (row && row.login_status === 'pin_incorrecto') {
       $('loginCard').classList.add('shake');
       setTimeout(function () { $('loginCard').classList.remove('shake'); }, 400);
@@ -332,7 +349,8 @@ async function doPin() {
 }
 
 // ── RUTEO POR ROL — el corazón de la puerta única ──
-async function route(row, biz) {
+// v10: dest (del desdoble Panel/Despacho del chooser) manda sobre el sector.
+async function route(row, biz, dest) {
   var session = {
     id: row.id, name: row.name, phone: row.phone, role: row.role,
     // null (no 0) cuando la DB no tiene tarifa: así los fallbacks de la app
@@ -341,7 +359,7 @@ async function route(row, biz) {
     trip_fee: row.trip_fee != null ? parseFloat(row.trip_fee) : null,
     business_id: row.business_id || null
   };
-  var sector = sectorOf({ row: row, biz: biz });
+  var sector = dest || sectorOf({ row: row, biz: biz });
   if (sector === 'app') {
     // §8-ter (mig 131, laudo híbrido): el CADETE reclama la sesión — bumpea el epoch
     // y las otras sesiones de esta cuenta se desloguean solas al detectarlo. Fail-soft:
