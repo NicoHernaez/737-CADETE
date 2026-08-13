@@ -244,3 +244,10 @@
 | Pieza 2 — "Mover pin al propuesto" (botón mecánico) | 📋 solo-spec | Diferido a fase 2 como preveía el plan (acción vía edge geocode set_manual + dbEncargado). El expediente ya muestra todo; la acción sigue siendo responder con texto. |
 | Nota alcance | — | "Link al pedido" = detalle inline en el expediente (estado/dirección/cadete); no abre Caja (auth cruzada). Desvío declarado del mockup. |
 | Pieza 3 — rutas MODO SOMBRA (mig 137 + edge vespa-route-shadow v3 + cron 06:25 ART) | ✅ vivo | Tabla `vespa_route_shadow` (RLS claimless→7Tres7, sin DELETE — verificado REST) + `business_config.route_shadow` (solo 7Tres7 on). Corrida REAL 12-ago: 8 tandas, 8 computadas, 0 errores de edge — 3 empates (100% match), 2 divergencias donde el sombra dice "sugerido gana" (5527/5528 y 5542/5544 — en la 2ª Manuel siguió el plan TSP y el sombra lo hubiera invertido: m2 25' vs 39'), 1 error RUIDOSO por coords incompletas (#5526, el delivery sin dirección del gate de Caja), 2 singles triviales. 2 bugs cazados iterando: `optimizedOrder:[-1]` de routes-eta con 1 intermedio + sesgo haversine-vs-Google en secuencias idénticas. Cero UI, destape con ≥4 semanas y ≥30 tandas. 🕓 revisar por SQL en ~2 semanas (primer informe de calibración). |
+
+## Sesión 13-ago-2026 (2ª parte) — 🚪 Despacho superficie única: pieza 1 (entrar v8)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Chooser: negocio como principal + muere subtítulo de plomería | ✅ vivo | `stitle` = nombre del negocio, `ssub` = rol; el "Tu teléfono te lleva a tu sector..." eliminado. Curl externo: build `entrar-negocio-principal-2026-08-13-v8`, `bizName` en prod, 0 ocurrencias del subtítulo viejo. Teléfono mono-rol sigue directo sin chooser (entrar.html:199, sin cambio). |
+| Home semáforo (pieza 0) | 📋 solo-spec | Mockup entregado a Nico 13-ago — espera dale antes de construir. |
