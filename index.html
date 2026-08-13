@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-13-vespa-expediente-v178">
+    <meta name="build-id" content="2026-08-13-historico-unificado-v179">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -1204,17 +1204,16 @@
                 <div class="flex items-center gap-2 mb-3 flex-wrap">
                     <h3 class="text-base font-bold text-white">📊 Histórico</h3>
                     <span class="flex-1"></span>
-                    <select id="hist-view" class="input-dark px-2 py-1 rounded text-xs" title="Modo de vista">
-                        <option value="cierres" selected>Por cierre (resumen)</option>
-                        <option value="pedidos">Por pedido (detalle)</option>
-                    </select>
-                    <select id="hist-range" class="input-dark px-2 py-1 rounded text-xs">
+                    <!-- Histórico UNIFICADO (v179, dale Nico 13-ago): una vista expandible,
+                         UN período. Murieron: "Por cierre/Por pedido", filtros pago/zona
+                         (viven dentro de la fila expandida) y el conflicto rango-vs-día. -->
+                    <select id="hist-period" class="input-dark px-2 py-1 rounded text-xs" title="Período">
                         <option value="7">Últimos 7 días</option>
                         <option value="30" selected>Últimos 30 días</option>
                         <option value="90">Últimos 90 días</option>
-                        <option value="all">Todo</option>
+                        <option value="dia">Un día…</option>
                     </select>
-                    <input type="date" id="hist-day" class="input-dark px-2 py-1 rounded text-xs" title="Día puntual (override del rango)">
+                    <input type="date" id="hist-day" class="input-dark px-2 py-1 rounded text-xs hidden" title="Día puntual">
                     <select id="hist-shift" class="input-dark px-2 py-1 rounded text-xs">
                         <option value="all">Todos los turnos</option>
                         <option value="mediodia">Solo mediodía</option>
@@ -1222,15 +1221,6 @@
                     </select>
                     <select id="hist-cadete" class="input-dark px-2 py-1 rounded text-xs">
                         <option value="all">Todos los cadetes</option>
-                    </select>
-                    <select id="hist-payment" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por método de pago (solo Por pedido)">
-                        <option value="all">Todos los pagos</option>
-                        <option value="cash">Efectivo</option>
-                        <option value="mp">MercadoPago</option>
-                        <option value="transfer">Transferencia</option>
-                    </select>
-                    <select id="hist-zone" class="input-dark px-2 py-1 rounded text-xs hidden" title="Filtro por zona (solo Por pedido)">
-                        <option value="all">Todas las zonas</option>
                     </select>
                     <button id="hist-export" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">⬇ CSV</button>
                 </div>

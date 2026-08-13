@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-excepcion-visible-2026-07-30-v37">
+<meta name="build-id" content="despacho-semaforo-historial-2026-08-13-v38">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -79,6 +79,8 @@ try {
   .oPend { border-color:#f59e0b !important; background:linear-gradient(180deg, rgba(245,158,11,.10), #15151d 55%) !important; }
   .oPendAlert { border-color:#ef4444 !important; background:linear-gradient(180deg, rgba(239,68,68,.14), #15151d 55%) !important; animation:pendPulse 1.6s infinite; }
   @keyframes pendPulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.15); } }
+  /* Semáforo del día (v38): pulso ámbar cuando hay demorados */
+  @keyframes semaPulse { 50% { box-shadow:0 0 0 5px rgba(245,158,11,.12); } }
   .acceptBtn { flex:1; padding:8px 2px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:13px; cursor:pointer; }
   .acceptBtn.otro { border-color:#2b2b36; background:#0f0f16; color:#9ca3af; font-weight:600; }
   /* Roster del día (mig 130, §7-ter): toggles ☀️/🌙 por persona en Equipo. */
@@ -151,6 +153,9 @@ try {
 
     <!-- ═══ TAB PEDIDOS (default) — intake arriba + lista colapsada (obra 22-jul) ═══ -->
     <div id="pane-pedidos" class="pane on space-y-4">
+      <!-- 0 · SEMÁFORO DEL DÍA (v38, dale Nico 13-ago — mockup aprobado + ajuste
+           antigüedad de la peor demora). Responde "¿está todo bien AHORA?". -->
+      <section id="semaforo" class="card p-3 hidden"></section>
       <!-- Pasada 23-jul (pieza 2): "Intake no configurado" MURIÓ — con intake hay un botón
            compacto; sin intake no hay NADA (cero jerga de estado interno al organizador). -->
       <!-- PATRÓN HOME §9 (dale 28-jul): el botón que NAVEGABA murió. El motor del intake
@@ -211,8 +216,20 @@ try {
     <div id="pane-pozo" class="pane space-y-4">
       <section class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="font-semibold text-sm">Pozo del día</h2>
+          <h2 id="pozoTitle" class="font-semibold text-sm">Pozo del día</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
+        </div>
+        <!-- HISTORIAL (v38, dale Nico 13-ago — molde del Histórico unificado del panel,
+             sin Replay en v1): UN período; "Un día…" revela el calendario. -->
+        <div class="flex gap-2">
+          <select id="pozoPeriod" class="flex-1 px-2 py-1.5 rounded-lg text-xs bg-[#0f0f16] border border-[#2b2b36] text-gray-300">
+            <option value="hoy" selected>Hoy</option>
+            <option value="7">Últimos 7 días</option>
+            <option value="30">Últimos 30 días</option>
+            <option value="90">Últimos 90 días</option>
+            <option value="dia">Un día…</option>
+          </select>
+          <input type="date" id="pozoDay" class="hidden px-2 py-1.5 rounded-lg text-xs bg-[#0f0f16] border border-[#2b2b36] text-gray-300">
         </div>
         <!-- Pieza 6 (pasada 23-jul): tabs de turno — espejo de Mi Turno del cadete. -->
         <div id="pozoTabs" class="flex gap-1">
@@ -840,10 +857,67 @@ function cadeteName(id) {
 // (delivery_type='delivery') — salón, mostrador y pickup NUNCA aparecen, en ningún tenant.
 // La realidad full-restaurante de 7Tres7 no contamina el molde SaaS. El intake (edge
 // merchant-intake) crea siempre delivery_type='delivery' → ningún pedido SaaS queda afuera.
+// ── SEMÁFORO DEL DÍA (v38 — dale Nico 13-ago; mockup aprobado, reglas 1-6 +
+// ajuste: el ámbar muestra la ANTIGÜEDAD de la peor demora). Dos causas de
+// demora, mismo umbral acceptance_alert_minutes del tenant:
+//   (a) pendiente de aceptar hace más del umbral;
+//   (b) aceptado con promesa vencida (accepted_at + eta pasó y no se entregó).
+// Responde "¿está todo bien AHORA?" — la historia vive en el Historial.
+function renderSemaforo(orders) {
+  var el = $('semaforo');
+  if (!el) return;
+  var alertMs = (TENANT_META.alert_minutes || 10) * 60000;
+  var now = Date.now();
+  var enCurso = 0, entregados = 0, demorados = [];
+  (orders || []).forEach(function (o) {
+    if (o.status === 'delivered') { entregados++; return; }
+    enCurso++;
+    var overdue = null;
+    if (o.status === 'pending') {
+      var age = now - new Date(o.created_at).getTime();
+      if (age > alertMs) overdue = age - alertMs;
+    } else if (o.accepted_eta_minutes && o.accepted_at) {
+      var due = new Date(o.accepted_at).getTime() + Number(o.accepted_eta_minutes) * 60000;
+      if (now > due) overdue = now - due;
+    }
+    if (overdue != null) demorados.push({ id: o.id, ms: overdue });
+  });
+  el.classList.remove('hidden');
+  var pie = '🛵 ' + enCurso + ' en curso · ✅ ' + entregados + ' entregado' + (entregados === 1 ? '' : 's') + ' hoy';
+  if (demorados.length) {
+    demorados.sort(function (a, b) { return b.ms - a.ms; });
+    var m = Math.floor(demorados[0].ms / 60000);
+    var edad = m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min';
+    el.style.border = '1px solid rgba(245,158,11,.6)';
+    el.style.animation = 'semaPulse 1.6s ease-in-out infinite';
+    el.innerHTML = '<div class="flex items-center justify-between gap-2">' +
+      '<span class="text-sm font-bold text-amber-300">⚠ ' + demorados.length + ' demorado' + (demorados.length > 1 ? 's' : '') + ' hace ' + edad + '</span>' +
+      '<button class="text-xs font-bold text-amber-200 border border-amber-500/40 rounded-lg px-2.5 py-1" onclick="semaforoVer(\'' + demorados[0].id + '\')">ver ↓</button>' +
+      '</div><div class="text-xs text-gray-400 mt-1">' + pie + '</div>';
+  } else if (enCurso || entregados) {
+    el.style.border = '1px solid rgba(34,197,94,.35)';
+    el.style.animation = 'none';
+    el.innerHTML = '<div class="text-sm font-bold text-emerald-300">🟢 Todo en orden</div>' +
+      '<div class="text-xs text-gray-400 mt-1">' + pie + '</div>';
+  } else {
+    el.style.border = '';
+    el.style.animation = 'none';
+    el.innerHTML = '<div class="text-xs text-gray-500">😴 Sin pedidos por ahora · ✅ 0 entregados hoy</div>';
+  }
+}
+function semaforoVer(orderId) {
+  var card = document.querySelector('[data-order-id="' + orderId + '"]');
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.style.outline = '2px solid rgba(245,158,11,.8)';
+  card.style.outlineOffset = '2px';
+  setTimeout(function () { card.style.outline = 'none'; }, 2500);
+}
+
 async function loadOrders() {
   var day = artDay();
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_eta_minutes, sender_phone_digits, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -852,6 +926,7 @@ async function loadOrders() {
   var orders = res.data || [];
   ORDERS_BY_ID = {};
   orders.forEach(function (o) { ORDERS_BY_ID[o.id] = o; });
+  renderSemaforo(orders);  // semáforo del día (v38) — también con lista vacía (estado 😴)
   $('ordersCount').textContent = orders.length;
   var box = $('ordersList');
   if (!orders.length) {
@@ -1317,12 +1392,23 @@ async function ensureTenantPrinter() {
   } catch (e) {}
   return TENANT_PRINTER_ID;
 }
+var POZO_ORDERS_CACHE = {};   // pedidos por settlement id (lazy al expandir — Historial v38)
 async function loadPozo() {
   var day = artDay();
-  var res = await db.from('delivery_settlements')
-    .select('id, driver_id, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total')
-    .eq('business_id', BIZ)
-    .eq('date', day.dateStr);
+  // HISTORIAL (v38): período único — hoy (default, comportamiento de siempre),
+  // rango 7/30/90, o un día puntual. Nunca dos filtros de fecha compitiendo.
+  var period = ($('pozoPeriod') && $('pozoPeriod').value) || 'hoy';
+  var q = db.from('delivery_settlements')
+    .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total, order_ids')
+    .eq('business_id', BIZ);
+  if (period === 'hoy') q = q.eq('date', day.dateStr);
+  else if (period === 'dia') q = q.eq('date', ($('pozoDay') && $('pozoDay').value) || day.dateStr);
+  else {
+    var since = new Date(Date.now() - parseInt(period, 10) * 86400000);
+    q = q.gte('date', since.toISOString().slice(0, 10));
+  }
+  var res = await q.order('date', { ascending: false });
+  if ($('pozoTitle')) $('pozoTitle').textContent = period === 'hoy' ? 'Pozo del día' : 'Historial';
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
   POZO_ROWS = rows;
@@ -1343,6 +1429,42 @@ async function loadPozo() {
 }
 
 function pozoShiftLabel(s) { return s === 'mediodia' ? 'mediodía' : s === 'noche' ? 'noche' : (s || 'manual'); }
+
+function pozoEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Historial (v38): pedidos del cierre, lazy al expandir (molde del panel v179).
+// La zona llega por embed delivery_zones(name) — si la RLS de zonas no la deja
+// ver, muestra "—" (sin romper).
+async function fillPozoOrders(id) {
+  var el = document.getElementById('pozo-ped-' + id);
+  if (!el) return;
+  var r = null;
+  for (var i = 0; i < POZO_ROWS.length; i++) if (POZO_ROWS[i].id === id) r = POZO_ROWS[i];
+  if (!r) return;
+  var orders = POZO_ORDERS_CACHE[id];
+  if (!orders) {
+    var ids = (r.order_ids || []).filter(Boolean);
+    if (!ids.length) { el.innerHTML = '<span class="text-gray-600">Sin pedidos vinculados a este cierre</span>'; return; }
+    var res = await db.from('orders')
+      .select('order_number, delivery_address, payment_method, total, delivered_at, delivery_zones(name)')
+      .in('id', ids).order('delivered_at', { ascending: true });
+    if (res.error) { el.innerHTML = '<span class="text-red-400">⚠ No se pudieron cargar los pedidos: ' + pozoEsc(res.error.message) + '</span>'; return; }
+    orders = res.data || [];
+    POZO_ORDERS_CACHE[id] = orders;
+  }
+  el.innerHTML = '<div class="text-gray-500 uppercase tracking-wide text-[10px] mb-1">Pedidos del cierre</div>' + orders.map(function (o) {
+    var met = (o.payment_method && (PAY_METHOD_ES[o.payment_method] || o.payment_method)) || '—';
+    var zona = (o.delivery_zones && o.delivery_zones.name) || '—';
+    return '<div class="flex justify-between gap-2 border-t border-[#26262f] py-0.5 text-gray-300">' +
+      '<span class="text-gray-500">#' + (o.order_number || '?') + '</span>' +
+      '<span class="flex-1 truncate">' + pozoEsc(o.delivery_address || '—') + '</span>' +
+      '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>' +
+      '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(met) + '</span>' +
+      '<span class="text-gray-200 whitespace-nowrap">' + money(Number(o.total) || 0) + '</span></div>';
+  }).join('');
+}
 
 // Descripción en pantalla del cierre de un cadete (settlement guardado). El detalle por
 // medio de pago no guarda CANTIDADES (solo montos) — deuda menor conocida, se muestra sin (n).
@@ -1381,14 +1503,18 @@ function pozoCierreDescHtml(r) {
 function renderPozoByCadete() {
   var byC = $('pozoByCadete');
   if (!POZO_ROWS.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos cuando los cadetes cierran su turno.</div>'; return; }
+  // Historial (v38): fuera de "hoy" cada fila muestra su FECHA (molde del panel).
+  var showDate = ($('pozoPeriod') && $('pozoPeriod').value !== 'hoy');
   byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno — tocá para ver el detalle</div>' + POZO_ROWS.map(function (r) {
     var collected = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
     var open = POZO_EXPANDED === r.id;
+    var fecha = showDate && r.date ? r.date.slice(8, 10) + '/' + r.date.slice(5, 7) + ' · ' : '';
     var head = '<div data-pozo-row="' + r.id + '" class="flex items-center justify-between border-t border-[#26262f] pt-1 cursor-pointer">' +
-      '<span>' + (open ? '▾ ' : '▸ ') + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + pozoShiftLabel(r.shift) + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
+      '<span>' + (open ? '▾ ' : '▸ ') + fecha + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + pozoShiftLabel(r.shift) + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
       '<span class="text-gray-300">' + money(collected) + '</span></div>';
-    return head + (open ? pozoCierreDescHtml(r) : '');
+    return head + (open ? pozoCierreDescHtml(r) + '<div id="pozo-ped-' + r.id + '" class="text-[11px] text-gray-500 mt-1">Cargando pedidos…</div>' : '');
   }).join('');
+  if (POZO_EXPANDED) fillPozoOrders(POZO_EXPANDED);
   // Wiring: toggle detalle
   var heads = byC.querySelectorAll('[data-pozo-row]');
   for (var i = 0; i < heads.length; i++) (function (el) {
@@ -1504,6 +1630,17 @@ $('refreshBtn').onclick = function () { loadAll(); };
     };
   })(tabs[i]);
 })();
+// Historial (v38): período único — "Un día…" revela el calendario; volver a un
+// rango lo esconde y limpia. El cache de pedidos se vacía al cambiar de período.
+$('pozoPeriod').onchange = function () {
+  var esDia = $('pozoPeriod').value === 'dia';
+  $('pozoDay').classList.toggle('hidden', !esDia);
+  if (!esDia) $('pozoDay').value = '';
+  else if (!$('pozoDay').value) $('pozoDay').value = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  POZO_EXPANDED = null; POZO_ORDERS_CACHE = {};
+  loadPozo();
+};
+$('pozoDay').onchange = function () { POZO_EXPANDED = null; POZO_ORDERS_CACHE = {}; loadPozo(); };
 
 // La api_key del intake llega UNA vez vía ?intake_key= (del alta / onboarding, mig 109) y se
 // persiste en localStorage — el organizador pega el link una sola vez y la key sobrevive reloads.

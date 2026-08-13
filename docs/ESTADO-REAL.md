@@ -251,3 +251,11 @@
 |---|---|---|
 | Chooser: negocio como principal + muere subtítulo de plomería | ✅ vivo | `stitle` = nombre del negocio, `ssub` = rol; el "Tu teléfono te lleva a tu sector..." eliminado. Curl externo: build `entrar-negocio-principal-2026-08-13-v8`, `bizName` en prod, 0 ocurrencias del subtítulo viejo. Teléfono mono-rol sigue directo sin chooser (entrar.html:199, sin cambio). |
 | Home semáforo (pieza 0) | 📋 solo-spec | Mockup entregado a Nico 13-ago — espera dale antes de construir. |
+
+## Sesión 13-ago-2026 (3ª parte) — 🚦 Semáforo + 📊 Histórico unificado (despacho v38, panel v179)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Home semáforo en despacho (dale + ajuste antigüedad) | ✅ vivo | Tira arriba de Pedidos: ⚠ ámbar pulsante "N demorado(s) hace X min" (el más viejo; causas: pendiente > alert_minutes O promesa accepted_at+eta vencida) con "ver ↓" que salta a la card · 🟢 "Todo en orden" · 😴 sin actividad. Pie 🛵 en curso · ✅ entregados hoy. Se refresca con el polling existente. Sintaxis verificada; curl del build v38. 🕓 ojo visual en servicio. |
+| Histórico UNIFICADO del panel (dale, mockup laudado) | ✅ vivo | Murieron: selector Por cierre/Por pedido, filtros pago/zona, conflicto rango-vs-día, botón global "▶ Ver el turno". Ahora: UNA vista de cierres expandibles (pedidos con dirección/zona/método/total + pie de rendición, lazy por order_ids) · período único 7/30/90/"Un día…" (calendario solo ahí) · Replay GPS DENTRO de la fila expandida (día+turno+cadete exactos, murió el prerrequisito) · CSV único cierres+pedidos anidados. Filtros siguen aplicando solos. node --check OK; curl build v179. 🕓 ojo de Nico con datos reales. |
+| Historial del despacho (calcado, sin Replay v1) | ✅ vivo | El Pozo ganó período único [Hoy/7/30/90/Un día…] (Hoy = comportamiento de siempre, título cambia a "Historial" fuera de hoy) + fecha por fila + pedidos del cierre en la fila expandida (lazy, zona por embed delivery_zones(name)). WhatsApp/imprimir intactos. Sin Replay (declarado v1). Curl build despacho v38. |

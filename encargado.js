@@ -1891,17 +1891,21 @@
   async function _initHistoricoTab() {
     document.getElementById('enc-historico-panel').classList.remove('hidden');
 
-    const ids = ['hist-view','hist-range','hist-day','hist-shift','hist-cadete','hist-payment','hist-zone'];
+    // Histórico UNIFICADO (v179, dale Nico 13-ago): los filtros aplican SOLOS al
+    // cambiar (como siempre); el período es UNO ("Un día…" revela el calendario);
+    // el Replay GPS vive DENTRO de cada fila expandida — el botón global murió.
+    const ids = ['hist-day','hist-shift','hist-cadete'];
     ids.forEach(id => { document.getElementById(id).onchange = _loadHistoricoData; });
     document.getElementById('hist-export').onclick = _exportHistoricoCSV;
-
-    // GPS Replay v0 — botón "▶ Ver el turno" (inyectado por JS para no tocar index.html).
-    // Read-only puro; abre el reproductor time-lapse del track GPS del turno elegido.
-    _wireReplayButton();
-
-    // Toggle filtros pago/zona según vista (solo aplican en "Por pedido")
-    document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
-    _updateHistoricoVisibility();
+    const periodSel = document.getElementById('hist-period');
+    periodSel.onchange = () => {
+      const esDia = periodSel.value === 'dia';
+      const dayEl = document.getElementById('hist-day');
+      dayEl.classList.toggle('hidden', !esDia);
+      if (!esDia) dayEl.value = '';
+      else if (!dayEl.value) dayEl.value = new Date().toLocaleDateString('en-CA');
+      _loadHistoricoData();
+    };
 
     // Popular dropdown cadetes — vaciar siempre (sin "if length<=1")
     // Sin esto, si una sesión vieja ya populó con duplicados, quedaban en cache.
@@ -1925,38 +1929,15 @@
       cadeteSel.value = cadeteSelected;
     }
 
-    // Popular dropdown zonas (mismo patrón)
-    const zoneSel = document.getElementById('hist-zone');
-    const zoneSelected = zoneSel.value;
-    while (zoneSel.options.length > 1) zoneSel.remove(1);
-    (_zones || []).forEach(z => {
-      const opt = document.createElement('option');
-      opt.value = z.id;
-      opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
-      zoneSel.appendChild(opt);
-    });
-    if (zoneSelected && [...zoneSel.options].some(o => o.value === zoneSelected)) {
-      zoneSel.value = zoneSelected;
-    }
-
+    // (v179: el dropdown de zonas murió con la vista "Por pedido" — la zona se ve
+    // en la fila expandida de cada cierre.)
     _loadHistoricoData();
   }
 
   // ── GPS Replay v0 (read-only) ──────────────────────────────
-  // Inyecta el botón "▶ Ver el turno" al lado de "⬇ CSV" y lo cablea al reproductor.
+  // v179: el botón global "▶ Ver el turno" MURIÓ — el replay se abre desde la
+  // fila expandida de cada cierre, que ya trae día+turno+cadete exactos.
   // El módulo vive en replay.js (window.CadeteReplay), cargado on-demand.
-  function _wireReplayButton() {
-    if (document.getElementById('hist-replay')) return; // idempotente (el tab se re-inicializa)
-    const exportBtn = document.getElementById('hist-export');
-    if (!exportBtn) return;
-    const btn = document.createElement('button');
-    btn.id = 'hist-replay';
-    btn.className = 'text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold';
-    btn.textContent = '▶ Ver el turno';
-    btn.title = 'Reproduce en time-lapse el recorrido GPS del turno elegido (día + turno + cadete)';
-    exportBtn.parentNode.insertBefore(btn, exportBtn);
-    btn.onclick = _openReplay;
-  }
 
   function _ensureReplayLoaded() {
     if (window.CadeteReplay) return Promise.resolve();
@@ -1972,11 +1953,8 @@
     return _replayLoadPromise;
   }
 
-  async function _openReplay() {
-    const dayValue = document.getElementById('hist-day').value;
-    if (!dayValue) { _showToast('Elegí un DÍA puntual (arriba) para ver el turno'); return; }
-    const shift = document.getElementById('hist-shift').value;
-    const cadeteId = document.getElementById('hist-cadete').value;
+  async function _openReplayFor(dayValue, shift, cadeteId) {
+    if (!dayValue) { _showToast('Este cierre no tiene fecha — no se puede reproducir'); return; }
     // Nombres de cadetes desde el propio dropdown del Histórico
     const nameMap = {};
     [...document.getElementById('hist-cadete').options].forEach(o => { if (o.value !== 'all') nameMap[o.value] = o.textContent; });
@@ -1992,13 +1970,6 @@
       center: GP_CENTER,
       local: LOCAL_7TRES7,
     });
-  }
-
-  function _updateHistoricoVisibility() {
-    const view = document.getElementById('hist-view').value;
-    const isPedidos = view === 'pedidos';
-    document.getElementById('hist-payment').classList.toggle('hidden', !isPedidos);
-    document.getElementById('hist-zone').classList.toggle('hidden', !isPedidos);
   }
 
   // Filtro de fecha: maneja DATE (delivery_settlements.date) vs TIMESTAMPTZ (orders.delivered_at)
@@ -2026,14 +1997,14 @@
     return query;
   }
 
+  // v179 — Histórico UNIFICADO: una sola consulta (cierres) y el detalle de
+  // pedidos se carga LAZY al expandir cada fila (via settlement.order_ids).
   async function _loadHistoricoData() {
-    const view = document.getElementById('hist-view').value;
-    const range = document.getElementById('hist-range').value;
-    const dayValue = document.getElementById('hist-day').value;
+    const period = document.getElementById('hist-period').value;
+    const dayValue = period === 'dia' ? document.getElementById('hist-day').value : '';
+    const range = period === 'dia' ? '30' : period;   // con día puntual el rango no juega
     const shiftFilter = document.getElementById('hist-shift').value;
     const cadeteFilter = document.getElementById('hist-cadete').value;
-    const paymentFilter = document.getElementById('hist-payment').value;
-    const zoneFilter = document.getElementById('hist-zone').value;
 
     // Cadetes activos para name lookup
     const { data: cadetes } = await _db.from('staff')
@@ -2041,65 +2012,31 @@
       .in('role', ['cadete', 'Cadete'])
       .eq('is_active', true)
       .eq('business_id', _bizId);
-    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
-    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+    _histNameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
 
-    if (view === 'cierres') {
-      let rows;
-      try {
-        rows = await _fetchAllPaged(() => {
-          let q = _db.from('delivery_settlements')
-            .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
-            .eq('business_id', _bizId)
-            .order('date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: true });
-          q = _histDateFilter(q, dayValue, range, 'date');
-          if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
-          if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-          return q;
-        });
-      } catch (error) { console.error('[hist cierres]', error); return; }
-      const enriched = (rows || []).map(r => ({ ...r, cadete_name: nameMap.get(r.driver_id) || 'Desconocido' }));
-      _histLastData = enriched;
-      _histLastView = 'cierres';
-      _renderCierresSummary(enriched);
-      _renderCierresTable(enriched);
-    } else {
-      // Por pedido: ordenes delivered con cadete + zona + método (paginado)
-      let rows;
-      try {
-        rows = await _fetchAllPaged(() => {
-          let q = _db.from('orders')
-            .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
-            .eq('delivery_type', 'delivery').eq('status', 'delivered')
-            .not('driver_id', 'is', null)
-            .eq('business_id', _bizId)
-            .order('delivered_at', { ascending: false }).order('id', { ascending: true });
-          q = _histDateFilter(q, dayValue, range, 'delivered_at');
-          if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-          if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
-          if (paymentFilter !== 'all') {
-            if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
-            else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
-            else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
-          }
-          return q;
-        });
-      } catch (error) { console.error('[hist pedidos]', error); return; }
-      let enriched = (rows || []).map(r => ({
-        ...r,
-        cadete_name: nameMap.get(r.driver_id) || 'Sin asignar',
-        zone_obj: zoneNameMap.get(r.delivery_zone_id),
-        shift_calc: _shiftForOrder(r),
-      }));
-      // Filtro de turno post-query (porque shift no está en orders)
-      if (shiftFilter !== 'all') enriched = enriched.filter(r => r.shift_calc === shiftFilter);
-      _histLastData = enriched;
-      _histLastView = 'pedidos';
-      _renderPedidosSummary(enriched);
-      _renderPedidosTable(enriched);
-    }
+    let rows;
+    try {
+      rows = await _fetchAllPaged(() => {
+        let q = _db.from('delivery_settlements')
+          .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, order_ids, created_at')
+          .eq('business_id', _bizId)
+          .order('date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: true });
+        q = _histDateFilter(q, dayValue, range, 'date');
+        if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
+        if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+        return q;
+      });
+    } catch (error) { console.error('[hist]', error); return; }
+    const enriched = (rows || []).map(r => ({ ...r, cadete_name: _histNameMap.get(r.driver_id) || 'Desconocido' }));
+    _histLastData = enriched;
+    _histExpanded = null;
+    _histOrdersCache = {};
+    _renderCierresSummary(enriched);
+    _renderHistUnified(enriched);
   }
-  let _histLastView = 'cierres';
+  let _histNameMap = new Map();
+  let _histExpanded = null;      // id del cierre expandido (uno por vez)
+  let _histOrdersCache = {};     // pedidos por settlement id (fetch lazy al expandir)
 
   function _renderCierresSummary(rows) {
     const el = document.getElementById('hist-summary');
@@ -2121,151 +2058,128 @@
     `).join('');
   }
 
-  // Tabla con columnas alineadas correctamente (table-layout fixed para evitar drift).
-  function _renderCierresTable(rows) {
+  // ── Vista UNIFICADA (v179, dale Nico 13-ago): filas de cierres, click en la
+  // fila → expande sus pedidos (dirección, zona, método, total) + pie de
+  // rendición + ▶ Replay GPS. Una expandida por vez. Este molde ES el diseño
+  // del Historial del despacho (que nace calcado, sin Replay en v1).
+  function _renderHistUnified(rows) {
     const el = document.getElementById('hist-table-wrap');
     if (!rows.length) {
-      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango seleccionado</div>';
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el período seleccionado</div>';
       return;
     }
-    const cols = [
-      { h: 'Fecha', a: 'left', w: '100px' },
-      { h: 'Turno', a: 'left', w: '90px' },
-      { h: 'Cadete', a: 'left', w: 'auto' },
-      { h: 'Entregas', a: 'right', w: '80px' },
-      { h: 'Base', a: 'right', w: '90px' },
-      { h: 'Bonus', a: 'right', w: '90px' },
-      { h: 'Cash', a: 'right', w: '100px' },
-      { h: 'Transfer', a: 'right', w: '100px' },
-      { h: 'MP', a: 'right', w: '100px' },
-      { h: 'Balance', a: 'right', w: '100px' },
-    ];
-    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
-    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
-    const rowHtml = rows.map(r => {
-      const shift = r.shift === 'mediodia' ? 'Mediodía' : r.shift === 'noche' ? 'Noche' : 'Manual';
-      const shiftBg = r.shift === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
-      const shiftFg = r.shift === 'mediodia' ? '#f59e0b' : r.shift === 'noche' ? '#818cf8' : '#94a3b8';
-      const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
-      return `<tr class="border-t border-white/5 hover:bg-white/5">
-        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
-        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
-        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">${r.total_deliveries}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-emerald-300 px-3 py-2" style="text-align:right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-purple-300 px-3 py-2" style="text-align:right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-cyan-300 px-3 py-2" style="text-align:right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
-      </tr>`;
+    el.innerHTML = rows.map(r => {
+      const shift = r.shift === 'mediodia' ? '☀️ Mediodía' : r.shift === 'noche' ? '🌙 Noche' : '✋ Manual';
+      const cobrado = (r.cash_collected||0) + (r.transfer_collected||0) + (r.mp_collected||0) + (r.other_collected||0);
+      const open = _histExpanded === r.id;
+      return `
+      <div class="border-t border-white/5" style="background:#0f0f15">
+        <div class="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-white/5 ${open ? 'bg-white/5' : ''}" data-hist-row="${r.id}">
+          <span class="text-sm text-slate-300 whitespace-nowrap" style="width:90px">${r.date}</span>
+          <span class="text-xs whitespace-nowrap" style="width:104px">${shift}</span>
+          <span class="text-sm text-white font-medium flex-1 truncate">${_esc(r.cadete_name)}</span>
+          <span class="text-sm text-slate-300 whitespace-nowrap">${r.total_deliveries} entrega${r.total_deliveries === 1 ? '' : 's'}</span>
+          <span class="text-sm font-semibold text-slate-200 whitespace-nowrap" style="width:110px;text-align:right">$${cobrado.toLocaleString('es-AR')}</span>
+          <span class="text-slate-500">${open ? '▾' : '▸'}</span>
+        </div>
+        ${open ? `<div id="hist-det-${r.id}" class="px-3 pb-3 text-xs text-slate-400">Cargando pedidos…</div>` : ''}
+      </div>`;
     }).join('');
-    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+    el.querySelectorAll('[data-hist-row]').forEach(row => {
+      row.addEventListener('click', () => _histToggleRow(row.dataset.histRow));
+    });
+    if (_histExpanded) _histFillDetail(_histExpanded);
   }
 
-  function _renderPedidosSummary(rows) {
-    const el = document.getElementById('hist-summary');
-    const total = rows.length;
-    const totalCash = rows.filter(r => ['cash','efectivo'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const totalMp = rows.filter(r => ['mercadopago','qr'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const totalTransfer = rows.filter(r => ['transfer','transferencia'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const cards = [
-      { label: 'Pedidos', value: total, color: '#a78bfa' },
-      { label: 'Efectivo', value: '$' + totalCash.toLocaleString('es-AR'), color: '#22c55e' },
-      { label: 'MercadoPago', value: '$' + totalMp.toLocaleString('es-AR'), color: '#38bdf8' },
-      { label: 'Transferencia', value: '$' + totalTransfer.toLocaleString('es-AR'), color: '#a78bfa' },
-    ];
-    el.innerHTML = cards.map(c => `
-      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
-        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
-        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
-      </div>
-    `).join('');
+  function _histToggleRow(id) {
+    _histExpanded = _histExpanded === id ? null : id;
+    _renderHistUnified(_histLastData);
   }
 
-  function _renderPedidosTable(rows) {
-    const el = document.getElementById('hist-table-wrap');
-    if (!rows.length) {
-      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin pedidos en el rango/filtros seleccionados</div>';
-      return;
+  async function _histFillDetail(id) {
+    const r = _histLastData.find(x => x.id === id);
+    const det = document.getElementById('hist-det-' + id);
+    if (!r || !det) return;
+    let orders = _histOrdersCache[id];
+    if (!orders) {
+      const ids = (r.order_ids || []).filter(Boolean);
+      if (ids.length) {
+        try {
+          const { data, error } = await _db.from('orders')
+            .select('id, order_number, delivery_address, delivery_zone_id, payment_method, total, delivered_at')
+            .in('id', ids).order('delivered_at', { ascending: true });
+          if (error) throw error;
+          orders = data || [];
+        } catch (e) {
+          det.innerHTML = `<div class="text-red-400">⚠ No se pudieron cargar los pedidos: ${_esc(e?.message || String(e))}</div>`;
+          return;
+        }
+      } else orders = [];
+      _histOrdersCache[id] = orders;
     }
-    const cols = [
-      { h: 'Fecha', a: 'left', w: '90px' },
-      { h: 'Hora', a: 'left', w: '70px' },
-      { h: 'Turno', a: 'left', w: '90px' },
-      { h: 'Cadete', a: 'left', w: '100px' },
-      { h: '#', a: 'left', w: '60px' },
-      { h: 'Dirección', a: 'left', w: 'auto' },
-      { h: 'Zona', a: 'left', w: '120px' },
-      { h: 'Método', a: 'left', w: '100px' },
-      { h: 'Total', a: 'right', w: '100px' },
-    ];
-    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
-    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
-    const rowHtml = rows.map(r => {
-      const dt = r.delivered_at ? new Date(r.delivered_at) : null;
-      const fecha = dt ? dt.toISOString().slice(0,10) : '';
-      const hora = dt ? dt.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : '';
-      const shift = r.shift_calc === 'mediodia' ? 'Mediodía' : r.shift_calc === 'noche' ? 'Noche' : '—';
-      const shiftBg = r.shift_calc === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift_calc === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
-      const shiftFg = r.shift_calc === 'mediodia' ? '#f59e0b' : r.shift_calc === 'noche' ? '#818cf8' : '#94a3b8';
-      const z = r.zone_obj;
-      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded text-xs" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-xs text-slate-600">—</span>';
-      const pCat = _payCategory(r.payment_method);
-      const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
-      const pLabel = pCat === 'efectivo' ? 'Efectivo' : pCat === 'mercadopago' ? 'MP' : 'Transfer';
-      return `<tr class="border-t border-white/5 hover:bg-white/5">
-        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${fecha}</td>
-        <td class="text-sm text-slate-400 px-3 py-2 whitespace-nowrap">${hora}</td>
-        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
-        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
-        <td class="text-sm text-slate-400 px-3 py-2">#${r.order_number}</td>
-        <td class="text-sm text-slate-300 px-3 py-2 truncate">${_esc(r.delivery_address || '—')}</td>
-        <td class="px-3 py-2">${zBadge}</td>
-        <td class="text-sm px-3 py-2" style="color:${pColor}">${pLabel}</td>
-        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${pColor}">$${(Number(r.total)||0).toLocaleString('es-AR')}</td>
-      </tr>`;
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+    const lines = orders.map(o => {
+      const z = zoneNameMap.get(o.delivery_zone_id);
+      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-slate-600">—</span>';
+      const pCat = _payCategory(o.payment_method);
+      const pLabel = pCat === 'efectivo' ? '💵 Efectivo' : pCat === 'mercadopago' ? '📱 MP' : '💳 Transfer';
+      return `<div class="flex items-center gap-2 py-1 border-t border-white/5">
+        <span class="text-slate-500" style="width:52px">#${o.order_number}</span>
+        <span class="text-slate-300 flex-1 truncate">${_esc(o.delivery_address || '—')}</span>
+        <span style="width:96px">${zBadge}</span>
+        <span class="text-slate-400" style="width:90px">${pLabel}</span>
+        <span class="text-slate-200 font-semibold" style="width:84px;text-align:right">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
+      </div>`;
     }).join('');
-    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+    const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
+    const pie = `<div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-white/10 flex-wrap">
+      <span>base $${(r.base_pay||0).toLocaleString('es-AR')} · zonas ${r.zone_bonuses >= 0 ? '+' : ''}$${(r.zone_bonuses||0).toLocaleString('es-AR')} · balance <b style="color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</b>${r.notes ? ' · ' + _esc(r.notes) : ''}</span>
+      <button class="text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold" data-hist-replay="${r.id}">▶ Replay GPS</button>
+    </div>`;
+    det.innerHTML = (lines || '<div class="text-slate-600 py-1">Sin pedidos vinculados a este cierre</div>') + pie;
+    const rb = det.querySelector('[data-hist-replay]');
+    if (rb) rb.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      _openReplayFor(r.date, r.shift || 'all', r.driver_id || 'all');
+    });
   }
 
-  function _exportHistoricoCSV() {
+  // (v179: _renderPedidosSummary y _renderPedidosTable MURIERON con la vista
+  // "Por pedido" — el detalle vive en la fila expandida del cierre.)
+
+  // ── CSV ÚNICO (v179): cierres + pedidos anidados, columnas fijas ──
+  async function _exportHistoricoCSV() {
     if (!_histLastData.length) return;
-    let headers, rowsCsv;
-    if (_histLastView === 'cierres') {
-      headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
-      rowsCsv = _histLastData.map(r => [
-        r.date,
-        r.shift || 'manual',
-        `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
-        r.total_deliveries, r.base_pay, r.zone_bonuses,
-        r.cash_collected, r.transfer_collected, r.mp_collected, r.other_collected,
-        r.balance,
-        `"${(r.notes||'').replace(/"/g,'""')}"`,
-      ].join(','));
-    } else {
-      headers = ['fecha','hora','turno','cadete','order','direccion','zona','metodo','total'];
-      rowsCsv = _histLastData.map(r => {
-        const dt = r.delivered_at ? new Date(r.delivered_at) : null;
-        const fecha = dt ? dt.toISOString().slice(0,10) : '';
-        const hora = dt ? dt.toTimeString().slice(0,5) : '';
-        const zone = r.zone_obj ? r.zone_obj.name : '';
-        return [
-          fecha, hora, r.shift_calc || '',
-          `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
-          r.order_number,
-          `"${(r.delivery_address||'').replace(/"/g,'""')}"`,
-          `"${zone.replace(/"/g,'""')}"`,
-          r.payment_method || '',
-          r.total,
-        ].join(',');
-      });
+    const headers = ['tipo','fecha','turno','cadete','pedido','direccion','zona','metodo','total','entregas','base','bonus','cash','transfer','mp','balance'];
+    const esc = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z.name]));
+    const out = [headers.join(',')];
+    for (const r of _histLastData) {
+      out.push(['cierre', r.date, r.shift || 'manual', esc(r.cadete_name), '', '', '', '', '',
+        r.total_deliveries, r.base_pay, r.zone_bonuses, r.cash_collected, r.transfer_collected, r.mp_collected, r.balance].join(','));
+      const ids = (r.order_ids || []).filter(Boolean);
+      if (!ids.length) continue;
+      let orders = _histOrdersCache[r.id];
+      if (!orders) {
+        try {
+          const { data } = await _db.from('orders')
+            .select('id, order_number, delivery_address, delivery_zone_id, payment_method, total, delivered_at')
+            .in('id', ids).order('delivered_at', { ascending: true });
+          orders = data || [];
+          _histOrdersCache[r.id] = orders;
+        } catch (_e) { orders = []; }
+      }
+      for (const o of orders) {
+        out.push(['pedido', r.date, r.shift || 'manual', esc(r.cadete_name), o.order_number,
+          esc(o.delivery_address), esc(zoneNameMap.get(o.delivery_zone_id) || ''), o.payment_method || '',
+          Number(o.total) || 0, '', '', '', '', '', '', ''].join(','));
+      }
     }
-    const blob = new Blob([[headers.join(','), ...rowsCsv].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `historico_${_histLastView}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `historico_${new Date().toISOString().slice(0,10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
