@@ -221,6 +221,10 @@ Deno.serve(async (req: Request) => {
         if (!dryRun) {
           await supabase.from("vespa_questions").insert({
             merchant_id: o.business_id, skill_type: "pin_learn",
+            // Expediente (mig 136): pin propuesto/viejo/dist ESTRUCTURADOS en
+            // context (antes iban horneados solo en el texto) + order_id.
+            order_id: o.id,
+            context: { ...detail, order_number: o.order_number, delivery_address: addr, why },
             question_text: `📍 #${o.order_number} "${addr}": el cadete paró a ${Math.round(distPin)}m del pin y el auto-entregado no disparó. No lo corregí solo porque ${why}. ¿Muevo el pin a donde paró? (${detail.cluster.lat}, ${detail.cluster.lng})`,
             status: "pending",
           });

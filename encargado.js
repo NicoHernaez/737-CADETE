@@ -4114,24 +4114,120 @@
     }).join('');
   }
 
-  function _renderVespaQuestions() {
+  // ── BANDEJA CON EXPEDIENTE (v178, mig 136 — pieza 2 Vespa, dale 13-ago) ──
+  // Nunca más pregunta pelada: cada card lleva pedido, dirección original, qué
+  // intentó Vespa, mapita pin-actual vs pin-propuesto y estado VIVO del pedido.
+  const _vqMaps = {};   // mapitas Leaflet ya inicializados, por question id
+
+  function _vqPins(ctx, o) {
+    // pin actual (🔴) y propuesto (🟢) según skill: pin_learn trae
+    // cluster/pin_viejo estructurados; zones/geocode traen old/new del capture.
+    const num = v => (v == null || isNaN(Number(v))) ? null : Number(v);
+    let actual = null, prop = null;
+    if (ctx.pin_viejo && num(ctx.pin_viejo.lat) != null) actual = { lat: num(ctx.pin_viejo.lat), lng: num(ctx.pin_viejo.lng) };
+    if (ctx.cluster && num(ctx.cluster.lat) != null) prop = { lat: num(ctx.cluster.lat), lng: num(ctx.cluster.lng) };
+    if (!actual && num(ctx.delivery_lat_old) != null) actual = { lat: num(ctx.delivery_lat_old), lng: num(ctx.delivery_lng_old) };
+    if (!prop && num(ctx.delivery_lat_new) != null) prop = { lat: num(ctx.delivery_lat_new), lng: num(ctx.delivery_lng_new) };
+    if (!actual && o && num(o.delivery_lat) != null) actual = { lat: num(o.delivery_lat), lng: num(o.delivery_lng) };
+    return { actual, prop };
+  }
+
+  function _vqEstado(q, o) {
+    if (!o) return q.order_id ? '<span class="text-slate-500">pedido eliminado</span>' : '<span class="text-slate-600">—</span>';
+    const hora = ts => ts ? new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+    if (o.status === 'delivered') return `<span class="text-emerald-400">✅ entregado ${hora(o.delivered_at)}</span>${o.assigned_to ? ` <span class="text-slate-500">· ${_vespaEsc(o.assigned_to)}</span>` : ''}`;
+    if (o.status === 'delivering') return `<span class="text-blue-300">🛵 en camino${o.assigned_to ? ' · ' + _vespaEsc(o.assigned_to) : ''}</span>`;
+    if (o.status === 'cancelled') return '<span class="text-red-400">✕ cancelado</span>';
+    return `<span class="text-slate-300">${_vespaEsc(o.status || '?')}</span>`;
+  }
+
+  function _vqInitMap(qId) {
+    if (_vqMaps[qId]) { setTimeout(() => _vqMaps[qId].invalidateSize(), 60); return; }
+    const el = document.getElementById('vq-map-' + qId);
+    if (!el || typeof L === 'undefined') return;
+    const q = _vespaData.questions.find(x => x.id === qId);
+    if (!q) return;
+    const { actual, prop } = _vqPins(q.context || {}, q._order || null);
+    if (!actual && !prop) return;
+    const map = L.map(el, { zoomControl: false, attributionControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    const pts = [];
+    if (actual) { pts.push([actual.lat, actual.lng]); L.circleMarker([actual.lat, actual.lng], { radius: 8, color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.85 }).addTo(map).bindTooltip('pin actual'); }
+    if (prop) { pts.push([prop.lat, prop.lng]); L.circleMarker([prop.lat, prop.lng], { radius: 8, color: '#22c55e', fillColor: '#22c55e', fillOpacity: 0.85 }).addTo(map).bindTooltip('propuesto'); }
+    if (pts.length === 2) L.polyline(pts, { color: '#94a3b8', weight: 2, dashArray: '4 4' }).addTo(map);
+    if (pts.length === 1) map.setView(pts[0], 16); else map.fitBounds(pts, { padding: [30, 30] });
+    _vqMaps[qId] = map;
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+
+  async function _renderVespaQuestions() {
     const container = document.getElementById('vespa-preguntas-content');
     if (!container) return;
+    // El re-render pisa el DOM: matar mapitas viejos para no acumular instancias
+    Object.keys(_vqMaps).forEach(k => { try { _vqMaps[k].remove(); } catch (_e) {} delete _vqMaps[k]; });
     if (!_vespaData.questions.length) {
       container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin preguntas pendientes. Vespa v3 solo pregunta cuando algo no cierra: una zona que no se tomó, algo que contradice lo que aprendió, o una excepción genuina. El resto lo aprende sola (mirá la tab Correcciones).</div>';
       return;
     }
-    container.innerHTML = _vespaData.questions.map(q => `
+
+    // Estado final del pedido: se lee VIVO al render (mejor que guardarlo).
+    const qOrderIds = _vespaData.questions.map(q => q.order_id).filter(Boolean);
+    if (qOrderIds.length) {
+      try {
+        const { data: qOrders, error } = await _db.from('orders')
+          .select('id, order_number, status, delivered_at, assigned_to, delivery_address, delivery_lat, delivery_lng')
+          .in('id', qOrderIds);
+        if (error) throw error;
+        const byId = {};
+        (qOrders || []).forEach(o => { byId[o.id] = o; });
+        _vespaData.questions.forEach(q => { q._order = q.order_id ? (byId[q.order_id] || null) : null; });
+      } catch (e) { console.warn('[vespa] expediente orders:', e?.message || e); }
+    }
+
+    const SKILL_CHIP = { pin_learn: '📍 PIN', geocode: '📍 PIN', zones: '🗺 ZONA', routes: '🛵 RUTA', address_format: '✍ DIR' };
+    container.innerHTML = _vespaData.questions.map(q => {
+      const ctx = q.context || {};
+      const o = q._order || null;
+      const ordNum = ctx.order_number || o?.order_number || '';
+      const addr = ctx.delivery_address || o?.delivery_address || '';
+      const { actual, prop } = _vqPins(ctx, o);
+      const hasMap = !!(actual || prop);
+      const dist = ctx.dist_pin_m != null ? `${ctx.dist_pin_m} m entre pin y parada` : '';
+      const intento = ctx.why ? _vespaEsc(ctx.why)
+        : (ctx.fields_changed ? `cambió ${_vespaEsc([].concat(ctx.fields_changed).join(', '))}${ctx.origin ? ` (origen ${_vespaEsc(ctx.origin)})` : ''}` : '');
+      const dateStr = q.created_at ? new Date(q.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      return `
       <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
+        <div class="flex items-center justify-between mb-1 text-[11px]">
+          <span class="text-amber-300 font-bold">${SKILL_CHIP[q.skill_type] || _vespaEsc(q.skill_type)}${ordNum ? ` <span class="text-slate-200">· #${_vespaEsc(String(ordNum))}</span>` : ''} <span class="text-slate-500 font-normal">· ${dateStr}</span></span>
+          <span>${_vqEstado(q, o)}</span>
+        </div>
         <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
+        <details data-q-det="${q.id}" class="mb-2">
+          <summary class="text-xs text-cyan-300 cursor-pointer select-none">📂 Expediente</summary>
+          <div class="mt-2 text-xs text-slate-400 space-y-1">
+            <div>DIRECCIÓN: <span class="text-slate-200">${_vespaEsc(addr || '—')}</span></div>
+            ${intento ? `<div>QUÉ PASÓ / QUÉ INTENTÓ VESPA: <span class="text-slate-300">${intento}</span></div>` : ''}
+            ${dist ? `<div class="text-amber-300">${_vespaEsc(dist)}</div>` : ''}
+            ${hasMap
+              ? `<div id="vq-map-${q.id}" style="height:180px;border-radius:0.5rem;overflow:hidden;background:#0d0d12" class="mt-1"></div>
+                 <div class="text-[10px] text-slate-500">🔴 pin actual · 🟢 propuesto</div>`
+              : '<div class="text-slate-600">(sin coordenadas para el mapita)</div>'}
+          </div>
+        </details>
         <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta... (Enter envía)" class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
         <div class="flex gap-2 justify-end">
           <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
           <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     container.querySelectorAll('[data-q-action]').forEach(btn => {
       btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
+    });
+    // Mapita lazy: recién al abrir el expediente (cero costo si no se abre)
+    container.querySelectorAll('[data-q-det]').forEach(det => {
+      det.addEventListener('toggle', () => { if (det.open) _vqInitMap(det.dataset.qDet); });
     });
     // "la tecla de responder": Enter envía (Shift+Enter hace salto de línea)
     container.querySelectorAll('[data-q-answer]').forEach(ta => {

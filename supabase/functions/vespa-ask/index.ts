@@ -430,6 +430,15 @@ Deno.serve(async (req) => {
       .insert({
         skill_type: correction.skill_type,
         related_correction_id: correction.id,
+        // Expediente (mig 136): la pregunta viaja con su pedido y su contexto —
+        // nunca más pregunta pelada. merchant_id cierra la deuda multi-tenant.
+        merchant_id: correction.merchant_id ?? null,
+        order_id: correction.entity_type === "order" ? correction.entity_id : null,
+        context: {
+          ...(correction.context ?? {}),
+          old_value: correction.old_value ?? null,
+          new_value: correction.new_value ?? null,
+        },
         question_text: String(question_text).trim(),
         status: "pending",
       })
