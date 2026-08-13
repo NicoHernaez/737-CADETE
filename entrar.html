@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Entrar</title>
-<meta name="build-id" content="entrar-dueno-elige-2026-08-13-v10">
+<meta name="build-id" content="entrar-2-entradas-2026-08-13-v11">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -162,8 +162,8 @@ function renderSessionChooser(appS, despS) {
   $('gate').classList.remove('hidden');
   var list = $('sombreroList'); list.innerHTML = '';
   [
-    { icon: '🛵', title: (appS.name || 'Cadete'), sub: 'Repartir — tu app de cadete', href: (NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET },
-    { icon: '📦', title: (despS.business_name || despS.name || 'Tu negocio'), sub: 'Despachar', href: (NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho' }
+    { icon: '🛵', title: 'CADETE', sub: 'Repartir' + (appS.name ? ' — ' + appS.name : ''), href: (NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET },
+    { icon: '🏪', title: 'NEGOCIO', sub: (despS.business_name || despS.name || 'Operar tu negocio'), href: (NEXT && NEXT.indexOf('/despacho') === 0) ? NEXT : '/despacho' }
   ].forEach(function (o) {
     var b = document.createElement('button');
     b.className = 'sombrero';
@@ -229,20 +229,12 @@ async function doPhone() {
     if (bc.error) throw bc.error;
     var bizById = {}; (bc.data || []).forEach(function (b) { bizById[b.id] = b; });
     st.sombreros = rows.map(function (r) { return { row: r, biz: bizById[r.business_id] || null }; });
-    // v10 (13-ago, "que lo que abro sea lo nuevo"): el encargado de un tenant con
-    // panel se DESDOBLA en dos destinos — Panel (mapa/inteligencia) y Despacho
-    // (la operación del negocio). El dueño ELIGE; ya no hace falta URL a mano.
-    var expandidos = [];
-    st.sombreros.forEach(function (s) {
-      if (sectorOf(s) === 'panel') {
-        expandidos.push({ row: s.row, biz: s.biz, dest: 'despacho' });
-        expandidos.push({ row: s.row, biz: s.biz, dest: 'panel' });
-      } else {
-        expandidos.push(s);
-      }
-    });
-    st.sombreros = expandidos;
-    if (st.sombreros.length === 1) { await proceed(st.sombreros[0]); return; }
+    // v11 (mandato Nico 13-ago): DOS ENTRADAS — 🛵 CADETE y 🏪 NEGOCIO. Tan simple
+    // como eso. El panel dejó de ser entrada (vive como "Panel avanzado" DENTRO
+    // del despacho, ⚙️ Negocio). El desdoble v10 MURIÓ a las horas de nacer.
+    st.cadetes = st.sombreros.filter(function (s) { return String(s.row.role || '').toLowerCase() === 'cadete'; });
+    st.negocios = st.sombreros.filter(function (s) { return String(s.row.role || '').toLowerCase() !== 'cadete'; });
+    if (st.cadetes.length + st.negocios.length === 1) { await proceed(st.sombreros[0]); return; }
     renderChooser();
   } catch (err) {
     var msg = String((err && err.message) || '');
@@ -270,25 +262,50 @@ var SECTOR_UI = {
   despacho: { icon: '📦', arrow: '→ despacho' }
 };
 
+// v11 — PASO 1: dos botones grandes. CADETE reparte · NEGOCIO opera.
+// Si un grupo tiene una sola fila, el botón entra directo; con varias
+// (cadete en 2 negocios / dueño multi-negocio) pasa al PASO 2 (elegir cuál).
 function renderChooser() {
   var list = $('sombreroList'); list.innerHTML = '';
-  st.sombreros.forEach(function (s, i) {
-    var dest = s.dest || sectorOf(s);   // v10: el desdoble manda; sin dest, el sector
-    var ui = SECTOR_UI[dest];
-    var role = String(s.row.role || '').toLowerCase();
-    var roleLabel = role === 'cadete' ? 'Cadete'
-      : dest === 'despacho' ? 'Despacho — operar el negocio'
-      : dest === 'panel' ? 'Panel — mapa e inteligencia'
-      : 'Encargado';
-    // v8 (dale Nico 13-ago): el NEGOCIO es lo principal del sombrero — la persona
-    // elige "a cuál de mis negocios entro", no "qué rol soy". El rol baja a subtítulo.
-    var bizName = (s.biz && s.biz.business_name) || 'Mi cuenta';
+  var grupos = [];
+  if (st.cadetes.length) grupos.push({
+    icon: '🛵', title: 'CADETE', arrow: '→',
+    sub: 'Repartir',
+    filas: st.cadetes
+  });
+  if (st.negocios.length) grupos.push({
+    icon: '🏪', title: 'NEGOCIO', arrow: '→',
+    sub: st.negocios.length === 1 ? ((st.negocios[0].biz && st.negocios[0].biz.business_name) || 'Operar tu negocio') : 'Elegí cuál',
+    filas: st.negocios
+  });
+  grupos.forEach(function (g) {
     var b = document.createElement('button');
     b.className = 'sombrero';
-    b.innerHTML = '<span class="sic">' + ui.icon + '</span>'
-      + '<span><span class="stitle">' + bizName + '</span><br>'
-      + '<span class="ssub">' + roleLabel + '</span></span>'
-      + '<span class="sarrow">' + ui.arrow + '</span>';
+    b.innerHTML = '<span class="sic">' + g.icon + '</span>'
+      + '<span><span class="stitle">' + g.title + '</span><br>'
+      + '<span class="ssub"></span></span>'
+      + '<span class="sarrow">' + g.arrow + '</span>';
+    b.querySelector('.ssub').textContent = g.sub;
+    b.addEventListener('click', function () {
+      if (g.filas.length === 1) { proceed(g.filas[0]); return; }
+      renderGrupoList(g.filas);
+    });
+    list.appendChild(b);
+  });
+  showStep('stepChooser');
+}
+
+// v11 — PASO 2 (solo multi-fila del mismo grupo): elegir el negocio puntual.
+function renderGrupoList(filas) {
+  var list = $('sombreroList'); list.innerHTML = '';
+  filas.forEach(function (s) {
+    var role = String(s.row.role || '').toLowerCase();
+    var b = document.createElement('button');
+    b.className = 'sombrero';
+    b.innerHTML = '<span class="sic">' + (role === 'cadete' ? '🛵' : '🏪') + '</span>'
+      + '<span><span class="stitle"></span><br><span class="ssub">' + (role === 'cadete' ? 'Repartir acá' : 'Operar este negocio') + '</span></span>'
+      + '<span class="sarrow">→</span>';
+    b.querySelector('.stitle').textContent = (s.biz && s.biz.business_name) || 'Mi cuenta';
     b.addEventListener('click', function () { proceed(s); });
     list.appendChild(b);
   });
@@ -349,7 +366,9 @@ async function doPin() {
 }
 
 // ── RUTEO POR ROL — el corazón de la puerta única ──
-// v10: dest (del desdoble Panel/Despacho del chooser) manda sobre el sector.
+// v11 (mandato "2 entradas"): cadete → app · NEGOCIO → SIEMPRE despacho.
+// El panel dejó de ser destino de la puerta: se abre desde el despacho
+// (⚙️ Negocio → Panel avanzado, con re-PIN — regla Sprint 6.1 intacta).
 async function route(row, biz, dest) {
   var session = {
     id: row.id, name: row.name, phone: row.phone, role: row.role,
@@ -359,7 +378,7 @@ async function route(row, biz, dest) {
     trip_fee: row.trip_fee != null ? parseFloat(row.trip_fee) : null,
     business_id: row.business_id || null
   };
-  var sector = dest || sectorOf({ row: row, biz: biz });
+  var sector = (String(row.role || '').toLowerCase() === 'cadete') ? 'app' : 'despacho';
   if (sector === 'app') {
     // §8-ter (mig 131, laudo híbrido): el CADETE reclama la sesión — bumpea el epoch
     // y las otras sesiones de esta cuenta se desloguean solas al detectarlo. Fail-soft:
@@ -374,13 +393,8 @@ async function route(row, biz, dest) {
     location.replace((NEXT && NEXT.indexOf('/app') === 0) ? NEXT : APP_TARGET);
     return;
   }
-  if (sector === 'panel') {
-    // Encargado de restaurante con flota (7Tres7): NO se persiste (regla Sprint 6.1 —
-    // re-PIN por apertura). Handoff one-shot vía sessionStorage → index lo consume y borra.
-    try { sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({ session: session, at: new Date().toISOString() })); } catch (e) {}
-    location.replace(APP_TARGET);
-    return;
-  }
+  // (v11: el branch 'panel' MURIÓ acá — el handoff del panel ahora nace en el
+  // despacho, ⚙️ Negocio → Panel avanzado, siempre con re-PIN.)
   // Organizador de grupo/negocio → despacho (sesión persistida, contrato despacho_session_v0).
   // Mig 127: si este dispositivo no tiene la intake_key (llegaba UNA vez por URL), se
   // recupera ROTÁNDOLA con las credenciales recién verificadas — el despacho queda con

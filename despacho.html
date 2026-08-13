@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-nav-duenio-2026-08-13-v44">
+<meta name="build-id" content="despacho-panel-avanzado-2026-08-13-v45">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -304,6 +304,9 @@ try {
         </div>
         <button onclick="perfilGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">💾 Guardar cambios</button>
         <p id="pfMsg" class="text-[11px] text-gray-500"></p>
+        <!-- v45 (mandato "2 entradas"): el panel dejó de ser entrada — se abre desde
+             acá, con re-PIN (regla Sprint 6.1), solo en tenants con panel_enabled. -->
+        <button id="pfPanelBtn" onclick="abrirPanelAvanzado()" class="hidden w-full py-2 rounded-lg text-sm font-bold text-gray-300" style="background:#1f1f2b;border:1px solid #2b2b36">🧭 Panel avanzado — mapa, inteligencia y Vespa</button>
       </section>
 
       <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
@@ -1603,7 +1606,7 @@ function _prEastPoint(center, radiusM) {
 async function initPrecios() {
   try {
     var fq = await db.from('business_config')
-      .select('delivery_base_fee, zone_surcharge_paid_by, business_name, whatsapp, phone, address, city, intake_acceptance_mode, acceptance_alert_minutes')
+      .select('delivery_base_fee, zone_surcharge_paid_by, business_name, whatsapp, phone, address, city, intake_acceptance_mode, acceptance_alert_minutes, panel_enabled')
       .eq('id', BIZ).limit(1);
     var row = fq.data && fq.data[0];
     $('precioBase').value = row && row.delivery_base_fee != null ? Number(row.delivery_base_fee) : '';
@@ -1618,6 +1621,8 @@ async function initPrecios() {
       $('pfAlert').value = row.acceptance_alert_minutes != null ? row.acceptance_alert_minutes : 10;
       var accEls = document.querySelectorAll('input[name="pfAcc"]');
       for (var ai = 0; ai < accEls.length; ai++) accEls[ai].checked = (accEls[ai].value === (row.intake_acceptance_mode || 'required'));
+      // v45: el Panel avanzado solo existe en tenants con panel_enabled (hoy 7Tres7)
+      if (row.panel_enabled === true) $('pfPanelBtn').classList.remove('hidden');
     }
   } catch (e) {}
   aliasRender();
@@ -1725,6 +1730,28 @@ async function perfilGuardar() {
   TENANT_META.alert_minutes = cambios.acceptance_alert_minutes || TENANT_META.alert_minutes;
   TENANT_META.city = cambios.city || TENANT_META.city;
   loadOrders();
+}
+
+// ── 🧭 PANEL AVANZADO (v45) — el panel dejó de ser entrada de la puerta única.
+// Se abre desde acá con RE-PIN (regla Sprint 6.1: la sesión de encargado del
+// panel no se persiste; handoff one-shot que index.html consume y borra).
+async function abrirPanelAvanzado() {
+  var pin = (window.prompt('PIN para abrir el panel avanzado:') || '').trim();
+  if (!pin) return;
+  var hash = await sha256Hex(pin);
+  var res = await db.rpc('login_por_telefono', { p_phone: SESSION.phone, p_pin_hash: hash });
+  if (res.error) { toast('Error: ' + res.error.message, 'err'); return; }
+  var row = (res.data || []).find(function (r) {
+    return r.business_id === BIZ && String(r.role || '').toLowerCase().indexOf('encargad') === 0 && r.login_status === 'ok';
+  });
+  if (!row) { toast('PIN incorrecto', 'err'); return; }
+  var session = {
+    id: row.id, name: row.name, phone: row.phone, role: row.role,
+    trip_fee: row.trip_fee != null ? parseFloat(row.trip_fee) : null,
+    business_id: row.business_id || null
+  };
+  try { sessionStorage.setItem('cadeteok_handoff_v1', JSON.stringify({ session: session, at: new Date().toISOString() })); } catch (e) {}
+  location.href = (location.hostname === 'app.cadeteok.com') ? '/app' : '/';
 }
 
 // ── ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT, RLS scopea al tenant) ──
