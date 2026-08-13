@@ -359,3 +359,9 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 13-ago-2026 (14ª parte) — 🛵 TABS PARA TODA LA FLOTA (dale Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| ui_tabs=true flota completa 7Tres7 | ✅ vivo | Manuel, Fernando, Cami, ale, suplente (los 5 activos; Bauti/Seba inactivos quedan para su reactivación). La app relee el flag en cada apertura → el APK lo toma sin reinstalar. Reversible POR PERSONA al instante (update → vista vieja) si alguien se marea en servicio. La adopción escalonada del 22-jul llegó a destino: Nico (13-ago) → flota (13-ago, mismo día). 🕓 primera noche de servicio con tabs = HOY — ojo a los reportes de los cadetes. |
