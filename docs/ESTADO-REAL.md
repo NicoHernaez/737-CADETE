@@ -318,3 +318,11 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Qué | Estado | Verificación EJECUTADA |
 |---|---|---|
 | Corregir dirección desde el despacho (port de Caja v29) | ✅ vivo | Botón "📍 Corregir dirección" en el detalle expandido de toda card no-entregada → modal con buscar inteligente (alias ⭐ del tenant → Places 🔎 con sesgo del centro del tenant → geocode con LA ciudad del tenant) → pin en mapa (Leaflet ya cargado) → ✓ Confirmar escribe dirección+coords+zona en un update scopeado (.eq business_id) · 📌 pin a mano (manual_pin protegido) · barrios fijan zona (`zone_source='barrio_alias'`) · 💾 guardar alias del tenant. Zonas por anillos DEL TENANT (cada anillo con su centro — multi-tenant real, no el centro 7Tres7). E2E REST GP: fixture draft → confirm escribe zona GP ✓ → alias guardado con claim GP ✓ → 7Tres7 claimless NO lo ve ✓ → residuo cero. Curl build v41. |
+
+## Sesión 13-ago-2026 (9ª parte) — 💲 Tab PRECIOS en el despacho (v42, pieza 3 + mig 140)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Tarifa base editable (mig 140) | ✅ vivo | `set_business_profile` extendido con `delivery_base_fee` (>0, ≤100000, AUDIT en business_config_changes — primera UI de edición de la base; antes solo script). Gate GP: acepta 4500 ✓, rechaza 0 y "abc" ✓, audit limpiado, GP restaurado a null. |
+| Anillos arrastrables + surcharge (tab 💲 Precios) | ✅ vivo | 5º tab del despacho: mapa con anillos del TENANT (molde del onboarding: handle blanco al este, drag 200-10000m paso 50) + lista con $ por zona + Guardar (UPDATE polygon+surcharge scopeado, invalida el cache del resolutor). E2E REST GP con claim: radio 1500→1600 + surcharge 123 ✓ → restaurado 1500/0 ✓ → cross-tenant negado (zona 7Tres7 intacta) ✓. |
+| Switch quién-paga-recargo | 📋 diferido | SOLO LECTURA con nota ("se habilita con la obra 6.7") — dale explícito de Nico: no activar hasta que Caja/Online/Print lo respeten. El RPC ya lo acepta para ese día. |

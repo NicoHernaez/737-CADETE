@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-resolutor-2026-08-13-v41">
+<meta name="build-id" content="despacho-precios-2026-08-13-v42">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -81,6 +81,8 @@ try {
   @keyframes pendPulse { 50% { box-shadow:0 0 0 4px rgba(239,68,68,.15); } }
   /* Semáforo del día (v38): pulso ámbar cuando hay demorados */
   @keyframes semaPulse { 50% { box-shadow:0 0 0 5px rgba(245,158,11,.12); } }
+  /* Precios (v42): handle arrastrable del borde de cada anillo (molde onboard) */
+  .radius-handle { background:#fff; border:3px solid #dc2626; border-radius:50%; width:18px!important; height:18px!important; box-shadow:0 1px 5px rgba(0,0,0,.5); cursor:grab; }
   .acceptBtn { flex:1; padding:8px 2px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:13px; cursor:pointer; }
   .acceptBtn.otro { border-color:#2b2b36; background:#0f0f16; color:#9ca3af; font-weight:600; }
   /* Roster del día (mig 130, §7-ter): toggles ☀️/🌙 por persona en Equipo. */
@@ -248,6 +250,29 @@ try {
       </section>
     </div>
 
+    <!-- ═══ TAB PRECIOS (v42, pieza 3 — dale Nico 13-ago; el switch quién-paga
+         queda SOLO LECTURA hasta la obra 6.7) ═══ -->
+    <div id="pane-precios" class="pane space-y-4">
+      <section class="card p-4 space-y-3">
+        <h2 class="font-semibold text-sm">💲 Tarifa base por viaje</h2>
+        <p class="text-[11px] text-gray-500">Lo que gana el cadete por cada envío. Los anillos del mapa suman extra cuando el envío es más lejos.</p>
+        <div class="flex gap-2">
+          <input id="precioBase" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 4000">
+          <button onclick="precioBaseGuardar()" class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar</button>
+        </div>
+        <p id="precioBaseMsg" class="text-[11px] text-gray-500"></p>
+      </section>
+      <section class="card p-3 space-y-2">
+        <h2 class="font-semibold text-sm">🗺️ Zonas de recargo</h2>
+        <p class="text-[11px] text-gray-500">Arrastrá el punto blanco del borde de cada anillo para agrandarlo o achicarlo. El $ es el extra de esa zona.</p>
+        <div id="preciosMap" style="height:300px;border-radius:12px;overflow:hidden;background:#0d0d12"></div>
+        <div id="preciosZonas" class="space-y-1"></div>
+        <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
+        <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
+        <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
+      </section>
+    </div>
+
     <p class="text-[11px] text-gray-600 pb-20 text-center">Cadete OK · Despacho · vista scopeada a tu cadetería</p>
   </div>
 
@@ -257,6 +282,7 @@ try {
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Flota</button>
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Pozo</button>
+    <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">💲</span>Precios</button>
   </nav>
 
 <script>
@@ -466,7 +492,7 @@ function logout() {
 }
 
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
-var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo'];
+var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios'];
 function switchTab(name) {
   for (var i = 0; i < TAB_NAMES.length; i++) {
     var t = TAB_NAMES[i];
@@ -476,6 +502,7 @@ function switchTab(name) {
   }
   // Leaflet dentro de un pane oculto nace con size 0 → recalcular al mostrarlo.
   if (name === 'flota') { renderFleet(); }
+  if (name === 'precios') { initPrecios(); }  // v42 (pieza 3): tarifa base + anillos
   window.scrollTo(0, 0);
 }
 
@@ -1505,6 +1532,95 @@ function renderOrder(o, sec) {
         '</div>' +
       '</div>' +
     '</div>';
+}
+
+// ═══ TAB PRECIOS (v42, pieza 3 — dale Nico 13-ago) ═══
+// Tarifa base vía RPC set_business_profile (mig 140: whitelist + validación +
+// AUDIT en business_config_changes) · anillos arrastrables (molde del onboarding,
+// el mundo SaaS) que se guardan por UPDATE scopeado a delivery_zones del tenant.
+// El switch quién-paga-recargo es SOLO LECTURA hasta la obra 6.7 (dale explícito).
+var PRECIOS_MAP = null, PRECIOS_RINGS = [];
+function _prEastPoint(center, radiusM) {
+  var dLng = radiusM / (111320 * Math.cos(center[0] * Math.PI / 180));
+  return [center[0], center[1] + dLng];
+}
+async function initPrecios() {
+  try {
+    var fq = await db.from('business_config').select('delivery_base_fee, zone_surcharge_paid_by').eq('id', BIZ).limit(1);
+    var row = fq.data && fq.data[0];
+    $('precioBase').value = row && row.delivery_base_fee != null ? Number(row.delivery_base_fee) : '';
+    $('preciosZPaid').textContent = row && row.zone_surcharge_paid_by === 'customer' ? 'el cliente' : 'tu negocio';
+  } catch (e) {}
+  var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
+  var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
+    .sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
+  if (!zones.length) { $('preciosZonas').innerHTML = '<p class="text-[11px] text-red-400">⚠ Este negocio no tiene anillos de zona cargados.</p>'; return; }
+  if (PRECIOS_MAP) { try { PRECIOS_MAP.remove(); } catch (e) {} PRECIOS_MAP = null; }
+  PRECIOS_RINGS = [];
+  var center = TENANT_META.center || [Number(zones[0].polygon.center[0]), Number(zones[0].polygon.center[1])];
+  PRECIOS_MAP = L.map('preciosMap', { zoomControl: true }).setView(center, 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(PRECIOS_MAP);
+  L.marker(center).addTo(PRECIOS_MAP);
+  var COLORS = ['#9ca3af', '#22c55e', '#eab308', '#f97316', '#ef4444'];
+  zones.forEach(function (z, i) {
+    var c = [Number(z.polygon.center[0]), Number(z.polygon.center[1])];
+    var color = COLORS[Math.min(i, COLORS.length - 1)];
+    var circle = L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 2, fillOpacity: 0.05 }).addTo(PRECIOS_MAP);
+    var hIcon = L.divIcon({ className: 'radius-handle', iconSize: [18, 18] });
+    var handle = L.marker(_prEastPoint(c, Number(z.polygon.radius)), { draggable: true, icon: hIcon, zIndexOffset: 1000 + i }).addTo(PRECIOS_MAP);
+    var ring = { z: z, c: c, radius: Number(z.polygon.radius), surcharge: Number(z.surcharge || 0), circle: circle, handle: handle, color: color };
+    handle.on('drag', function () {
+      var rad = PRECIOS_MAP.distance(c, handle.getLatLng());
+      rad = Math.max(200, Math.min(10000, Math.round(rad / 50) * 50));
+      ring.radius = rad; circle.setRadius(rad);
+      handle.setLatLng(_prEastPoint(c, rad));
+      _prRenderList();
+    });
+    PRECIOS_RINGS.push(ring);
+  });
+  _prRenderList();
+  setTimeout(function () {
+    PRECIOS_MAP.invalidateSize();
+    try { PRECIOS_MAP.fitBounds(PRECIOS_RINGS[PRECIOS_RINGS.length - 1].circle.getBounds().pad(0.15)); } catch (e) {}
+  }, 80);
+}
+function _prRenderList() {
+  $('preciosZonas').innerHTML = PRECIOS_RINGS.map(function (r, i) {
+    return '<div class="flex items-center gap-2">' +
+      '<span style="width:11px;height:11px;border-radius:50%;background:' + r.color + ';flex:0 0 auto"></span>' +
+      '<span class="flex-1 text-[13px]">' + pozoEsc(r.z.name) + '</span>' +
+      '<span class="text-[12px] text-gray-500" style="min-width:62px;text-align:right">' + r.radius + ' m</span>' +
+      '<span class="text-[12px] text-gray-500">$</span>' +
+      '<input type="number" value="' + r.surcharge + '" onchange="PRECIOS_RINGS[' + i + '].surcharge=parseInt(this.value)||0" class="text-right text-[13px] px-2 py-1 rounded-lg" style="width:76px;background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb"></div>';
+  }).join('');
+}
+async function precioBaseGuardar() {
+  var msg = $('precioBaseMsg');
+  var v = parseFloat(($('precioBase').value || '').replace(',', '.'));
+  if (isNaN(v) || v <= 0) { msg.textContent = '⚠ Poné un número mayor a 0.'; msg.className = 'text-[11px] text-red-400'; return; }
+  var res = await db.rpc('set_business_profile', { p_business_id: BIZ, p_changes: { delivery_base_fee: v } });
+  if (res.error || !res.data || res.data.ok !== true) {
+    msg.textContent = '⚠ No se pudo guardar: ' + ((res.error && res.error.message) || JSON.stringify((res.data && res.data.errors) || '?'));
+    msg.className = 'text-[11px] text-red-400';
+    return;
+  }
+  msg.textContent = '✓ Tarifa base guardada — vale para las próximas altas y cierres.';
+  msg.className = 'text-[11px] text-emerald-400';
+}
+async function preciosZonasGuardar() {
+  var msg = $('preciosZonasMsg');
+  msg.textContent = 'Guardando…'; msg.className = 'text-[11px] text-gray-400';
+  var errs = 0;
+  for (var i = 0; i < PRECIOS_RINGS.length; i++) {
+    var r = PRECIOS_RINGS[i];
+    var poly = Object.assign({}, r.z.polygon, { radius: r.radius });
+    var res = await db.from('delivery_zones').update({ polygon: poly, surcharge: r.surcharge })
+      .eq('id', r.z.id).eq('business_id', BIZ);
+    if (res.error) { errs++; console.error('[precios]', r.z.name, res.error); }
+  }
+  DESP_ZONES = null;  // el resolutor (v41) relee los anillos frescos
+  if (errs) { msg.textContent = '⚠ ' + errs + ' zona(s) no se guardaron — reintentá.'; msg.className = 'text-[11px] text-red-400'; }
+  else { msg.textContent = '✓ Zonas guardadas — valen para los próximos pedidos.'; msg.className = 'text-[11px] text-emerald-400'; }
 }
 
 // ═══ RESOLUTOR DE DIRECCIONES (v41, pieza 1 de la cola — port de Caja v29) ═══
