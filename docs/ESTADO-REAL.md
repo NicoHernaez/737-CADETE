@@ -306,3 +306,9 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 |---|---|---|
 | KPIs mínimos en el Pozo (mockup aprobado) | ✅ vivo | Cards Hoy vs Esta semana (pedidos · $ · ticket promedio) arriba del Historial; delivered del tenant, día operativo 6 AM / 7 días; guard cap-1000 con aviso ⚠ si trunca; falla ruidosa en card roja. Curl build v39. 🕓 ojo visual. |
 | intake_key persistente (mig 139) | ✅ vivo | El hallazgo del E2E cerrado: `recover_intake_key` ya NO rota — `api_key_plain` en merchant_integrations (mismo nivel de confianza que hmac_secret, ya en claro), provision la guarda, recover devuelve la guardada; fila legacy rota UNA última vez y persiste. GATE E2E (staff ZZTEST GP): 3 llamadas → misma key ✓, hash↔plain consistente ✓, validación por hash del edge intacta; integración GP restaurada al estado pre-test, residuo cero (staff/attempts en 0). |
+
+## Sesión 13-ago-2026 (7ª parte) — 👥 EQUIPO COMPLETO en el despacho (v40, pieza 2 de la cola)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Equipo completo (port de "Mis cadetes" del panel) | ✅ vivo | Tab Equipo ganó: ✏️ editor por fila (nombre, teléfono, **tarifa trip_fee** — vacío = base del negocio, PIN asignar/resetear/quitar, **baja SOFT**) · 📲 QR de alta general (header) y por cadete (misma lib vendored /lib/qrcode.js, mismo destino /onboard?equipo=1&biz=) · botón WhatsApp con el link · **chip de dispositivos** (device_checks + build vivo de gps_debug, espejo del panel, WV_MIN 90). E2E REST en GP con el claim exacto del despacho: alta ✓ editar+tarifa ✓ PIN set/clear ✓ baja soft ✓ **cross-tenant negado** (claim GP no toca staff 7Tres7) ✓ residuo cero (nota: DELETE por REST da 204 con 0 filas — staff sin policy DELETE, correcto; limpieza vía SQL). Curl build v40. 🕓 ojo visual de Nico en el tab. |

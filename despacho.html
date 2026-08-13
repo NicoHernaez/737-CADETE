@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-kpis-2026-08-13-v39">
+<meta name="build-id" content="despacho-equipo-completo-2026-08-13-v40">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -192,7 +192,11 @@ try {
         <p id="teamErr" class="text-xs text-red-400 hidden"></p>
         <div class="flex items-center justify-between border-t border-[#26262f] pt-2">
           <h2 class="font-semibold text-sm">Equipo</h2>
-          <span id="teamCount" class="text-xs text-neutral-400"></span>
+          <div class="flex items-center gap-2">
+            <!-- Equipo completo (v40, dale Nico 13-ago): QR de alta GENERAL (wizard sin staff puntual) -->
+            <button class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold" onclick="equipoQr(null, null, null)">📲 QR de alta</button>
+            <span id="teamCount" class="text-xs text-neutral-400"></span>
+          </div>
         </div>
         <!-- Roster del día (mig 130, §7-ter — dale Nico 30-jul): tocar el nombre = trabaja
              todo el día; ☀️/🌙 afinan por turno. Los chips de asignar muestran SOLO los
@@ -736,10 +740,190 @@ function renderTeam() {
       + '<button class="rT' + (effM ? ' onT' : '') + (rosterEsExcepcion(c.id, 'mediodia') ? ' exT' : '') + '" data-rshift="mediodia" data-rid="' + c.id + '" title="' + (rosterEsExcepcion(c.id, 'mediodia') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '')) + '">☀️</button>'
       + '<button class="rT' + (effN ? ' onT' : '') + (rosterEsExcepcion(c.id, 'noche') ? ' exT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="' + (rosterEsExcepcion(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')) + '">🌙</button>'
       + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>'
-      + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips + '</div>'
+      // Equipo completo (v40): chip de dispositivo + ✏️ editar + QR por cadete
+      + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips
+      + '<span class="flex-1"></span>' + devChipHtml(c.id)
+      + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="Editar cadete (tarifa, PIN, baja)" onclick="equipoEdit(\'' + c.id + '\')">✏️</button>'
+      + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="QR de alta del teléfono de ' + name + '" onclick="equipoQr(\'' + c.id + '\', \'' + name.replace(/'/g, '') + '\', \'' + (c.phone || '') + '\')">QR</button>'
+      + '</div>'
       + '</div>';
   }).join('');
   wireRoster(list);
+  if (!DESP_DEV && !DESP_DEV_LOADING) loadDevData();  // chips async, un fetch por sesión de tab
+}
+
+// ═══ EQUIPO COMPLETO (v40, dale Nico 13-ago) — port del editor de "Mis cadetes"
+// del panel: tarifa (trip_fee), PIN, baja soft, QR de alta, chip de dispositivos.
+// Data y patrones idénticos al panel (encargado.js); acá solo cambia el marco.
+var DESP_DEV = null, DESP_DEV_LOADING = false;
+var DESP_WEBVIEW_MIN = 90;   // espejo de _WEBVIEW_MIN del panel
+
+async function loadDevData() {
+  DESP_DEV_LOADING = true;
+  var checkMap = {}, buildMap = {};
+  try {
+    var r1 = await db.from('device_checks')
+      .select('staff_id, model, platform, os_version, webview_major, webview_old, is_native, gps_accuracy_m, result, created_at')
+      .eq('business_id', BIZ).order('created_at', { ascending: false }).limit(200);
+    (r1.data || []).forEach(function (c) { if (c.staff_id && !checkMap[c.staff_id]) checkMap[c.staff_id] = c; });
+  } catch (e) {}
+  try {
+    var r2 = await db.from('gps_debug').select('driver_id, info, created_at')
+      .order('created_at', { ascending: false }).limit(300);
+    (r2.data || []).forEach(function (g) {
+      if (g.driver_id && !buildMap[g.driver_id] && g.info && g.info.build) buildMap[g.driver_id] = { build: g.info.build, at: g.created_at };
+    });
+  } catch (e) {}
+  DESP_DEV = { checkMap: checkMap, buildMap: buildMap };
+  DESP_DEV_LOADING = false;
+  renderTeam();
+}
+
+function devChipHtml(staffId) {
+  if (!DESP_DEV) return '<span class="text-[10px] text-gray-600">…</span>';
+  var ck = DESP_DEV.checkMap[staffId];
+  var bl = DESP_DEV.buildMap[staffId];
+  var appTag = bl ? ' · app ' + bl.build : '';
+  function chip(txt, colr, title) {
+    return '<span title="' + pozoEsc(title || '') + '" class="text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap cursor-help" style="' + colr + '">' + txt + '</span>';
+  }
+  var OK = 'background:#22c55e22;color:#4ade80', WARN = 'background:#f59e0b22;color:#fbbf24',
+      BAD = 'background:#ef444422;color:#f87171', NA = 'background:#33415522;color:#94a3b8';
+  if (!ck) return chip('📵 sin chequeo', NA, 'Nunca corrió el wizard — mandale el QR' + appTag);
+  var wvOld = ck.webview_old || (ck.webview_major != null && ck.webview_major < DESP_WEBVIEW_MIN);
+  var so = ck.platform === 'ios' ? (ck.os_version || 'iOS') + ' (web, GPS solo en 1er plano)'
+    : (ck.os_version || '') + (ck.webview_major ? ' · WV ' + ck.webview_major : '');
+  var detail = (ck.model || (ck.platform === 'ios' ? 'iPhone' : 'equipo ?')) + ' · ' + so +
+    (wvOld ? ' · ⚠️ WebView viejo' : '') + (ck.is_native ? ' · APK' : '') + appTag;
+  if (ck.result === 'ok') return chip('✅ GPS ' + Math.round(ck.gps_accuracy_m) + 'm', OK, detail);
+  if (ck.result === 'aprox') return chip('⚠️ ~' + Math.round(ck.gps_accuracy_m) + 'm', WARN, detail);
+  if (ck.result === 'fail') return chip('❌ sin GPS', BAD, detail);
+  return chip('GPS sin probar', NA, detail);
+}
+
+// Modal genérico del despacho (mismo patrón overlay que los modales de batch)
+function despModal(html) {
+  var m = document.getElementById('desp-modal');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'desp-modal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1200;display:flex;align-items:center;justify-content:center;padding:1rem';
+    m.addEventListener('click', function (e) { if (e.target === m) despModalClose(); });
+    document.body.appendChild(m);
+  }
+  m.style.display = 'flex';
+  m.innerHTML = '<div style="background:#16161e;border-radius:1rem;padding:1.1rem;max-width:420px;width:100%;max-height:90vh;overflow-y:auto;border:1px solid rgba(255,255,255,0.1)">' + html + '</div>';
+}
+function despModalClose() {
+  var m = document.getElementById('desp-modal');
+  if (m) { m.style.display = 'none'; m.innerHTML = ''; }
+}
+
+var EQ_INPUT = 'width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.5rem .65rem;color:#e5e7eb;font-size:.9rem;margin:.15rem 0 .5rem';
+
+async function equipoEdit(id) {
+  var res = await db.from('staff').select('id, name, phone, pin_hash, trip_fee, is_active').eq('id', id).limit(1);
+  var c = res.data && res.data[0];
+  if (!c) { toast('No se encontró el cadete', 'err'); return; }
+  despModal('<h3 class="font-bold mb-2">Editar — ' + pozoEsc(c.name) + '</h3>' +
+    '<label class="text-[11px] text-gray-500">Nombre</label><input id="eq-name" style="' + EQ_INPUT + '" value="' + pozoEsc(c.name || '') + '">' +
+    '<label class="text-[11px] text-gray-500">Teléfono</label><input id="eq-phone" inputmode="numeric" style="' + EQ_INPUT + '" value="' + pozoEsc(c.phone || '') + '">' +
+    '<label class="text-[11px] text-gray-500">Tarifa por viaje ($) — vacío = base del negocio</label><input id="eq-fee" inputmode="numeric" style="' + EQ_INPUT + '" value="' + (c.trip_fee != null ? Number(c.trip_fee) : '') + '" placeholder="base del negocio">' +
+    '<div class="text-[12px] text-gray-400 mb-2">PIN: <b style="color:' + (c.pin_hash ? '#fbbf24' : '#4ade80') + '">' + (c.pin_hash ? 'activado 🔒' : 'sin PIN') + '</b></div>' +
+    '<div id="eq-err" class="text-[12px] text-red-400" style="min-height:1rem"></div>' +
+    '<div class="flex flex-col gap-1.5">' +
+    '<button onclick="equipoSaveEdit(\'' + id + '\')" class="py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar cambios</button>' +
+    '<button onclick="equipoResetPin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">🔑 ' + (c.pin_hash ? 'Resetear' : 'Asignar') + ' PIN</button>' +
+    (c.pin_hash ? '<button onclick="equipoRemovePin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">Quitar PIN</button>' : '') +
+    '<button onclick="equipoDeactivate(\'' + id + '\')" class="py-2 rounded-lg text-sm text-white" style="background:#7f1d1d">Desactivar cadete</button>' +
+    '<button onclick="despModalClose()" class="py-2 rounded-lg text-gray-500 text-sm">Cerrar</button></div>');
+}
+
+async function equipoSaveEdit(id) {
+  var name = ($('eq-name').value || '').trim();
+  var phone = ($('eq-phone').value || '').replace(/\D/g, '');
+  var feeRaw = ($('eq-fee').value || '').trim();
+  var err = $('eq-err');
+  if (!name) { err.textContent = 'Falta el nombre.'; return; }
+  if (phone.length < 8) { err.textContent = 'Teléfono inválido (8+ dígitos).'; return; }
+  var fee = null;
+  if (feeRaw !== '') {
+    fee = parseFloat(feeRaw.replace(',', '.'));
+    if (isNaN(fee) || fee < 0) { err.textContent = 'Tarifa inválida.'; return; }
+  }
+  var dup = await db.from('staff').select('id').eq('phone', phone).neq('id', id).limit(1);
+  if (dup.data && dup.data.length) { err.textContent = 'Otro staff ya tiene ese teléfono.'; return; }
+  var res = await db.from('staff').update({ name: name, phone: phone, trip_fee: fee }).eq('id', id);
+  if (res.error) { err.textContent = 'Error: ' + res.error.message; return; }
+  despModalClose(); toast('Cadete actualizado', 'ok');
+  try { await loadCadetes(); } catch (e) {}
+  renderTeam();
+}
+
+async function equipoResetPin(id) {
+  var pin = (window.prompt('Nuevo PIN de 4 dígitos para el cadete:') || '').trim();
+  if (!pin) return;
+  if (!/^\d{4}$/.test(pin)) { toast('El PIN debe ser de 4 dígitos', 'err'); return; }
+  var pin_hash = await sha256Hex(pin);
+  var res = await db.from('staff').update({ pin_hash: pin_hash }).eq('id', id);
+  if (res.error) { toast('Error: ' + res.error.message, 'err'); return; }
+  toast('PIN actualizado', 'ok'); despModalClose();
+}
+
+async function equipoRemovePin(id) {
+  if (!window.confirm('¿Quitar el PIN de este cadete? Va a entrar solo con el teléfono.')) return;
+  var res = await db.from('staff').update({ pin_hash: null }).eq('id', id);
+  if (res.error) { toast('Error: ' + res.error.message, 'err'); return; }
+  toast('PIN quitado', 'ok'); despModalClose();
+}
+
+async function equipoDeactivate(id) {
+  if (!window.confirm('¿Desactivar este cadete? No va a poder entrar (no se borra — baja SOFT).')) return;
+  var res = await db.from('staff').update({ is_active: false }).eq('id', id);
+  if (res.error) { toast('Error: ' + res.error.message, 'err'); return; }
+  toast('Cadete desactivado', 'ok'); despModalClose();
+  try { await loadCadetes(); } catch (e) {}
+  renderTeam(); loadOrders();
+}
+
+// QR de alta (por cadete o general) — misma lib vendored del panel (/lib/qrcode.js)
+var _qrLibP = null;
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  if (!_qrLibP) _qrLibP = new Promise(function (ok, bad) {
+    var s = document.createElement('script');
+    s.src = '/lib/qrcode.js';
+    s.onload = ok;
+    s.onerror = function () { _qrLibP = null; bad(new Error('lib QR no disponible')); };
+    document.head.appendChild(s);
+  });
+  return _qrLibP;
+}
+
+async function equipoQr(staffId, name, phone) {
+  try { await loadQrLib(); } catch (e) { toast('No se pudo cargar el generador de QR', 'err'); return; }
+  // Mismo destino que el panel: wizard de alta con scope del tenant (&biz=)
+  var url = location.origin + '/onboard?equipo=1' + (staffId ? '&staff_id=' + staffId : '') + (BIZ ? '&biz=' + BIZ : '');
+  var qr;
+  try { qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); }
+  catch (e) { toast('Error generando el QR: ' + e.message, 'err'); return; }
+  var n = qr.getModuleCount(), quiet = 4;
+  var scale = Math.max(3, Math.floor(300 / (n + quiet * 2)));
+  var size = (n + quiet * 2) * scale;
+  var wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g, '') + '?text=' +
+    encodeURIComponent('Hola' + (name ? ' ' + name : '') + '! Configurá tu teléfono para Cadete OK acá (te lleva 3 minutos): ' + url) : null;
+  despModal('<h3 class="font-bold mb-1">📲 Alta de teléfono' + (name ? ' — ' + pozoEsc(name) : '') + '</h3>' +
+    '<p class="text-[12px] text-gray-400 mb-2">El cadete escanea este QR con la cámara de SU teléfono y sigue el wizard (~3 min): chequeo del equipo, permisos y prueba de GPS.</p>' +
+    '<canvas id="eq-qr" width="' + size + '" height="' + size + '" style="width:min(300px,100%);height:auto;background:#fff;border-radius:12px;display:block;margin:0 auto .6rem"></canvas>' +
+    '<div class="text-[10px] text-gray-600 mb-2" style="word-break:break-all">' + pozoEsc(url) + '</div>' +
+    '<div class="flex flex-col gap-1.5">' +
+    (wa ? '<a href="' + wa + '" target="_blank" rel="noopener" class="py-2 rounded-lg bg-emerald-700 text-white text-sm font-bold text-center" style="text-decoration:none">📤 Mandarle el link por WhatsApp</a>' : '') +
+    '<button onclick="despModalClose()" class="py-2 rounded-lg text-gray-500 text-sm">Cerrar</button></div>');
+  var cv = document.getElementById('eq-qr'), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000';
+  for (var r = 0; r < n; r++) for (var col = 0; col < n; col++)
+    if (qr.isDark(r, col)) ctx.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
 }
 
 // Fijo semanal (mig 133): tocar un día lo prende/apaga (ambos turnos). Guardar
