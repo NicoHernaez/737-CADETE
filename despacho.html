@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-semaforo-historial-2026-08-13-v38">
+<meta name="build-id" content="despacho-kpis-2026-08-13-v39">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -219,6 +219,8 @@ try {
           <h2 id="pozoTitle" class="font-semibold text-sm">Pozo del día</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
         </div>
+        <!-- KPIs mínimos (v39, dale Nico 13-ago — mockup aprobado): hoy vs semana -->
+        <div id="pozoKpis" class="grid grid-cols-2 gap-2 hidden"></div>
         <!-- HISTORIAL (v38, dale Nico 13-ago — molde del Histórico unificado del panel,
              sin Replay en v1): UN período; "Un día…" revela el calendario. -->
         <div class="flex gap-2">
@@ -1392,8 +1394,48 @@ async function ensureTenantPrinter() {
   } catch (e) {}
   return TENANT_PRINTER_ID;
 }
+// KPIs mínimos (v39, mockup aprobado): HOY (día operativo 6 AM) vs ESTA SEMANA
+// (últimos 7 días operativos). Solo delivered del tenant; ticket = promedio.
+// Guard cap-1000 (regla transversal): si la semana topa el límite, se avisa.
+async function loadKpis() {
+  var box = $('pozoKpis');
+  if (!box) return;
+  try {
+    var day = artDay();
+    var weekStartISO = new Date(new Date(day.startISO).getTime() - 6 * 86400000).toISOString();
+    var res = await db.from('orders')
+      .select('total, delivered_at')
+      .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
+      .gte('delivered_at', weekStartISO);
+    if (res.error) throw res.error;
+    var rows = res.data || [];
+    var truncada = rows.length >= 1000;
+    var t0 = new Date(day.startISO).getTime();
+    function agg(arr) {
+      var n = arr.length, s = 0;
+      arr.forEach(function (o) { s += Number(o.total) || 0; });
+      return { n: n, s: s, t: n ? Math.round(s / n) : 0 };
+    }
+    var hoy = agg(rows.filter(function (o) { return o.delivered_at && new Date(o.delivered_at).getTime() >= t0; }));
+    var sem = agg(rows);
+    function card(tit, a) {
+      return '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2 text-center">' +
+        '<div class="text-[10px] text-gray-500 uppercase tracking-wide">' + tit + '</div>' +
+        '<div class="text-sm font-bold mt-0.5">' + a.n + ' pedido' + (a.n === 1 ? '' : 's') + '</div>' +
+        '<div class="text-sm font-bold">' + money(a.s) + '</div>' +
+        '<div class="text-[10px] text-gray-500">ticket ' + money(a.t) + '</div></div>';
+    }
+    box.innerHTML = card('Hoy', hoy) + card('Esta semana' + (truncada ? ' ⚠ (tope 1000)' : ''), sem);
+    box.classList.remove('hidden');
+  } catch (e) {
+    box.innerHTML = '<div class="col-span-2 text-[11px] text-red-400">⚠ KPIs no disponibles: ' + pozoEsc((e && e.message) || e) + '</div>';
+    box.classList.remove('hidden');
+  }
+}
+
 var POZO_ORDERS_CACHE = {};   // pedidos por settlement id (lazy al expandir — Historial v38)
 async function loadPozo() {
+  loadKpis();  // KPIs en paralelo (v39) — no bloquean el pozo
   var day = artDay();
   // HISTORIAL (v38): período único — hoy (default, comportamiento de siempre),
   // rango 7/30/90, o un día puntual. Nunca dos filtros de fecha compitiendo.

@@ -299,3 +299,10 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 |---|---|---|
 | Fix hats — opción B (laudo Nico: NO / SÍ-ambas / de-a-una) | ✅ vivo | `bootWithSession` de /entrar: murió la prioridad oculta app>despacho. Una sesión viva → directo · DOS vivas → mini-chooser con los dos sombreros guardados, sin re-login (caso Alejandro: despacha Y reparte mismo celu; quien solo despacha no abre la app) · `?next=` sigue directo. Cero DB, session_epoch intacto, index/despacho sin tocar (ya eran B de facto). Laudo completo en docs/DECISION-IDENTIDAD-CADETE.md. Curl: build entrar v9. 🕓 ojo: tel de Nico con app+despacho vivos debería ver el mini-chooser. |
 | Spec multi-sucursal "base + tablero" | 📋 solo-spec | `docs/SPEC-MULTI-SUCURSAL-BASE-TABLERO.md` — N tenants separados, sucursal base con tablero SOLO-LECTURA (semáforo por sucursal), cambio de sucursal vía chooser sin re-login, N consultas x-business-id + agregación front (sin tocar claim/RLS). GATILLO: primer dueño multi-sucursal real. NO construir antes. |
+
+## Sesión 13-ago-2026 (6ª parte) — 📊 KPIs mínimos (despacho v39) + 🔑 intake_key persistente (mig 139)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| KPIs mínimos en el Pozo (mockup aprobado) | ✅ vivo | Cards Hoy vs Esta semana (pedidos · $ · ticket promedio) arriba del Historial; delivered del tenant, día operativo 6 AM / 7 días; guard cap-1000 con aviso ⚠ si trunca; falla ruidosa en card roja. Curl build v39. 🕓 ojo visual. |
+| intake_key persistente (mig 139) | ✅ vivo | El hallazgo del E2E cerrado: `recover_intake_key` ya NO rota — `api_key_plain` en merchant_integrations (mismo nivel de confianza que hmac_secret, ya en claro), provision la guarda, recover devuelve la guardada; fila legacy rota UNA última vez y persiste. GATE E2E (staff ZZTEST GP): 3 llamadas → misma key ✓, hash↔plain consistente ✓, validación por hash del edge intacta; integración GP restaurada al estado pre-test, residuo cero (staff/attempts en 0). |
