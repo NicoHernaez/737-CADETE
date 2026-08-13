@@ -312,3 +312,9 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Qué | Estado | Verificación EJECUTADA |
 |---|---|---|
 | Equipo completo (port de "Mis cadetes" del panel) | ✅ vivo | Tab Equipo ganó: ✏️ editor por fila (nombre, teléfono, **tarifa trip_fee** — vacío = base del negocio, PIN asignar/resetear/quitar, **baja SOFT**) · 📲 QR de alta general (header) y por cadete (misma lib vendored /lib/qrcode.js, mismo destino /onboard?equipo=1&biz=) · botón WhatsApp con el link · **chip de dispositivos** (device_checks + build vivo de gps_debug, espejo del panel, WV_MIN 90). E2E REST en GP con el claim exacto del despacho: alta ✓ editar+tarifa ✓ PIN set/clear ✓ baja soft ✓ **cross-tenant negado** (claim GP no toca staff 7Tres7) ✓ residuo cero (nota: DELETE por REST da 204 con 0 filas — staff sin policy DELETE, correcto; limpieza vía SQL). Curl build v40. 🕓 ojo visual de Nico en el tab. |
+
+## Sesión 13-ago-2026 (8ª parte) — 📍 Resolutor de direcciones en el despacho (v41, pieza 1)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Corregir dirección desde el despacho (port de Caja v29) | ✅ vivo | Botón "📍 Corregir dirección" en el detalle expandido de toda card no-entregada → modal con buscar inteligente (alias ⭐ del tenant → Places 🔎 con sesgo del centro del tenant → geocode con LA ciudad del tenant) → pin en mapa (Leaflet ya cargado) → ✓ Confirmar escribe dirección+coords+zona en un update scopeado (.eq business_id) · 📌 pin a mano (manual_pin protegido) · barrios fijan zona (`zone_source='barrio_alias'`) · 💾 guardar alias del tenant. Zonas por anillos DEL TENANT (cada anillo con su centro — multi-tenant real, no el centro 7Tres7). E2E REST GP: fixture draft → confirm escribe zona GP ✓ → alias guardado con claim GP ✓ → 7Tres7 claimless NO lo ve ✓ → residuo cero. Curl build v41. |

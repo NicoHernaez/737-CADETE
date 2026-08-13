@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-equipo-completo-2026-08-13-v40">
+<meta name="build-id" content="despacho-resolutor-2026-08-13-v41">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -486,9 +486,10 @@ function switchTab(name) {
 var TENANT_META = { operator_type: null, center: null, alert_minutes: 10 };
 async function loadTenantMeta() {
   try {
-    var bc = await db.from('business_config').select('operator_type, acceptance_alert_minutes').eq('id', BIZ).limit(1);
+    var bc = await db.from('business_config').select('operator_type, acceptance_alert_minutes, city').eq('id', BIZ).limit(1);
     TENANT_META.operator_type = (bc.data && bc.data[0] && bc.data[0].operator_type) || null;
     TENANT_META.alert_minutes = (bc.data && bc.data[0] && bc.data[0].acceptance_alert_minutes) || 10;
+    TENANT_META.city = (bc.data && bc.data[0] && bc.data[0].city) || null;  // v41: geocode del resolutor en LA ciudad del tenant
   } catch (e) { console.warn('[tenant meta]', e); }
   // Pieza 7: centro del mapa = centro de las zonas del tenant (insert_merchant las crea
   // sobre su ubicación) — sin GPS fresco el mapa muestra SU ciudad, nunca el planisferio.
@@ -817,6 +818,8 @@ function despModal(html) {
 function despModalClose() {
   var m = document.getElementById('desp-modal');
   if (m) { m.style.display = 'none'; m.innerHTML = ''; }
+  // v41: si el modal era el resolutor, matar su mapa Leaflet (cierre por overlay)
+  if (typeof RSV !== 'undefined' && RSV && RSV.map) { try { RSV.map.remove(); } catch (e) {} RSV = null; }
 }
 
 var EQ_INPUT = 'width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.5rem .65rem;color:#e5e7eb;font-size:.9rem;margin:.15rem 0 .5rem';
@@ -1493,6 +1496,7 @@ function renderOrder(o, sec) {
         (o.scheduled_for ? '<div class="text-xs font-bold text-amber-300">🕐 Para las ' + String(o.scheduled_for).replace(/</g, '&lt;') + '</div>' : '') +
         (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
         (o.delivery_notes ? '<div class="text-xs text-gray-300">📝 ' + String(o.delivery_notes).replace(/</g, '&lt;') + '</div>' : '') +
+        (sec !== 'entregado' ? '<button class="text-[11px] px-2 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300" onclick="event.stopPropagation(); resolverOpen(\'' + o.id + '\')">📍 Corregir dirección</button>' : '') +
         (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
         '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
         '<div class="flex items-center justify-between gap-2">' +
@@ -1501,6 +1505,263 @@ function renderOrder(o, sec) {
         '</div>' +
       '</div>' +
     '</div>';
+}
+
+// ═══ RESOLUTOR DE DIRECCIONES (v41, pieza 1 de la cola — port de Caja v29) ═══
+// Corregir una dirección mal cargada SIN salir del despacho: buscar (alias del
+// tenant ⭐ → Places 🔎 → geocode) → confirmar pin en mapa → escribe dirección +
+// coords + zona en UN update. Escape SIEMPRE: 📌 pin a mano (delivery_geocode_
+// source='manual_pin', protegido). Barrios fijan zona de cobro (zone_source=
+// 'barrio_alias', mig 134). Multi-tenant: alias/zonas por RLS del claim, ciudad
+// del tenant en el geocode, sesgo de Places en su centro.
+var RSV = null;           // estado del resolutor abierto
+var DESP_ZONES = null;    // anillos del tenant (id, name, surcharge, polygon)
+var DESP_ALIASES = null;  // place_aliases del tenant
+
+async function _rsvEnsureData() {
+  if (!DESP_ZONES) {
+    var z = await db.from('delivery_zones').select('id, name, surcharge, polygon')
+      .eq('business_id', BIZ).eq('is_active', true);
+    DESP_ZONES = z.data || [];
+  }
+  if (!DESP_ALIASES) {
+    var a = await db.from('place_aliases').select('alias, tipo, address, lat, lng, zone_id').eq('is_active', true);
+    DESP_ALIASES = a.error ? [] : (a.data || []);
+  }
+}
+function _rsvHaversine(lat1, lng1, lat2, lng2) {
+  var R = 6371000, toR = function (d) { return d * Math.PI / 180; };
+  var a = Math.sin(toR(lat2 - lat1) / 2) * Math.sin(toR(lat2 - lat1) / 2) +
+    Math.cos(toR(lat1)) * Math.cos(toR(lat2)) * Math.sin(toR(lng2 - lng1) / 2) * Math.sin(toR(lng2 - lng1) / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+// Zona por anillos del tenant (cada anillo con SU centro); fuera de todos → el mayor, con aviso.
+function _rsvZoneFor(lat, lng) {
+  var rings = (DESP_ZONES || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; });
+  var inside = rings.filter(function (z) {
+    return _rsvHaversine(lat, lng, Number(z.polygon.center[0]), Number(z.polygon.center[1])) <= Number(z.polygon.radius || 0);
+  }).sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
+  if (inside.length) return { zoneId: inside[0].id, outside: false };
+  var biggest = rings.sort(function (a, b) { return Number(b.polygon.radius) - Number(a.polygon.radius); })[0];
+  return { zoneId: biggest ? biggest.id : null, outside: true };
+}
+function _rsvZoneLabel(zoneId) {
+  var z = (DESP_ZONES || []).filter(function (x) { return x.id === zoneId; })[0];
+  if (!z) return 'sin zona';
+  var s = Number(z.surcharge || 0);
+  return z.name + (s ? ' (' + (s > 0 ? '+' : '−') + '$' + Math.abs(s).toLocaleString('es-AR') + ')' : '');
+}
+function _rsvNorm(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+function _rsvMatchAliases(input) {
+  var q = _rsvNorm(input), lugares = [], barrios = [];
+  (DESP_ALIASES || []).forEach(function (a) {
+    var al = _rsvNorm(a.alias);
+    if (!al) return;
+    if (a.tipo === 'barrio') { if (q.indexOf(al) >= 0) barrios.push(a); }
+    else if (q === al || (al.length >= 4 && (q.indexOf(al) >= 0 || al.indexOf(q) >= 0))) lugares.push(a);
+  });
+  return { lugares: lugares, barrios: barrios };
+}
+
+async function resolverOpen(orderId) {
+  var o = ORDERS_BY_ID[orderId];
+  if (!o) return;
+  await _rsvEnsureData();
+  RSV = { orderId: orderId, map: null, marker: null, lat: null, lng: null, zoneId: null, manual: false, barrio: null, placesPick: null, _lug: null, _pla: null };
+  despModal('<h3 class="font-bold mb-1">📍 Corregir dirección — #' + (o.order_number || '?') + '</h3>' +
+    '<p class="text-[12px] text-gray-400 mb-2">Sin dirección resuelta no hay zona de cobro ni pin para el cadete.</p>' +
+    '<div class="flex gap-2 mb-2">' +
+    '<input id="rsv-input" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" value="' + pozoEsc(o.delivery_address || '') + '" placeholder="Calle y número — o nombre del lugar" onkeydown="if(event.key===\'Enter\'){event.preventDefault();resolverBuscarD();}">' +
+    '<button onclick="resolverBuscarD()" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold whitespace-nowrap">🔎</button></div>' +
+    '<div id="rsv-msg" class="text-[12px] text-gray-500 mb-2">Buscá la dirección (o un lugar por nombre) o ubicá el pin a mano.</div>' +
+    '<div id="rsv-sugs"></div>' +
+    '<div id="rsv-map" style="height:230px;border-radius:0.6rem;overflow:hidden;background:#0d0d12" class="mb-2"></div>' +
+    '<div class="flex gap-2">' +
+    '<button id="rsv-ok" onclick="resolverConfirmD()" disabled class="flex-1 py-2 rounded-lg bg-emerald-700 text-white text-sm font-bold disabled:opacity-40">✓ Confirmar</button>' +
+    '<button onclick="resolverPinD()" class="px-3 py-2 rounded-lg text-sm font-bold text-amber-300" style="background:#f59e0b22;border:1px solid #f59e0b66">📌 Pin a mano</button></div>');
+  var startLat = o.delivery_lat != null ? Number(o.delivery_lat) : (TENANT_META.center ? TENANT_META.center[0] : -35.6605);
+  var startLng = o.delivery_lng != null ? Number(o.delivery_lng) : (TENANT_META.center ? TENANT_META.center[1] : -63.7542);
+  var map = L.map('rsv-map', { zoomControl: true }).setView([startLat, startLng], o.delivery_lat != null ? 16 : 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  RSV.map = map;
+  setTimeout(function () { map.invalidateSize(); }, 80);
+  if (o.delivery_lat != null && o.delivery_lng != null) _rsvSetPoint(Number(o.delivery_lat), Number(o.delivery_lng), false, null);
+}
+
+function _rsvSetPoint(lat, lng, fromDrag, zoneOverrideId) {
+  if (!RSV || !RSV.map) return;
+  RSV.lat = lat; RSV.lng = lng;
+  var zr = _rsvZoneFor(lat, lng);
+  if (zoneOverrideId) zr = { zoneId: zoneOverrideId, outside: false };
+  if (RSV.barrio && RSV.barrio.zone_id) zr = { zoneId: RSV.barrio.zone_id, outside: false }; // zona de cobro FIJA
+  RSV.zoneId = zr.zoneId;
+  if (!RSV.marker) {
+    RSV.marker = L.marker([lat, lng], { draggable: true }).addTo(RSV.map);
+    RSV.marker.on('dragend', function () {
+      var p = RSV.marker.getLatLng();
+      RSV.manual = true;
+      _rsvSetPoint(p.lat, p.lng, true, null);
+    });
+  } else RSV.marker.setLatLng([lat, lng]);
+  if (!fromDrag) RSV.map.setView([lat, lng], 16);
+  var msg = $('rsv-msg');
+  if (msg) {
+    if (!RSV.zoneId) { msg.innerHTML = '⚠ Punto sin zona (el tenant no tiene anillos) — no se puede confirmar.'; msg.className = 'text-[12px] text-red-400 font-semibold mb-2'; }
+    else {
+      msg.innerHTML = (zr.outside ? '⚠ FUERA del radio — se cobra como ' : '✓ ') + '<b>' + pozoEsc(_rsvZoneLabel(RSV.zoneId)) + '</b>' +
+        (RSV.barrio ? ' · barrio ' + pozoEsc(RSV.barrio.alias) + ' (zona fija)' : '') + (RSV.manual ? ' · pin manual' : '') + ' — arrastrá el pin para afinar.';
+      msg.className = zr.outside ? 'text-[12px] text-amber-300 font-semibold mb-2' : 'text-[12px] text-emerald-400 font-semibold mb-2';
+    }
+  }
+  var ok = $('rsv-ok');
+  if (ok) ok.disabled = !RSV.zoneId;
+}
+
+async function resolverBuscarD() {
+  if (!RSV) return;
+  var input = $('rsv-input'), msg = $('rsv-msg'), sugs = $('rsv-sugs');
+  var q = (input && input.value || '').trim();
+  if (sugs) sugs.innerHTML = '';
+  RSV._lug = null; RSV._pla = null; RSV.placesPick = null;
+  if (!q) { if (msg) { msg.textContent = '⚠ Escribí la dirección (o el nombre del lugar) primero.'; msg.className = 'text-[12px] text-red-400 font-semibold mb-2'; } return; }
+
+  var m = _rsvMatchAliases(q);
+  if (m.barrios.length && !RSV.barrio) {
+    RSV.barrio = m.barrios[0];
+    if (RSV.lat != null) _rsvSetPoint(RSV.lat, RSV.lng, true, null);
+  }
+  if (RSV.barrio && sugs) {
+    sugs.innerHTML = '<div class="text-[12px] mb-2 px-2 py-1.5 rounded text-purple-200" style="background:#a855f722;border:1px solid #a855f766">🏘 Barrio <b>' + pozoEsc(RSV.barrio.alias) + '</b> → cobra <b>' + pozoEsc(_rsvZoneLabel(RSV.barrio.zone_id)) + '</b> (fija). Calle y número internos: obligatorios.</div>';
+  }
+  var nameLike = !/\d/.test(q);
+  if (nameLike && m.barrios.length && !m.lugares.length) {
+    if (msg) { msg.textContent = '🏘 Zona fijada. Escribí la CALLE Y NÚMERO dentro del barrio y volvé a buscar (o pin a mano).'; msg.className = 'text-[12px] text-purple-300 font-semibold mb-2'; }
+    return;
+  }
+  if (nameLike && m.lugares.length) {
+    RSV._lug = m.lugares.slice(0, 3);
+    if (sugs) sugs.innerHTML += RSV._lug.map(function (a, i) {
+      return '<button onclick="resolverAliasD(' + i + ')" class="w-full text-left text-[12px] mb-1 px-2 py-1.5 rounded text-emerald-200" style="background:#22c55e18;border:1px solid #22c55e55">⭐ <b>' + pozoEsc(a.alias) + '</b> → ' + pozoEsc(a.address || '') + ' · ' + pozoEsc(_rsvZoneLabel(a.zone_id)) + '</button>';
+    }).join('');
+    if (msg) { msg.textContent = '⭐ Lugar conocido — tocá para usarlo.'; msg.className = 'text-[12px] text-emerald-300 font-semibold mb-2'; }
+    return;
+  }
+  if (nameLike) {
+    if (msg) { msg.textContent = '🔎 Buscando el lugar en Google…'; msg.className = 'text-[12px] text-gray-400 mb-2'; }
+    try {
+      var body = { query: q };
+      if (TENANT_META.center) body.bias = { lat: TENANT_META.center[0], lng: TENANT_META.center[1] };
+      if (TENANT_META.city) body.region_hint = TENANT_META.city;
+      var pr = await db.functions.invoke('places-lookup', { body: body });
+      if (pr.error) throw pr.error;
+      if (pr.data && pr.data.error) throw new Error(pr.data.error);
+      var results = (pr.data && pr.data.results) || [];
+      if (!results.length) { if (msg) { msg.innerHTML = '⚠ Google no encontró ese lugar — escribí la dirección o <b>pin a mano</b>.'; msg.className = 'text-[12px] text-amber-300 font-semibold mb-2'; } return; }
+      RSV._pla = results;
+      if (sugs) sugs.innerHTML += results.map(function (r, i) {
+        return '<button onclick="resolverPlaceD(' + i + ')" class="w-full text-left text-[12px] mb-1 px-2 py-1.5 rounded text-blue-200" style="background:#3b82f618;border:1px solid #3b82f655">🔎 <b>' + pozoEsc(r.name || '?') + '</b>' + (r.address ? ' · ' + pozoEsc(r.address) : '') + ' <span class="text-gray-500">(Google — confirmá en el mapa)</span></button>';
+      }).join('');
+      if (msg) { msg.textContent = 'Google propone — tocá uno y CONFIRMÁ el pin en el mapa.'; msg.className = 'text-[12px] text-blue-300 font-semibold mb-2'; }
+    } catch (e) {
+      if (msg) { msg.textContent = '⚠ Falló la búsqueda de lugares (' + ((e && e.message) || e) + ') — dirección o pin a mano.'; msg.className = 'text-[12px] text-red-400 font-semibold mb-2'; }
+    }
+    return;
+  }
+  if (msg) { msg.textContent = '🔎 Buscando…'; msg.className = 'text-[12px] text-gray-400 mb-2'; }
+  try {
+    var gbody = { address: q };
+    if (TENANT_META.city) gbody.city = TENANT_META.city;
+    var gr = await db.functions.invoke('geocode', { body: gbody });
+    if (gr.error) throw gr.error;
+    if (!gr.data || !gr.data.found) { if (msg) { msg.innerHTML = '⚠ Google no encontró esa dirección — revisala o <b>pin a mano</b>.'; msg.className = 'text-[12px] text-amber-300 font-semibold mb-2'; } return; }
+    RSV.manual = false;
+    _rsvSetPoint(Number(gr.data.lat), Number(gr.data.lng), false, null);
+  } catch (e) {
+    if (msg) { msg.textContent = '⚠ Falló la búsqueda (' + ((e && e.message) || e) + ') — reintentá o pin a mano.'; msg.className = 'text-[12px] text-red-400 font-semibold mb-2'; }
+  }
+}
+
+function resolverAliasD(i) {
+  var a = RSV && RSV._lug && RSV._lug[i];
+  if (!a) return;
+  var input = $('rsv-input');
+  if (input && a.address) input.value = a.address;
+  RSV.manual = false; RSV.placesPick = null;
+  _rsvSetPoint(Number(a.lat), Number(a.lng), false, a.zone_id || null);
+}
+
+function resolverPlaceD(i) {
+  var r = RSV && RSV._pla && RSV._pla[i];
+  if (!r) return;
+  var input = $('rsv-input');
+  var q = (input && input.value || '').trim();
+  var hasStreet = !!(r.address && /\d/.test(r.address));
+  if (input && hasStreet) input.value = r.address.replace(/,?\s*L?\d{4}.*$/i, '').trim();
+  RSV.manual = false;
+  RSV.placesPick = { query: q, hasStreet: hasStreet };
+  _rsvSetPoint(Number(r.lat), Number(r.lng), false, null);
+  var sugs = $('rsv-sugs');
+  if (sugs) {
+    sugs.innerHTML = hasStreet
+      ? '<label class="flex items-center gap-2 text-[12px] text-gray-300 mb-1 cursor-pointer"><input type="checkbox" id="rsv-save" style="accent-color:#22c55e"> 💾 Guardar "<b>' + pozoEsc(q) + '</b>" como lugar de la casa</label>'
+      : '<div class="text-[12px] mb-1 px-2 py-1.5 rounded text-amber-200" style="background:#f59e0b18;border:1px solid #f59e0b55">⚠ Google no trae calle/número — completá la dirección antes de confirmar.</div>';
+  }
+  if (!hasStreet && input) input.focus();
+}
+
+function resolverPinD() {
+  if (!RSV || !RSV.map) return;
+  RSV.manual = true;
+  var c = RSV.map.getCenter();
+  _rsvSetPoint(RSV.lat != null ? RSV.lat : c.lat, RSV.lng != null ? RSV.lng : c.lng, false, null);
+  var msg = $('rsv-msg');
+  if (msg && RSV.zoneId) { msg.innerHTML = '📌 Arrastrá el pin hasta la puerta y confirmá — <b>' + pozoEsc(_rsvZoneLabel(RSV.zoneId)) + '</b>'; msg.className = 'text-[12px] text-amber-300 font-semibold mb-2'; }
+}
+
+async function resolverConfirmD() {
+  if (!RSV || RSV.lat == null || !RSV.zoneId) return;
+  var input = $('rsv-input');
+  var addr = (input && input.value || '').trim();
+  if (!addr) {
+    var msg = $('rsv-msg');
+    if (msg) { msg.textContent = '⚠ La dirección escrita es obligatoria (el cadete la lee).'; msg.className = 'text-[12px] text-red-400 font-semibold mb-2'; }
+    if (input) input.focus();
+    return;
+  }
+  var ok = $('rsv-ok');
+  if (ok) { ok.disabled = true; ok.textContent = 'Guardando…'; }
+  try {
+    var upd = { delivery_address: addr, delivery_lat: RSV.lat, delivery_lng: RSV.lng, delivery_zone_id: RSV.zoneId };
+    if (RSV.manual) upd.delivery_geocode_source = 'manual_pin';
+    upd.zone_source = RSV.barrio ? 'barrio_alias' : (RSV.manual ? 'manual' : null);
+    var res = await db.from('orders').update(upd).eq('id', RSV.orderId).eq('business_id', BIZ);
+    if (res.error) throw res.error;
+    toast('✓ Dirección corregida — ' + _rsvZoneLabel(RSV.zoneId), 'ok');
+    // 💾 aprendizaje: lugar de Places confirmado → alias del tenant (post-pedido, ruidoso)
+    var chk = document.getElementById('rsv-save');
+    if (chk && chk.checked && RSV.placesPick && RSV.placesPick.hasStreet && RSV.placesPick.query) {
+      var al = await db.from('place_aliases').insert({
+        business_id: BIZ, alias: _rsvNorm(RSV.placesPick.query), tipo: 'lugar',
+        address: addr, lat: RSV.lat, lng: RSV.lng, zone_id: RSV.zoneId,
+        source: 'places', confirmed_by: 'despacho'
+      });
+      if (al.error) toast('No se pudo guardar el lugar: ' + al.error.message, 'err');
+      else { toast('💾 Lugar guardado', 'ok'); DESP_ALIASES = null; }
+    }
+    resolverCloseD();
+    await loadOrders();
+  } catch (e) {
+    toast('Error guardando: ' + ((e && e.message) || e), 'err');
+    if (ok) { ok.disabled = false; ok.textContent = '✓ Confirmar'; }
+  }
+}
+
+function resolverCloseD() {
+  if (RSV && RSV.map) { try { RSV.map.remove(); } catch (e) {} }
+  RSV = null;
+  despModalClose();
 }
 
 // 3 · Asignar cadete — REGLA 1: SOLO driver_id (uuid); el trigger deriva assigned_to.
