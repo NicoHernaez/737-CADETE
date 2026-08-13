@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-perfil-2026-08-13-v43">
+<meta name="build-id" content="despacho-nav-duenio-2026-08-13-v44">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -165,10 +165,17 @@ try {
       <!-- PATRÓN HOME §9 (dale 28-jul): el botón que NAVEGABA murió. El motor del intake
            (intake-form) se embebe acá mismo con ?embed=1 — un motor, dos marcos: misma
            validación, mismo geocode/zonas, misma Boca 1, mismo reloj de hora pactada. -->
+      <!-- v44 (dale 13-ago, rediseño nav): COLAPSADO por default + lazy-load del
+           iframe — semáforo → LISTA above-the-fold → cargar-cuando-quiero. -->
       <section id="intakeSection" class="hidden">
-        <div class="text-sm font-bold mb-2">➕ Cargar pedido</div>
-        <iframe id="intakeFrame" title="Cargar pedido" src="about:blank"
-                style="width:100%;border:0;border-radius:14px;background:transparent;min-height:170px;display:block"></iframe>
+        <button id="intakeToggle" class="w-full text-left card p-3 flex items-center justify-between" onclick="toggleIntake()">
+          <span class="text-sm font-bold">➕ Cargar pedido</span>
+          <span id="intakeChev" class="text-gray-500 text-sm">▾</span>
+        </button>
+        <div id="intakeBody" class="hidden mt-2">
+          <iframe id="intakeFrame" title="Cargar pedido" src="about:blank"
+                  style="width:100%;border:0;border-radius:14px;background:transparent;min-height:170px;display:block"></iframe>
+        </div>
       </section>
 
       <!-- 2 · PEDIDOS DEL DÍA -->
@@ -214,7 +221,7 @@ try {
     <!-- ═══ TAB FLOTA — el mapa a pantalla propia (obra 22-jul) ═══ -->
     <div id="pane-flota" class="pane space-y-4">
       <section class="card p-3 space-y-2">
-        <h2 class="font-semibold text-sm">Flota</h2>
+        <h2 class="font-semibold text-sm">Mapa</h2>
         <div id="fleetMap"></div>
         <div id="fleetList" class="space-y-1 text-xs"></div>
       </section>
@@ -224,7 +231,7 @@ try {
     <div id="pane-pozo" class="pane space-y-4">
       <section class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <h2 id="pozoTitle" class="font-semibold text-sm">Pozo del día</h2>
+          <h2 id="pozoTitle" class="font-semibold text-sm">Plata de hoy</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
         </div>
         <!-- KPIs mínimos (v39, dale Nico 13-ago — mockup aprobado): hoy vs semana -->
@@ -317,9 +324,11 @@ try {
   <nav id="tabbar" class="tabbar hidden">
     <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
-    <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Flota</button>
-    <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Pozo</button>
-    <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">💲</span>Precios</button>
+    <!-- v44 (dale 13-ago): nombres de dueño, no de logística — Flota→Mapa ·
+         Pozo→Plata · Precios→Negocio. Los ids/lógica NO cambian. -->
+    <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Mapa</button>
+    <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Plata</button>
+    <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
   </nav>
 
 <script>
@@ -586,16 +595,26 @@ async function enterApp() {
 // del harness; en producción, inyectada al montar el B-thin del tenant). Sin key → link deshabilitado.
 var INTAKE_KEY_OVERRIDE = null; // api_key completa del intake, provista por la config del despacho
 // Pasada 23-jul (pieza 2): sin key la sección entera queda oculta — nada de "no configurado".
+var INTAKE_SRC = null;
 function buildIntakeLink() {
   var key = INTAKE_KEY_OVERRIDE || '';
   var sec = $('intakeSection');
   if (!key) { sec.classList.add('hidden'); return; }
-  // Patrón §9: el motor embebido (mismo intake-form, ?embed=1). src se setea UNA vez.
-  var src = 'intake-form.html?comercio=' + encodeURIComponent(key)
+  // v44: la src queda PENDIENTE — el iframe recién carga en el primer
+  // despliegue (lazy). Patrón §9 intacto: mismo motor, ?embed=1, una sola vez.
+  INTAKE_SRC = 'intake-form.html?comercio=' + encodeURIComponent(key)
           + '&nombre=' + encodeURIComponent(SESSION.business_name) + '&embed=1';
-  var fr = $('intakeFrame');
-  if (fr.getAttribute('data-src') !== src) { fr.setAttribute('data-src', src); fr.src = src; }
   sec.classList.remove('hidden');
+}
+function toggleIntake() {
+  var body = $('intakeBody'), chev = $('intakeChev');
+  var abrir = body.classList.contains('hidden');
+  body.classList.toggle('hidden', !abrir);
+  if (chev) chev.textContent = abrir ? '▴' : '▾';
+  if (abrir && INTAKE_SRC) {
+    var fr = $('intakeFrame');
+    if (fr.getAttribute('data-src') !== INTAKE_SRC) { fr.setAttribute('data-src', INTAKE_SRC); fr.src = INTAKE_SRC; }
+  }
 }
 // El motor manda su altura (latido postMessage) → el iframe crece con el despliegue.
 // Umbral anti-bucle (fix 28-jul): solo se toca la altura si el cambio es real.
@@ -2200,7 +2219,7 @@ async function loadPozo() {
     q = q.gte('date', since.toISOString().slice(0, 10));
   }
   var res = await q.order('date', { ascending: false });
-  if ($('pozoTitle')) $('pozoTitle').textContent = period === 'hoy' ? 'Pozo del día' : 'Historial';
+  if ($('pozoTitle')) $('pozoTitle').textContent = period === 'hoy' ? 'Plata de hoy' : 'Historial';
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
   POZO_ROWS = rows;
