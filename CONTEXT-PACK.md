@@ -6,7 +6,8 @@
 
 > Documento autocontenido para compartir con cualquier modelo (ChatGPT, Claude.ai, etc) y darle el contexto completo de la app **Cadete OK** + integraciones con **7Tres7 Caja** en una sola subida.
 >
-> Última actualización: **2026-07-22** (🔒 **FLIP EJECUTADO: `orders` y `staff` con RLS ENFORCING** + NOT NULL en `orders.business_id` + login RPC-only + fixes de claim en Mozo/Admin/Brigada; build v136).
+> Última actualización: **2026-08-13** (🏁 **SESIÓN GIGANTE — despacho SUPERFICIE ÚNICA COMPLETA**: despacho v38→v43 (semáforo · Historial · KPIs · Equipo completo · resolutor de direcciones · Precios con anillos arrastrables · Perfil+alias) + migs 134-141 + Vespa 3 piezas (pin-only real · bandeja expediente v178 · rutas sombra cron 06:25) + hats DESCONGELADO opción B (entrar v9) + guard re-marcado #5527 (app v180) + Histórico panel unificado v179. **Detalle canónico: `docs/ESTADO-REAL.md` sesión 13-ago partes 1-11.** Deuda con gatillo: FCM nativo (push nació huérfano — `feedback_unificacion_apk_barrer_pwa`), switch quién-paga=6.7, horarios=Capa 2).
+> (Anterior: 2026-07-22 — FLIP RLS ENFORCING en `orders`/`staff` + NOT NULL business_id + login RPC-only; build v136.)
 >
 > Estructura: 1) panorama del producto, 2) arquitectura técnica, 3) automatizaciones, 4) schema Supabase, 5) lo último que se sumó, 6) lo que se está puliendo + deuda registrada, 7) lo que falta. Densidad alta, pensado para que un modelo nuevo pueda dar respuestas correctas sin pedir información extra.
 
