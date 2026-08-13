@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-precios-2026-08-13-v42">
+<meta name="build-id" content="despacho-perfil-2026-08-13-v43">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -83,6 +83,8 @@ try {
   @keyframes semaPulse { 50% { box-shadow:0 0 0 5px rgba(245,158,11,.12); } }
   /* Precios (v42): handle arrastrable del borde de cada anillo (molde onboard) */
   .radius-handle { background:#fff; border:3px solid #dc2626; border-radius:50%; width:18px!important; height:18px!important; box-shadow:0 1px 5px rgba(0,0,0,.5); cursor:grab; }
+  /* Perfil (v43): inputs de la sección Mi negocio */
+  .pfIn { background:#0f0f16; border:1px solid #2d2d3d; color:#e5e7eb; }
   .acceptBtn { flex:1; padding:8px 2px; border-radius:10px; border:1px solid #16a34a; background:rgba(22,163,74,.15); color:#86efac; font-weight:800; font-size:13px; cursor:pointer; }
   .acceptBtn.otro { border-color:#2b2b36; background:#0f0f16; color:#9ca3af; font-weight:600; }
   /* Roster del día (mig 130, §7-ter): toggles ☀️/🌙 por persona en Equipo. */
@@ -270,6 +272,41 @@ try {
         <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
         <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
+      </section>
+
+      <!-- ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, SIN horarios:
+           quedan para Capa 2/storefront por decisión de mig 98 + dale 13-ago) -->
+      <section class="card p-4 space-y-2">
+        <h2 class="font-semibold text-sm">⚙️ Mi negocio</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="col-span-2"><label class="text-[11px] text-gray-500">Nombre</label><input id="pfNombre" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label class="text-[11px] text-gray-500">WhatsApp</label><input id="pfWa" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label class="text-[11px] text-gray-500">Teléfono</label><input id="pfTel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label class="text-[11px] text-gray-500">Dirección</label><input id="pfDir" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label class="text-[11px] text-gray-500">Ciudad</label><input id="pfCiudad" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+        </div>
+        <div class="pt-1 space-y-1">
+          <div class="text-[11px] text-gray-500">📬 Cómo entran los pedidos</div>
+          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pfAcc" value="required"> Pido aceptar cada pedido</label>
+          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pfAcc" value="direct"> Entran directo</label>
+          <div class="flex items-center gap-2 mt-1">
+            <span class="text-[11px] text-gray-500">Alerta de demora</span>
+            <input id="pfAlert" inputmode="numeric" class="px-2 py-1 rounded-lg text-sm text-right pfIn" style="width:64px">
+            <span class="text-[11px] text-gray-500">min — pinta el semáforo y la card ámbar</span>
+          </div>
+        </div>
+        <button onclick="perfilGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">💾 Guardar cambios</button>
+        <p id="pfMsg" class="text-[11px] text-gray-500"></p>
+      </section>
+
+      <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
+      <section class="card p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">⭐ Mis lugares</h2>
+          <button onclick="aliasAdd()" class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold">+ Agregar lugar</button>
+        </div>
+        <p class="text-[11px] text-gray-500">Nombres que el buscador de direcciones resuelve solo. Lugar = dirección completa · barrio 🏘 = fija la zona de cobro.</p>
+        <div id="aliasList" class="space-y-1 text-sm"><span class="text-[11px] text-gray-600">Cargando…</span></div>
       </section>
     </div>
 
@@ -1546,11 +1583,25 @@ function _prEastPoint(center, radiusM) {
 }
 async function initPrecios() {
   try {
-    var fq = await db.from('business_config').select('delivery_base_fee, zone_surcharge_paid_by').eq('id', BIZ).limit(1);
+    var fq = await db.from('business_config')
+      .select('delivery_base_fee, zone_surcharge_paid_by, business_name, whatsapp, phone, address, city, intake_acceptance_mode, acceptance_alert_minutes')
+      .eq('id', BIZ).limit(1);
     var row = fq.data && fq.data[0];
     $('precioBase').value = row && row.delivery_base_fee != null ? Number(row.delivery_base_fee) : '';
     $('preciosZPaid').textContent = row && row.zone_surcharge_paid_by === 'customer' ? 'el cliente' : 'tu negocio';
+    // Perfil (v43, pieza 4)
+    if (row) {
+      $('pfNombre').value = row.business_name || '';
+      $('pfWa').value = row.whatsapp || '';
+      $('pfTel').value = row.phone || '';
+      $('pfDir').value = row.address || '';
+      $('pfCiudad').value = row.city || '';
+      $('pfAlert').value = row.acceptance_alert_minutes != null ? row.acceptance_alert_minutes : 10;
+      var accEls = document.querySelectorAll('input[name="pfAcc"]');
+      for (var ai = 0; ai < accEls.length; ai++) accEls[ai].checked = (accEls[ai].value === (row.intake_acceptance_mode || 'required'));
+    }
   } catch (e) {}
+  aliasRender();
   var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
   var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
     .sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
@@ -1621,6 +1672,144 @@ async function preciosZonasGuardar() {
   DESP_ZONES = null;  // el resolutor (v41) relee los anillos frescos
   if (errs) { msg.textContent = '⚠ ' + errs + ' zona(s) no se guardaron — reintentá.'; msg.className = 'text-[11px] text-red-400'; }
   else { msg.textContent = '✓ Zonas guardadas — valen para los próximos pedidos.'; msg.className = 'text-[11px] text-emerald-400'; }
+}
+
+// ── PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, sin horarios) ──
+// Todo va por el RPC AUDITADO set_business_profile (migs 98/140/141): whitelist,
+// validación server-side, errores POR CAMPO, fila de audit por cambio real.
+async function perfilGuardar() {
+  var msg = $('pfMsg');
+  var acc = document.querySelector('input[name="pfAcc"]:checked');
+  var cambios = {
+    business_name: ($('pfNombre').value || '').trim(),
+    whatsapp: ($('pfWa').value || '').trim(),
+    phone: ($('pfTel').value || '').trim(),
+    address: ($('pfDir').value || '').trim(),
+    city: ($('pfCiudad').value || '').trim(),
+    intake_acceptance_mode: acc ? acc.value : 'required',
+    acceptance_alert_minutes: parseInt($('pfAlert').value, 10) || 0
+  };
+  msg.textContent = 'Guardando…'; msg.className = 'text-[11px] text-gray-400';
+  var res = await db.rpc('set_business_profile', { p_business_id: BIZ, p_changes: cambios });
+  if (res.error || !res.data || res.data.ok !== true) {
+    var errs = (res.data && res.data.errors) || {};
+    var partes = [];
+    for (var k in errs) partes.push(k + ': ' + errs[k]);
+    msg.textContent = '⚠ ' + (partes.length ? partes.join(' · ') : ((res.error && res.error.message) || 'no se pudo guardar'));
+    msg.className = 'text-[11px] text-red-400';
+    return;
+  }
+  var changed = (res.data.changed || []).length;
+  msg.textContent = changed ? ('✓ Guardado (' + changed + ' cambio' + (changed === 1 ? '' : 's') + ', auditado).') : '✓ Sin cambios que guardar.';
+  msg.className = 'text-[11px] text-emerald-400';
+  // El semáforo y la card ámbar leen el umbral de TENANT_META — refrescar al toque
+  TENANT_META.alert_minutes = cambios.acceptance_alert_minutes || TENANT_META.alert_minutes;
+  TENANT_META.city = cambios.city || TENANT_META.city;
+  loadOrders();
+}
+
+// ── ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT, RLS scopea al tenant) ──
+async function aliasRender() {
+  var box = $('aliasList');
+  if (!box) return;
+  await _rsvEnsureData();  // DESP_ZONES para el label de zona
+  var res = await db.from('place_aliases').select('id, alias, tipo, address, lat, lng, zone_id').eq('is_active', true).order('alias');
+  if (res.error) { box.innerHTML = '<span class="text-[11px] text-red-400">⚠ No se pudieron cargar: ' + pozoEsc(res.error.message) + '</span>'; return; }
+  var rows = res.data || [];
+  if (!rows.length) { box.innerHTML = '<span class="text-[11px] text-gray-600">Todavía no hay lugares — se agregan acá o desde el buscador de direcciones (💾).</span>'; return; }
+  box.innerHTML = rows.map(function (a) {
+    var label = a.tipo === 'barrio'
+      ? '🏘 barrio, cobra ' + pozoEsc(_rsvZoneLabel(a.zone_id))
+      : pozoEsc(a.address || '') + ' · ' + pozoEsc(_rsvZoneLabel(a.zone_id));
+    return '<div class="flex items-center gap-2 border-t border-[#26262f] py-1">' +
+      '<span class="font-semibold text-[13px]">' + (a.tipo === 'barrio' ? '🏘 ' : '⭐ ') + pozoEsc(a.alias) + '</span>' +
+      '<span class="flex-1 text-[11px] text-gray-500 truncate">' + label + '</span>' +
+      '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" onclick="aliasEdit(\'' + a.id + '\')">✏️</button>' +
+      '<button class="text-[11px] px-1.5 py-0.5 rounded text-red-300 border border-red-900" style="background:#7f1d1d33" title="Baja (no se borra)" onclick="aliasDel(\'' + a.id + '\')">🗑</button></div>';
+  }).join('');
+}
+
+async function aliasEdit(id) {
+  var res = await db.from('place_aliases').select('id, alias, tipo, address').eq('id', id).limit(1);
+  var a = res.data && res.data[0];
+  if (!a) return;
+  despModal('<h3 class="font-bold mb-2">✏️ ' + (a.tipo === 'barrio' ? 'Barrio' : 'Lugar') + ' — ' + pozoEsc(a.alias) + '</h3>' +
+    '<label class="text-[11px] text-gray-500">Nombre (como se busca)</label><input id="al-alias" style="' + EQ_INPUT + '" value="' + pozoEsc(a.alias) + '">' +
+    (a.tipo === 'lugar' ? '<label class="text-[11px] text-gray-500">Dirección</label><input id="al-addr" style="' + EQ_INPUT + '" value="' + pozoEsc(a.address || '') + '">' : '') +
+    '<p class="text-[11px] text-gray-600 mb-2">El pin y la zona no se tocan acá — se corrigen desde el buscador de direcciones.</p>' +
+    '<div id="al-err" class="text-[12px] text-red-400" style="min-height:1rem"></div>' +
+    '<div class="flex gap-2"><button onclick="despModalClose()" class="flex-1 py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">Cancelar</button>' +
+    '<button onclick="aliasSaveEdit(\'' + id + '\', \'' + a.tipo + '\')" class="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar</button></div>');
+}
+
+async function aliasSaveEdit(id, tipo) {
+  var alias = _rsvNorm($('al-alias').value);
+  var err = $('al-err');
+  if (!alias || alias.length < 3) { err.textContent = 'El nombre necesita 3+ letras.'; return; }
+  var upd = { alias: alias };
+  if (tipo === 'lugar') {
+    var addr = ($('al-addr').value || '').trim();
+    if (!addr) { err.textContent = 'La dirección es obligatoria para un lugar.'; return; }
+    upd.address = addr;
+  }
+  var res = await db.from('place_aliases').update(upd).eq('id', id);
+  if (res.error) { err.textContent = 'Error: ' + res.error.message; return; }
+  despModalClose(); toast('Lugar actualizado', 'ok');
+  DESP_ALIASES = null;
+  aliasRender();
+}
+
+async function aliasDel(id) {
+  if (!window.confirm('¿Dar de baja este lugar? No se borra — deja de aparecer en el buscador.')) return;
+  var res = await db.from('place_aliases').update({ is_active: false }).eq('id', id);
+  if (res.error) { toast('Error: ' + res.error.message, 'err'); return; }
+  toast('Lugar dado de baja', 'ok');
+  DESP_ALIASES = null;
+  aliasRender();
+}
+
+function aliasAdd() {
+  despModal('<h3 class="font-bold mb-2">➕ Agregar lugar</h3>' +
+    '<label class="text-[11px] text-gray-500">Tipo</label>' +
+    '<select id="al-tipo" style="' + EQ_INPUT + '"><option value="lugar">⭐ Lugar (dirección completa)</option><option value="barrio">🏘 Barrio (fija la zona de cobro)</option></select>' +
+    '<label class="text-[11px] text-gray-500">Nombre (como lo van a escribir)</label><input id="al-alias" style="' + EQ_INPUT + '" placeholder="ej: hotel euskadi">' +
+    '<label class="text-[11px] text-gray-500">Dirección (para el lugar) / punto de referencia (para el barrio)</label><input id="al-addr" style="' + EQ_INPUT + '" placeholder="ej: calle 22 776">' +
+    '<div id="al-err" class="text-[12px] text-red-400" style="min-height:1rem"></div>' +
+    '<div class="flex gap-2"><button onclick="despModalClose()" class="flex-1 py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">Cancelar</button>' +
+    '<button onclick="aliasSaveNew()" class="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar</button></div>');
+}
+
+async function aliasSaveNew() {
+  var tipo = $('al-tipo').value;
+  var alias = _rsvNorm($('al-alias').value);
+  var addr = ($('al-addr').value || '').trim();
+  var err = $('al-err');
+  if (!alias || alias.length < 3) { err.textContent = 'El nombre necesita 3+ letras.'; return; }
+  if (!addr) { err.textContent = 'Falta la dirección / punto de referencia.'; return; }
+  err.textContent = 'Ubicando en el mapa…'; err.className = 'text-[12px] text-gray-400';
+  try {
+    var gbody = { address: addr };
+    if (TENANT_META.city) gbody.city = TENANT_META.city;
+    var gr = await db.functions.invoke('geocode', { body: gbody });
+    if (gr.error) throw gr.error;
+    if (!gr.data || !gr.data.found) { err.textContent = '⚠ No pudimos ubicar esa dirección — probá corregirla (o cargalo desde el buscador con pin a mano).'; err.className = 'text-[12px] text-red-400'; return; }
+    await _rsvEnsureData();
+    var zr = _rsvZoneFor(Number(gr.data.lat), Number(gr.data.lng));
+    if (!zr.zoneId) { err.textContent = '⚠ El punto quedó sin zona (sin anillos).'; err.className = 'text-[12px] text-red-400'; return; }
+    var res = await db.from('place_aliases').insert({
+      business_id: BIZ, alias: alias, tipo: tipo,
+      address: tipo === 'lugar' ? addr : null,
+      lat: Number(gr.data.lat), lng: Number(gr.data.lng), zone_id: zr.zoneId,
+      source: 'manual', confirmed_by: 'despacho'
+    });
+    if (res.error) throw res.error;
+    despModalClose(); toast('Lugar agregado — ' + _rsvZoneLabel(zr.zoneId), 'ok');
+    DESP_ALIASES = null;
+    aliasRender();
+  } catch (e) {
+    err.textContent = '⚠ ' + ((e && e.message) || e);
+    err.className = 'text-[12px] text-red-400';
+  }
 }
 
 // ═══ RESOLUTOR DE DIRECCIONES (v41, pieza 1 de la cola — port de Caja v29) ═══

@@ -326,3 +326,11 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Tarifa base editable (mig 140) | ✅ vivo | `set_business_profile` extendido con `delivery_base_fee` (>0, ≤100000, AUDIT en business_config_changes — primera UI de edición de la base; antes solo script). Gate GP: acepta 4500 ✓, rechaza 0 y "abc" ✓, audit limpiado, GP restaurado a null. |
 | Anillos arrastrables + surcharge (tab 💲 Precios) | ✅ vivo | 5º tab del despacho: mapa con anillos del TENANT (molde del onboarding: handle blanco al este, drag 200-10000m paso 50) + lista con $ por zona + Guardar (UPDATE polygon+surcharge scopeado, invalida el cache del resolutor). E2E REST GP con claim: radio 1500→1600 + surcharge 123 ✓ → restaurado 1500/0 ✓ → cross-tenant negado (zona 7Tres7 intacta) ✓. |
 | Switch quién-paga-recargo | 📋 diferido | SOLO LECTURA con nota ("se habilita con la obra 6.7") — dale explícito de Nico: no activar hasta que Caja/Online/Print lo respeten. El RPC ya lo acepta para ese día. |
+
+## Sesión 13-ago-2026 (10ª parte) — ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — COLA COMPLETA)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Perfil en tab Precios (mockup aprobado, SIN horarios) | ✅ vivo | Sección ⚙️ Mi negocio: nombre/WhatsApp/teléfono/dirección/ciudad + 📬 aceptación (required/direct) + alerta de demora (min, refresca TENANT_META → semáforo al toque). Todo vía RPC auditado (mig 141 extiende con `intake_acceptance_mode` + `acceptance_alert_minutes`, validados 1-120; gate GP: cambio ok + 2 audit, rechazos 'x'/999, restaurado, audit limpio). Errores POR CAMPO en pantalla. |
+| ⭐ Mis lugares (ABM place_aliases) | ✅ vivo | Lista con tipo (⭐/🏘 + zona de cobro), ✏️ editar (nombre + dirección; pin/zona se corrigen desde el buscador — declarado), 🗑 **baja SOFT**, ➕ agregar (geocode en la ciudad del tenant → zona por anillos → insert). Cache del resolutor se invalida en cada ABM. E2E REST GP con claim: RPC no-op changed=[] ✓ alta ✓ edición ✓ baja soft desaparece de activos ✓ residuo cero. |
+| 🏁 COLA DESPACHO-SUPERFICIE-ÚNICA: COMPLETA | ✅ | Semáforo (v38) · Historial (v38) · KPIs (v39) · Equipo completo (v40) · Resolutor (v41) · Precios/zonas (v42) · Perfil (v43). Pendiente estructural declarado: switch quién-paga (6.7) · horarios (Capa 2 storefront). |
