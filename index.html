@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-13-historico-unificado-v179">
+    <meta name="build-id" content="2026-08-13-guard-remarked-v180">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -3187,11 +3187,21 @@ async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, 
         update.delivery_problem_notes = problemNotes || null;
     }
     let syncFailed = false;
+    let alreadyDelivered = false;
     try {
-        const { error } = await db.from('orders').update(update).eq('id', orderId);
+        // Guard clase #5527 (v180, mig 138): UPDATE CONDICIONAL. El caso real:
+        // WebView suspendido con Realtime muerto → la UI cacheada muestra el botón
+        // ENTREGADO de un pedido que la auto-entrega ya cerró → el tap pisaba
+        // delivered_at (+37 min) y contaba doble total_deliveries. 0 filas =
+        // ya estaba entregado → aviso, sin incremento, refresh.
+        const { data: updRows, error } = await db.from('orders').update(update)
+            .eq('id', orderId).neq('status', 'delivered').select('id');
         if (error) throw error;
+        alreadyDelivered = !updRows || !updRows.length;
+        if (alreadyDelivered) showToast('Ya estaba entregado ✓ (auto-entrega)', 'info', 3000);
     } catch(e) {
-        // Offline: queue for sync
+        // Offline: queue for sync (el replay tardío queda cubierto por el guard
+        // DB de mig 138: no puede pisar un delivered_at ya escrito)
         _addToSyncQueue({ type: 'delivery', orderId, update });
         syncFailed = true;
         showToast('Guardado offline — se sincronizará al volver la red', 'info', 3000);
@@ -3207,7 +3217,7 @@ async function confirmDeliveryFinal(orderId, zoneId = null, problemType = null, 
         hideGeoBanner();
     }
 
-    if (!problemType) {
+    if (!problemType && !alreadyDelivered) {
         try {
             const { data: staffRow } = await db.from('staff').select('total_deliveries').eq('id', state.session.id).single();
             await db.from('staff').update({ total_deliveries: (staffRow?.total_deliveries || 0) + 1 }).eq('id', state.session.id);

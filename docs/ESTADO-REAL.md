@@ -252,6 +252,32 @@
 | Chooser: negocio como principal + muere subtítulo de plomería | ✅ vivo | `stitle` = nombre del negocio, `ssub` = rol; el "Tu teléfono te lleva a tu sector..." eliminado. Curl externo: build `entrar-negocio-principal-2026-08-13-v8`, `bizName` en prod, 0 ocurrencias del subtítulo viejo. Teléfono mono-rol sigue directo sin chooser (entrar.html:199, sin cambio). |
 | Home semáforo (pieza 0) | 📋 solo-spec | Mockup entregado a Nico 13-ago — espera dale antes de construir. |
 
+## E2E pendientes 13-ago (agente)
+
+E2E browser real contra prod (`737-cadete.vercel.app`) de los 🕓 sin evidencia fresca, TODO en el
+tenant sandbox Grupo Pico (fixtures ZZTEST: org+PIN, 2 cadetes, settlement, printer GP, alias
+`zztest-gp-e2e`, pedidos #5553/#5554). 7Tres7: cero pedidos, cero print_jobs, impresoras intactas
+(el print-server físico ignora printers ajenas — verificado en server.js:439). Residuo cero
+verificado con counts (13 tablas en 0, `business_config.origins` de GP vaciado, api_key de la
+integración GP restaurada al hash pre-rotación del login).
+
+| 🕓 Ítem | Veredicto | Evidencia ejecutada (13-ago) |
+|---|---|---|
+| **Share cierre WhatsApp desde el Pozo del despacho** | ✅ VIVO | Pozo → cierre ZZTEST CadA expandido (detalle completo en pantalla) → 📤 WhatsApp → wa.me capturado ÍNTEGRO: "📋 CIERRE DE TURNO — jue 13-08 · noche … Total cobrado: $24.000 … ➡️ TE RINDE: $2.500 … Cadete OK · despacho". Números = fixture exacto. Nota: el 🕓 original decía "share cierre WhatsApp cadete" — lo verificado es el share desde el POZO del despacho (pieza B §6-ter); el share desde la app del cadete quedó fuera de este barrido. |
+| **Imprimir cierre desde el Pozo** | ✅ VIVO | Mismo detalle → 🖨️ Imprimir → `print_jobs` row real: printer ZZTEST GP, `ticket_type=full_ticket`, `_raw_text` = ticket ASCII 32-col ("CIERRE DE TURNO / Cadete OK / RENDICION (solo efectivo) / TE RINDE AL LOCAL: $2.500"), `business_id` GP, status pending. Botón solo aparece con impresora del tenant (`ensureTenantPrinter`). La impresión FÍSICA no se probó (no hay PC escuchando printers GP) — eso sigue NO-TESTEABLE-SIN-FÍSICO, pero el circuito software está entero. |
+| **QR de cobro MP (fail-loudly v138)** | ✅ VIVO hasta el punto seguro | App cadete (ZZTEST CadB, pedido #5553 $7.000) → 📲 Cobrar con QR → edge `create-mp-preference` 200 con preferencia MP REAL (`preferenceId 311803591-dd054844-c465-422b-bf7e-b04f3afc2f56`, `init_point` checkout mercadopago.com.ar) → QR renderizado con el monto. SIN pago (la preferencia expira sola en 24h). ⚠️ Conocido: el edge usa el token MP GLOBAL de 7Tres7 y el ítem dice "- 7Tres7" horneado → multi-tenant MP pendiente (un cobro de otro tenant entraría a la cuenta de 7Tres7). El "pago QR real" (escaneo + webhook flip) sigue pendiente de humano. |
+| **Pase de mano (mig 105)** | ✅ VIVO E2E completo | 2 contextos browser: CadA (dueño de #5553) → 🤝 Pasar → modal lista CadB online → ofrecer (confirm) → fila `order_handoffs` 'ofrecido' exp. 120s → en el browser de CadB apareció el modal "🤝 Te pasan un pedido" con countdown vivo (97s), #5553, remitente y pago → Aceptar → DB: handoff 'aceptado', `driver_id` flip A→B atómico, `assigned_to` derivado "ZZTEST CadB" (REGLA 1), audit `order_driver_changes` source='handoff' + batch_id=handoff_id. El pedido apareció en la lista de B y desapareció de A. |
+| **Hora pactada E2E por link** | ✅ VIVO E2E completo | `intake-form?c=zztest-gp-e2e` (alias GP) → boca ✍️ → retiro + reloj 13:30 (ART, ≥45') → entrega → YA PAGÓ → WhatsApp remitente → enviar → `orders` #5554 pending con `scheduled_for='13:30'`, sender normalizado. Despacho: card pendiente con chip "🕐 13:30" → aceptar 15' + chip CadA (panel dos filas) → wa.me capturado: "✓ Pedido aceptado — ZZTEST CadA lo busca 13:15 **para tu pedido de las 13:30** · Pedido #5554 · Grupo Pico · Cadete OK" (lee contra la pactada ✓). Página de estados vivos del remitente: "Aceptado — lo buscan en 15 min · pedido para las 13:30" ✓. |
+
+**No cubierto por este barrido (siguen 🕓):** share cierre desde la APP del cadete · pago QR real
+escaneado (webhook flip payment_method) · impresión física del cierre · auto-entregado geofence ·
+relay `/wa` desktop · panel encargado 7Tres7 · push tap en celu real.
+
+**Hallazgo colateral (sin fix, para laudo):** el login de organizador en `/entrar` ROTA la
+`intake_key` del tenant en CADA login (`recover_intake_key`) — dos organizadores del mismo negocio
+logueándose se pisan la key mutuamente (el despacho la re-persiste en localStorage, pero cualquier
+integración externa con la key vieja muere en silencio). En el E2E se restauró el hash original de GP.
+
 ## Sesión 13-ago-2026 (3ª parte) — 🚦 Semáforo + 📊 Histórico unificado (despacho v38, panel v179)
 
 | Qué | Estado | Verificación EJECUTADA |
@@ -259,3 +285,10 @@
 | Home semáforo en despacho (dale + ajuste antigüedad) | ✅ vivo | Tira arriba de Pedidos: ⚠ ámbar pulsante "N demorado(s) hace X min" (el más viejo; causas: pendiente > alert_minutes O promesa accepted_at+eta vencida) con "ver ↓" que salta a la card · 🟢 "Todo en orden" · 😴 sin actividad. Pie 🛵 en curso · ✅ entregados hoy. Se refresca con el polling existente. Sintaxis verificada; curl del build v38. 🕓 ojo visual en servicio. |
 | Histórico UNIFICADO del panel (dale, mockup laudado) | ✅ vivo | Murieron: selector Por cierre/Por pedido, filtros pago/zona, conflicto rango-vs-día, botón global "▶ Ver el turno". Ahora: UNA vista de cierres expandibles (pedidos con dirección/zona/método/total + pie de rendición, lazy por order_ids) · período único 7/30/90/"Un día…" (calendario solo ahí) · Replay GPS DENTRO de la fila expandida (día+turno+cadete exactos, murió el prerrequisito) · CSV único cierres+pedidos anidados. Filtros siguen aplicando solos. node --check OK; curl build v179. 🕓 ojo de Nico con datos reales. |
 | Historial del despacho (calcado, sin Replay v1) | ✅ vivo | El Pozo ganó período único [Hoy/7/30/90/Un día…] (Hoy = comportamiento de siempre, título cambia a "Historial" fuera de hoy) + fecha por fila + pedidos del cierre en la fila expandida (lazy, zona por embed delivery_zones(name)). WhatsApp/imprimir intactos. Sin Replay (declarado v1). Curl build despacho v38. |
+
+## Sesión 13-ago-2026 (4ª parte) — 🛡️ Guard clase re-marcado (#5527) + diagnóstico iOS tabs
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Guard "re-marcar un delivered es invisible" (mig 138 + Caja v30 + app v180) | ✅ vivo | 3 capas: trigger DB preserva delivered_at original + evento `re_marked` RUIDOSO (cubre APKs viejos) · app cadete y Caja con UPDATE condicional `.neq(status,'delivered')` + select() — 0 filas = toast + SIN doble incremento de total_deliveries. Fixture GP 4 casos: re-marca preserva T1 + re_marked ✓ · undo→re-marca legítimo acepta T3 sin evento ✓ · residuo cero. + `delivery_events.delivery_type` (sugerencia "undo de mostrador" aprobada — undone de pickup ya no parece anomalía de delivery). Curl: Caja v30, app v180. |
+| Diagnóstico iOS/Safari sin tabs (solo estado) | ✅ explicado | NO es detección Android/Capacitor ni cache: los tabs se gatean por `staff.ui_tabs` POR PERSONA (index.html:5488) y **Manuel tiene ui_tabs=false** (toda la flota; solo la fila "Nico (prueba tabs)" está en true). El Safari de Nico reporta build v179 (al día — /reset.html era innecesario). Veredicto: DECISIÓN REGISTRADA (adopción escalonada 22-jul Nico→Manuel→flota, reversible por UPDATE) que quedó a mitad de camino, no hueco iOS. Activar a Manuel = `UPDATE staff SET ui_tabs=true` (decisión de Nico, no construido). |
