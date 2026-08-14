@@ -360,6 +360,45 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
 
+## Sesión 14-ago-2026 — 🗺️ FRENTE 1 de la reparación post-migración: tab Mapa = Fleet completo (despacho v46-v48)
+
+> Contexto: Nico auditó con capturas la migración al despacho superficie única y encontró 5
+> frentes perdidos/rotos (Mapa cascarón · Plata en cero · chips vs hora pactada · zonas layout ·
+> desktop). Orden laudado: Mapa → Plata → pactada → zonas → desktop. **Regla nueva NO NEGOCIABLE
+> (en memoria permanente): cada frente lleva mockup + dale ANTES de código, y cada obra cierra
+> con CAPTURA de la pantalla de Nico (cuenta real, tenant 7Tres7) — el curl solo no alcanza.**
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Tab Mapa v46: Fleet completo portado (mockup aprobado con dale + 2 ajustes) | ✅ vivo | Mapa protagonista full-height: cadetes con color/pulso/señal/beak · pines numerados por orden de reparto · entregados ✓ por zona (visibles de entrada, laudo) · rutas por calles (routes-eta, cache 60s/120m, fallback recta gris ruidosa) · zonas + pin local · refresh 8s SOLO con el tab abierto (el "hace 6 hs" congelado murió: el v45 nunca refetcheaba CADETES) · carrusel mobile / sidebar 316px desktop con números del día, alertas GPS con wa.me y pedidos activos CLICKEABLES→centra el mapa (ajuste A) · detalle bottom sheet: rendición por turno ☀️/🌙/todo, "te rinde $X", en curso con resolutor 📍 propio del despacho, entregadas, 🧭 Recorrido (snap-to-road + badge aproximado fail-loud), WhatsApp, imprimir cierre (ticket 32-col reusado), cerrar turno idempotente · día operativo 6 AM (rosterDay) — artDay cortaba el turno noche a medianoche. Multi-tenant real (centro del tenant, todo scopeado BIZ); panel intacto. **CAPTURAS CUENTA REAL NICO** (browser prod, sesión su fila encargado 7Tres7): mobile con 11 entregas reales de la noche 13-ago ($306.600) `scratchpad/nico-v46-mapa-mobile.png` · detalle Manuel "te rinde $154.300" (números cuadran: 200.800 ef − 44.000 base − 2.500 zonas) `nico-v47-detalle-manuel.png` · desktop mapa+sidebar `nico-v47-mapa-desktop.png` · ciudad completa `nico-v48-mapa-ciudad-completa.png`. Curls externos v46/v47/v48. |
+| v47: fix z-index del bottom sheet | ✅ | Cazado EN la captura E2E: los panes de Leaflet (z 400-1000) tapaban el sheet (z 60). #fleetMapWrap gana stacking context (z-index:0) + sheet a z-1100. Captura post-fix. |
+| v48: encuadre inicial = toda el área de reparto | ✅ | Reporte de Nico EN VIVO ("faltan los extremos de la ciudad y barrios"): fitBounds del anillo más grande + cadetes, ya no solo cadetes. Captura: Pueblo Nuevo/Barrio Sur/aeropuerto visibles, zoom 12. |
+| Panel avanzado: PRIMERA card de ⚙️ Negocio | ✅ vivo | Veredicto de la auditoría: el botón EXISTÍA (v45) pero era el último elemento de la 3ª sección, gris, a 3 pantallas de scroll — Nico no lo encontró. Ahora: card destacada borde rojo arriba de todo, "Abrir con PIN →" (mismo re-PIN/handoff). El catch mudo de initPrecios ahora es ruidoso (toast). Captura `nico-v47-panel-avanzado.png` (getBoundingClientRect top=69px). |
+| Fase 2 declarada (NO construida, no desapareció en silencio) | 📋 | Arrastrar pines para corregirlos + sugerencia de zona Vespa en el detalle (finas para touch). El resolutor 📍 ya cubre la corrección. |
+| 🕓 pendiente de servicio real | — | Rutas por calles y pines de pedidos ACTIVOS no se pudieron ver con datos reales (0 en curso a la hora del E2E — madrugada); verificar esta noche con reparto vivo. Ídem 🧭 Recorrido (ver hallazgo GPS abajo: anoche no hubo trail que dibujar). |
+
+### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
+
+- **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
+  toda la tabla). Anoche (1ª noche con tabs): **0 auto-entregas vs 8 antenoche**; sin trail
+  tampoco corren vespa-pin-learn, rutas sombra ni el Recorrido. `staff.last_location_at` de
+  Manuel SÍ se actualizó hasta las 23:57 → corría el camino WEB (`_bgSavePosition`, que solo
+  escribe staff), no el nativo.
+- **Diagnóstico por telemetría (gps_debug):** último evento nativo = Manuel `native_http` 23:29
+  ART del 12-ago, build v177, UA Android SM-G610M (su APK). Desde el 13-ago mediodía, TODOS los
+  eventos de la fila "Manuel" vienen con UA iPhone/Windows (los dispositivos de las pruebas de
+  tabs del 13-ago) — la fila real de Manuel se usó para probar. **Causa más probable: la sesión
+  única (mig 131, last-login-wins) EXPULSÓ al APK de Manuel cuando su fila se logueó en otros
+  dispositivos; el APK quedó deslogueado y el motor nativo Transistorsoft muerto.** No es bug del
+  código de tabs; es el epoch + probar con filas reales. RLS de la tabla intacta (anon insert ok).
+- **Acción física HOY antes del servicio (ojo Nico):** Manuel abre su APK y vuelve a entrar
+  (re-login = epoch nuevo = motor nativo vivo = trail vuelve). Verificar por SQL que
+  `delivery_locations` recibe filas apenas entre.
+- **Lecciones anotadas:** (1) NUNCA probar con filas reales de cadetes — fixtures ZZTEST (el
+  13-ago se usó la fila de Manuel); (2) deuda falla-ruidosa: cuando el epoch expulsa a un APK,
+  el tracking muere EN SILENCIO — el warning "sin señal" del panel/despacho lo muestra recién a
+  los 5 min y nadie lo mira de noche; candidata: aviso explícito "X quedó deslogueado del APK".
+
 ## Sesión 13-ago-2026 (14ª parte) — 🛵 TABS PARA TODA LA FLOTA (dale Nico)
 
 | Qué | Estado | Verificación EJECUTADA |
