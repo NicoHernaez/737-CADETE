@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-tron-2026-08-14-v58">
+<meta name="build-id" content="despacho-mapa-fullbleed-2026-08-14-v59">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -180,11 +180,19 @@ try {
   .flRow .nm { font-weight:700; font-size:12px; }
   .flRow .st { margin-left:auto; font-size:10px; color:#8b8b98; text-align:right; line-height:1.35; }
   @media (min-width:1024px) {
-    #pane-flota.on { display:grid; grid-template-columns:minmax(0,1fr) 316px; gap:16px; align-items:start; }
-    #fleetMap { height:calc(100vh - 150px); }
+    /* v59 (ajuste 1, dale original del frente 1): MAPA BORDE A BORDE — todo el ancho
+       del viewport menos el sidebar de 316px. La caja centrada con negro a los
+       costados murió (truco full-bleed: 100vw + margin-left calc(50% - 50vw)). */
+    #pane-flota.on { display:grid; grid-template-columns:minmax(0,1fr) 316px; gap:0; align-items:stretch; width:100vw; margin-left:calc(50% - 50vw); }
+    #fleetMain { min-width:0; }
+    #fleetMapWrap { border-radius:0; border:0; border-top:1px solid #1e1e28; }
+    #fleetMap { height:calc(100vh - 66px); }
     #fleetCarousel, #fleetWarnM { display:none; }
-    #fleetSide { display:block; }
-    #fleetSheet { left:auto; right:16px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
+    #fleetSide { display:block; background:#0e0e14; border-left:1px solid #1e1e28; border-top:1px solid #1e1e28; padding:12px; height:calc(100vh - 66px); overflow-y:auto; }
+    #fleetSheet { left:auto; right:332px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
+    /* full-bleed sin scrollbars parásitos: el footer muere con el Mapa abierto */
+    body:has(#pane-flota.on) { overflow-x:hidden; }
+    #pane-flota.on ~ p { display:none; }
   }
   /* v58: en monitores grandes el ancho se USA (frente 5) — el mapa respira. */
   @media (min-width:1600px) { #app { max-width:1720px; } }
@@ -2396,7 +2404,13 @@ function flPayCat(m) {
 function fleetStart() {
   var homeCenter = TENANT_META.center || [-35.6605, -63.7542];
   if (!fleetMap) {
-    fleetMap = L.map('fleetMap', { zoomControl: false }).setView(homeCenter, 14);
+    // v59 (ajuste 2): zoom FLUIDO tipo Google Maps — pasos fraccionales (zoomSnap .25),
+    // rueda progresiva y animaciones de zoom/fade activas. Adiós a los escalones.
+    fleetMap = L.map('fleetMap', {
+      zoomControl: false,
+      zoomAnimation: true, fadeAnimation: true, markerZoomAnimation: true,
+      zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, wheelDebounceTime: 25
+    }).setView(homeCenter, 14);
     // v54 (dale Nico 14-ago): fondo OSCURO estilo comando como DEFAULT (el look del
     // mockup aprobado — el OSM claro desentonaba con el despacho) + selector de fondos
     // (mismas 4 capas del panel). La elección se recuerda por dispositivo.
@@ -2423,6 +2437,7 @@ function fleetStart() {
     // zoom se apaga (clase en el contenedor) para que Leaflet reposicione sin "nadar".
     fleetMap.on('zoomstart', function () { var el = $('fleetMap'); if (el) el.classList.add('flZooming'); });
     fleetMap.on('zoomend', function () { var el = $('fleetMap'); if (el) el.classList.remove('flZooming'); });
+    fleetMap.on('zoomend moveend', flFixLabels);   // v59: las etiquetas se re-acomodan al navegar
     L.control.zoom({ position: 'bottomright' }).addTo(fleetMap);
     FLEET.localMarker = L.marker(homeCenter, {
       icon: L.divIcon({ className: '', html: '<div style="font-size:20px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))">🏪</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
@@ -2557,8 +2572,12 @@ function flRenderCadMarkers(d) {
       m = L.marker(ll, { icon: L.divIcon({ className: 'flSmooth', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: 500 }).addTo(fleetMap);
       m.on('click', (function (id) { return function () { flSelect(id); }; })(c.id));
       // v55: nombre SIEMPRE visible bajo la ficha, en el color neón del cadete.
-      m.bindTooltip('<span style="color:' + color + '">' + pozoEsc(c.name || '') + '</span>',
-        { permanent: true, direction: 'bottom', offset: [0, 16], className: 'flNameLbl' });
+      // v59 (ajuste 3): nombre CORTO (primera palabra) — "suplente cadete" tapaba media
+      // ciudad — y dirección de etiqueta variable para que no se pisen entre juntas.
+      var lbl = '<span style="color:' + color + '">' + pozoEsc(flShortName(c.name)) + '</span>';
+      m._flLbl = lbl;
+      m._flDir = 'bottom';
+      m.bindTooltip(lbl, { permanent: true, direction: 'bottom', offset: [0, 16], className: 'flNameLbl' });
       FLEET.markers[c.id] = m;
       m._flSig = sigStr;
     } else {
@@ -2572,6 +2591,43 @@ function flRenderCadMarkers(d) {
   });
   Object.keys(FLEET.markers).forEach(function (k) {
     if (!seen[k]) { fleetMap.removeLayer(FLEET.markers[k]); delete FLEET.markers[k]; }
+  });
+  flFixLabels();
+}
+
+// v59 (ajuste 3): anti-colisión de nombres — cadetes a <80px en pantalla reparten sus
+// etiquetas en direcciones distintas (abajo/arriba/derecha/izquierda). Se re-evalúa en
+// cada render y en cada zoom/paneo.
+function flShortName(n) {
+  var w = String(n || '').trim().split(/\s+/)[0] || '—';
+  return w.length > 12 ? w.slice(0, 11) + '…' : w;
+}
+var FL_DIRS = ['bottom', 'top', 'right', 'left'];
+var FL_DIR_OFF = { bottom: [0, 16], top: [0, -16], right: [22, 0], left: [-22, 0] };
+function flFixLabels() {
+  if (!fleetMap) return;
+  var pts = [];
+  Object.keys(FLEET.markers).forEach(function (id) {
+    var m = FLEET.markers[id];
+    if (!m._flLbl) return;
+    try { pts.push({ m: m, pt: fleetMap.latLngToContainerPoint(m.getLatLng()) }); } catch (e) {}
+  });
+  pts.sort(function (a, b) { return (a.pt.x - b.pt.x) || (a.pt.y - b.pt.y); });
+  pts.forEach(function (p) { p.dir = 0; });
+  for (var i = 0; i < pts.length; i++) {
+    for (var j = i + 1; j < pts.length; j++) {
+      var dx = pts[i].pt.x - pts[j].pt.x, dy = pts[i].pt.y - pts[j].pt.y;
+      if ((dx * dx + dy * dy) < 6400) pts[j].dir = (pts[i].dir + 1) % FL_DIRS.length;
+    }
+  }
+  pts.forEach(function (p) {
+    var dir = FL_DIRS[p.dir];
+    if (p.m._flDir === dir) return;
+    p.m._flDir = dir;
+    try {
+      p.m.unbindTooltip();
+      p.m.bindTooltip(p.m._flLbl, { permanent: true, direction: dir, offset: FL_DIR_OFF[dir], className: 'flNameLbl' });
+    } catch (e) {}
   });
 }
 
