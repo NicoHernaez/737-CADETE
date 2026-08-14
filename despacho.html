@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-fullbleed-2026-08-14-v60">
+<meta name="build-id" content="despacho-enroque-colores-2026-08-14-v61">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -114,10 +114,11 @@ try {
   #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
   /* v55 (dale Nico): CONTRASTE NEÓN sobre el negro — calles más vivas, nombres de
      cadetes como etiquetas fuertes, líneas saturadas. */
-  /* v56: calles a AZUL, nombres/números de calle a AMARILLO (capas CARTO separadas;
-     sepia lleva el gris a cálido, hue-rotate lo gira a azul, saturate lo enciende). */
-  .flDarkRoads { filter: brightness(1.75) sepia(1) saturate(3.2) hue-rotate(178deg) brightness(1.35) contrast(1.1); }
-  .flDarkLabels { filter: sepia(1) saturate(5) brightness(1.7) contrast(1.1); }
+  /* v56: capas CARTO separadas (calles / nombres) teñidas por CSS.
+     v61 (enroque Nico): calles al AMARILLO dorado; nombres de barrios/calles a LILA
+     (elegido sobre el rojo: acá el rojo es alerta — semáforo, pines, acento). */
+  .flDarkRoads { filter: brightness(1.75) sepia(1) saturate(3.4) brightness(1.28) contrast(1.1); }
+  .flDarkLabels { filter: sepia(1) saturate(4.2) hue-rotate(225deg) brightness(1.95) contrast(1.05); }
   .flNameLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
     font-weight:900; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
     text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.9); padding:0; }
