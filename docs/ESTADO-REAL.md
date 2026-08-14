@@ -423,6 +423,21 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | 4 · Colores calles/nombres | — | NO tocados (dale: quedó bien). |
 | Captura de cierre | ✅ | `nico-v60-mapa-fullbleed.png` (cuenta real, monitor 1920×1080): ciudad completa borde a borde con barrios en amarillo, anillos, cadetes, ✓ del día. Mediciones: left 0 / 1589px / sidebar 316 / scroll lateral 0. Curls v59/v60. |
 
+## Sesión 14-ago-2026 (11ª parte) — 🔵🟡💜 Enroque final de colores + barrios reales (v61-v64)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Enroque aclarado: calles AZULES quietas · nombres de calle AMARILLO FUERTE · BARRIOS en LILA | ✅ vivo | v61 fue malinterpretación (calles doradas — "el azul no se movía") y se revirtió. Estado final: tinte de labels con brightness/contrast arriba (nombres de calle al dorado pleno) + **24 barrios REALES de GP curados desde OSM** (Frank Allan, Don Bosco, Pacífico, Carlos Berg, La Loma…) como capa propia lila en coordenadas exactas — la etiqueta lila con sombra negra tapa la amarilla del tile (imposible separar barrios/calles por CSS en un solo tile). barrios.js NO se usa (nombres del plano ≠ barrios reales). Guard multi-tenant <25 km del centro GP. Captura `nico-v64-mapa-final.png`. |
+| Zoom bruto: causa raíz muerta | ✅ | Los filtros de color se aplicaban a CADA tile (cientos de imgs → jank). Ahora viven en UN pane por capa (createPane + will-change; ojo: Leaflet recorta el sufijo "Pane" de la clase — v63→v64) + zoomSnap 0 (fraccional continuo) + rueda fina. |
+
+## Sesión 14-ago-2026 (12ª parte) — 📵 SEMÁFORO DE APK (despacho v65, dale + 2 laudos Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Clasificación por evento NATIVO del motor GPS (la señal que no miente) | ✅ vivo | Estados: 🟢 activo (<48 h de motor nativo — laudo) · 🟡 dormido (lo tuvo, >48 h sin arrancar) · 🟡 APK viejo (WebView sin motor) · 🔴 usa navegador sin APK (pulsante) · ⚪ sin chequeo. El UA del último login NO se usa como señal primaria (la fila de Manuel figuraba Windows por la PC del local). Carga en loadDevData (cache TTL 10 min), también desde el Mapa. |
+| Chip en Equipo (todos) + 💬 wa.me MANUAL prellenado | ✅ vivo | **CAPTURA CUENTA REAL con el estado de la flota:** ale 🔴 "usa navegador, sin APK" · Cami "sin chequeo" · Manuel "✓ APK activo" (motor habló hace 27 h — buena noticia para hoy) · Fernando "dormido desde el 11/8" · suplente "dormido desde el 20/7" — `nico-v65-semaforo-apk-equipo.png`. Mensajes: instalación (link /apk) o "abrí y entrá de nuevo". Jamás envío automático (laudo). |
+| Mapa: grita SOLO por el roster de hoy (laudo) | ✅ verificado | Banda de alertas del Mapa consultada en vivo: 0 avisos APK — el roster de hoy es Manuel (activo); el rojo de ale queda en Equipo sin ruido en el Mapa. Cuando Fernando trabaje (fijo V/S/D) su "dormido" aparecerá solo. Curl externo v65. |
+
 ## Sesión 14-ago-2026 (9ª parte) — 🖥️ Vista monitor (despacho v58)
 
 | Qué | Estado | Verificación EJECUTADA |
