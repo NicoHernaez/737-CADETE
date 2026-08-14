@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-fullbleed-2026-08-14-v59">
+<meta name="build-id" content="despacho-mapa-fullbleed-2026-08-14-v60">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -181,9 +181,11 @@ try {
   .flRow .st { margin-left:auto; font-size:10px; color:#8b8b98; text-align:right; line-height:1.35; }
   @media (min-width:1024px) {
     /* v59 (ajuste 1, dale original del frente 1): MAPA BORDE A BORDE — todo el ancho
-       del viewport menos el sidebar de 316px. La caja centrada con negro a los
-       costados murió (truco full-bleed: 100vw + margin-left calc(50% - 50vw)). */
-    #pane-flota.on { display:grid; grid-template-columns:minmax(0,1fr) 316px; gap:0; align-items:stretch; width:100vw; margin-left:calc(50% - 50vw); }
+       menos el sidebar de 316px. Con el Mapa abierto, el contenedor entero suelta su
+       max-width y padding (exacto, sin desborde de scrollbar). */
+    body:has(#pane-flota.on) #app { max-width:none; padding-left:0; padding-right:0; }
+    body:has(#pane-flota.on) #app > header { padding:0 16px; }
+    #pane-flota.on { display:grid; grid-template-columns:minmax(0,1fr) 316px; gap:0; align-items:stretch; }
     #fleetMain { min-width:0; }
     #fleetMapWrap { border-radius:0; border:0; border-top:1px solid #1e1e28; }
     #fleetMap { height:calc(100vh - 66px); }
