@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-plata-metodos-2026-08-14-v67">
+<meta name="build-id" content="despacho-refresh-tab-2026-08-14-v68">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3632,7 +3632,15 @@ $('pinBtn').onclick = confirmPin;
 $('pinBackBtn').onclick = backToPhone;
 $('loginPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') confirmPin(); });
 $('logoutBtn').onclick = logout;
-$('refreshBtn').onclick = function () { loadAll(); };
+// v68 (reporte Nico): ↻ refresca también el tab que ESTÁS MIRANDO — antes loadAll()
+// no tocaba ⚙️ Negocio (tarifa/zonas/perfil/lugares quedaban viejos) y el botón
+// parecía muerto ahí. De paso invalida el cache del semáforo de APK/dispositivos.
+$('refreshBtn').onclick = function () {
+  if (!DESP_DEV_LOADING) DESP_DEV = null;   // fuerza re-lectura de chips APK/GPS
+  loadAll();
+  var pp = $('pane-precios');
+  if (pp && pp.classList.contains('on')) initPrecios();
+};
 // Pieza 6: tabs del Pozo.
 (function () {
   var tabs = document.querySelectorAll('#pozoTabs .pzTab');
