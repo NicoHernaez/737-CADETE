@@ -396,6 +396,16 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Semáforo y card ámbar: la pactada MANDA | ✅ vivo | Confirmado con pactada → demorado recién si pasó SU hora (antes: aceptado 18:00 "30'" → falso demorado 18:30). Pendiente pactado LEJANO (>45') → sigue arriba esperando aceptación pero sin pulso rojo ni semáforo ámbar. Evidencia en la misma captura (semáforo verde con 1 en curso pactado). |
 | Hermana declarada (NO construida) | 📋 | La app cadete (index.html) tiene la misma card de aceptación con chips (gated fuera de 7Tres7) — el mismo patrón botón-único debe portarse ahí. No desaparece en silencio: obra corta aparte. |
 
+## Sesión 14-ago-2026 (4ª parte) — 🗺️ FRENTES 4+5: zonas mapa-protagonista + desktop (despacho v53) — 🏁 LOS 5 FRENTES COMPLETOS
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Zonas: el mapa manda (frente 4, mockup aprobado, laudo "60% + lista abajo") | ✅ vivo | El mapa de 300px murió: celu 56dvh (los anillos enteros con sus 4 manijas — captura `nico-v53-zonas-mobile.png`, mapa real 473px) · compu mapa a TODA la altura (sticky) + columna de datos 320px: Panel avanzado, tarifa, $ por zona editables, perfil, lugares — captura `nico-v53-negocio-desktop.png` con las zonas reales de 7Tres7 (1600/2200/2800/3500m, $0/500/1000/1500). initPrecios sin cambios (ids intactos). |
+| Desktop Plata y Equipo (frente 5, mockup aprobado) | ✅ vivo | Patrón columna-de-controles + contenido protagonista (molde de Pedidos): Plata = controles+en-vivo+KPIs izq (sticky) / cierres der (`nico-v53-plata-desktop.png` con el día real) · Equipo = alta+QR+leyenda izq / lista completa der con fijos 📌 y roster intactos (`nico-v53-equipo-desktop.png`, Manuel fijo L-D visible). Pedidos y Mapa ya tenían el suyo — declarado sin cambio. En celu todo se apila igual que siempre (secciones partidas con ids, misma DOM order). |
+| Bug transversal de tabs desktop | ✅ muerto | La barra se decidía UNA vez al cargar → ventana angosta agrandada = tabs abajo para siempre. Ahora matchMedia con listener de change: verificado EN VIVO en el E2E (resize 390→1440 sin reload → `tabsArribaSinReload: true`). |
+| 🎁 Texto wa.me del pactado (cierra el 🕓 del frente 3) | ✅ | La pestaña relay `/wa` del E2E capturada con el texto ÍNTEGRO: "✓ Confirmado para las 21:00 — lo buscan 20:45 · Pedido #5590 · Grupo Pico · Cadete OK". |
+| 🏁 REPARACIÓN POST-MIGRACIÓN: COMPLETA | ✅ | Los 5 frentes del dale de Nico (14-ago) cerrados en el día: Mapa v46-v48 · Plata v49-v51 · pactada v52 · zonas+desktop v53. Todos con mockup+dale previo y captura verificada. |
+
 ### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
 
 - **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
