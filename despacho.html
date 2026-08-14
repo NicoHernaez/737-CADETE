@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-sin-scroll-lateral-2026-08-14-v51">
+<meta name="build-id" content="despacho-pactada-un-boton-2026-08-14-v52">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -1253,9 +1253,18 @@ function renderSemaforo(orders) {
     if (o.status === 'delivered') { entregados++; return; }
     enCurso++;
     var overdue = null;
+    // v52 (frente 3): la hora pactada MANDA — un pedido para las 21:30 aceptado a las
+    // 18:00 ya no es "demorado" a las 18:30; se demora recién si pasó SU hora.
+    var sd = schedDate(o.scheduled_for);
     if (o.status === 'pending') {
-      var age = now - new Date(o.created_at).getTime();
-      if (age > alertMs) overdue = age - alertMs;
+      // Pendiente pactado LEJANO: falta aceptarlo (card arriba + recordatorio), pero no
+      // es una emergencia de entrega — no pinta el semáforo.
+      if (!(sd && (sd.getTime() - now) > SCHED_LEAD_MS)) {
+        var age = now - new Date(o.created_at).getTime();
+        if (age > alertMs) overdue = age - alertMs;
+      }
+    } else if (sd) {
+      if (now > sd.getTime()) overdue = now - sd.getTime();
     } else if (o.accepted_eta_minutes && o.accepted_at) {
       var due = new Date(o.accepted_at).getTime() + Number(o.accepted_eta_minutes) * 60000;
       if (now > due) overdue = now - due;
@@ -1372,7 +1381,7 @@ async function loadOrders() {
           var v = parseInt(window.prompt('¿En cuántos minutos lo buscan?') || '', 10);
           if (!v || v < 1) return;
           m = v;
-        } else m = parseInt(m, 10);
+        } else if (m !== 'sched') m = parseInt(m, 10);  // 'sched' = confirmación de pactado (v52)
         (_accSel[id] = _accSel[id] || {}).min = m;
         var hermanos = box.querySelectorAll('.acceptBtn[data-acc="' + id + '"]');
         for (var i2 = 0; i2 < hermanos.length; i2++) hermanos[i2].classList.remove('on');
@@ -1453,7 +1462,13 @@ function schedLabel(hhmm) {
 }
 // Aceptación v7: ¿el pendiente pasó el timeout de alerta del tenant? (visual, jamás auto-rechazo)
 function pendAlerta(o) {
-  return (Date.now() - new Date(o.created_at).getTime()) > (TENANT_META.alert_minutes || 10) * 60000;
+  var aged = (Date.now() - new Date(o.created_at).getTime()) > (TENANT_META.alert_minutes || 10) * 60000;
+  if (!aged) return false;
+  // v52 (frente 3): un pactado LEJANO pendiente no es emergencia roja — la card queda
+  // ámbar con su recordatorio de aceptar, sin pulso de incendio.
+  var sd = schedDate(o.scheduled_for);
+  if (sd && (sd.getTime() - Date.now()) > SCHED_LEAD_MS) return false;
+  return true;
 }
 // AVISO WHATSAPP al aceptar/rechazar (mig 122) — patrón Caja/rendición: wa.me, NUNCA API.
 // El humano toca enviar. Se abre DESPUÉS de que la decisión quedó registrada: si no manda
@@ -1491,9 +1506,14 @@ function msgAceptado(o, minutes, driverName) {
   var num = (o && o.order_number) ? ' · Pedido #' + o.order_number : '';
   var sd = o ? schedDate(o.scheduled_for) : null;
   if (sd) {
-    // Con hora pactada el tiempo se lee contra ELLA: "Manuel lo busca 21:15 para tu pedido de las 21:30".
-    var pick = new Date(sd.getTime() - minutes * 60000);
+    // v52 (laudo Nico): confirmación de pactado = "Confirmado para las 21:00 — Manuel lo
+    // busca 20:45" (salida a buscar = 15 min antes de la pactada, fijo).
+    var leadMin = (minutes === 'sched' || minutes == null) ? 15 : minutes;
+    var pick = new Date(sd.getTime() - leadMin * 60000);
     var hh = String(pick.getHours()).padStart(2, '0') + ':' + String(pick.getMinutes()).padStart(2, '0');
+    if (minutes === 'sched' || minutes == null) {
+      return '✓ Confirmado para las ' + o.scheduled_for + ' — ' + quien + ' ' + hh + num + ' · ' + biz + ' · Cadete OK';
+    }
     return '✓ Pedido aceptado — ' + quien + ' ' + hh + ' para tu pedido de las ' + o.scheduled_for + num + ' · ' + biz + ' · Cadete OK';
   }
   return '✓ Pedido aceptado — ' + quien + ' en ' + minutes + ' min' + num + ' · ' + biz + ' · Cadete OK';
@@ -1528,14 +1548,22 @@ function _accMaybe(id) {
 // Aceptar con tiempo (+ asignar en el mismo gesto, §7-quater) → vocabulario de Online.
 async function acceptOrder(orderId, minutes, driverId, driverName) {
   try {
-    var upd = { status: 'confirmed', accepted_at: new Date().toISOString(), accepted_eta_minutes: minutes };
+    var esSched = minutes === 'sched';
+    // v52: en pactados NO se guardan minutos ambiguos ("desde ahora" vs "antes de la
+    // pactada") — accepted_eta_minutes queda NULL y la demora se mide contra scheduled_for.
+    var upd = { status: 'confirmed', accepted_at: new Date().toISOString(), accepted_eta_minutes: esSched ? null : minutes };
     if (driverId) upd.driver_id = driverId; // REGLA 1: driver_id; assigned_to lo deriva el trigger
     var res = await db.from('orders').update(upd)
       .eq('id', orderId).eq('business_id', BIZ).eq('status', 'pending');
     if (res.error) throw res.error;
     delete _accSel[orderId];
-    toast(driverName ? ('✓ Aceptado — ' + driverName + ' lo busca en ' + minutes + ' min') : ('✓ Aceptado — lo buscan en ' + minutes + ' min'), 'ok');
-    waAvisoRemitente(ORDERS_BY_ID[orderId], msgAceptado(ORDERS_BY_ID[orderId], minutes, driverName));
+    var o0 = ORDERS_BY_ID[orderId];
+    if (esSched) {
+      toast('✓ Confirmado para las ' + ((o0 && o0.scheduled_for) || '—') + (driverName ? ' — lo busca ' + driverName : ''), 'ok');
+    } else {
+      toast(driverName ? ('✓ Aceptado — ' + driverName + ' lo busca en ' + minutes + ' min') : ('✓ Aceptado — lo buscan en ' + minutes + ' min'), 'ok');
+    }
+    waAvisoRemitente(o0, msgAceptado(o0, minutes, driverName));
     await loadOrders();
   } catch (e) { console.error('[accept]', e); toast('No se pudo aceptar. Reintentá.', 'err'); }
 }
@@ -1655,13 +1683,22 @@ function renderOrder(o, sec) {
   // §7-quater (laudo 28-jul): PANEL ÚNICO de dos filas — tiempo arriba, cadetes abajo.
   // Tocar tiempo + tocar cadete = aceptado con ETA + ASIGNADO, en dos toques, orden libre.
   // Sin equipo (cadete solo en despacho): solo la fila de tiempo, un toque.
+  // v52 (frente 3, regla laudada Nico): CON hora pactada → UN solo botón "Confirmar para
+  // las HH:MM" (el sistema calcula cuándo buscarlo); los chips de minutos quedan SOLO
+  // para pedidos sin hora. Dos lógicas que no se hablaban, muertas.
+  var pendSched = sec === 'pendiente' ? schedDate(o.scheduled_for) : null;
+  var pendTimeRow = pendSched
+    ? '<div class="flex gap-1.5 items-center">' +
+        '<button class="acceptBtn" style="font-size:13.5px" data-acc="' + o.id + '" data-min="sched">✓ Confirmar para las ' + pozoEsc(o.scheduled_for) + '</button>' +
+      '</div>'
+    : '<div class="flex gap-1.5 items-center">' +
+        '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">Lo buscan en</span>' +
+        [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
+        '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
+      '</div>';
   var pendRow = sec === 'pendiente'
     ? '<div class="space-y-1.5 pt-1">' +
-        '<div class="flex gap-1.5 items-center">' +
-          '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">Lo buscan en</span>' +
-          [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
-          '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
-        '</div>' +
+        pendTimeRow +
         accChipsRow(o) +
       '</div>' +
       '<div class="text-center"><button class="rejBtn text-[11px] text-gray-500 underline" data-rej="' + o.id + '">✕ No puedo tomarlo</button></div>' +
