@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-oscuro-2026-08-14-v54">
+<meta name="build-id" content="despacho-neon-2026-08-14-v55">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -112,6 +112,13 @@ try {
   #fleetChips .ovchip.tog { cursor:pointer; color:#6b7280; }
   #fleetChips .ovchip.tog.on { color:#e5e7eb; border-color:#3f3f4a; }
   #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
+  /* v55 (dale Nico): CONTRASTE NEÓN sobre el negro — calles más vivas, nombres de
+     cadetes como etiquetas fuertes, líneas saturadas. */
+  .flDarkTiles { filter: brightness(1.28) contrast(1.18) saturate(1.35); }
+  .flNameLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
+    font-weight:900; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+    text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.9); padding:0; }
+  .flNameLbl::before { display:none; }
   /* v54: deslizamiento suave tipo Uber — transición del transform del marker del cadete;
      apagada durante el zoom (.flZooming) para que Leaflet reposicione sin "nadar". */
   #fleetMap .leaflet-marker-icon.flSmooth { transition:transform 1.1s linear; }
@@ -2323,7 +2330,9 @@ async function assignCadete(orderId, cadeteId) {
 // toda query .eq(business_id, BIZ), mismos edges (routes-eta · snap-to-road · geocode).
 // Día operativo 6 AM (rosterDay) — artDay() corta a medianoche y a las 00:30 el turno
 // noche "desaparecería" en pleno servicio.
-var FL_COLORS = ['#22c55e', '#38bdf8', '#a78bfa', '#f59e0b', '#f472b6', '#34d399', '#fb7185', '#60a5fa'];
+// v55 (dale Nico): paleta NEÓN — amarillo fuerte / azul fuerte / verde claro fuerte
+// al frente, para que nombres y líneas revienten sobre el mapa negro.
+var FL_COLORS = ['#facc15', '#38bdf8', '#4ade80', '#fb923c', '#f472b6', '#a78bfa', '#34d399', '#60a5fa'];
 var FLEET = {
   timer: null, inflight: false, didFit: false,
   sel: null, detailOpen: false, detailShift: 'todo',
@@ -2387,7 +2396,7 @@ function fleetStart() {
     // mockup aprobado — el OSM claro desentonaba con el despacho) + selector de fondos
     // (mismas 4 capas del panel). La elección se recuerda por dispositivo.
     var flBases = {
-      '🌙 Oscuro': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© CARTO · OSM' }),
+      '🌙 Oscuro': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© CARTO · OSM', className: 'flDarkTiles' }),
       '🗺️ Google': L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }),
       '🛰️ Satélite': L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { maxZoom: 19 }),
       '☀️ Claro': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' })
@@ -2536,6 +2545,9 @@ function flRenderCadMarkers(d) {
     if (!m) {
       m = L.marker(ll, { icon: L.divIcon({ className: 'flSmooth', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: 500 }).addTo(fleetMap);
       m.on('click', (function (id) { return function () { flSelect(id); }; })(c.id));
+      // v55: nombre SIEMPRE visible bajo la ficha, en el color neón del cadete.
+      m.bindTooltip('<span style="color:' + color + '">' + pozoEsc(c.name || '') + '</span>',
+        { permanent: true, direction: 'bottom', offset: [0, 16], className: 'flNameLbl' });
       FLEET.markers[c.id] = m;
       m._flSig = sigStr;
     } else {
@@ -2628,7 +2640,7 @@ function flRenderRoutes(d) {
     var cache = FLEET.routeCache[id];
     var fresh = cache && cache.key === w.key && (Date.now() - cache.t) < 60000 && flDistM(cache.origin, origin) < 120;
     var dim = FLEET.sel && FLEET.sel !== id;
-    var style = { color: flColor(id), weight: dim ? 3 : 4, opacity: dim ? 0.2 : 0.6, dashArray: '10,10' };
+    var style = { color: flColor(id), weight: dim ? 3 : 5, opacity: dim ? 0.2 : 0.85, dashArray: '10,10' };
     if (fresh) {
       if (FLEET.routes[id]) FLEET.routes[id].setStyle(cache.approx ? flApproxStyle(dim) : style);
       return;
@@ -2644,7 +2656,7 @@ function flRenderRoutes(d) {
         if (!pts || pts.length < 2) { pts = [origin].concat(dests); approx = true; }
         if (FLEET.routes[id]) fleetMap.removeLayer(FLEET.routes[id]);
         var dimNow = FLEET.sel && FLEET.sel !== id;
-        var line = L.polyline(pts, approx ? flApproxStyle(dimNow) : { color: flColor(id), weight: dimNow ? 3 : 4, opacity: dimNow ? 0.2 : 0.6, dashArray: '10,10' }).addTo(fleetMap);
+        var line = L.polyline(pts, approx ? flApproxStyle(dimNow) : { color: flColor(id), weight: dimNow ? 3 : 5, opacity: dimNow ? 0.2 : 0.85, dashArray: '10,10' }).addTo(fleetMap);
         if (approx) line.bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió');
         FLEET.routes[id] = line;
         FLEET.routeCache[id] = { t: Date.now(), key: w.key, origin: origin, approx: approx };
@@ -2685,7 +2697,7 @@ function flApplyZones() {
     var c = [Number(z.polygon.center[0]), Number(z.polygon.center[1])];
     var color = Z_COLORS[Math.min(zones.length - 1 - i, Z_COLORS.length - 1)];
     var s = Number(z.surcharge || 0);
-    lg.addLayer(L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 1, opacity: 0.35, fillOpacity: 0.02, interactive: false })
+    lg.addLayer(L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 1.6, opacity: 0.75, fillOpacity: 0.03, interactive: false })
       .bindTooltip(pozoEsc(z.name) + (s ? ' ' + (s > 0 ? '+' : '−') + '$' + Math.abs(s).toLocaleString('es-AR') : '')));
   });
   lg.addTo(fleetMap);
