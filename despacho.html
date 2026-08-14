@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-fleet-2026-08-14-v48">
+<meta name="build-id" content="despacho-plata-en-vivo-2026-08-14-v49">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -320,10 +320,7 @@ try {
           <h2 id="pozoTitle" class="font-semibold text-sm">Plata de hoy</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
         </div>
-        <!-- KPIs mínimos (v39, dale Nico 13-ago — mockup aprobado): hoy vs semana -->
-        <div id="pozoKpis" class="grid grid-cols-2 gap-2 hidden"></div>
-        <!-- HISTORIAL (v38, dale Nico 13-ago — molde del Histórico unificado del panel,
-             sin Replay en v1): UN período; "Un día…" revela el calendario. -->
+        <!-- HISTORIAL (v38): UN período; "Un día…" revela el calendario. -->
         <div class="flex gap-2">
           <select id="pozoPeriod" class="flex-1 px-2 py-1.5 rounded-lg text-xs bg-[#0f0f16] border border-[#2b2b36] text-gray-300">
             <option value="hoy" selected>Hoy</option>
@@ -334,14 +331,26 @@ try {
           </select>
           <input type="date" id="pozoDay" class="hidden px-2 py-1.5 rounded-lg text-xs bg-[#0f0f16] border border-[#2b2b36] text-gray-300">
         </div>
+        <!-- v49 (frente 2, dale Nico 14-ago): barra de dimensiones — chips por cadete que
+             filtran TODO el tab (en vivo + cierres + KPIs). Eje sucursal: cuando exista el
+             2º local, el selector de sucursal se suma acá (spec multi-sucursal, no ahora). -->
+        <div id="pozoCadChips" class="flex gap-1.5 overflow-x-auto pb-0.5"></div>
         <!-- Pieza 6 (pasada 23-jul): tabs de turno — espejo de Mi Turno del cadete. -->
         <div id="pozoTabs" class="flex gap-1">
           <button data-shift="mediodia" class="pzTab flex-1 py-1.5 rounded-lg text-xs font-semibold bg-[#0f0f16] border border-[#2b2b36] text-gray-400">☀️ Mediodía</button>
           <button data-shift="noche" class="pzTab flex-1 py-1.5 rounded-lg text-xs font-semibold bg-[#0f0f16] border border-[#2b2b36] text-gray-400">🌙 Noche</button>
           <button data-shift="todo" class="pzTab on flex-1 py-1.5 rounded-lg text-xs font-semibold bg-[#0f0f16] border border-[#2b2b36] text-gray-400">📅 Todo</button>
         </div>
-        <div id="pozoTotals" class="grid grid-cols-3 gap-2 text-center"></div>
+        <!-- v49: EL DÍA EN VIVO — sale de orders (entregados reales), con o sin cierres.
+             El bug "todo en cero mientras Manuel repartía" muere acá. -->
+        <div id="pozoLive"></div>
+        <div class="flex items-center justify-between pt-1">
+          <h3 class="font-semibold text-xs">📋 Cierres de turno</h3>
+          <span id="pozoCierresBal" class="text-[11px] text-gray-500"></span>
+        </div>
         <div id="pozoByCadete" class="space-y-1 text-xs"></div>
+        <!-- KPIs (v39 → v49: ahora respetan cadete + turno y el día operativo 6 AM) -->
+        <div id="pozoKpis" class="grid grid-cols-2 gap-2 hidden pt-1"></div>
       </section>
     </div>
 
@@ -2916,23 +2925,132 @@ async function ensureTenantPrinter() {
   } catch (e) {}
   return TENANT_PRINTER_ID;
 }
-// KPIs mínimos (v39, mockup aprobado): HOY (día operativo 6 AM) vs ESTA SEMANA
-// (últimos 7 días operativos). Solo delivered del tenant; ticket = promedio.
-// Guard cap-1000 (regla transversal): si la semana topa el límite, se avisa.
+// ═══ TAB PLATA v49 (frente 2, dale Nico 14-ago) ═══
+// El bug de origen: el tab dependía 100% de delivery_settlements — con Manuel repartiendo
+// y cero cierres, el dueño veía todo en cero. Ahora "EL DÍA EN VIVO" sale de orders
+// (entregados reales) y los cierres son el registro que se suma cuando llega.
+// Filtros de TODO el tab: período + CADETE (chips) + turno. "Hoy" = día operativo 6 AM
+// (rosterDay) — artDay cortaba a medianoche y vaciaba la Plata en pleno turno noche.
+var POZO_CADETE = null;   // null = todos; staff.id = solo ese cadete
+
+// Ventana del período elegido, en día operativo 6 AM.
+function pozoWindow() {
+  var period = ($('pozoPeriod') && $('pozoPeriod').value) || 'hoy';
+  function dayStart(dstr) { return dstr + 'T06:00:00-03:00'; }
+  function plusDays(dstr, n) {
+    var d = new Date(dstr + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  if (period === 'hoy') return { period: period, startISO: dayStart(rosterDay()), endISO: null, dateFrom: rosterDay(), dateTo: null, isHoy: true };
+  if (period === 'dia') {
+    var pick = ($('pozoDay') && $('pozoDay').value) || rosterDay();
+    return { period: period, startISO: dayStart(pick), endISO: dayStart(plusDays(pick, 1)), dateFrom: pick, dateTo: pick, isHoy: false };
+  }
+  var n = parseInt(period, 10) || 7;
+  var from = plusDays(rosterDay(), -(n - 1));
+  return { period: period, startISO: dayStart(from), endISO: null, dateFrom: from, dateTo: null, isHoy: false };
+}
+function pozoMatchCadete(driverId) { return !POZO_CADETE || driverId === POZO_CADETE; }
+function pozoMatchShift(deliveredAt) { return POZO_SHIFT === 'todo' || flShiftOf(deliveredAt) === POZO_SHIFT; }
+
+function renderPozoCadChips() {
+  var box = $('pozoCadChips');
+  if (!box) return;
+  var chips = ['<button class="chip' + (!POZO_CADETE ? ' sel' : '') + '" data-pozo-cad="">Todos</button>'];
+  CADETES.forEach(function (c) {
+    chips.push('<button class="chip' + (POZO_CADETE === c.id ? ' sel' : '') + '" data-pozo-cad="' + c.id + '">' + pozoEsc(c.name || '—') + '</button>');
+  });
+  box.innerHTML = chips.join('');
+  var btns = box.querySelectorAll('[data-pozo-cad]');
+  for (var i = 0; i < btns.length; i++) (function (b) {
+    b.onclick = function () {
+      POZO_CADETE = b.getAttribute('data-pozo-cad') || null;
+      POZO_EXPANDED = null;
+      loadPozo();
+    };
+  })(btns[i]);
+}
+
+// EL DÍA EN VIVO — entregados reales del período (+ "por cobrar" en la calle si es hoy).
+async function loadPozoLive(win) {
+  var box = $('pozoLive');
+  if (!box) return;
+  try {
+    var qd = db.from('orders')
+      .select('driver_id, total, payment_method, delivered_at')
+      .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
+      .gte('delivered_at', win.startISO);
+    if (win.endISO) qd = qd.lt('delivered_at', win.endISO);
+    var qa = win.isHoy
+      ? db.from('orders').select('driver_id, total')
+          .eq('business_id', BIZ).eq('delivery_type', 'delivery')
+          .neq('status', 'cancelled').is('delivered_at', null).gte('created_at', win.startISO)
+      : Promise.resolve({ data: [] });
+    var rs = await Promise.all([qd, qa]);
+    if (rs[0].error) throw rs[0].error;
+    var truncado = (rs[0].data || []).length >= 1000;
+    var done = (rs[0].data || []).filter(function (o) { return pozoMatchCadete(o.driver_id) && pozoMatchShift(o.delivered_at); });
+    var act = ((rs[1] && rs[1].data) || []).filter(function (o) { return pozoMatchCadete(o.driver_id); });
+    var tot = 0, cash = 0, transfer = 0, mp = 0, other = 0, porCobrar = 0;
+    var perCad = {};
+    done.forEach(function (o) {
+      var t = Number(o.total) || 0; tot += t;
+      var cat = flPayCat(o.payment_method);
+      if (cat === 'cash') cash += t; else if (cat === 'transfer') transfer += t; else if (cat === 'mp') mp += t; else other += t;
+      var k = o.driver_id || '_sin';
+      perCad[k] = perCad[k] || { n: 0, s: 0, act: 0, actS: 0 };
+      perCad[k].n++; perCad[k].s += t;
+    });
+    act.forEach(function (o) {
+      porCobrar += Number(o.total) || 0;
+      var k = o.driver_id || '_sin';
+      perCad[k] = perCad[k] || { n: 0, s: 0, act: 0, actS: 0 };
+      perCad[k].act++; perCad[k].actS += Number(o.total) || 0;
+    });
+    var h = '<div class="rounded-xl p-3 space-y-1" style="border:1px solid #2c4a30;background:linear-gradient(180deg, rgba(34,197,94,.07), #15151d 60%)">' +
+      '<div class="flex items-center gap-2"><span style="width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18)"></span>' +
+      '<b class="text-xs">' + (win.isHoy ? 'El día en vivo' : 'Movimiento del período') + '</b>' +
+      '<span class="text-[9px] font-bold uppercase tracking-wide ml-auto" style="color:#6ee7a0">' + (win.isHoy ? 'sin esperar cierres' : 'desde los pedidos') + (truncado ? ' · ⚠ tope 1000' : '') + '</span></div>' +
+      '<div class="text-xl font-extrabold">' + money(tot) + ' <span class="text-xs font-semibold text-gray-400">· ' + done.length + ' entrega' + (done.length === 1 ? '' : 's') + '</span></div>' +
+      '<div class="text-[11px] text-gray-400">💵 <b class="text-gray-200">' + money(cash) + '</b> · 🏦 <b class="text-gray-200">' + money(transfer) + '</b> · 📱 <b class="text-gray-200">' + money(mp) + '</b>' + (other ? ' · otros <b class="text-gray-200">' + money(other) + '</b>' : '') + '</div>' +
+      (win.isHoy && act.length ? '<div class="text-[11px]" style="color:#fbbf24">🛵 ' + act.length + ' en curso · ' + money(porCobrar) + ' por cobrar</div>' : '');
+    var cadIds = Object.keys(perCad);
+    if (!POZO_CADETE && cadIds.length) {
+      cadIds.sort(function (a, b) { return perCad[b].s - perCad[a].s; });
+      cadIds.forEach(function (k) {
+        var p = perCad[k];
+        var nm = k === '_sin' ? 'Sin asignar' : (cadeteName(k) || '¿?');
+        var dot = k === '_sin' ? '#6b7280' : flColor(k);
+        h += '<div class="flex justify-between items-center text-[12px] pt-1" style="border-top:1px solid #1d1d27">' +
+          '<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + dot + ';margin-right:6px"></span>' + pozoEsc(nm) +
+          '<span class="text-gray-500 text-[10.5px]"> · ' + p.n + ' ent.' + (p.act ? ' · ' + p.act + ' en curso' : '') + '</span></span>' +
+          '<span>' + money(p.s) + (p.actS ? ' <span class="text-[10px]" style="color:#fbbf24">+' + money(p.actS) + '</span>' : '') + '</span></div>';
+      });
+    }
+    if (!done.length && !act.length) h += '<div class="text-[11px] text-gray-500">Sin movimiento todavía' + (POZO_CADETE ? ' para este cadete' : '') + '.</div>';
+    h += '</div>';
+    box.innerHTML = h;
+  } catch (e) {
+    box.innerHTML = '<div class="rounded-xl p-3 text-[11px] text-red-400" style="border:1px solid #7f1d1d;background:#1a0e10">⚠ El día en vivo no pudo cargar: ' + pozoEsc((e && e.message) || e) + '</div>';
+  }
+}
+
+// KPIs Hoy vs Esta semana — v49: día operativo 6 AM + respetan cadete y turno (laudo Nico).
 async function loadKpis() {
   var box = $('pozoKpis');
   if (!box) return;
   try {
-    var day = artDay();
-    var weekStartISO = new Date(new Date(day.startISO).getTime() - 6 * 86400000).toISOString();
+    var hoyISO = rosterDay() + 'T06:00:00-03:00';
+    var weekStartISO = new Date(new Date(hoyISO).getTime() - 6 * 86400000).toISOString();
     var res = await db.from('orders')
-      .select('total, delivered_at')
+      .select('driver_id, total, delivered_at')
       .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
       .gte('delivered_at', weekStartISO);
     if (res.error) throw res.error;
-    var rows = res.data || [];
+    var rows = (res.data || []);
     var truncada = rows.length >= 1000;
-    var t0 = new Date(day.startISO).getTime();
+    rows = rows.filter(function (o) { return pozoMatchCadete(o.driver_id) && pozoMatchShift(o.delivered_at); });
+    var t0 = new Date(hoyISO).getTime();
     function agg(arr) {
       var n = arr.length, s = 0;
       arr.forEach(function (o) { s += Number(o.total) || 0; });
@@ -2940,9 +3058,10 @@ async function loadKpis() {
     }
     var hoy = agg(rows.filter(function (o) { return o.delivered_at && new Date(o.delivered_at).getTime() >= t0; }));
     var sem = agg(rows);
+    var quien = POZO_CADETE ? (cadeteName(POZO_CADETE) || '') : '';
     function card(tit, a) {
       return '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2 text-center">' +
-        '<div class="text-[10px] text-gray-500 uppercase tracking-wide">' + tit + '</div>' +
+        '<div class="text-[10px] text-gray-500 uppercase tracking-wide">' + tit + (quien ? ' · ' + pozoEsc(quien) : '') + '</div>' +
         '<div class="text-sm font-bold mt-0.5">' + a.n + ' pedido' + (a.n === 1 ? '' : 's') + '</div>' +
         '<div class="text-sm font-bold">' + money(a.s) + '</div>' +
         '<div class="text-[10px] text-gray-500">ticket ' + money(a.t) + '</div></div>';
@@ -2957,37 +3076,26 @@ async function loadKpis() {
 
 var POZO_ORDERS_CACHE = {};   // pedidos por settlement id (lazy al expandir — Historial v38)
 async function loadPozo() {
-  loadKpis();  // KPIs en paralelo (v39) — no bloquean el pozo
-  var day = artDay();
-  // HISTORIAL (v38): período único — hoy (default, comportamiento de siempre),
-  // rango 7/30/90, o un día puntual. Nunca dos filtros de fecha compitiendo.
-  var period = ($('pozoPeriod') && $('pozoPeriod').value) || 'hoy';
+  var win = pozoWindow();
+  renderPozoCadChips();
+  loadPozoLive(win);  // en paralelo — el en-vivo no espera a los cierres
+  loadKpis();
   var q = db.from('delivery_settlements')
     .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total, order_ids')
     .eq('business_id', BIZ);
-  if (period === 'hoy') q = q.eq('date', day.dateStr);
-  else if (period === 'dia') q = q.eq('date', ($('pozoDay') && $('pozoDay').value) || day.dateStr);
-  else {
-    var since = new Date(Date.now() - parseInt(period, 10) * 86400000);
-    q = q.gte('date', since.toISOString().slice(0, 10));
-  }
+  if (win.period === 'hoy') q = q.eq('date', win.dateFrom);
+  else if (win.period === 'dia') q = q.eq('date', win.dateFrom);
+  else q = q.gte('date', win.dateFrom);
   var res = await q.order('date', { ascending: false });
-  if ($('pozoTitle')) $('pozoTitle').textContent = period === 'hoy' ? 'Plata de hoy' : 'Historial';
+  if ($('pozoTitle')) $('pozoTitle').textContent = win.isHoy ? 'Plata de hoy' : 'Historial';
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
+  if (POZO_CADETE) rows = rows.filter(function (r) { return r.driver_id === POZO_CADETE; });
   POZO_ROWS = rows;
-  var totDeliveries = 0, totCash = 0, totTransfer = 0, totMp = 0, totOther = 0, totBalance = 0;
-  rows.forEach(function (r) {
-    totDeliveries += r.total_deliveries || 0;
-    totCash += r.cash_collected || 0; totTransfer += r.transfer_collected || 0;
-    totMp += r.mp_collected || 0; totOther += r.other_collected || 0;
-    totBalance += r.balance || 0;
-  });
-  var totCollected = totCash + totTransfer + totMp + totOther;
-  $('pozoTotals').innerHTML = '' +
-    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + totDeliveries + '</div><div class="text-[10px] text-gray-500">entregas</div></div>' +
-    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totCollected) + '</div><div class="text-[10px] text-gray-500">cobrado</div></div>' +
-    '<div class="rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2"><div class="text-lg font-bold">' + money(totBalance) + '</div><div class="text-[10px] text-gray-500">balance</div></div>';
+  var totBalance = 0;
+  rows.forEach(function (r) { totBalance += r.balance || 0; });
+  var balEl = $('pozoCierresBal');
+  if (balEl) balEl.textContent = rows.length ? ('balance total ' + money(totBalance)) : '';
   await ensureTenantPrinter();
   renderPozoByCadete();
 }
@@ -3066,7 +3174,7 @@ function pozoCierreDescHtml(r) {
 
 function renderPozoByCadete() {
   var byC = $('pozoByCadete');
-  if (!POZO_ROWS.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos cuando los cadetes cierran su turno.</div>'; return; }
+  if (!POZO_ROWS.length) { byC.innerHTML = '<div class="text-gray-500 text-center py-1">Sin cierres todavía — aparecen solos al cerrar cada turno. El movimiento de arriba no los espera.</div>'; return; }
   // Historial (v38): fuera de "hoy" cada fila muestra su FECHA (molde del panel).
   var showDate = ($('pozoPeriod') && $('pozoPeriod').value !== 'hoy');
   byC.innerHTML = '<div class="text-[11px] text-gray-500 mt-1">Por cadete / turno — tocá para ver el detalle</div>' + POZO_ROWS.map(function (r) {
