@@ -413,6 +413,16 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Fondo OSCURO default (CARTO dark) + selector de 4 fondos | ✅ vivo | El dale sumó el punto real: el mockup aprobado era oscuro estilo comando y el construido salió OSM claro (regresión declarada del contrato visual). Ahora CARTO dark default + selector Oscuro/Google/Satélite/Claro (bottomright), elección persistida por dispositivo (`despacho_map_base`). **Captura cuenta real Nico:** `nico-v54-mapa-oscuro.png` — mapa negro, calles finas, anillos y cadetes encima. |
 | Deslizamiento suave tipo Uber | ✅ vivo | `.flSmooth` transition transform 1.1s linear en los markers de cadetes; apagada durante zoom (`.flZooming`) y con prefers-reduced-motion. Verificado: 5 markers con la clase en prod. Curl externo v54. |
 
+## Sesión 14-ago-2026 (10ª parte) — 🖥️ Mapa borde a borde + zoom fluido + labels (despacho v59-v60, 4 ajustes Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| 1 · Full-bleed desktop (dale original incumplido: "mapa a todo el ancho + sidebar 316px") | ✅ vivo | Con el Mapa abierto el contenedor suelta max-width/padding (`body:has(#pane-flota.on)`): mapa desde el píxel 0, 1589px de ancho a 1920 (viewport − sidebar 316 − scrollbar), sidebar como panel pegado al borde derecho, footer muere. v59 usó el truco 100vw y desbordaba 8px de scrollbar — cazado por medición y corregido en v60 (:has, exacto: scrollLateral 0). |
+| 2 · Zoom fluido tipo Google Maps | ✅ vivo | zoomSnap 0.25 + zoomDelta 0.5 + rueda progresiva (wheelPxPerZoomLevel 90) + zoom/fade/marker animations. Verificado: options.zoomSnap 0.25 en prod. |
+| 3 · Etiquetas anti-colisión | ✅ vivo | Nombre CORTO (primera palabra — "suplente cadete" tapaba media ciudad) + cadetes a <80px en pantalla reparten direcciones (abajo/arriba/der/izq), re-evaluado en cada render y zoom/paneo. En la captura: SUPLENTE arriba, ALE derecha, MANUEL abajo — sin pisarse. |
+| 4 · Colores calles/nombres | — | NO tocados (dale: quedó bien). |
+| Captura de cierre | ✅ | `nico-v60-mapa-fullbleed.png` (cuenta real, monitor 1920×1080): ciudad completa borde a borde con barrios en amarillo, anillos, cadetes, ✓ del día. Mediciones: left 0 / 1589px / sidebar 316 / scroll lateral 0. Curls v59/v60. |
+
 ## Sesión 14-ago-2026 (9ª parte) — 🖥️ Vista monitor (despacho v58)
 
 | Qué | Estado | Verificación EJECUTADA |
