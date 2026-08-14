@@ -413,6 +413,23 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Fondo OSCURO default (CARTO dark) + selector de 4 fondos | ✅ vivo | El dale sumó el punto real: el mockup aprobado era oscuro estilo comando y el construido salió OSM claro (regresión declarada del contrato visual). Ahora CARTO dark default + selector Oscuro/Google/Satélite/Claro (bottomright), elección persistida por dispositivo (`despacho_map_base`). **Captura cuenta real Nico:** `nico-v54-mapa-oscuro.png` — mapa negro, calles finas, anillos y cadetes encima. |
 | Deslizamiento suave tipo Uber | ✅ vivo | `.flSmooth` transition transform 1.1s linear en los markers de cadetes; apagada durante zoom (`.flZooming`) y con prefers-reduced-motion. Verificado: 5 markers con la clase en prod. Curl externo v54. |
 
+## Sesión 14-ago-2026 (7ª parte) — 🌈 Mapa neón (despacho v55, dale Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Contraste neón sobre el negro ("amarillo fuerte claro, azul fuerte o verde claro fuerte en nombres y líneas") | ✅ vivo | Paleta neón (amarillo/azul/verde al frente) · nombre del cadete SIEMPRE visible bajo su ficha en su color con sombra negra (tooltip permanente sin globo, 5 labels en prod) · rutas weight 5 opacity .85 · anillos opacity .75 · tiles oscuros con brightness/contrast/saturate. Captura cuenta real: `nico-v55-mapa-neon.png`. Curl v55. |
+
+## Sesión 14-ago-2026 (6ª parte) — 🛵 APP CADETE: Ordenar Viajes v181 (mockups + laudos Nico) + ✅ receptor GPS verificado SANO
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| ✅ Test URGENTE del receptor GPS (pedido Nico pre-servicio) | ✅ SANO | POST por el camino EXACTO del APK (edge ingest-location, anon key, body del plugin) con cadete ZZTEST → HTTP 201 `{"inserted":1}` → fila en `delivery_locations` con `recorded_at` mapeado (v4 intacto) → trigger propagó a `staff.last_location_at`. **Veredicto: ninguna migración del 13-14 rompió nada — faltó EMISOR** (el 13 no se usó el teléfono, dato de Nico). Esta noche con el APK logueado hay Mapa en vivo + auto-entregados. Probe borrado. |
+| Pin del minimapa grande con Nº de parada (laudo) + etiqueta #pedido·$ | ✅ vivo | Pin 38px forma gota con el número de PARADA en 17px + etiqueta "#5593 · $12.000"; suelto = 📍; local del TENANT (no más 7Tres7 hardcodeado — multi-tenant) y más grande. Captura `zz-v181-minimapa-pin2.png`. |
+| Origen inteligente (laudo: ≥1 en camino = posición actual) | ✅ vivo | Nada en camino → local del tenant · en camino → GPS <5min · sin fresco → local CON AVISO en el modal ("🏪 desde el local (sin GPS fresco)" — capturado). El link multi-stop lleva `&origin=` explícito + travelmode=driving — E2E: origin = centro de GRUPO PICO (multi-tenant ✓), no 7Tres7. |
+| Reorden manual arrastrando (el humano manda) | ✅ vivo | ⠿ por pointer events (dedo/mouse) → al soltar, ETAs recalculadas por Google EN TU ORDEN (optimize:false; falla = badge estimado, nunca silencio) → chip "Tu orden ✏️" + "↺ Volver al orden original" + botón "Abrir MI orden". E2E prod browser (tabs GP): orden invertido → 13min/5,1km recalculado ✓ capturas `zz-v181-modal-orden.png` / `zz-v181-modal-mi-orden.png`. |
+| Registro del orden elegido (alimenta el sombra Vespa) | ✅ vivo | Al abrir Google Maps con orden propio: `delivery_order` 1..N vía RPC set_order_delivery_position (verificado en DB: 5593=1/5592=2/5591=3, y la lista de la app se reordenó sola) + `gps_debug` ev `orden_manual_cadete` con `orden:[5593,5592,5591]` ✓. |
+| Método/cierre | — | E2E ZZTEST en GP (laudo: NO tocar la fila real de Manuel — el login ajeno expulsa su APK). Residuo cero verificado (orders/staff/gps_debug/queue GP = 0). Build v181 + sw v181 JUNTOS (regla), curl externo ambos. **🕓 pendiente físico: captura en el celu real de Manuel — la hace Nico post-servicio.** |
+
 ### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
 
 - **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
