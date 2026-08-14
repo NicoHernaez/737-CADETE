@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-panel-avanzado-2026-08-13-v45">
+<meta name="build-id" content="despacho-mapa-fleet-2026-08-14-v46">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -100,6 +100,74 @@ try {
   .chip.off { opacity:.55; }
   .chip.sel { border-color:#16a34a; background:rgba(22,163,74,.18); color:#86efac; font-weight:800; }
   .chipMore { padding:7px 12px; border-radius:999px; border:1px dashed #3f3f46; background:transparent; color:#9ca3af; font-size:12.5px; cursor:pointer; }
+  /* ═══ TAB MAPA (v46, frente 1 — dale Nico 14-ago): Fleet completo, mapa protagonista ═══ */
+  #fleetMapWrap { position:relative; border-radius:14px; overflow:hidden; border:1px solid #26262f; }
+  #fleetMap { height:calc(100vh - 268px); height:calc(100dvh - 268px); min-height:340px; border-radius:0; }
+  #fleetChips { position:absolute; top:8px; left:8px; right:8px; z-index:500; display:flex; gap:6px; flex-wrap:wrap; pointer-events:none; }
+  #fleetChips .ovchip { background:rgba(11,11,16,.85); border:1px solid #2b2b38; border-radius:999px; padding:3px 9px; font-size:11px; color:#e5e7eb; pointer-events:auto; }
+  #fleetChips .ovchip b { font-weight:800; }
+  #fleetChips .ovchip.err { background:#2a1215; border-color:#7f1d1d; color:#fecaca; }
+  #fleetChips .ovchip.tog { cursor:pointer; color:#6b7280; }
+  #fleetChips .ovchip.tog.on { color:#e5e7eb; border-color:#3f3f4a; }
+  #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
+  .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.5); cursor:pointer; }
+  .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; }
+  .flCad b { position:absolute; inset:-8px; transition:transform .6s linear; pointer-events:none; }
+  .flCad b::before { content:""; position:absolute; top:-3px; left:50%; margin-left:-4px; border:4px solid transparent; border-bottom:7px solid currentColor; }
+  .flPulse::before { content:""; position:absolute; inset:-7px; border-radius:50%; border:2px solid currentColor; opacity:.55; animation:flPl 1.6s ease-out infinite; }
+  @keyframes flPl { 0% { transform:scale(.7); opacity:.6 } 100% { transform:scale(1.25); opacity:0 } }
+  @media (prefers-reduced-motion:reduce) { .flPulse::before { animation:none } .flCad b { transition:none } }
+  .flPin { width:24px; height:24px; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  .flPin span { transform:rotate(45deg); font-size:11.5px; font-weight:800; color:#fff; }
+  .flDone { width:20px; height:20px; border-radius:50%; border:2px solid #fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; color:#0b0b10; opacity:.85; }
+  #fleetCarousel { display:flex; gap:8px; padding:10px 2px 2px; overflow-x:auto; }
+  .flCard { min-width:150px; background:#15151d; border:1px solid #26262f; border-radius:12px; padding:8px 10px; cursor:pointer; flex:0 0 auto; }
+  .flCard.sel { border-color:#dc2626; box-shadow:0 0 0 1px #dc2626; }
+  .flCard .nm { font-weight:700; display:flex; align-items:center; gap:6px; font-size:12.5px; }
+  .flDot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; }
+  .flCard .st { font-size:10.5px; color:#8b8b98; margin-top:2px; }
+  .flCard .nums { font-size:11.5px; margin-top:3px; }
+  .flLive { font-size:9.5px; font-weight:700; }
+  #fleetSide { display:none; }
+  .flWarn { border-radius:10px; padding:6px 9px; font-size:11px; margin-top:8px; }
+  .flWarn.amb { background:#3a2d10; border:1px solid #6b5514; color:#f0c464; }
+  .flWarn.gry { background:#15151d; border:1px solid #26262f; color:#6b7280; }
+  .flWarn a { color:#7dd3fc; text-decoration:underline; }
+  #fleetSheet { position:fixed; left:0; right:0; bottom:0; z-index:60; background:#13131b; border-top:1px solid #2a2a36; border-radius:18px 18px 0 0; max-height:72vh; max-height:72dvh; overflow-y:auto; padding:10px 14px calc(16px + env(safe-area-inset-bottom)); box-shadow:0 -8px 30px rgba(0,0,0,.5); }
+  .flGrab { width:44px; height:4px; border-radius:2px; background:#2e2e3a; margin:0 auto 8px; }
+  .flRend { display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; margin-top:8px; }
+  .flRend > div { background:#181820; border:1px solid #24242e; border-radius:10px; padding:7px 9px; color:#9ca3af; }
+  .flRend b { display:block; font-size:14px; margin-top:1px; color:#e5e7eb; }
+  .flRend .bal { grid-column:1 / -1; background:#1c2a1e; border-color:#2c4a30; }
+  .flRend .bal b { color:#4ade80; }
+  .flRend .balNeg { grid-column:1 / -1; background:#2a1215; border-color:#5b1f24; }
+  .flRend .balNeg b { color:#f8b4b4; }
+  .flPills { display:flex; gap:6px; }
+  .flPills button { font-size:10.5px; padding:3px 10px; border-radius:999px; border:1px solid #2b2b38; background:transparent; color:#8b8b98; cursor:pointer; }
+  .flPills button.on { background:#dc2626; border-color:#dc2626; color:#fff; font-weight:700; }
+  .flEnt { font-size:11.5px; color:#c9c9d4; display:flex; justify-content:space-between; gap:8px; padding:5px 2px; border-top:1px solid #1d1d27; align-items:center; }
+  .flEnt .mut { color:#8b8b98; white-space:nowrap; }
+  .flActs { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .flActs button { font-size:11px; padding:7px 10px; border-radius:9px; background:#1f1f2b; border:1px solid #2b2b36; color:#d1d5db; cursor:pointer; }
+  .flActs button.on { border-color:#38bdf8; color:#7dd3fc; }
+  .flActs button.warn { background:#2a1215; border-color:#5b1f24; color:#f8b4b4; }
+  .flSideTitle { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:#8b8b98; font-weight:700; margin-top:10px; }
+  .flOrd { font-size:11px; color:#c9c9d4; padding:5px 4px; border-top:1px solid #1d1d27; display:flex; gap:6px; cursor:pointer; align-items:baseline; }
+  .flOrd:hover { background:#15151d; }
+  .flStats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; }
+  .flStats > div { background:#15151d; border:1px solid #26262f; border-radius:10px; padding:6px 8px; font-size:10.5px; color:#8b8b98; }
+  .flStats b { display:block; color:#e5e7eb; font-size:14px; }
+  .flRow { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:9px; background:#15151d; border:1px solid #26262f; margin-top:6px; cursor:pointer; }
+  .flRow.sel { border-color:#dc2626; }
+  .flRow .nm { font-weight:700; font-size:12px; }
+  .flRow .st { margin-left:auto; font-size:10px; color:#8b8b98; text-align:right; line-height:1.35; }
+  @media (min-width:1024px) {
+    #pane-flota.on { display:grid; grid-template-columns:minmax(0,1fr) 316px; gap:16px; align-items:start; }
+    #fleetMap { height:calc(100vh - 150px); }
+    #fleetCarousel, #fleetWarnM { display:none; }
+    #fleetSide { display:block; }
+    #fleetSheet { left:auto; right:16px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
+  }
 </style>
 </head>
 <body class="min-h-screen">
@@ -218,13 +286,29 @@ try {
       </section>
     </div>
 
-    <!-- ═══ TAB FLOTA — el mapa a pantalla propia (obra 22-jul) ═══ -->
-    <div id="pane-flota" class="pane space-y-4">
-      <section class="card p-3 space-y-2">
-        <h2 class="font-semibold text-sm">Mapa</h2>
-        <div id="fleetMap"></div>
-        <div id="fleetList" class="space-y-1 text-xs"></div>
-      </section>
+    <!-- ═══ TAB MAPA (v46, frente 1 — dale Nico 14-ago): el Fleet completo portado al
+         despacho. Mobile: mapa protagonista + carrusel de cadetes + bottom sheet.
+         Desktop: mapa a todo el ancho + sidebar 316px (números · alertas · cadetes ·
+         pedidos CLICKEABLES → centra el mapa). El cascarón v45 murió. -->
+    <div id="pane-flota" class="pane">
+      <div id="fleetMain">
+        <div id="fleetMapWrap">
+          <div id="fleetMap"></div>
+          <div id="fleetChips"></div>
+          <div id="flApproxBadge" class="hidden">⚠ Trazado aproximado — sin ajuste a calles</div>
+        </div>
+        <div id="fleetWarnM"></div>
+        <div id="fleetCarousel"></div>
+      </div>
+      <aside id="fleetSide">
+        <div id="fleetStats" class="flStats"></div>
+        <div id="fleetWarnD"></div>
+        <div class="flSideTitle">Cadetes</div>
+        <div id="fleetSideCads"></div>
+        <div class="flSideTitle">Pedidos activos</div>
+        <div id="fleetSideOrds" class="text-xs"></div>
+      </aside>
+      <div id="fleetSheet" class="hidden"></div>
     </div>
 
     <!-- ═══ TAB POZO — v0 read-only, el reparto espera la charla con los 8 ═══ -->
@@ -262,6 +346,13 @@ try {
     <!-- ═══ TAB PRECIOS (v42, pieza 3 — dale Nico 13-ago; el switch quién-paga
          queda SOLO LECTURA hasta la obra 6.7) ═══ -->
     <div id="pane-precios" class="pane space-y-4">
+      <!-- 🧭 PANEL AVANZADO (v46, frente 1 — dale Nico 14-ago): de botón enterrado al pie
+           del perfil a PRIMERA card del tab. Solo tenants con panel_enabled (hoy 7Tres7). -->
+      <section id="pfPanelCard" class="card p-4 space-y-2 hidden" style="border-color:rgba(220,38,38,.55)">
+        <div class="font-bold text-sm">🧭 Panel avanzado</div>
+        <p class="text-[11px] text-gray-400">Inteligencia, histórico completo, editor de mapa y Vespa — la herramienta grande de tu negocio.</p>
+        <button onclick="abrirPanelAvanzado()" class="w-full py-2.5 rounded-lg bg-red-600 text-white text-sm font-bold">Abrir con PIN →</button>
+      </section>
       <section class="card p-4 space-y-3">
         <h2 class="font-semibold text-sm">💲 Tarifa base por viaje</h2>
         <p class="text-[11px] text-gray-500">Lo que gana el cadete por cada envío. Los anillos del mapa suman extra cuando el envío es más lejos.</p>
@@ -304,9 +395,6 @@ try {
         </div>
         <button onclick="perfilGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">💾 Guardar cambios</button>
         <p id="pfMsg" class="text-[11px] text-gray-500"></p>
-        <!-- v45 (mandato "2 entradas"): el panel dejó de ser entrada — se abre desde
-             acá, con re-PIN (regla Sprint 6.1), solo en tenants con panel_enabled. -->
-        <button id="pfPanelBtn" onclick="abrirPanelAvanzado()" class="hidden w-full py-2 rounded-lg text-sm font-bold text-gray-300" style="background:#1f1f2b;border:1px solid #2b2b36">🧭 Panel avanzado — mapa, inteligencia y Vespa</button>
       </section>
 
       <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
@@ -550,7 +638,8 @@ function switchTab(name) {
     if (btn) btn.classList.toggle('on', t === name);
   }
   // Leaflet dentro de un pane oculto nace con size 0 → recalcular al mostrarlo.
-  if (name === 'flota') { renderFleet(); }
+  // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
+  if (name === 'flota') { fleetStart(); } else { fleetStop(); }
   if (name === 'precios') { initPrecios(); }  // v42 (pieza 3): tarifa base + anillos
   window.scrollTo(0, 0);
 }
@@ -1621,10 +1710,15 @@ async function initPrecios() {
       $('pfAlert').value = row.acceptance_alert_minutes != null ? row.acceptance_alert_minutes : 10;
       var accEls = document.querySelectorAll('input[name="pfAcc"]');
       for (var ai = 0; ai < accEls.length; ai++) accEls[ai].checked = (accEls[ai].value === (row.intake_acceptance_mode || 'required'));
-      // v45: el Panel avanzado solo existe en tenants con panel_enabled (hoy 7Tres7)
-      if (row.panel_enabled === true) $('pfPanelBtn').classList.remove('hidden');
+      // v46 (frente 1): el Panel avanzado es la PRIMERA card del tab (antes: botón
+      // enterrado al pie del perfil — Nico no lo encontró). Solo tenants panel_enabled.
+      if (row.panel_enabled === true) $('pfPanelCard').classList.remove('hidden');
     }
-  } catch (e) {}
+  } catch (e) {
+    // v46: antes este catch era MUDO y el Panel avanzado desaparecía en silencio.
+    console.error('[precios]', e);
+    toast('⚠ No se pudo cargar la config del negocio: ' + ((e && e.message) || e), 'err');
+  }
   aliasRender();
   var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
   var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
@@ -2129,46 +2223,661 @@ async function assignCadete(orderId, cadeteId) {
   }
 }
 
-// 4 · Fleet scopeado — mapa Leaflet centrado en el tenant + markers de cadetes del tenant.
-function renderFleet() {
-  // Pieza 7: default = ciudad/local del tenant (centro de sus zonas); GP solo como último fallback.
+// ═══ 4 · TAB MAPA — FLEET COMPLETO (v46, frente 1, dale Nico 14-ago) ═══
+// Port del Fleet del panel (encargado.js) en versión multi-tenant: centro del TENANT,
+// toda query .eq(business_id, BIZ), mismos edges (routes-eta · snap-to-road · geocode).
+// Día operativo 6 AM (rosterDay) — artDay() corta a medianoche y a las 00:30 el turno
+// noche "desaparecería" en pleno servicio.
+var FL_COLORS = ['#22c55e', '#38bdf8', '#a78bfa', '#f59e0b', '#f472b6', '#34d399', '#fb7185', '#60a5fa'];
+var FLEET = {
+  timer: null, inflight: false, didFit: false,
+  sel: null, detailOpen: false, detailShift: 'todo',
+  colors: {}, colorSeq: 0, baseFee: null,
+  markers: {}, orderMarkers: {}, doneMarkers: [],
+  zoneLayer: null, localMarker: null,
+  routes: {}, routeCache: {}, routeInFlight: {},
+  trailOn: false, trailBusy: false, trailLayer: null, snapCache: {},
+  posHist: {}, geoTried: {},
+  showDone: true, showZones: true,
+  data: null
+};
+function flColor(id) {
+  if (!FLEET.colors[id]) { FLEET.colors[id] = FL_COLORS[FLEET.colorSeq % FL_COLORS.length]; FLEET.colorSeq++; }
+  return FLEET.colors[id];
+}
+function flDayStartISO() { return rosterDay() + 'T06:00:00-03:00'; }
+function flDistM(a, b) {
+  var R = 6371000, dLat = (b[0] - a[0]) * Math.PI / 180, dLng = (b[1] - a[1]) * Math.PI / 180;
+  var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+function flBearing(a, b) {
+  var dLng = (b[1] - a[1]) * Math.PI / 180, la1 = a[0] * Math.PI / 180, la2 = b[0] * Math.PI / 180;
+  var y = Math.sin(dLng) * Math.cos(la2);
+  var x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+// Decoder estándar de polyline de Google (mismo algoritmo que el panel).
+function flDecodePoly(str) {
+  var pts = [], index = 0, lat = 0, lng = 0;
+  while (index < str.length) {
+    var b, shift = 0, result = 0;
+    do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+    shift = 0; result = 0;
+    do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+    pts.push([lat / 1e5, lng / 1e5]);
+  }
+  return pts;
+}
+function flDownsample(arr, max) {
+  if (arr.length <= max) return arr;
+  var out = [], step = (arr.length - 1) / (max - 1);
+  for (var i = 0; i < max; i++) out.push(arr[Math.round(i * step)]);
+  return out;
+}
+function flPayCat(m) {
+  if (m === 'cash') return 'cash';
+  if (m === 'transfer') return 'transfer';
+  if (m === 'mercadopago' || m === 'qr') return 'mp';
+  return 'other';
+}
+
+function fleetStart() {
   var homeCenter = TENANT_META.center || [-35.6605, -63.7542];
   if (!fleetMap) {
-    fleetMap = L.map('fleetMap', { zoomControl: true }).setView(homeCenter, 13);
+    fleetMap = L.map('fleetMap', { zoomControl: false }).setView(homeCenter, 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' }).addTo(fleetMap);
+    L.control.zoom({ position: 'bottomright' }).addTo(fleetMap);
+    FLEET.localMarker = L.marker(homeCenter, {
+      icon: L.divIcon({ className: '', html: '<div style="font-size:20px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))">🏪</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      interactive: false, zIndexOffset: -100
+    }).addTo(fleetMap);
   }
-  // markers
-  Object.keys(fleetMarkers).forEach(function (k) { fleetMap.removeLayer(fleetMarkers[k]); });
-  fleetMarkers = {};
-  var pts = [];
-  CADETES.forEach(function (c) {
-    if (c.last_location_lat != null && c.last_location_lng != null) {
-      var ll = [Number(c.last_location_lat), Number(c.last_location_lng)];
-      var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
-      var m = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="cdot' + (stale ? ' off' : '') + '"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(fleetMap);
-      m.bindPopup((c.name || 'Cadete') + (stale ? ' · señal fría' : ' · en línea'));
-      fleetMarkers[c.id] = m; pts.push(ll);
+  if (FLEET.baseFee == null) {
+    db.from('business_config').select('delivery_base_fee').eq('id', BIZ).limit(1).then(function (r) {
+      var v = r.data && r.data[0] && parseFloat(r.data[0].delivery_base_fee);
+      FLEET.baseFee = (v > 0) ? v : 4000;
+      if (!(v > 0)) console.warn('[fleet] delivery_base_fee ausente — fallback 4000');
+    });
+  }
+  _rsvEnsureData().then(flApplyZones).catch(function (e) { console.warn('[fleet zonas]', e); });
+  ensureTenantPrinter();
+  if (!FLEET.timer) FLEET.timer = setInterval(fleetTick, 8000);
+  fleetTick();
+  setTimeout(function () { try { fleetMap.invalidateSize(); } catch (e) {} }, 200);
+}
+function fleetStop() { if (FLEET.timer) { clearInterval(FLEET.timer); FLEET.timer = null; } }
+// Compat: los llamadores viejos (loadAll, addCadete) siguen funcionando.
+function renderFleet() {
+  var p = $('pane-flota');
+  if (p && p.classList.contains('on')) fleetTick();
+}
+
+async function fleetTick() {
+  var pane = $('pane-flota');
+  if (!pane || !pane.classList.contains('on')) return;
+  if (FLEET.inflight) return;
+  FLEET.inflight = true;
+  try {
+    var startISO = flDayStartISO();
+    var rs = await Promise.all([
+      db.from('staff')
+        .select('id, name, phone, driver_status, trip_fee, last_location_lat, last_location_lng, last_location_at')
+        .eq('business_id', BIZ).in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name'),
+      db.from('orders')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_order, driver_id, status, total, payment_method, created_at, customers(name)')
+        .eq('business_id', BIZ).eq('delivery_type', 'delivery')
+        .neq('status', 'cancelled').is('delivered_at', null).gte('created_at', startISO),
+      db.from('orders')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, driver_id, total, payment_method, delivered_at')
+        .eq('business_id', BIZ).eq('delivery_type', 'delivery')
+        .eq('status', 'delivered').gte('delivered_at', startISO)
+    ]);
+    var err = rs[0].error || rs[1].error || rs[2].error;
+    if (err) throw err;
+    CADETES = rs[0].data || [];  // de paso, TODO el despacho ve GPS fresco (adiós "hace 6 hs")
+    var act = (rs[1].data || []).filter(function (o) { return o.status !== 'delivered'; });
+    var done = rs[2].data || [];
+    var zonesById = {};
+    (DESP_ZONES || []).forEach(function (z) { zonesById[z.id] = z; });
+    FLEET.data = { cads: CADETES, act: act, done: done, zonesById: zonesById };
+    flRenderAll();
+    flGeocodePending(act);
+    if (!FLEET.didFit) {
+      FLEET.didFit = true;
+      var pts = [];
+      CADETES.forEach(function (c) { if (c.last_location_lat != null) pts.push([Number(c.last_location_lat), Number(c.last_location_lng)]); });
+      if (TENANT_META.center) pts.push(TENANT_META.center);
+      if (pts.length > 1) fleetMap.fitBounds(L.latLngBounds(pts).pad(0.3));
+      else if (pts.length === 1) fleetMap.setView(pts[0], 14);
+    }
+  } catch (e) {
+    console.error('[fleet]', e);
+    var chips = $('fleetChips');
+    if (chips) chips.innerHTML = '<div class="ovchip err">⚠ El mapa no pudo actualizar: ' + pozoEsc((e && e.message) || e) + '</div>';
+  } finally {
+    FLEET.inflight = false;
+  }
+}
+
+function flRenderAll() {
+  var d = FLEET.data;
+  if (!d) return;
+  flRenderCadMarkers(d);
+  flRenderOrderMarkers(d);
+  flRenderDoneMarkers(d);
+  flRenderRoutes(d);
+  flRenderChips(d);
+  flRenderPanels(d);
+  flRenderDetail();
+}
+
+function flAge(c) { return c.last_location_at ? (Date.now() - new Date(c.last_location_at).getTime()) : Infinity; }
+function flLiveLabel(c) {
+  var age = flAge(c);
+  if (age < 120000) return '<span class="flLive" style="color:#4ade80">EN VIVO</span>';
+  if (age < 600000) return '<span class="flLive" style="color:#facc15">hace ' + Math.floor(age / 60000) + 'm</span>';
+  return '<span class="flLive" style="color:#8b8b98">SIN SEÑAL</span>';
+}
+
+function flRenderCadMarkers(d) {
+  var seen = {};
+  d.cads.forEach(function (c) {
+    if (c.last_location_lat == null || c.last_location_lng == null) return;
+    var ll = [Number(c.last_location_lat), Number(c.last_location_lng)];
+    var color = flColor(c.id);
+    var age = flAge(c);
+    var live = age < 120000, recent = age < 600000;
+    var isOn = c.driver_status === 'online' || c.driver_status === 'busy';
+    var sig = live ? '#4ade80' : (recent ? '#facc15' : '#ef4444');
+    var dim = FLEET.sel && FLEET.sel !== c.id;
+    // Beak de dirección: histéresis simple — solo gira si se movió >8 m.
+    var h = FLEET.posHist[c.id];
+    if (!h) { h = FLEET.posHist[c.id] = { ll: ll, brg: null }; }
+    else if (flDistM(h.ll, ll) > 8) { h.brg = flBearing(h.ll, ll); h.ll = ll; }
+    var beak = (h.brg != null && live && isOn) ? '<b style="transform:rotate(' + Math.round(h.brg) + 'deg)"></b>' : '';
+    var ini = pozoEsc((c.name || '?').trim().charAt(0).toUpperCase());
+    var op = dim ? 0.4 : (recent ? 1 : 0.55);
+    var sigStr = [ini, color, live && isOn ? 1 : 0, sig, Math.round(h.brg || -1), op].join('|');
+    var html = '<div class="flCad' + (live && isOn ? ' flPulse' : '') + '" style="background:' + color + ';color:' + color + ';opacity:' + op + '">' +
+      '<span style="color:#0b0b10">' + ini + '</span><i style="background:' + sig + '"></i>' + beak + '</div>';
+    var m = FLEET.markers[c.id];
+    if (!m) {
+      m = L.marker(ll, { icon: L.divIcon({ className: '', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: 500 }).addTo(fleetMap);
+      m.on('click', (function (id) { return function () { flSelect(id); }; })(c.id));
+      FLEET.markers[c.id] = m;
+      m._flSig = sigStr;
+    } else {
+      m.setLatLng(ll);
+      if (m._flSig !== sigStr) {
+        m.setIcon(L.divIcon({ className: '', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }));
+        m._flSig = sigStr;
+      }
+    }
+    seen[c.id] = 1;
+  });
+  Object.keys(FLEET.markers).forEach(function (k) {
+    if (!seen[k]) { fleetMap.removeLayer(FLEET.markers[k]); delete FLEET.markers[k]; }
+  });
+}
+
+function flRenderOrderMarkers(d) {
+  Object.keys(FLEET.orderMarkers).forEach(function (k) { fleetMap.removeLayer(FLEET.orderMarkers[k]); });
+  FLEET.orderMarkers = {};
+  // Numeración por cadete: delivery_order real; sin batch, orden de creación.
+  var byDriver = {};
+  d.act.forEach(function (o) {
+    var k = o.driver_id || '_libres';
+    (byDriver[k] = byDriver[k] || []).push(o);
+  });
+  Object.keys(byDriver).forEach(function (k) {
+    byDriver[k].sort(function (a, b) {
+      var ao = a.delivery_order != null ? a.delivery_order : 999, bo = b.delivery_order != null ? b.delivery_order : 999;
+      return ao - bo || String(a.created_at).localeCompare(String(b.created_at));
+    });
+    byDriver[k].forEach(function (o, i) {
+      if (o.delivery_lat == null || o.delivery_lng == null) return;
+      var assigned = !!o.driver_id;
+      var color = assigned ? flColor(o.driver_id) : '#6b7280';
+      var num = assigned ? (o.delivery_order != null ? o.delivery_order : i + 1) : '•';
+      var dim = FLEET.sel && o.driver_id !== FLEET.sel;
+      var m = L.marker([Number(o.delivery_lat), Number(o.delivery_lng)], {
+        icon: L.divIcon({ className: '', html: '<div class="flPin" style="background:' + color + ';opacity:' + (dim ? 0.35 : 1) + '"><span>' + num + '</span></div>', iconSize: [24, 24], iconAnchor: [12, 22] }),
+        zIndexOffset: 300
+      }).addTo(fleetMap);
+      var cliente = (o.customers && o.customers.name) ? '<div class="text-xs">👤 ' + pozoEsc(o.customers.name) + '</div>' : '';
+      m.bindPopup('<div style="min-width:150px"><b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) + cliente +
+        '<div class="text-xs">' + pozoEsc(o.delivery_address || 'sin dirección') + '</div>' +
+        '<div class="text-xs" style="color:#6b7280">' + (assigned ? pozoEsc(cadeteName(o.driver_id) || '') : 'sin asignar') + ' · ' + (STATUS_ES[o.status] || o.status) + '</div></div>');
+      FLEET.orderMarkers[o.id] = m;
+    });
+  });
+}
+
+function flRenderDoneMarkers(d) {
+  FLEET.doneMarkers.forEach(function (m) { fleetMap.removeLayer(m); });
+  FLEET.doneMarkers = [];
+  if (!FLEET.showDone) return;
+  d.done.forEach(function (o) {
+    if (o.delivery_lat == null || o.delivery_lng == null) return;
+    var color = o.driver_id ? flColor(o.driver_id) : '#6b7280';
+    var dim = FLEET.sel && o.driver_id !== FLEET.sel;
+    var m = L.marker([Number(o.delivery_lat), Number(o.delivery_lng)], {
+      icon: L.divIcon({ className: '', html: '<div class="flDone" style="background:' + color + ';opacity:' + (dim ? 0.25 : 0.85) + '">✓</div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
+      zIndexOffset: 100
+    }).addTo(fleetMap);
+    var z = d.zonesById[o.delivery_zone_id];
+    var hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+    m.bindPopup('<b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) +
+      '<div class="text-xs">' + hora + ' · ' + pozoEsc((z && z.name) || 'sin zona') + ' · ' + pozoEsc(cadeteName(o.driver_id) || '—') + '</div>');
+    FLEET.doneMarkers.push(m);
+  });
+}
+
+// Rutas por calles de TODOS los cadetes en curso (Capa 5 del panel). Cache 60 s /
+// 120 m / mismo set de pedidos; fallback = recta gris RUIDOSA con tooltip.
+function flRenderRoutes(d) {
+  var want = {};
+  d.cads.forEach(function (c) {
+    if (c.last_location_lat == null) return;
+    var mine = d.act.filter(function (o) { return o.driver_id === c.id && o.status === 'delivering' && o.delivery_lat != null; });
+    if (!mine.length) return;
+    mine.sort(function (a, b) {
+      var ao = a.delivery_order != null ? a.delivery_order : 999, bo = b.delivery_order != null ? b.delivery_order : 999;
+      return ao - bo || String(a.created_at).localeCompare(String(b.created_at));
+    });
+    want[c.id] = { cad: c, orders: mine, key: mine.map(function (o) { return o.id; }).join(',') };
+  });
+  Object.keys(FLEET.routes).forEach(function (k) {
+    if (!want[k]) { fleetMap.removeLayer(FLEET.routes[k]); delete FLEET.routes[k]; delete FLEET.routeCache[k]; }
+  });
+  Object.keys(want).forEach(function (id) {
+    var w = want[id];
+    var origin = [Number(w.cad.last_location_lat), Number(w.cad.last_location_lng)];
+    var cache = FLEET.routeCache[id];
+    var fresh = cache && cache.key === w.key && (Date.now() - cache.t) < 60000 && flDistM(cache.origin, origin) < 120;
+    var dim = FLEET.sel && FLEET.sel !== id;
+    var style = { color: flColor(id), weight: dim ? 3 : 4, opacity: dim ? 0.2 : 0.6, dashArray: '10,10' };
+    if (fresh) {
+      if (FLEET.routes[id]) FLEET.routes[id].setStyle(cache.approx ? flApproxStyle(dim) : style);
+      return;
+    }
+    if (FLEET.routeInFlight[id]) return;
+    FLEET.routeInFlight[id] = true;
+    var dests = w.orders.map(function (o) { return [Number(o.delivery_lat), Number(o.delivery_lng)]; });
+    db.functions.invoke('routes-eta', { body: { origin: origin, destinations: dests, optimize: false } })
+      .then(function (r) {
+        var pts = null, approx = false;
+        var poly = r && r.data && r.data.polyline;
+        if (!r.error && poly) { try { pts = flDecodePoly(poly); } catch (e) { pts = null; } }
+        if (!pts || pts.length < 2) { pts = [origin].concat(dests); approx = true; }
+        if (FLEET.routes[id]) fleetMap.removeLayer(FLEET.routes[id]);
+        var dimNow = FLEET.sel && FLEET.sel !== id;
+        var line = L.polyline(pts, approx ? flApproxStyle(dimNow) : { color: flColor(id), weight: dimNow ? 3 : 4, opacity: dimNow ? 0.2 : 0.6, dashArray: '10,10' }).addTo(fleetMap);
+        if (approx) line.bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió');
+        FLEET.routes[id] = line;
+        FLEET.routeCache[id] = { t: Date.now(), key: w.key, origin: origin, approx: approx };
+      })
+      .catch(function (e) { console.warn('[fleet ruta]', e); })
+      .then(function () { FLEET.routeInFlight[id] = false; });
+  });
+}
+function flApproxStyle(dim) { return { color: '#9ca3af', weight: 2.5, opacity: dim ? 0.15 : 0.5, dashArray: '3,9' }; }
+
+// Geocode on-demand de pedidos sin coords (máx 2 por tick, edge geocode del ecosistema).
+function flGeocodePending(act) {
+  var pend = act.filter(function (o) {
+    return o.delivery_lat == null && o.delivery_address && !FLEET.geoTried[o.id];
+  }).slice(0, 2);
+  pend.forEach(function (o) {
+    FLEET.geoTried[o.id] = 1;
+    db.functions.invoke('geocode', { body: { address: o.delivery_address, city: TENANT_META.city || undefined } })
+      .then(function (r) {
+        var g = r && r.data;
+        if (r.error || !g || !g.found || g.lat == null) return;
+        return db.from('orders').update({ delivery_lat: g.lat, delivery_lng: g.lng }).eq('id', o.id).eq('business_id', BIZ);
+      })
+      .catch(function (e) { console.warn('[fleet geocode]', e); });
+  });
+}
+
+function flApplyZones() {
+  if (!fleetMap) return;
+  if (FLEET.zoneLayer) { fleetMap.removeLayer(FLEET.zoneLayer); FLEET.zoneLayer = null; }
+  if (!FLEET.showZones) return;
+  var Z_COLORS = ['#9ca3af', '#22c55e', '#eab308', '#f97316', '#ef4444'];
+  var zones = (DESP_ZONES || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
+    .sort(function (a, b) { return Number(b.polygon.radius) - Number(a.polygon.radius); });
+  if (!zones.length) return;
+  var lg = L.layerGroup();
+  zones.forEach(function (z, i) {
+    var c = [Number(z.polygon.center[0]), Number(z.polygon.center[1])];
+    var color = Z_COLORS[Math.min(zones.length - 1 - i, Z_COLORS.length - 1)];
+    var s = Number(z.surcharge || 0);
+    lg.addLayer(L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 1, opacity: 0.35, fillOpacity: 0.02, interactive: false })
+      .bindTooltip(pozoEsc(z.name) + (s ? ' ' + (s > 0 ? '+' : '−') + '$' + Math.abs(s).toLocaleString('es-AR') : '')));
+  });
+  lg.addTo(fleetMap);
+  FLEET.zoneLayer = lg;
+}
+
+function flRenderChips(d) {
+  var box = $('fleetChips');
+  if (!box) return;
+  var enCurso = d.act.length, entregados = d.done.length, cobrado = 0;
+  d.done.forEach(function (o) { cobrado += Number(o.total) || 0; });
+  box.innerHTML =
+    '<div class="ovchip">🛵 <b>' + enCurso + '</b> en curso</div>' +
+    '<div class="ovchip">✅ <b>' + entregados + '</b> entregado' + (entregados === 1 ? '' : 's') + '</div>' +
+    '<div class="ovchip">💰 <b>' + money(cobrado) + '</b></div>' +
+    '<div class="ovchip tog' + (FLEET.showDone ? ' on' : '') + '" onclick="flToggleDone()">✓ entregados</div>' +
+    '<div class="ovchip tog' + (FLEET.showZones ? ' on' : '') + '" onclick="flToggleZones()">◎ zonas</div>' +
+    (FLEET.sel ? '<div class="ovchip tog on" onclick="flDeselect()">✕ ' + pozoEsc(cadeteName(FLEET.sel) || '') + '</div>' : '');
+}
+function flToggleDone() { FLEET.showDone = !FLEET.showDone; flRenderAll(); }
+function flToggleZones() { FLEET.showZones = !FLEET.showZones; flApplyZones(); flRenderChips(FLEET.data || { act: [], done: [] }); }
+
+function flWarnsHtml(cads) {
+  var out = [];
+  cads.forEach(function (c) {
+    var isOn = c.driver_status === 'online' || c.driver_status === 'busy';
+    if (!isOn) return;
+    var age = flAge(c);
+    if (age > 24 * 3600000) {
+      out.push('<div class="flWarn gry">🔘 ' + pozoEsc(c.name) + ' figura online pero sin señal hace más de un día</div>');
+    } else if (age > 300000) {
+      var wa = 'https://wa.me/549' + argPhoneD(c.phone) + '?text=' + encodeURIComponent('Hola ' + (c.name || '') + ', ¿me abrís la app de Cadete OK? No me llega tu ubicación 🙏');
+      out.push('<div class="flWarn amb">⚠ ' + pozoEsc(c.name) + ' sin señal hace ' + Math.floor(age / 60000) + ' min · <a href="' + wa + '" target="_blank" rel="noopener">avisar por WhatsApp</a></div>');
     }
   });
-  if (pts.length === 1) fleetMap.setView(pts[0], 14);
-  else if (pts.length > 1) fleetMap.fitBounds(L.latLngBounds(pts).pad(0.4));
-  else fleetMap.setView(homeCenter, 13); // sin GPS fresco: la ciudad del tenant, nunca el planisferio
-  setTimeout(function () { try { fleetMap.invalidateSize(); } catch (e) {} }, 200);
+  return out.join('');
+}
 
-  // Lista textual (fallback + detalle).
-  var list = $('fleetList');
-  if (!CADETES.length) { list.innerHTML = '<div class="text-gray-500">Todavía no hay cadetes — sumá el primero desde la pestaña 👥 Equipo.</div>'; return; }
-  // Pieza 7: el GPS viejo SE VE viejo — gris + "hace X hs" en vez de una hora que parece actual.
-  list.innerHTML = CADETES.map(function (c) {
-    var has = c.last_location_lat != null && c.last_location_lng != null;
-    var stale = !c.last_location_at || (Date.now() - new Date(c.last_location_at).getTime()) > 5 * 60 * 1000;
-    var dot = '<span class="cdot' + (has && !stale ? '' : ' off') + '" style="display:inline-block;width:10px;height:10px;box-shadow:none;border-width:1px;"></span>';
-    var when;
-    if (!has) when = '<span class="text-gray-600">sin GPS</span>';
-    else if (stale) when = '<span class="text-gray-600">' + elapsedLabel(c.last_location_at).replace(/ h (\d+)$/, ' hs') + '</span>';
-    else when = '<span class="text-gray-300">' + new Date(c.last_location_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + '</span>';
-    return '<div class="flex items-center justify-between"><span' + (stale || !has ? ' class="text-gray-500"' : '') + '>' + dot + ' ' + (c.name || '—') + '</span>' + when + '</div>';
-  }).join('');
+function flRenderPanels(d) {
+  var perCad = {};
+  d.cads.forEach(function (c) { perCad[c.id] = { act: 0, done: 0, cobrado: 0 }; });
+  d.act.forEach(function (o) { if (o.driver_id && perCad[o.driver_id]) perCad[o.driver_id].act++; });
+  d.done.forEach(function (o) {
+    if (o.driver_id && perCad[o.driver_id]) { perCad[o.driver_id].done++; perCad[o.driver_id].cobrado += Number(o.total) || 0; }
+  });
+  var warns = flWarnsHtml(d.cads);
+  var wm = $('fleetWarnM'), wd = $('fleetWarnD');
+  if (wm) wm.innerHTML = warns;
+  if (wd) wd.innerHTML = warns;
+  // Carrusel (mobile) — un toque selecciona, otro abre el detalle.
+  var car = $('fleetCarousel');
+  if (car) {
+    car.innerHTML = d.cads.length ? d.cads.map(function (c) {
+      var p = perCad[c.id];
+      return '<div class="flCard' + (FLEET.sel === c.id ? ' sel' : '') + '" onclick="flSelect(\'' + c.id + '\')">' +
+        '<div class="nm"><span class="flDot" style="background:' + flColor(c.id) + '"></span>' + pozoEsc(c.name || '—') + ' ' + flLiveLabel(c) + '</div>' +
+        '<div class="st">' + (p.act ? p.act + ' en curso' : 'sin pedidos') + '</div>' +
+        '<div class="nums">' + p.done + ' ent. · ' + money(p.cobrado) + '</div></div>';
+    }).join('') : '<div class="text-xs text-gray-500 py-2">Todavía no hay cadetes — sumá el primero desde 👥 Equipo.</div>';
+  }
+  // Sidebar desktop: stats + cadetes + pedidos activos CLICKEABLES (ajuste A del dale).
+  var st = $('fleetStats');
+  if (st) {
+    var cobradoTot = 0;
+    d.done.forEach(function (o) { cobradoTot += Number(o.total) || 0; });
+    st.innerHTML = '<div>Entregados<b>' + d.done.length + '</b></div><div>En curso<b>' + d.act.length + '</b></div><div>Cobrado<b>' + money(cobradoTot) + '</b></div>';
+  }
+  var sc = $('fleetSideCads');
+  if (sc) {
+    sc.innerHTML = d.cads.length ? d.cads.map(function (c) {
+      var p = perCad[c.id];
+      return '<div class="flRow' + (FLEET.sel === c.id ? ' sel' : '') + '" onclick="flSelect(\'' + c.id + '\')">' +
+        '<span class="flDot" style="background:' + flColor(c.id) + '"></span><span class="nm">' + pozoEsc(c.name || '—') + '</span>' +
+        '<span class="st">' + flLiveLabel(c) + '<br>' + p.done + ' ent. · ' + money(p.cobrado) + '</span></div>';
+    }).join('') : '<div class="text-xs text-gray-500 mt-2">Sin cadetes todavía.</div>';
+  }
+  var so = $('fleetSideOrds');
+  if (so) {
+    var acts = d.act.slice().sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); });
+    so.innerHTML = acts.length ? acts.map(function (o) {
+      var color = o.driver_id ? flColor(o.driver_id) : '#6b7280';
+      var num = o.delivery_order != null ? o.delivery_order : '•';
+      return '<div class="flOrd" onclick="flFocusOrder(\'' + o.id + '\')" title="Ver en el mapa">' +
+        '<b style="color:' + color + '">' + num + '</b>' +
+        '<span style="color:#8b8b98">#' + (o.order_number || '?') + '</span>' +
+        '<span class="truncate" style="flex:1;min-width:0">' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
+        '<span>' + money(o.total) + '</span></div>';
+    }).join('') : '<div class="text-xs text-gray-500 mt-1">Sin pedidos activos.</div>';
+  }
+}
+
+// Ajuste A (dale): click en un pedido del sidebar → el mapa salta y lo centra.
+function flFocusOrder(orderId) {
+  var m = FLEET.orderMarkers[orderId];
+  if (!m) { toast('Ese pedido todavía no tiene ubicación en el mapa', 'err'); return; }
+  fleetMap.setView(m.getLatLng(), Math.max(fleetMap.getZoom(), 15));
+  m.openPopup();
+}
+
+function flSelect(id) {
+  if (FLEET.sel === id) { FLEET.detailOpen = true; flRenderDetail(); return; }
+  FLEET.sel = id;
+  FLEET.trailOn = false; flClearTrail();
+  var c = null;
+  ((FLEET.data && FLEET.data.cads) || []).forEach(function (x) { if (x.id === id) c = x; });
+  if (c && c.last_location_lat != null) fleetMap.setView([Number(c.last_location_lat), Number(c.last_location_lng)], Math.max(fleetMap.getZoom(), 14));
+  flRenderAll();
+}
+function flDeselect() {
+  FLEET.sel = null; FLEET.detailOpen = false;
+  FLEET.trailOn = false; flClearTrail();
+  var sh = $('fleetSheet'); if (sh) sh.classList.add('hidden');
+  flRenderAll();
+}
+function flCloseDetail() {
+  FLEET.detailOpen = false;
+  var sh = $('fleetSheet'); if (sh) sh.classList.add('hidden');
+}
+function flSetShift(s) { FLEET.detailShift = s; flRenderDetail(); }
+
+// Turno de una entrega por hora ART de delivered_at (espejo del panel: 6-16 mediodía).
+function flShiftOf(iso) {
+  var h = new Date(new Date(iso).getTime() - 3 * 3600000).getUTCHours();
+  return (h >= 6 && h < 16) ? 'mediodia' : 'noche';
+}
+function flDetailNumbers() {
+  var d = FLEET.data;
+  if (!d || !FLEET.sel) return null;
+  var c = null;
+  d.cads.forEach(function (x) { if (x.id === FLEET.sel) c = x; });
+  if (!c) return null;
+  var mine = d.done.filter(function (o) {
+    if (o.driver_id !== FLEET.sel) return false;
+    return FLEET.detailShift === 'todo' || flShiftOf(o.delivered_at) === FLEET.detailShift;
+  });
+  var cash = 0, transfer = 0, mp = 0, other = 0, zoneBonus = 0, cobrado = 0;
+  var orderIds = [];
+  mine.forEach(function (o) {
+    var t = Number(o.total) || 0;
+    cobrado += t;
+    var cat = flPayCat(o.payment_method);
+    if (cat === 'cash') cash += t; else if (cat === 'transfer') transfer += t; else if (cat === 'mp') mp += t; else other += t;
+    var z = d.zonesById[o.delivery_zone_id];
+    if (z) zoneBonus += Number(z.surcharge) || 0;
+    orderIds.push(o.id);
+  });
+  var fee = (c.trip_fee != null && parseFloat(c.trip_fee) > 0) ? parseFloat(c.trip_fee) : (FLEET.baseFee || 4000);
+  var base = mine.length * fee;
+  var bal = cash - base - zoneBonus;
+  return { c: c, orders: mine, n: mine.length, cash: cash, transfer: transfer, mp: mp, other: other, cobrado: cobrado, fee: fee, base: base, zoneBonus: zoneBonus, bal: bal, orderIds: orderIds };
+}
+
+function flRenderDetail() {
+  if (!FLEET.detailOpen || !FLEET.sel) return;
+  var s = flDetailNumbers();
+  var sh = $('fleetSheet');
+  if (!s || !sh) { flCloseDetail(); return; }
+  var d = FLEET.data;
+  var c = s.c;
+  var enCurso = d.act.filter(function (o) { return o.driver_id === FLEET.sel; });
+  var pill = function (v, lbl) {
+    return '<button class="' + (FLEET.detailShift === v ? 'on' : '') + '" onclick="flSetShift(\'' + v + '\')">' + lbl + '</button>';
+  };
+  var balHtml;
+  if (s.bal > 0) balHtml = '<div class="bal">' + pozoEsc(c.name) + ' te rinde<b>' + money(s.bal) + ' en efectivo</b></div>';
+  else if (s.bal < 0) balHtml = '<div class="balNeg">Le debés a ' + pozoEsc(c.name) + '<b>' + money(-s.bal) + '</b></div>';
+  else balHtml = '<div class="bal">Cuadrado<b>✓</b></div>';
+  var h = '<div class="flGrab"></div>' +
+    '<div class="flex items-center gap-2">' +
+      '<div class="flCad" style="background:' + flColor(c.id) + ';width:34px;height:34px;font-size:13px"><span style="color:#0b0b10">' + pozoEsc((c.name || '?').charAt(0).toUpperCase()) + '</span></div>' +
+      '<div class="min-w-0"><b class="text-sm">' + pozoEsc(c.name || '—') + '</b><div>' + flLiveLabel(c) + '</div></div>' +
+      '<div class="flPills" style="margin-left:auto">' + pill('mediodia', '☀️') + pill('noche', '🌙') + pill('todo', 'Todo') + '</div>' +
+      '<button onclick="flCloseDetail()" class="text-gray-500 px-1.5 text-lg" style="background:none;border:0;cursor:pointer">✕</button>' +
+    '</div>' +
+    '<div class="flRend">' +
+      '<div>Entregas<b>' + s.n + '</b></div>' +
+      '<div>Cobrado<b>' + money(s.cobrado) + '</b></div>' +
+      '<div>Base ' + s.n + '×' + money(s.fee) + '<b>' + money(s.base) + '</b></div>' +
+      '<div>Zonas<b>' + (s.zoneBonus >= 0 ? '+' : '−') + money(Math.abs(s.zoneBonus)) + '</b></div>' +
+      balHtml +
+    '</div>' +
+    '<div class="text-[10px] text-gray-500 mt-1">💵 ' + money(s.cash) + ' · 🏦 ' + money(s.transfer) + ' · 📱 ' + money(s.mp) + (s.other ? ' · otros ' + money(s.other) : '') + '</div>';
+  if (enCurso.length) {
+    h += '<div class="flSideTitle">En curso (' + enCurso.length + ')</div>';
+    enCurso.forEach(function (o) {
+      h += '<div class="flEnt"><span class="truncate">#' + (o.order_number || '?') + ' · ' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
+        '<button class="mut" style="background:none;border:1px solid #2b2b36;border-radius:7px;padding:2px 7px;color:#fbbf24;cursor:pointer" onclick="resolverOpen(\'' + o.id + '\')">📍 corregir</button></div>';
+    });
+  }
+  h += '<div class="flSideTitle">Entregadas (' + s.n + ')</div>';
+  if (s.n) {
+    s.orders.slice().sort(function (a, b) { return String(b.delivered_at).localeCompare(String(a.delivered_at)); }).forEach(function (o) {
+      var z = d.zonesById[o.delivery_zone_id];
+      var hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      var cat = flPayCat(o.payment_method);
+      var ic = cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '·';
+      h += '<div class="flEnt"><span>' + hora + ' · #' + (o.order_number || '?') + ' · ' + money(o.total) + ' ' + ic + '</span><span class="mut">' + pozoEsc((z && z.name) || '—') + '</span></div>';
+    });
+  } else {
+    h += '<div class="text-xs text-gray-500 mt-1">Sin entregas en este turno.</div>';
+  }
+  h += '<div class="flActs">' +
+    '<button class="' + (FLEET.trailOn ? 'on' : '') + '" onclick="flToggleTrail()">🧭 Recorrido</button>' +
+    '<button onclick="flWa()">💬 WhatsApp</button>' +
+    (TENANT_PRINTER_ID ? '<button onclick="flPrintCierre()">🖨️ Imprimir cierre</button>' : '') +
+    '<button class="warn" onclick="flCloseShift()">Cerrar turno</button>' +
+    '</div>';
+  sh.innerHTML = h;
+  sh.classList.remove('hidden');
+}
+
+function flWa() {
+  var s = flDetailNumbers();
+  if (!s || !s.c.phone) { toast('Ese cadete no tiene teléfono cargado', 'err'); return; }
+  window.open('https://wa.me/549' + argPhoneD(s.c.phone), '_blank');
+}
+
+// 🧭 Recorrido a demanda (v172 del panel): trail del día → snap-to-road → cola de
+// cometa. Si Google no ajusta, badge ámbar fail-loud (nunca silencio).
+function flToggleTrail() {
+  if (!FLEET.sel) return;
+  FLEET.trailOn = !FLEET.trailOn;
+  if (FLEET.trailOn) flDrawTrail(FLEET.sel);
+  else { flClearTrail(); flRenderDetail(); }
+}
+function flClearTrail() {
+  if (FLEET.trailLayer) { try { fleetMap.removeLayer(FLEET.trailLayer); } catch (e) {} FLEET.trailLayer = null; }
+  var b = $('flApproxBadge'); if (b) b.classList.add('hidden');
+}
+async function flDrawTrail(id) {
+  if (FLEET.trailBusy) return;
+  FLEET.trailBusy = true;
+  try {
+    var res = await db.from('delivery_locations').select('latitude, longitude, created_at')
+      .eq('driver_id', id).gte('created_at', flDayStartISO())
+      .order('created_at', { ascending: true }).limit(1000);
+    if (res.error) throw res.error;
+    var raw = (res.data || []).map(function (r) { return [Number(r.latitude), Number(r.longitude)]; })
+      .filter(function (p) { return isFinite(p[0]) && isFinite(p[1]); });
+    if (raw.length < 2) { toast('Sin recorrido registrado hoy para ese cadete', 'err'); FLEET.trailOn = false; return; }
+    var pts = flDownsample(raw, 100);
+    var key = id + '|' + res.data[res.data.length - 1].created_at + '|' + pts.length;
+    var entry = FLEET.snapCache[key];
+    if (!entry) {
+      var snapped = pts, approx = false;
+      try {
+        var sr = await db.functions.invoke('snap-to-road', { body: { points: pts } });
+        var sd = sr && sr.data;
+        if (sr.error || !sd || !Array.isArray(sd.snapped) || sd.snapped.length < 2) approx = true;
+        else { snapped = sd.snapped; if (sd.source === 'fallback') approx = true; }
+      } catch (e) { approx = true; }
+      entry = FLEET.snapCache[key] = { pts: snapped, approx: approx };
+      var keys = Object.keys(FLEET.snapCache);
+      if (keys.length > 20) delete FLEET.snapCache[keys[0]];
+    }
+    flClearTrail();
+    var lg = L.layerGroup(), n = entry.pts.length, color = flColor(id);
+    for (var i = 1; i < n; i++) {
+      var f = i / n;
+      lg.addLayer(L.polyline([entry.pts[i - 1], entry.pts[i]], { color: color, weight: 1.5 + 1.8 * f, opacity: 0.3 + 0.45 * f }));
+    }
+    lg.addTo(fleetMap);
+    FLEET.trailLayer = lg;
+    var b = $('flApproxBadge'); if (b) b.classList.toggle('hidden', !entry.approx);
+  } catch (e) {
+    toast('No se pudo cargar el recorrido: ' + ((e && e.message) || e), 'err');
+    FLEET.trailOn = false;
+  } finally {
+    FLEET.trailBusy = false;
+    flRenderDetail();
+  }
+}
+
+// Cerrar turno desde el detalle (espejo de _adminCloseShift del panel, idempotente).
+async function flCloseShift() {
+  var s = flDetailNumbers();
+  if (!s) return;
+  var sh = FLEET.detailShift;
+  if (sh === 'todo') { toast('Elegí ☀️ o 🌙 arriba para cerrar ESE turno', 'err'); return; }
+  if (!s.n) { toast('Sin entregas en ese turno — nada que cerrar', 'err'); return; }
+  if (!window.confirm('¿Cerrar el turno de ' + (s.c.name || '') + ' (' + pozoShiftLabel(sh) + ')?\n' + s.n + ' entregas · ' + (s.bal > 0 ? 'te rinde ' + money(s.bal) : s.bal < 0 ? 'le debés ' + money(-s.bal) : 'cuadrado'))) return;
+  try {
+    var dup = await db.from('delivery_settlements').select('id')
+      .eq('driver_id', s.c.id).eq('date', rosterDay()).eq('shift', sh).limit(1);
+    if (dup.error) throw dup.error;
+    if (dup.data && dup.data.length) { toast('Ya existe un cierre de ' + pozoShiftLabel(sh) + ' hoy para ' + (s.c.name || ''), 'err'); return; }
+    var ins = await db.from('delivery_settlements').insert([{
+      driver_id: s.c.id, settled_by: SESSION.id, date: rosterDay(), shift: sh,
+      total_deliveries: s.n, cash_collected: s.cash, transfer_collected: s.transfer,
+      mp_collected: s.mp, other_collected: s.other, base_pay: s.base,
+      zone_bonuses: s.zoneBonus, balance: s.bal, order_ids: s.orderIds, business_id: BIZ
+    }]);
+    if (ins.error) throw ins.error;
+    toast('✅ Turno cerrado — lo ves en 💰 Plata', 'ok');
+    loadPozo();
+  } catch (e) {
+    toast('No se pudo cerrar el turno: ' + ((e && e.message) || e), 'err');
+  }
+}
+
+// Imprimir el cierre EN VIVO del detalle (reusa el ticket 32-col del Pozo).
+async function flPrintCierre() {
+  var s = flDetailNumbers();
+  if (!s) return;
+  var printerId = await ensureTenantPrinter();
+  if (!printerId) { toast('No hay impresora configurada en esta cadetería', 'err'); return; }
+  var r = {
+    driver_id: s.c.id, shift: FLEET.detailShift === 'todo' ? null : FLEET.detailShift,
+    total_deliveries: s.n, cash_collected: s.cash, transfer_collected: s.transfer,
+    mp_collected: s.mp, other_collected: s.other, base_pay: s.base,
+    zone_bonuses: s.zoneBonus, plus_total: 0, balance: s.bal
+  };
+  try {
+    var ins = await db.from('print_jobs').insert([{
+      printer_id: printerId, order_id: null, ticket_type: 'full_ticket',
+      raw_data: { _raw_text: cierreTicketDespacho(r), _manual_print: true, _cierre_ticket: true, order_number: 'CIERRE' },
+      status: 'pending', attempts: 0, business_id: BIZ
+    }]);
+    if (ins.error) throw ins.error;
+    toast('🖨️ Cierre enviado a imprimir', 'ok');
+  } catch (e) { toast('Error al imprimir: ' + ((e && e.message) || e), 'err'); }
 }
 
 // 5 · Pozo v0 — suma delivery_settlements del tenant HOY. READ-ONLY, sin reparto.
