@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-negocio-desktop-2026-08-14-v53">
+<meta name="build-id" content="despacho-mapa-oscuro-2026-08-14-v54">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -112,6 +112,11 @@ try {
   #fleetChips .ovchip.tog { cursor:pointer; color:#6b7280; }
   #fleetChips .ovchip.tog.on { color:#e5e7eb; border-color:#3f3f4a; }
   #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
+  /* v54: deslizamiento suave tipo Uber — transición del transform del marker del cadete;
+     apagada durante el zoom (.flZooming) para que Leaflet reposicione sin "nadar". */
+  #fleetMap .leaflet-marker-icon.flSmooth { transition:transform 1.1s linear; }
+  #fleetMap.flZooming .leaflet-marker-icon.flSmooth { transition:none; }
+  @media (prefers-reduced-motion:reduce) { #fleetMap .leaflet-marker-icon.flSmooth { transition:none; } }
   .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.5); cursor:pointer; }
   .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; }
   .flCad b { position:absolute; inset:-8px; transition:transform .6s linear; pointer-events:none; }
@@ -2378,7 +2383,26 @@ function fleetStart() {
   var homeCenter = TENANT_META.center || [-35.6605, -63.7542];
   if (!fleetMap) {
     fleetMap = L.map('fleetMap', { zoomControl: false }).setView(homeCenter, 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' }).addTo(fleetMap);
+    // v54 (dale Nico 14-ago): fondo OSCURO estilo comando como DEFAULT (el look del
+    // mockup aprobado — el OSM claro desentonaba con el despacho) + selector de fondos
+    // (mismas 4 capas del panel). La elección se recuerda por dispositivo.
+    var flBases = {
+      '🌙 Oscuro': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© CARTO · OSM' }),
+      '🗺️ Google': L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }),
+      '🛰️ Satélite': L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { maxZoom: 19 }),
+      '☀️ Claro': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' })
+    };
+    var savedBase = null;
+    try { savedBase = localStorage.getItem('despacho_map_base'); } catch (e) {}
+    (flBases[savedBase] || flBases['🌙 Oscuro']).addTo(fleetMap);
+    L.control.layers(flBases, null, { position: 'bottomright' }).addTo(fleetMap);
+    fleetMap.on('baselayerchange', function (ev) {
+      try { localStorage.setItem('despacho_map_base', ev.name); } catch (e) {}
+    });
+    // Deslizamiento suave tipo Uber: la transición vive en CSS (.flSmooth); durante el
+    // zoom se apaga (clase en el contenedor) para que Leaflet reposicione sin "nadar".
+    fleetMap.on('zoomstart', function () { var el = $('fleetMap'); if (el) el.classList.add('flZooming'); });
+    fleetMap.on('zoomend', function () { var el = $('fleetMap'); if (el) el.classList.remove('flZooming'); });
     L.control.zoom({ position: 'bottomright' }).addTo(fleetMap);
     FLEET.localMarker = L.marker(homeCenter, {
       icon: L.divIcon({ className: '', html: '<div style="font-size:20px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))">🏪</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
@@ -2510,14 +2534,14 @@ function flRenderCadMarkers(d) {
       '<span style="color:#0b0b10">' + ini + '</span><i style="background:' + sig + '"></i>' + beak + '</div>';
     var m = FLEET.markers[c.id];
     if (!m) {
-      m = L.marker(ll, { icon: L.divIcon({ className: '', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: 500 }).addTo(fleetMap);
+      m = L.marker(ll, { icon: L.divIcon({ className: 'flSmooth', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: 500 }).addTo(fleetMap);
       m.on('click', (function (id) { return function () { flSelect(id); }; })(c.id));
       FLEET.markers[c.id] = m;
       m._flSig = sigStr;
     } else {
       m.setLatLng(ll);
       if (m._flSig !== sigStr) {
-        m.setIcon(L.divIcon({ className: '', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }));
+        m.setIcon(L.divIcon({ className: 'flSmooth', html: html, iconSize: [38, 38], iconAnchor: [19, 19] }));
         m._flSig = sigStr;
       }
     }
