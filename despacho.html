@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-fleet-2026-08-14-v47">
+<meta name="build-id" content="despacho-mapa-fleet-2026-08-14-v48">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -2339,6 +2339,7 @@ async function fleetTick() {
     ]);
     var err = rs[0].error || rs[1].error || rs[2].error;
     if (err) throw err;
+    try { await _rsvEnsureData(); } catch (e2) { console.warn('[fleet zonas]', e2); }
     CADETES = rs[0].data || [];  // de paso, TODO el despacho ve GPS fresco (adiós "hace 6 hs")
     var act = (rs[1].data || []).filter(function (o) { return o.status !== 'delivered'; });
     var done = rs[2].data || [];
@@ -2349,11 +2350,25 @@ async function fleetTick() {
     flGeocodePending(act);
     if (!FLEET.didFit) {
       FLEET.didFit = true;
-      var pts = [];
-      CADETES.forEach(function (c) { if (c.last_location_lat != null) pts.push([Number(c.last_location_lat), Number(c.last_location_lng)]); });
-      if (TENANT_META.center) pts.push(TENANT_META.center);
-      if (pts.length > 1) fleetMap.fitBounds(L.latLngBounds(pts).pad(0.3));
-      else if (pts.length === 1) fleetMap.setView(pts[0], 14);
+      // Encuadre inicial = TODA el área de reparto (reporte Nico 14-ago: "faltan los
+      // extremos de la ciudad y barrios"): bounds del anillo MÁS GRANDE de las zonas
+      // del tenant + cadetes. Ajustar a los cadetes solos recortaba la ciudad.
+      var bb = null;
+      var ext = function (lat, lng) {
+        if (!isFinite(lat) || !isFinite(lng)) return;
+        var p = L.latLng(lat, lng);
+        bb = bb ? bb.extend(p) : L.latLngBounds(p, p);
+      };
+      (DESP_ZONES || []).forEach(function (z) {
+        if (!(z.polygon && z.polygon.type === 'circle' && z.polygon.center)) return;
+        var c0 = Number(z.polygon.center[0]), c1 = Number(z.polygon.center[1]);
+        var r = Number(z.polygon.radius) || 0;
+        var dLat = r / 111320, dLng = r / (111320 * Math.cos(c0 * Math.PI / 180));
+        ext(c0 - dLat, c1 - dLng); ext(c0 + dLat, c1 + dLng);
+      });
+      CADETES.forEach(function (c) { if (c.last_location_lat != null) ext(Number(c.last_location_lat), Number(c.last_location_lng)); });
+      if (TENANT_META.center) ext(TENANT_META.center[0], TENANT_META.center[1]);
+      if (bb) fleetMap.fitBounds(bb.pad(0.04));
     }
   } catch (e) {
     console.error('[fleet]', e);
