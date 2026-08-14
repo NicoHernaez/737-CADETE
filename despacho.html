@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-plata-metodos-2026-08-14-v66">
+<meta name="build-id" content="despacho-plata-metodos-2026-08-14-v67">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3549,22 +3549,24 @@ function cierreTextoWA(r) {
   var cobrado = (r.cash_collected || 0) + (r.transfer_collected || 0) + (r.mp_collected || 0) + (r.other_collected || 0);
   var ganado = (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0);
   var bal = Number(r.balance || 0);
+  // v67 (dale Nico 14-ago): dingbats de TEXTO — el redirect de WhatsApp manglea los
+  // emojis (lección 23-jul, verificada en el E2E del share del cierre).
   var L = [
-    '📋 CIERRE DE TURNO — ' + fecha + ' · ' + pozoShiftLabel(r.shift),
-    '🛵 ' + cadeteName(r.driver_id) + ' — ' + (r.total_deliveries || 0) + ((r.total_deliveries || 0) === 1 ? ' envío' : ' envíos'),
+    'CIERRE DE TURNO — ' + fecha + ' · ' + pozoShiftLabel(r.shift),
+    cadeteName(r.driver_id) + ' — ' + (r.total_deliveries || 0) + ((r.total_deliveries || 0) === 1 ? ' envío' : ' envíos'),
     '',
     'Viajes: ' + money(r.base_pay || 0),
-    '➕ Extras por distancia: +' + money((r.zone_bonuses || 0) + (r.plus_total || 0)),
+    '+ Extras por distancia: +' + money((r.zone_bonuses || 0) + (r.plus_total || 0)),
     'Total ganado: ' + money(ganado),
     '',
     'Cobrado:',
-    '💵 Efectivo: ' + money(r.cash_collected || 0),
-    '🏦 Transferencia: ' + money(r.transfer_collected || 0),
-    '📱 MercadoPago: ' + money(r.mp_collected || 0),
+    '· Efectivo: ' + money(r.cash_collected || 0),
+    '· Transferencia: ' + money(r.transfer_collected || 0),
+    '· MercadoPago: ' + money(r.mp_collected || 0),
     'Total cobrado: ' + money(cobrado),
     ''
   ];
-  L.push(bal > 0 ? '➡️ TE RINDE: ' + money(bal) + '\n(solo el efectivo entra en la rendición)' : bal < 0 ? '➡️ A FAVOR DEL CADETE: ' + money(-bal) : '🟰 Cuadrado ✓');
+  L.push(bal > 0 ? '→ TE RINDE: ' + money(bal) + '\n(solo el efectivo entra en la rendición)' : bal < 0 ? '→ A FAVOR DEL CADETE: ' + money(-bal) : '= Cuadrado ✓');
   L.push('', 'Cadete OK · despacho');
   return L.join('\n');
 }
