@@ -377,6 +377,16 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Fase 2 declarada (NO construida, no desapareció en silencio) | 📋 | Arrastrar pines para corregirlos + sugerencia de zona Vespa en el detalle (finas para touch). El resolutor 📍 ya cubre la corrección. |
 | 🕓 pendiente de servicio real | — | Rutas por calles y pines de pedidos ACTIVOS no se pudieron ver con datos reales (0 en curso a la hora del E2E — madrugada); verificar esta noche con reparto vivo. Ídem 🧭 Recorrido (ver hallazgo GPS abajo: anoche no hubo trail que dibujar). |
 
+## Sesión 14-ago-2026 (2ª parte) — 💰 FRENTE 2: tab Plata EN VIVO (despacho v49-v50)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Card "El día en vivo" (mockup aprobado + laudo KPIs-filtran) | ✅ vivo | Sale de `orders` entregados reales — con cero cierres ya no se ve cero (el bug del dale: "Nico veía todo en cero mientras Manuel repartía"). Desglose 💵🏦📱 + "por cobrar" ámbar de lo en curso (solo hoy) + fila por cadete con su color. Fuera de hoy = "Movimiento del período". Falla ruidosa en card roja; guard cap-1000. |
+| Filtro por CADETE (chips) que filtra TODO el tab | ✅ vivo | En vivo + cierres + KPIs responden al chip (laudo: KPIs filtran). **CAPTURA CUENTA REAL:** chip Manuel → KPIs pasan a "HOY · MANUEL" y la semana baja de 92/$3.015.500 a 66/$1.958.700 — `nico-v50-plata-filtro-manuel.png`. Eje sucursal preparado como barra de dimensiones (spec multi-sucursal; se suma cuando exista el 2º local, no construido). |
+| "Hoy" = día operativo 6 AM (rosterDay) en Plata y KPIs | ✅ vivo | artDay cortaba a medianoche → a las 00:30 del turno noche la Plata se vaciaba en pleno servicio. Evidencia real en la captura: 02-03 ART y el tab muestra las 11 entregas/$306.600 de la noche del 13 (el semáforo viejo con artDay muestra 0). `nico-v49-plata-en-vivo.png`. |
+| Cierres como registro (sección propia + balance total) | ✅ vivo | Lista/expandir/WhatsApp/imprimir INTACTOS; header con "balance total $X"; los 3 totales viejos solo-de-cierres murieron (los reemplaza el en-vivo). Copy del vacío: "el movimiento de arriba no los espera". |
+| v50: color de cadete estable entre tabs | ✅ | Cazado en captura (Manuel verde en Plata, ámbar en Mapa): flColor se asigna al cargar el equipo (orden por nombre), no por aparición. Curls externos v49/v50. |
+
 ### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
 
 - **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
