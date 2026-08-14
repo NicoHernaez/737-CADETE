@@ -413,6 +413,12 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Fondo OSCURO default (CARTO dark) + selector de 4 fondos | ✅ vivo | El dale sumó el punto real: el mockup aprobado era oscuro estilo comando y el construido salió OSM claro (regresión declarada del contrato visual). Ahora CARTO dark default + selector Oscuro/Google/Satélite/Claro (bottomright), elección persistida por dispositivo (`despacho_map_base`). **Captura cuenta real Nico:** `nico-v54-mapa-oscuro.png` — mapa negro, calles finas, anillos y cadetes encima. |
 | Deslizamiento suave tipo Uber | ✅ vivo | `.flSmooth` transition transform 1.1s linear en los markers de cadetes; apagada durante zoom (`.flZooming`) y con prefers-reduced-motion. Verificado: 5 markers con la clase en prod. Curl externo v54. |
 
+## Sesión 14-ago-2026 (8ª parte) — 🔵🟡 Calles azules + nombres amarillos (despacho v56-v57, dale Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Calles AZULES + toponimia AMARILLA en el fondo oscuro | ✅ vivo | El pedido exacto de Nico ("amarillo para los nombres o números de las calles y azul para las calles"). Técnica: el fondo oscuro pasó a DOS capas CARTO (dark_nolabels = calles / dark_only_labels = nombres) teñidas por CSS por separado — sepia→hue-rotate 178° para el azul de calles, sepia+saturate para el dorado de nombres. v57 subió el brillo del trazado (en v56 la grilla quedaba apagada — cazado en captura). Captura cuenta real: `nico-v57-mapa-tron.png` — grilla de General Pico en azul eléctrico, "Calle 9/10/24/27", "General Pico", "PACÍFICO" en amarillo dorado. Curls v56/v57. El selector de fondos sigue: Google/Satélite/Claro intactos. |
+
 ## Sesión 14-ago-2026 (7ª parte) — 🌈 Mapa neón (despacho v55, dale Nico)
 
 | Qué | Estado | Verificación EJECUTADA |
