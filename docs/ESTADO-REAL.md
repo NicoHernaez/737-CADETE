@@ -413,6 +413,12 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Fondo OSCURO default (CARTO dark) + selector de 4 fondos | ✅ vivo | El dale sumó el punto real: el mockup aprobado era oscuro estilo comando y el construido salió OSM claro (regresión declarada del contrato visual). Ahora CARTO dark default + selector Oscuro/Google/Satélite/Claro (bottomright), elección persistida por dispositivo (`despacho_map_base`). **Captura cuenta real Nico:** `nico-v54-mapa-oscuro.png` — mapa negro, calles finas, anillos y cadetes encima. |
 | Deslizamiento suave tipo Uber | ✅ vivo | `.flSmooth` transition transform 1.1s linear en los markers de cadetes; apagada durante zoom (`.flZooming`) y con prefers-reduced-motion. Verificado: 5 markers con la clase en prod. Curl externo v54. |
 
+## Sesión 14-ago-2026 (9ª parte) — 🖥️ Vista monitor (despacho v58)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Monitores grandes usan el ancho | ✅ vivo | Nico mira el Mapa en el monitor de la compu: a 1920px el contenedor 1180px dejaba negro muerto. ≥1600px → max-width 1720px; el mapa pasó de ~815 a 1354px de ancho. Captura cuenta real 1920×1080: `nico-v58-mapa-monitor.png` (grilla azul de toda la ciudad + toponimia amarilla + anillos + sidebar). Curl v58. |
+
 ## Sesión 14-ago-2026 (8ª parte) — 🔵🟡 Calles azules + nombres amarillos (despacho v56-v57, dale Nico)
 
 | Qué | Estado | Verificación EJECUTADA |
