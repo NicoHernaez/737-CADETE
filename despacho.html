@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-plata-en-vivo-2026-08-14-v49">
+<meta name="build-id" content="despacho-plata-en-vivo-2026-08-14-v50">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -755,6 +755,9 @@ async function loadCadetes() {
     .eq('is_active', true)
     .order('name', { ascending: true });
   CADETES = (res.data || []);
+  // v50: color estable por cadete en TODO el despacho (Mapa/Plata) — se asigna acá,
+  // en orden por nombre, y no por el orden de aparición en cada tab.
+  CADETES.forEach(function (c) { flColor(c.id); });
   // Roster fail-soft: si no carga, ROSTER queda vacío → chips muestran el equipo
   // completo (la dirección segura: nunca esconde gente por un error de red).
   try { await loadRoster(); } catch (e) { console.warn('[roster] load', e); ROSTER = {}; }
