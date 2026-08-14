@@ -454,6 +454,15 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | 4 · Colores calles/nombres | — | NO tocados (dale: quedó bien). |
 | Captura de cierre | ✅ | `nico-v60-mapa-fullbleed.png` (cuenta real, monitor 1920×1080): ciudad completa borde a borde con barrios en amarillo, anillos, cadetes, ✓ del día. Mediciones: left 0 / 1589px / sidebar 316 / scroll lateral 0. Curls v59/v60. |
 
+## Sesión 14-ago-2026 (14ª parte — CIERRE DEL DÍA) — 📤 dingbats v182/v67 + ↻ v68
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Cierre a dingbats (dale Nico) | ✅ vivo | Detalle en la fila tachada de PENDIENTES: app v182 + despacho v67, wa.me pre-fix 12×� / post-fix CERO, preview de WhatsApp limpio capturado (`zz-v182-wame-limpio.png`). |
+| ↻ refresca el tab activo (reporte Nico "no anda en negocio") | ✅ vivo | loadAll() no tocaba ⚙️ Negocio → el botón parecía muerto ahí. Ahora re-corre initPrecios si Negocio está abierto + invalida el cache del semáforo APK. Verificado browser cuenta real: click ↻ en Negocio → PRECIOS_MAP recreado, tarifa re-leída (4000), 4 zonas re-renderizadas. Captura `nico-v68-refresh-negocio.png`. Curl v68. |
+| 🧹 BARRIDO DE PENDIENTES al cierre (regla nueva, 1ª aplicación) | ✅ | Tachados hoy con evidencia: share-cierre-app-cadete · emojis-mangleados. Sin ítems nuevos huérfanos. Quedan activos los gatillos de ESTA NOCHE (rutas/pines en vivo · trail Manuel · captura Ordenar Viajes · reportes 1ª noche tabs) y el resto según su fila. |
+| **Estado final del día:** despacho v45→**v68** · app cadete v180→**v182** (+sw) | — | 24 builds en el día: 5 frentes de reparación + look comando (azul/amarillo/lila) + full-bleed + semáforo APK + Plata métodos + Ordenar Viajes + dingbats + fixes. Todo con mockup-dale-captura. |
+
 ## Sesión 14-ago-2026 (13ª parte) — 📤 Share del cierre del CADETE verificado + 💰 Plata: conteos y colores por método (v66)
 
 | Qué | Estado | Verificación EJECUTADA |
