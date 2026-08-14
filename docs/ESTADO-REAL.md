@@ -387,6 +387,15 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | Cierres como registro (sección propia + balance total) | ✅ vivo | Lista/expandir/WhatsApp/imprimir INTACTOS; header con "balance total $X"; los 3 totales viejos solo-de-cierres murieron (los reemplaza el en-vivo). Copy del vacío: "el movimiento de arriba no los espera". |
 | v50: color de cadete estable entre tabs | ✅ | Cazado en captura (Manuel verde en Plata, ámbar en Mapa): flColor se asigna al cargar el equipo (orden por nombre), no por aparición. Curls externos v49/v50. |
 
+## Sesión 14-ago-2026 (3ª parte) — 🕐 FRENTE 3: aceptación con hora pactada = UN botón (despacho v52)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Card pendiente CON pactada → botón único "✓ Confirmar para las HH:MM" (mockup aprobado) | ✅ vivo | Chips 5'/15'/30'/45' quedan SOLO sin hora; fila de cadetes §7-quater intacta. E2E browser prod en sandbox GP (fixture ZZTEST #5590 pactado 21:00, residuo cero verificado orders=0/staff=0): card ámbar SIN pulso rojo + botón único + 0 chips de minutos + semáforo "🟢 Todo en orden" con el pactado lejano en curso → captura `gp-v52-pactada-un-boton.png`. Un toque → toast "✓ Confirmado para las 21:00" → DB: `confirmed`, **`accepted_eta_minutes` NULL** (murieron los minutos ambiguos), `accepted_at` seteado. Curl externo v52. **Nota de método:** captura en sandbox GP y no en 7Tres7 porque 7Tres7 es modo `direct` (jamás ve pendientes) y rige `feedback_no_test_orders_en_7tres7` (pedido sintético = impresión física). |
+| WhatsApp del pactado (laudo: con hora de búsqueda) | ✅ vivo | `msgAceptado`: "✓ Confirmado para las 21:00 — [Cadete] lo busca 20:45 · #N · [Negocio] · Cadete OK" (salida = pactada − 15' fijo). Verificado por código + toast; el texto wa.me exacto queda 🕓 de un envío real. |
+| Semáforo y card ámbar: la pactada MANDA | ✅ vivo | Confirmado con pactada → demorado recién si pasó SU hora (antes: aceptado 18:00 "30'" → falso demorado 18:30). Pendiente pactado LEJANO (>45') → sigue arriba esperando aceptación pero sin pulso rojo ni semáforo ámbar. Evidencia en la misma captura (semáforo verde con 1 en curso pactado). |
+| Hermana declarada (NO construida) | 📋 | La app cadete (index.html) tiene la misma card de aceptación con chips (gated fuera de 7Tres7) — el mismo patrón botón-único debe portarse ahí. No desaparece en silencio: obra corta aparte. |
+
 ### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
 
 - **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
