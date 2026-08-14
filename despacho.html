@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-semaforo-apk-2026-08-14-v65">
+<meta name="build-id" content="despacho-plata-metodos-2026-08-14-v66">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3305,11 +3305,12 @@ async function loadPozoLive(win) {
     var done = (rs[0].data || []).filter(function (o) { return pozoMatchCadete(o.driver_id) && pozoMatchShift(o.delivered_at); });
     var act = ((rs[1] && rs[1].data) || []).filter(function (o) { return pozoMatchCadete(o.driver_id); });
     var tot = 0, cash = 0, transfer = 0, mp = 0, other = 0, porCobrar = 0;
+    var nCash = 0, nTransfer = 0, nMp = 0, nOther = 0;   // v66: conteos por método (regresión vs panel)
     var perCad = {};
     done.forEach(function (o) {
       var t = Number(o.total) || 0; tot += t;
       var cat = flPayCat(o.payment_method);
-      if (cat === 'cash') cash += t; else if (cat === 'transfer') transfer += t; else if (cat === 'mp') mp += t; else other += t;
+      if (cat === 'cash') { cash += t; nCash++; } else if (cat === 'transfer') { transfer += t; nTransfer++; } else if (cat === 'mp') { mp += t; nMp++; } else { other += t; nOther++; }
       var k = o.driver_id || '_sin';
       perCad[k] = perCad[k] || { n: 0, s: 0, act: 0, actS: 0 };
       perCad[k].n++; perCad[k].s += t;
@@ -3325,7 +3326,11 @@ async function loadPozoLive(win) {
       '<b class="text-xs">' + (win.isHoy ? 'El día en vivo' : 'Movimiento del período') + '</b>' +
       '<span class="text-[9px] font-bold uppercase tracking-wide ml-auto" style="color:#6ee7a0">' + (win.isHoy ? 'sin esperar cierres' : 'desde los pedidos') + (truncado ? ' · ⚠ tope 1000' : '') + '</span></div>' +
       '<div class="text-xl font-extrabold">' + money(tot) + ' <span class="text-xs font-semibold text-gray-400">· ' + done.length + ' entrega' + (done.length === 1 ? '' : 's') + '</span></div>' +
-      '<div class="text-[11px] text-gray-400">💵 <b class="text-gray-200">' + money(cash) + '</b> · 🏦 <b class="text-gray-200">' + money(transfer) + '</b> · 📱 <b class="text-gray-200">' + money(mp) + '</b>' + (other ? ' · otros <b class="text-gray-200">' + money(other) + '</b>' : '') + '</div>' +
+      '<div class="text-[11px] text-gray-400">' +
+        '💵 <b style="color:' + PM_COLORS.cash + '">(' + nCash + ') ' + money(cash) + '</b> · ' +
+        '🏦 <b style="color:' + PM_COLORS.transfer + '">(' + nTransfer + ') ' + money(transfer) + '</b> · ' +
+        '📱 <b style="color:' + PM_COLORS.mp + '">(' + nMp + ') ' + money(mp) + '</b>' +
+        (other ? ' · otros <b style="color:' + PM_COLORS.other + '">(' + nOther + ') ' + money(other) + '</b>' : '') + '</div>' +
       (win.isHoy && act.length ? '<div class="text-[11px]" style="color:#fbbf24">🛵 ' + act.length + ' en curso · ' + money(porCobrar) + ' por cobrar</div>' : '');
     var cadIds = Object.keys(perCad);
     if (!POZO_CADETE && cadIds.length) {
@@ -3415,6 +3420,11 @@ async function loadPozo() {
 
 function pozoShiftLabel(s) { return s === 'mediodia' ? 'mediodía' : s === 'noche' ? 'noche' : (s || 'manual'); }
 
+// v66 (regresiones vs panel viejo, dale Nico): colores de SIEMPRE por método —
+// efectivo VERDE · MercadoPago AZUL · transferencia VIOLETA (+ otros gris).
+var PM_COLORS = { cash: '#4ade80', mp: '#38bdf8', transfer: '#a78bfa', other: '#9ca3af' };
+function pmColorOf(method) { return PM_COLORS[flPayCat(method)] || PM_COLORS.other; }
+
 function pozoEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -3439,16 +3449,27 @@ async function fillPozoOrders(id) {
     orders = res.data || [];
     POZO_ORDERS_CACHE[id] = orders;
   }
+  // v66: la columna de método con SUS colores (antes todo gris) + rellenar los "(n)"
+  // del desglose del cierre (los settlements no guardan cantidades por medio).
+  var counts = { cash: 0, transfer: 0, mp: 0, other: 0 };
   el.innerHTML = '<div class="text-gray-500 uppercase tracking-wide text-[10px] mb-1">Pedidos del cierre</div>' + orders.map(function (o) {
     var met = (o.payment_method && (PAY_METHOD_ES[o.payment_method] || o.payment_method)) || '—';
     var zona = (o.delivery_zones && o.delivery_zones.name) || '—';
+    counts[flPayCat(o.payment_method)]++;
     return '<div class="flex justify-between gap-2 border-t border-[#26262f] py-0.5 text-gray-300">' +
       '<span class="text-gray-500">#' + (o.order_number || '?') + '</span>' +
       '<span class="flex-1 truncate">' + pozoEsc(o.delivery_address || '—') + '</span>' +
       '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>' +
-      '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(met) + '</span>' +
+      '<span class="whitespace-nowrap font-semibold" style="color:' + pmColorOf(o.payment_method) + '">' + pozoEsc(met) + '</span>' +
       '<span class="text-gray-200 whitespace-nowrap">' + money(Number(o.total) || 0) + '</span></div>';
   }).join('');
+  var desc = document.getElementById('pozo-desc-' + id);
+  if (desc) {
+    Object.keys(counts).forEach(function (cat) {
+      var sp = desc.querySelector('[data-pmn="' + cat + '"]');
+      if (sp && counts[cat]) sp.textContent = '(' + counts[cat] + ')';
+    });
+  }
 }
 
 // Descripción en pantalla del cierre de un cadete (settlement guardado). El detalle por
@@ -3461,10 +3482,16 @@ function pozoCierreDescHtml(r) {
   function ln(l, rr, cls) { return '<div class="flex justify-between ' + (cls || 'text-gray-300') + '"><span>' + l + '</span><span>' + rr + '</span></div>'; }
   var h = '<div class="mt-1 space-y-0.5 text-[11px] rounded-lg bg-[#0f0f16] border border-[#2b2b36] p-2">';
   h += '<div class="text-gray-500 uppercase tracking-wide text-[10px] mb-1">Cobrado por sus pedidos</div>';
-  if (r.cash_collected) h += ln('💵 Efectivo', money(r.cash_collected));
-  if (r.transfer_collected) h += ln('🏦 Transferencia', money(r.transfer_collected));
-  if (r.mp_collected) h += ln('📱 MercadoPago', money(r.mp_collected));
-  if (r.other_collected) h += ln('· Otros', money(r.other_collected));
+  // v66: colores de siempre por método + conteo "(n)" — los settlements no guardan
+  // cantidades, así que el (n) lo rellena fillPozoOrders al cargar los pedidos del cierre.
+  function lnPm(icon, label, monto, colr, cat) {
+    return ln('<span style="color:' + colr + '">' + icon + ' ' + label + ' <span data-pmn="' + cat + '"></span></span>',
+      '<span style="color:' + colr + '">' + monto + '</span>');
+  }
+  if (r.cash_collected) h += lnPm('💵', 'Efectivo', money(r.cash_collected), PM_COLORS.cash, 'cash');
+  if (r.transfer_collected) h += lnPm('🏦', 'Transferencia', money(r.transfer_collected), PM_COLORS.transfer, 'transfer');
+  if (r.mp_collected) h += lnPm('📱', 'MercadoPago', money(r.mp_collected), PM_COLORS.mp, 'mp');
+  if (r.other_collected) h += lnPm('·', 'Otros', money(r.other_collected), PM_COLORS.other, 'other');
   h += ln('Total cobrado', money(cobrado), 'text-gray-200 font-semibold border-t border-[#26262f] pt-0.5 mt-0.5');
   h += '<div class="text-gray-500 uppercase tracking-wide text-[10px] mt-2 mb-1">Rendición (solo efectivo)</div>';
   h += ln('Viajes ' + (r.total_deliveries || 0) + ' × ' + money(fee), money(r.base_pay || 0));
@@ -3497,7 +3524,7 @@ function renderPozoByCadete() {
     var head = '<div data-pozo-row="' + r.id + '" class="flex items-center justify-between border-t border-[#26262f] pt-1 cursor-pointer">' +
       '<span>' + (open ? '▾ ' : '▸ ') + fecha + cadeteName(r.driver_id) + ' <span class="text-gray-500">· ' + pozoShiftLabel(r.shift) + ' · ' + (r.total_deliveries || 0) + ' ent.</span></span>' +
       '<span class="text-gray-300">' + money(collected) + '</span></div>';
-    return head + (open ? pozoCierreDescHtml(r) + '<div id="pozo-ped-' + r.id + '" class="text-[11px] text-gray-500 mt-1">Cargando pedidos…</div>' : '');
+    return head + (open ? '<div id="pozo-desc-' + r.id + '">' + pozoCierreDescHtml(r) + '</div><div id="pozo-ped-' + r.id + '" class="text-[11px] text-gray-500 mt-1">Cargando pedidos…</div>' : '');
   }).join('');
   if (POZO_EXPANDED) fillPozoOrders(POZO_EXPANDED);
   // Wiring: toggle detalle
