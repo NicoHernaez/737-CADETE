@@ -1,5 +1,35 @@
 # ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026)
 
+## 📌 PENDIENTES (sección ÚNICA — regla Nico 14-ago: todo ítem anotado en sesión entra acá con [qué | quién | gatillo]; ningún cierre de sesión está completo sin barrer esta lista; lo que no está acá NO EXISTE)
+
+> Barrido inicial 14-ago sobre las sesiones 12-13-14 ago. 🔥 = huérfano al momento del barrido (gatillo asignado recién ahora).
+
+| Qué | Quién lo pidió | Gatillo o fecha |
+|---|---|---|
+| 🔥 Botón único de pactados en la APP CADETE (hermana del frente 3; hoy la app sigue con chips 5/15/30/45 en pactados) | Regla laudada Nico 14-ago | Próxima obra de app cadete (proponer con mockup) |
+| 🔥 Share del cierre desde la APP del cadete (el E2E 13-ago verificó el share del POZO del despacho, no el de la app — matiz declarado) | 🕓 de 22-24 jul, re-listado 13-ago | Próximo barrido E2E de app cadete |
+| 🔥 Fase 2 del Mapa del despacho: arrastrar pines para corregirlos + sugerencia de zona Vespa en el detalle | Declarada en el dale del frente 1 (14-ago) | Cuando el Mapa tenga 1 semana de uso real (proponer) |
+| 🔥 Vespa fase 2: botón mecánico "Mover pin al propuesto" en el expediente | Plan pieza 2 (13-ago) | Junto al informe sombra (~27-ago) |
+| 🔥 "Las 3 del sombra" (¿distancias/tiempos confiables? ¿calles reales?) — sin respuesta registrada en actas | Nico 13-ago | Responder EN el informe de calibración del sombra (~27-ago) |
+| 🔥 bats print-server v3.9.9/v3.9.10 físicos (repo+pendrive listos desde 30-jul/7-ago) | Obra impresión | Próxima visita física al local |
+| 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
+| Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
+| Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
+| Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
+| Reportes de cadetes de la 1ª noche real con tabs (la del 13 no se usó el teléfono) | Dale tabs flota (13-ago) | Próxima noche con teléfono en servicio |
+| Tab Vespa → Preguntas: ver el expediente con la pendiente real #5549 | Ojo Nico (13-ago) | Próxima vez que Nico abra el panel |
+| 1er DIR⚠/⭐ real en Caja (obra direcciones) | Ojo Nico (13-ago) | Primer caso real en servicio |
+| Probar las 2 entradas (CADETE/NEGOCIO) en el celu de Nico + mini-chooser hats (app+despacho vivos) | Ojo Nico (13-ago) | Cuando Nico agarre su celu |
+| Informe sombra de rutas (≥4 semanas, ≥30 tandas) + destape | Plan pieza 3 (13-ago) | ~27-ago, por SQL |
+| FCM nativo (push huérfano post-gate APK) | Deuda 13-ago | Dato de calle: cadete PIERDE pedidos con app cerrada (Nico recolecta) |
+| Switch quién-paga-recargo | Dale 13-ago | Obra 6.7 (Caja/Online/Print lo respeten) |
+| Horarios del negocio | Mig 98 + dale 13-ago | Capa 2 / storefront |
+| Spec multi-sucursal "base + tablero" | Laudo 13-ago | Primer dueño multi-sucursal real — NO construir antes |
+| Reparto del pozo + mecánica fina del roster | Anotado 30-jul | La charla con los 8 |
+| Rediseño onboarding-permisos como EXPERIENCIA (spec lista) | Nico 8-ago | Sesión Cadete dedicada, mockups antes de código |
+| 🕓 crónicos re-listados sin dueño: pago QR real escaneado · impresión física del cierre · relay /wa desktop · re-verificación auto-entregado geofence · panel 7Tres7 sin E2E fresco | Barridos 13-ago | 🔥 sin gatillo — asignar en el próximo barrido E2E |
+
+
 > **CIERRE 30-jul (obra push):** la "(c) push PWA" del cierre 28-jul pasó de anotada a
 > **construida y deployada (v160, mig 129, edge push-notify v1)** — ver fila 29 de ✅ y
 > el 🕓 nuevo. Aviso al cadete con la app cerrada + globito en el ícono por notificación
