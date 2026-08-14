@@ -7,6 +7,7 @@
 | Qué | Quién lo pidió | Gatillo o fecha |
 |---|---|---|
 | 🔥 Botón único de pactados en la APP CADETE (hermana del frente 3; hoy la app sigue con chips 5/15/30/45 en pactados) | Regla laudada Nico 14-ago | Próxima obra de app cadete (proponer con mockup) |
+| 🔥 **Emojis del cierre MANGLEADOS por el redirect de WhatsApp** (hallazgo E2E 14-ago: `api.whatsapp.com` muestra � en 📋🛵🏪💵📱➡️ — la lección wa.me del 23-jul aplica también al share del cierre de la app cadete Y al del Pozo; el texto se genera bien, se rompe en el redirect) | Hallazgo E2E share-cierre | Laudo Nico: pasar el formato §6-ter a dingbats de texto (✓ — ·) o aceptar los � |
 | ~~Share del cierre desde la APP del cadete~~ → ✅ **MUERTO CON EVIDENCIA 14-ago**: E2E browser ZZTEST GP (3 entregas, 2 contrapartes, tarifa $4.000). (1) TEXTO íntegro y matemática verificada línea por línea: por contraparte "Viajes (N×$4.000)" + extras por zona + "Cobrado: 💵 Efectivo (1) $12.000 · 📱 MercadoPago (1) $6.000" + "➡️ TE RINDO $3.000 (efectivo − lo mío — MP/transf. no pasan por mí)" + TOTALES suma-de-cuentas $13.000/$26.500/$7.500 ✓✓. (2) DESTINO: "Cierre completo" → `wa.me/?text=` SIN destinatario (el cadete ELIGE el chat); por contraparte con teléfono aprendido en origins_meta → chat DIRECTO (`wa.me/5492999555444` capturado); + "Otras apps…" (navigator.share). Modal de elección solo con 2+ contrapartes. Capturas `zz-cierre-mi-turno.png` / `zz-cierre-modal-elegir.png`. Residuo cero (orders 3/staff 1/gps 4 borrados, origins_meta restaurado a {}). Confirmación física opcional: Manuel esta noche. | — | — |
 | 🔥 Fase 2 del Mapa del despacho: arrastrar pines para corregirlos + sugerencia de zona Vespa en el detalle | Declarada en el dale del frente 1 (14-ago) | Cuando el Mapa tenga 1 semana de uso real (proponer) |
 | 🔥 Vespa fase 2: botón mecánico "Mover pin al propuesto" en el expediente | Plan pieza 2 (13-ago) | Junto al informe sombra (~27-ago) |
@@ -452,6 +453,14 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | 3 · Etiquetas anti-colisión | ✅ vivo | Nombre CORTO (primera palabra — "suplente cadete" tapaba media ciudad) + cadetes a <80px en pantalla reparten direcciones (abajo/arriba/der/izq), re-evaluado en cada render y zoom/paneo. En la captura: SUPLENTE arriba, ALE derecha, MANUEL abajo — sin pisarse. |
 | 4 · Colores calles/nombres | — | NO tocados (dale: quedó bien). |
 | Captura de cierre | ✅ | `nico-v60-mapa-fullbleed.png` (cuenta real, monitor 1920×1080): ciudad completa borde a borde con barrios en amarillo, anillos, cadetes, ✓ del día. Mediciones: left 0 / 1589px / sidebar 316 / scroll lateral 0. Curls v59/v60. |
+
+## Sesión 14-ago-2026 (13ª parte) — 📤 Share del cierre del CADETE verificado + 💰 Plata: conteos y colores por método (v66)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Share del cierre de la APP del cadete (huérfano del barrido) | ✅ MUERTO con evidencia | E2E ZZTEST GP, detalle en la fila tachada de PENDIENTES. Respuestas a Nico: (1) texto ÍNTEGRO y matemática perfecta (conteos por método, TE RINDO explicado, TOTALES suma-de-cuentas); (2) destino: "Cierre completo" → wa.me SIN destinatario (el cadete elige el chat) · por contraparte con teléfono aprendido → chat DIRECTO al negocio · modal de elección solo con 2+ contrapartes · "Otras apps…" nativo. ⚠ Hallazgo nuevo a PENDIENTES: el redirect de WhatsApp manglea los emojis del cierre (�). Confirmación física opcional: Manuel esta noche. |
+| Plata v66: conteo "(n)" por método (regresión 1 vs panel viejo) | ✅ vivo | "El día en vivo": 💵 (7) $200.800 · 🏦 (1) $18.400 · 📱 (3) $87.400 (7+1+3 = las 11 reales ✓, formato de la app cadete portado). Desglose del cierre: "(n)" rellenado al cargar los pedidos del expandido (settlements no guardan cantidades — el conteo sale de los orders, deuda conocida esquivada). |
+| Plata v66: colores de siempre por método (regresión 2) | ✅ vivo | Efectivo VERDE · MercadoPago AZUL · transferencia VIOLETA en: día en vivo, desglose del cierre y columna método de PEDIDOS DEL CIERRE (antes todo gris). **CAPTURA CUENTA REAL** `nico-v66-plata-metodos.png`: cierre Manuel·mediodía expandido ("💵 Efectivo (1) $38.000" verde, "Te rinde al local $33.500") + de regalo el cierre REAL de la noche (Manuel · 10 ent. · $268.600, creado por el cron auto-close 02:00). Curl v66. |
 
 ## Sesión 14-ago-2026 (11ª parte) — 🔵🟡💜 Enroque final de colores + barrios reales (v61-v64)
 
