@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pactada-un-boton-2026-08-14-v52">
+<meta name="build-id" content="despacho-negocio-desktop-2026-08-14-v53">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -171,6 +171,23 @@ try {
     #fleetSide { display:block; }
     #fleetSheet { left:auto; right:16px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
   }
+  /* ═══ FRENTE 4 (v53): zonas — el mapa manda. Celu ~60% de pantalla, lista pegada. ═══ */
+  #preciosMap { height:56vh; height:56dvh; min-height:360px; border-radius:12px; overflow:hidden; background:#0d0d12; }
+  /* ═══ FRENTE 5 (v53): desktop de Negocio / Plata / Equipo — columna de controles +
+     contenido protagonista (el molde que Pedidos ya usa). ═══ */
+  @media (min-width:1024px) {
+    #pane-precios.on { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start; }
+    #pane-precios.on > * { margin-top:0; }
+    #zonasMapSec { grid-column:1; grid-row:1 / span 5; position:sticky; top:12px; }
+    #zonasMapSec #preciosMap { height:calc(100vh - 240px); min-height:420px; }
+    #pfPanelCard, #tarifaSec, #zonasDataSec, #perfilSec, #lugaresSec { grid-column:2; }
+    #pane-pozo.on { display:grid; grid-template-columns:390px minmax(0,1fr); gap:16px; align-items:start; }
+    #pane-pozo.on > * { margin-top:0; }
+    #pozoCtrlSec { position:sticky; top:12px; }
+    #pane-equipo.on { display:grid; grid-template-columns:340px minmax(0,1fr); gap:16px; align-items:start; }
+    #pane-equipo.on > * { margin-top:0; }
+    #equipoAltaSec { position:sticky; top:12px; }
+  }
 </style>
 </head>
 <body class="min-h-screen">
@@ -263,8 +280,10 @@ try {
 
     <!-- ═══ TAB EQUIPO — lo que estaba enterrado en el scroll (obra 22-jul) ═══ -->
     <div id="pane-equipo" class="pane space-y-4">
-      <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano -->
-      <section class="card p-4 space-y-3">
+      <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano.
+           v53 (frente 5): dos secciones — controles (alta+QR+leyenda) / lista — para que el
+           desktop las ponga en columnas. En celu se apilan igual que siempre. -->
+      <section id="equipoAltaSec" class="card p-4 space-y-3">
         <div class="flex gap-2">
           <input id="newCadName" placeholder="Nombre" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
           <input id="newCadPhone" placeholder="Teléfono" inputmode="tel" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
@@ -272,19 +291,18 @@ try {
         </div>
         <p class="text-[11px] text-gray-600">Teléfono sin 0 y sin 15 · Ej: 2302515656 — igual lo corregimos solos.</p>
         <p id="teamErr" class="text-xs text-red-400 hidden"></p>
-        <div class="flex items-center justify-between border-t border-[#26262f] pt-2">
-          <h2 class="font-semibold text-sm">Equipo</h2>
-          <div class="flex items-center gap-2">
-            <!-- Equipo completo (v40, dale Nico 13-ago): QR de alta GENERAL (wizard sin staff puntual) -->
-            <button class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold" onclick="equipoQr(null, null, null)">📲 QR de alta</button>
-            <span id="teamCount" class="text-xs text-neutral-400"></span>
-          </div>
-        </div>
-        <!-- Roster del día (mig 130, §7-ter — dale Nico 30-jul): tocar el nombre = trabaja
-             todo el día; ☀️/🌙 afinan por turno. Los chips de asignar muestran SOLO los
-             marcados del turno en curso; sin marcados caen al equipo completo. -->
+        <!-- Equipo completo (v40): QR de alta GENERAL (wizard sin staff puntual) -->
+        <button class="text-[11px] px-2 py-1.5 rounded-lg bg-red-600 text-white font-bold" onclick="equipoQr(null, null, null)">📲 QR de alta</button>
+        <!-- Roster del día (mig 130, §7-ter): tocar el nombre = trabaja todo el día;
+             ☀️/🌙 afinan por turno. Chips de asignar muestran SOLO los de hoy. -->
         <p class="text-[11px] text-gray-500">📌 <b>Fijo</b> = los días que trabaja siempre (chips L a D). ☀️/🌙 = <b>hoy</b>: pisa al fijo solo por hoy (la excepción). Los chips de asignar muestran solo los de hoy — sin nadie marcado, todo el equipo.</p>
         <button id="rosterRepeat" class="hidden text-[11px] text-sky-300 border border-[#2b2b36] rounded-lg px-3 py-1.5" onclick="repeatYesterdayRoster()">⟳ Repetir los de ayer</button>
+      </section>
+      <section id="equipoListaSec" class="card p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">Equipo</h2>
+          <span id="teamCount" class="text-xs text-neutral-400"></span>
+        </div>
         <div id="teamList" class="space-y-1 text-sm"></div>
       </section>
     </div>
@@ -316,7 +334,9 @@ try {
 
     <!-- ═══ TAB POZO — v0 read-only, el reparto espera la charla con los 8 ═══ -->
     <div id="pane-pozo" class="pane space-y-4">
-      <section class="card p-4 space-y-3">
+      <!-- v53 (frente 5): dos secciones — controles+en-vivo+KPIs / cierres — para el
+           desktop en columnas. En celu se apilan (KPIs suben junto al en-vivo). -->
+      <section id="pozoCtrlSec" class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
           <h2 id="pozoTitle" class="font-semibold text-sm">Plata de hoy</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
@@ -332,10 +352,9 @@ try {
           </select>
           <input type="date" id="pozoDay" class="hidden px-2 py-1.5 rounded-lg text-xs bg-[#0f0f16] border border-[#2b2b36] text-gray-300">
         </div>
-        <!-- v49 (frente 2, dale Nico 14-ago): barra de dimensiones — chips por cadete que
-             filtran TODO el tab (en vivo + cierres + KPIs). Eje sucursal: cuando exista el
-             2º local, el selector de sucursal se suma acá (spec multi-sucursal, no ahora). -->
-        <!-- REGLA Nico 14-ago: sin scroll lateral — los chips ENVUELVEN a una 2ª fila. -->
+        <!-- v49 (frente 2): barra de dimensiones — chips por cadete que filtran TODO el
+             tab. Eje sucursal se suma acá cuando exista el 2º local (spec multi-sucursal).
+             REGLA Nico 14-ago: sin scroll lateral — los chips ENVUELVEN a una 2ª fila. -->
         <div id="pozoCadChips" class="flex flex-wrap gap-1.5"></div>
         <!-- Pieza 6 (pasada 23-jul): tabs de turno — espejo de Mi Turno del cadete. -->
         <div id="pozoTabs" class="flex gap-1">
@@ -343,16 +362,17 @@ try {
           <button data-shift="noche" class="pzTab flex-1 py-1.5 rounded-lg text-xs font-semibold bg-[#0f0f16] border border-[#2b2b36] text-gray-400">🌙 Noche</button>
           <button data-shift="todo" class="pzTab on flex-1 py-1.5 rounded-lg text-xs font-semibold bg-[#0f0f16] border border-[#2b2b36] text-gray-400">📅 Todo</button>
         </div>
-        <!-- v49: EL DÍA EN VIVO — sale de orders (entregados reales), con o sin cierres.
-             El bug "todo en cero mientras Manuel repartía" muere acá. -->
+        <!-- v49: EL DÍA EN VIVO — sale de orders (entregados reales), con o sin cierres. -->
         <div id="pozoLive"></div>
-        <div class="flex items-center justify-between pt-1">
+        <!-- KPIs (v39 → v49: respetan cadete + turno y el día operativo 6 AM) -->
+        <div id="pozoKpis" class="grid grid-cols-2 gap-2 hidden pt-1"></div>
+      </section>
+      <section id="pozoCierresSec" class="card p-4 space-y-2">
+        <div class="flex items-center justify-between">
           <h3 class="font-semibold text-xs">📋 Cierres de turno</h3>
           <span id="pozoCierresBal" class="text-[11px] text-gray-500"></span>
         </div>
         <div id="pozoByCadete" class="space-y-1 text-xs"></div>
-        <!-- KPIs (v39 → v49: ahora respetan cadete + turno y el día operativo 6 AM) -->
-        <div id="pozoKpis" class="grid grid-cols-2 gap-2 hidden pt-1"></div>
       </section>
     </div>
 
@@ -366,7 +386,7 @@ try {
         <p class="text-[11px] text-gray-400">Inteligencia, histórico completo, editor de mapa y Vespa — la herramienta grande de tu negocio.</p>
         <button onclick="abrirPanelAvanzado()" class="w-full py-2.5 rounded-lg bg-red-600 text-white text-sm font-bold">Abrir con PIN →</button>
       </section>
-      <section class="card p-4 space-y-3">
+      <section id="tarifaSec" class="card p-4 space-y-3">
         <h2 class="font-semibold text-sm">💲 Tarifa base por viaje</h2>
         <p class="text-[11px] text-gray-500">Lo que gana el cadete por cada envío. Los anillos del mapa suman extra cuando el envío es más lejos.</p>
         <div class="flex gap-2">
@@ -375,10 +395,15 @@ try {
         </div>
         <p id="precioBaseMsg" class="text-[11px] text-gray-500"></p>
       </section>
-      <section class="card p-3 space-y-2">
+      <!-- v53 (frente 4, dale Nico): el MAPA manda — 300px fijos murieron. En celu ~60%
+           de pantalla con la lista pegada abajo; en compu mapa a toda la altura a la
+           izquierda y los datos en columna a la derecha (sección partida en dos). -->
+      <section id="zonasMapSec" class="card p-3 space-y-2">
         <h2 class="font-semibold text-sm">🗺️ Zonas de recargo</h2>
         <p class="text-[11px] text-gray-500">Arrastrá el punto blanco del borde de cada anillo para agrandarlo o achicarlo. El $ es el extra de esa zona.</p>
-        <div id="preciosMap" style="height:300px;border-radius:12px;overflow:hidden;background:#0d0d12"></div>
+        <div id="preciosMap"></div>
+      </section>
+      <section id="zonasDataSec" class="card p-3 space-y-2">
         <div id="preciosZonas" class="space-y-1"></div>
         <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
@@ -387,7 +412,7 @@ try {
 
       <!-- ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, SIN horarios:
            quedan para Capa 2/storefront por decisión de mig 98 + dale 13-ago) -->
-      <section class="card p-4 space-y-2">
+      <section id="perfilSec" class="card p-4 space-y-2">
         <h2 class="font-semibold text-sm">⚙️ Mi negocio</h2>
         <div class="grid grid-cols-2 gap-2">
           <div class="col-span-2"><label class="text-[11px] text-gray-500">Nombre</label><input id="pfNombre" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
@@ -411,7 +436,7 @@ try {
       </section>
 
       <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
-      <section class="card p-4 space-y-2">
+      <section id="lugaresSec" class="card p-4 space-y-2">
         <div class="flex items-center justify-between">
           <h2 class="font-semibold text-sm">⭐ Mis lugares</h2>
           <button onclick="aliasAdd()" class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold">+ Agregar lugar</button>
@@ -732,13 +757,25 @@ window.addEventListener('message', function (ev) {
   if (Math.abs(next - cur) > 4) fr.style.height = next + 'px';
 });
 // Desktop ≥1024 (patrón §9): los tabs sueltos del fondo suben al header.
+// v53 (frente 5): con LISTENER de resize — antes se decidía una sola vez al cargar y una
+// ventana abierta angosta y agrandada dejaba la barra pegada abajo para siempre.
 (function () {
   try {
-    if (window.matchMedia('(min-width:1024px)').matches) {
+    var mq = window.matchMedia('(min-width:1024px)');
+    var apply = function () {
       var tb = document.querySelector('.tabbar');
+      if (!tb) return;
       var hd = document.querySelector('#app header');
-      if (tb && hd) { tb.classList.add('tabs-top'); hd.insertBefore(tb, hd.lastElementChild); }
-    }
+      if (mq.matches) {
+        if (hd && tb.parentElement !== hd) { tb.classList.add('tabs-top'); hd.insertBefore(tb, hd.lastElementChild); }
+      } else if (tb.classList.contains('tabs-top')) {
+        tb.classList.remove('tabs-top');
+        document.body.appendChild(tb);
+      }
+    };
+    apply();
+    if (mq.addEventListener) mq.addEventListener('change', apply);
+    else if (mq.addListener) mq.addListener(apply);
   } catch (e) {}
 })();
 
