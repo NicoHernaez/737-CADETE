@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-13-guard-remarked-v180">
+    <meta name="build-id" content="2026-08-14-ordenar-viajes-v181">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2519,6 +2519,22 @@ function escHtml(s) {
 // ─── Sprint 4: Ordenar viajes con Routes API ────────────────
 const _LOCAL_LAT_RT = -35.6606454;
 const _LOCAL_LNG_RT = -63.7539181;
+// v181 (obra Ordenar Viajes, dale Nico 14-ago): origen del TENANT — el local ya no es
+// 7Tres7 hardcodeado (multi-tenant real: centro de las zonas del negocio del cadete).
+let _tenantCenterCache = null;
+async function _tenantCenter() {
+    if (_tenantCenterCache) return _tenantCenterCache;
+    try {
+        const biz = state.session?.business_id;
+        if (biz) {
+            const z = await db.from('delivery_zones').select('polygon').eq('business_id', biz).limit(1);
+            const c = z.data?.[0]?.polygon?.center;
+            if (c && c.length === 2) { _tenantCenterCache = [Number(c[0]), Number(c[1])]; return _tenantCenterCache; }
+        }
+    } catch (_) {}
+    _tenantCenterCache = [_LOCAL_LAT_RT, _LOCAL_LNG_RT];
+    return _tenantCenterCache;
+}
 
 async function openRouteOrderModal() {
     const undelivered = state.orders.filter(o => !o.delivered_at);
@@ -2552,12 +2568,25 @@ async function openRouteOrderModal() {
         ordersWithCoords.sort((a, b) => (a.delivery_order ?? 9999) - (b.delivery_order ?? 9999));
     }
 
+    // v181 (laudo Nico): ORIGEN INTELIGENTE — nada "en camino" → el LOCAL del tenant;
+    // al menos un pedido en camino → TU posición actual (GPS <5 min; sin fresco cae al
+    // local con aviso). Antes: local 7Tres7 hardcodeado SIEMPRE, aunque estés a mitad
+    // de reparto — las ETAs mentían.
+    const enCamino = undelivered.some(o => o.status === 'delivering' || o.delivering_at);
+    let origin = await _tenantCenter();
+    let originLabel = '🏪 desde el local';
+    if (enCamino) {
+        const p = state.lastKnownPosition;
+        if (p && (Date.now() - (p.at || 0)) < 5 * 60000) { origin = [p.lat, p.lng]; originLabel = '🛵 desde tu posición'; }
+        else originLabel = '🏪 desde el local (sin GPS fresco)';
+    }
+
     // Llamar routes-eta (optimize solo si NO hay orden manual)
     let data = null;
     try {
         const resp = await db.functions.invoke('routes-eta', {
             body: {
-                origin: [_LOCAL_LAT_RT, _LOCAL_LNG_RT],
+                origin: origin,
                 destinations: ordersWithCoords.map(o => [o._lat, o._lng]),
                 optimize: !hasManualOrder
             }
@@ -2590,11 +2619,16 @@ async function openRouteOrderModal() {
         stops,
         totalDuration: data.totalDurationSec || 0,
         totalDistance: data.totalDistanceMeters || 0,
-        source: data.source || 'unknown'
+        source: data.source || 'unknown',
+        origin, originLabel
     });
 }
 
-function showRouteModal({ loading, error, stops, totalDuration, totalDistance, source }) {
+// v181: el modal ganó REORDEN MANUAL (arrastrá ⠿ — el humano manda, misma regla que
+// Caja), recalculo de ETAs en TU orden al soltar, y registro del orden elegido
+// (delivery_order 1..N vía RPC + telemetría) para el sombra de rutas de Vespa.
+let _rtState = null;
+function showRouteModal({ loading, error, stops, totalDuration, totalDistance, source, origin, originLabel }) {
     let modal = document.getElementById('route-order-modal');
     if (!modal) {
         modal = document.createElement('div');
@@ -2615,45 +2649,169 @@ function showRouteModal({ loading, error, stops, totalDuration, totalDistance, s
         return;
     }
 
-    const totalMin = Math.ceil(totalDuration / 60);
-    const totalKm = (totalDistance / 1000).toFixed(1);
-    const sourceBadge = source === 'fallback'
-        ? '<span class="text-xs text-amber-400 ml-2">(estimado)</span>'
-        : '';
-    const stopsHtml = stops.map((s, i) => {
+    _rtState = {
+        stops, totalDuration, totalDistance, source,
+        origin, originLabel: originLabel || '',
+        manual: false, busy: false,
+        base: { stops: stops.slice(), totalDuration, totalDistance, source }
+    };
+    _rtRender();
+}
+
+function _rtRender() {
+    const st = _rtState;
+    const body = document.getElementById('route-modal-body');
+    if (!st || !body) return;
+    const totalMin = Math.ceil(st.totalDuration / 60);
+    const totalKm = (st.totalDistance / 1000).toFixed(1);
+    const sourceBadge = st.source === 'fallback' ? '<span class="text-xs text-amber-400 ml-2">(estimado)</span>' : '';
+    const stopsHtml = st.stops.map((s, i) => {
         const o = s.order;
         const cust = (o.customer_notes?.match(/Nombre:\s*([^|]+)/)?.[1]?.trim()) || o.customers?.name || '—';
         const minLeg = Math.ceil((s.leg?.durationSec || 0) / 60);
+        const etas = st.busy
+            ? '<div class="text-slate-500">…</div>'
+            : `<div class="text-amber-300 font-semibold">+${minLeg} min</div><div class="text-slate-500">llega ${s.etaMinFromNow}m</div>`;
         return `
-            <div class="flex items-center gap-3 p-3 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:0.5rem">
-                <div style="width:32px;height:32px;border-radius:50%;background:#3b82f6;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0">${i+1}</div>
+            <div data-rt-row="${o.id}" class="flex items-center gap-2 p-3 rounded-lg" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:0.5rem">
+                <span data-grip style="touch-action:none;cursor:grab;color:#8b8b98;font-size:17px;padding:4px 2px;user-select:none">⠿</span>
+                <div style="width:30px;height:30px;border-radius:50%;background:${st.manual ? '#f59e0b' : '#3b82f6'};color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0">${i + 1}</div>
                 <div class="flex-1 min-w-0">
                     <div class="text-sm font-semibold text-white">#${o.order_number} · ${escHtml(cust)}</div>
                     <div class="text-xs text-slate-400 truncate">${escHtml(o.delivery_address || '—')}</div>
                 </div>
-                <div class="text-right text-xs flex-shrink-0">
-                    <div class="text-amber-300 font-semibold">+${minLeg} min</div>
-                    <div class="text-slate-500">llega ${s.etaMinFromNow}m</div>
-                </div>
+                <div class="text-right text-xs flex-shrink-0">${etas}</div>
             </div>
         `;
     }).join('');
 
-    const waypoints = stops.slice(0, -1).map(s => `${s.order._lat},${s.order._lng}`).join('|');
-    const last = stops[stops.length - 1].order;
-    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${last._lat},${last._lng}` + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '');
+    const waypoints = st.stops.slice(0, -1).map(s => `${s.order._lat},${s.order._lng}`).join('|');
+    const last = st.stops[st.stops.length - 1].order;
+    // v181: el link lleva ORIGEN explícito — lo que ven las ETAs es lo que dibuja Google.
+    const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${st.origin[0]},${st.origin[1]}&destination=${last._lat},${last._lng}&travelmode=driving` + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '');
 
     body.innerHTML = `
-        <div class="flex items-center justify-between mb-3">
-            <h3 class="text-lg font-bold text-white">📍 Orden óptimo</h3>
+        <div class="flex items-center justify-between mb-2">
+            <h3 class="text-lg font-bold text-white">📍 Orden de reparto</h3>
             <button onclick="document.getElementById('route-order-modal').remove()" class="text-slate-400 hover:text-white text-2xl leading-none px-2">&times;</button>
         </div>
-        <div class="text-xs text-slate-400 mb-3">Ruta total: <span class="text-white font-semibold">${totalMin} min · ${totalKm} km</span>${sourceBadge}</div>
+        <div class="text-xs text-slate-400 mb-1">Ruta total: <span class="text-white font-semibold">${st.busy ? 'recalculando…' : totalMin + ' min · ' + totalKm + ' km'}</span>${sourceBadge} · ${escHtml(st.originLabel)}</div>
+        <div class="text-xs text-slate-500 mb-3">Arrastrá ⠿ para cambiar el orden — vos conocés la calle.</div>
         ${stopsHtml}
-        <a href="${mapsUrl}" target="_blank" class="block w-full mt-4 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">🗺️ Abrir ruta en Google Maps</a>
+        ${st.manual ? '<div class="flex gap-2 mt-1 mb-1"><span class="text-xs px-2.5 py-1 rounded-full border border-amber-500/40 text-amber-300">Tu orden ✏️</span><button onclick="_rtRestore()" class="text-xs px-2.5 py-1 rounded-full border border-white/15 text-slate-300">↺ Volver al orden original</button></div>' : ''}
+        <a href="${mapsUrl}" target="_blank" onclick="_rtRegister()" class="block w-full mt-3 text-center py-3 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 font-semibold">🗺️ ${st.manual ? 'Abrir MI orden en Google Maps' : 'Abrir ruta en Google Maps'}</a>
     `;
+    _rtWireDrag(body);
+}
+
+// Drag táctil por pointer events (dedo o mouse) — se agarra SOLO del ⠿.
+function _rtWireDrag(container) {
+    container.querySelectorAll('[data-grip]').forEach(grip => {
+        grip.addEventListener('pointerdown', ev => {
+            if (_rtState?.busy) return;
+            ev.preventDefault();
+            const row = grip.closest('[data-rt-row]');
+            if (!row) return;
+            const parent = row.parentElement;
+            const rows = () => [...container.querySelectorAll('[data-rt-row]')];
+            row.style.opacity = '0.85'; row.style.boxShadow = '0 6px 18px rgba(59,130,246,.35)'; row.style.borderColor = '#3b82f6';
+            try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
+            const move = e => {
+                const y = e.clientY;
+                for (const r of rows()) {
+                    if (r === row) continue;
+                    const b = r.getBoundingClientRect();
+                    if (y > b.top && y < b.bottom) {
+                        const mid = b.top + b.height / 2;
+                        if (y < mid) parent.insertBefore(row, r);
+                        else parent.insertBefore(row, r.nextElementSibling);
+                        break;
+                    }
+                }
+            };
+            const up = () => {
+                grip.removeEventListener('pointermove', move);
+                row.style.opacity = ''; row.style.boxShadow = ''; row.style.borderColor = 'rgba(255,255,255,0.08)';
+                _rtApplyOrder(rows().map(r => r.getAttribute('data-rt-row')));
+            };
+            grip.addEventListener('pointermove', move);
+            grip.addEventListener('pointerup', up, { once: true });
+            grip.addEventListener('pointercancel', up, { once: true });
+        });
+    });
+}
+
+function _rtApplyOrder(ids) {
+    const st = _rtState;
+    if (!st) return;
+    const before = st.stops.map(s => s.order.id).join(',');
+    if (ids.join(',') === before) return;   // no cambió nada
+    const byId = {};
+    st.stops.forEach(s => { byId[s.order.id] = s; });
+    st.stops = ids.map(id => byId[id]).filter(Boolean);
+    st.manual = true;
+    _rtRecompute();
+}
+
+// ETAs reales EN TU ORDEN (optimize:false — Google no re-optimiza, solo mide).
+async function _rtRecompute() {
+    const st = _rtState;
+    if (!st || st.busy) return;
+    st.busy = true;
+    _rtRender();
+    try {
+        const resp = await db.functions.invoke('routes-eta', {
+            body: { origin: st.origin, destinations: st.stops.map(s => [s.order._lat, s.order._lng]), optimize: false }
+        });
+        const d = (resp && resp.data) || {};
+        if (resp.error || !Array.isArray(d.legs)) throw (resp.error || new Error('sin legs'));
+        let cum = 0;
+        st.stops = st.stops.map((s, i) => {
+            const leg = d.legs[i];
+            cum += leg?.durationSec || 0;
+            return { ...s, leg, etaMinFromNow: Math.max(1, Math.ceil(cum / 60)) };
+        });
+        st.totalDuration = d.totalDurationSec || 0;
+        st.totalDistance = d.totalDistanceMeters || 0;
+        st.source = d.source || st.source;
+    } catch (e) {
+        console.warn('[ruta] recompute', e);
+        st.source = 'fallback';   // ETAs viejas + badge (estimado) — nunca silencio
+    } finally {
+        st.busy = false;
+        _rtRender();
+    }
+}
+
+function _rtRestore() {
+    const st = _rtState;
+    if (!st) return;
+    st.stops = st.base.stops.slice();
+    st.totalDuration = st.base.totalDuration;
+    st.totalDistance = st.base.totalDistance;
+    st.source = st.base.source;
+    st.manual = false;
+    _rtRender();
+}
+
+// Registro del orden elegido (laudo: el humano manda + queda para el sombra de Vespa):
+// delivery_order 1..N vía RPC set_order_delivery_position (la misma fuente que despacha
+// Caja y que el sombra compara cada mañana) + telemetría de que lo decidió el cadete.
+function _rtRegister() {
+    const st = _rtState;
+    if (!st || !st.manual) return;   // orden de Google/Caja intacto = nada que registrar
+    (async () => {
+        try {
+            for (let i = 0; i < st.stops.length; i++) {
+                await db.rpc('set_order_delivery_position', { p_order_id: st.stops[i].order.id, p_new_position: i + 1 });
+            }
+            _gpsDebug('orden_manual_cadete', { orden: st.stops.map(s => s.order.order_number) });
+        } catch (e) { console.warn('[ruta] registro orden manual', e); }
+    })();
 }
 window.openRouteOrderModal = openRouteOrderModal;
+window._rtRestore = _rtRestore;
+window._rtRegister = _rtRegister;
 
 function renderItemsList(items) {
     if (!items || !Array.isArray(items) || !items.length) return '';
@@ -2969,25 +3127,33 @@ async function _initMinimap(o) {
 
     L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
 
-    // Destination pin
+    // Destination pin — v181 (dale Nico 14-ago, captura "el número no se lee"): pin de
+    // 38px con el Nº DE PARADA grande (laudo: el 1/2/3 del recorrido; pedido suelto = 📍)
+    // + etiqueta al lado con #pedido y monto.
+    const stopNum = (typeof o.delivery_order === 'number' && o.delivery_order > 0) ? o.delivery_order : null;
+    const priceTag = '#' + (o.order_number || '?') + (o.total ? ' · $' + Math.round(Number(o.total)).toLocaleString('es-AR') : '');
     const destIcon = L.divIcon({
         className: '',
-        html: '<div style="background:#ef4444;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:12px">📍</div>',
-        iconSize: [24, 24], iconAnchor: [12, 12]
+        html: '<div style="display:flex;align-items:center;gap:6px">' +
+            '<div style="width:38px;height:38px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:#ef4444;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;flex-shrink:0">' +
+            '<span style="transform:rotate(45deg);color:#fff;font-weight:900;font-size:' + (stopNum != null ? '17px' : '15px') + '">' + (stopNum != null ? stopNum : '📍') + '</span></div>' +
+            '<span style="background:#16161e;color:#fff;font-size:12px;font-weight:700;border-radius:7px;padding:2px 8px;box-shadow:0 2px 6px rgba(0,0,0,.4);white-space:nowrap">' + escHtml(priceTag) + '</span></div>',
+        iconSize: [38, 38], iconAnchor: [19, 26]
     });
-    L.marker(destCoords, { icon: destIcon }).addTo(map);
+    L.marker(destCoords, { icon: destIcon, zIndexOffset: 100 }).addTo(map);
 
-    // Local pin
+    // Local pin — v181: más grande y del TENANT (no más 7Tres7 hardcodeado para SaaS)
+    const localC = await _tenantCenter();
     const localIcon = L.divIcon({
         className: '',
-        html: '<div style="background:#3b82f6;width:20px;height:20px;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:10px">🏪</div>',
-        iconSize: [20, 20], iconAnchor: [10, 10]
+        html: '<div style="background:#3b82f6;width:26px;height:26px;border-radius:50%;border:2px solid white;box-shadow:0 1px 5px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-size:13px">🏪</div>',
+        iconSize: [26, 26], iconAnchor: [13, 13]
     });
-    L.marker(LOCAL_7TRES7_CARD, { icon: localIcon }).addTo(map);
+    L.marker(localC, { icon: localIcon }).addTo(map);
 
     // Fit both points
-    const bounds = L.latLngBounds([destCoords, LOCAL_7TRES7_CARD]);
-    map.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
+    const bounds = L.latLngBounds([destCoords, localC]);
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
 
     _minimaps[o.id] = map;
     setTimeout(() => map.invalidateSize(), 100);
