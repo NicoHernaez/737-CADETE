@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-tron-2026-08-14-v57">
+<meta name="build-id" content="despacho-tron-2026-08-14-v58">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -186,6 +186,8 @@ try {
     #fleetSide { display:block; }
     #fleetSheet { left:auto; right:16px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
   }
+  /* v58: en monitores grandes el ancho se USA (frente 5) — el mapa respira. */
+  @media (min-width:1600px) { #app { max-width:1720px; } }
   /* ═══ FRENTE 4 (v53): zonas — el mapa manda. Celu ~60% de pantalla, lista pegada. ═══ */
   #preciosMap { height:56vh; height:56dvh; min-height:360px; border-radius:12px; overflow:hidden; background:#0d0d12; }
   /* ═══ FRENTE 5 (v53): desktop de Negocio / Plata / Equipo — columna de controles +
