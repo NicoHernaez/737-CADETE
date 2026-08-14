@@ -401,8 +401,13 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
   única (mig 131, last-login-wins) EXPULSÓ al APK de Manuel cuando su fila se logueó en otros
   dispositivos; el APK quedó deslogueado y el motor nativo Transistorsoft muerto.** No es bug del
   código de tabs; es el epoch + probar con filas reales. RLS de la tabla intacta (anon insert ok).
-- **Acción física HOY antes del servicio (ojo Nico):** Manuel abre su APK y vuelve a entrar
-  (re-login = epoch nuevo = motor nativo vivo = trail vuelve). Verificar por SQL que
+- **CORRECCIÓN de Nico (14-ago, en vivo): "al mediodía y a la noche hoy no se usó el
+  teléfono"** — el 13-ago los repartos se marcaron sin la app del cadete. Eso simplifica el
+  diagnóstico: trail vacío y 0 auto-entregas son consecuencia directa (no hay bug nuevo del
+  APK); la "sesión Manuel" en Windows/iPhone eran las pruebas + la PC del local corriendo el
+  tracking web (por eso staff.last_location_at se movía con el pin clavado en el local).
+- **Acción física (ojo Nico):** cuando el teléfono vuelva al servicio, Manuel abre el APK y
+  ENTRA DE NUEVO (por si el epoch de las pruebas lo expulsó) → verificar por SQL que
   `delivery_locations` recibe filas apenas entre.
 - **Lecciones anotadas:** (1) NUNCA probar con filas reales de cadetes — fixtures ZZTEST (el
   13-ago se usó la fila de Manuel); (2) deuda falla-ruidosa: cuando el epoch expulsa a un APK,
