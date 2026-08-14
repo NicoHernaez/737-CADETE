@@ -406,6 +406,13 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | 🎁 Texto wa.me del pactado (cierra el 🕓 del frente 3) | ✅ | La pestaña relay `/wa` del E2E capturada con el texto ÍNTEGRO: "✓ Confirmado para las 21:00 — lo buscan 20:45 · Pedido #5590 · Grupo Pico · Cadete OK". |
 | 🏁 REPARACIÓN POST-MIGRACIÓN: COMPLETA | ✅ | Los 5 frentes del dale de Nico (14-ago) cerrados en el día: Mapa v46-v48 · Plata v49-v51 · pactada v52 · zonas+desktop v53. Todos con mockup+dale previo y captura verificada. |
 
+## Sesión 14-ago-2026 (5ª parte) — 🌙 Mapa look comando + suave (despacho v54, dale Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Fondo OSCURO default (CARTO dark) + selector de 4 fondos | ✅ vivo | El dale sumó el punto real: el mockup aprobado era oscuro estilo comando y el construido salió OSM claro (regresión declarada del contrato visual). Ahora CARTO dark default + selector Oscuro/Google/Satélite/Claro (bottomright), elección persistida por dispositivo (`despacho_map_base`). **Captura cuenta real Nico:** `nico-v54-mapa-oscuro.png` — mapa negro, calles finas, anillos y cadetes encima. |
+| Deslizamiento suave tipo Uber | ✅ vivo | `.flSmooth` transition transform 1.1s linear en los markers de cadetes; apagada durante zoom (`.flZooming`) y con prefers-reduced-motion. Verificado: 5 markers con la clase en prod. Curl externo v54. |
+
 ### 🔴 HALLAZGO COLATERAL GRAVE (14-ago, cazado por el E2E del Recorrido): el ring buffer GPS murió el 13-ago
 
 - **Dato duro:** `delivery_locations` no recibe NI UNA fila desde el 13-ago 02:16 ART (última de
