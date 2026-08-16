@@ -15,6 +15,7 @@
 | 🔥 bats print-server v3.9.9/v3.9.10 físicos (repo+pendrive listos desde 30-jul/7-ago) | Obra impresión | Próxima visita física al local |
 | 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
+| ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
 | Ajustes candidatos v70 del Mapa (detectados comparando captura real vs referencia Gemini): (a) calles más brillantes + glow neón + manzanas visibles · (b) pin violeta del local AL FRENTE (hoy queda enterrado bajo el cluster de cadetes) · (c) pines de pedidos ROJOS 3D como el mockup (hoy color-por-cadete, desvío declarado) | Obra look 15-ago | Dale explícito de Nico — NO construir antes |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
@@ -392,6 +393,15 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 16-ago-2026 (madrugada) — 🔥 FUEGO en servicio: a las 00:00 el tab Pedidos "arrancó de cero" (despacho v70 + app v183)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Reporte Nico 00:xx EN SERVICIO ("se cerraron las sesiones" → corrigió: "los pedidos arrancaron, la cuenta sigue abierta, falta conexión entre tabs") | ✅ diagnosticado | Sesiones NUNCA se cerraron: cron de la DB limpio a las 00:00 (solo geocode/handoff/autodeliver/stock, todos succeeded; auto-close-noche NO corrió). Causa real: `loadOrders()` del tab Pedidos usaba `artDay()` = corte a MEDIANOCHE; Mapa/Plata ya cortaban 6 AM → a las 00:00 Pedidos se vació y los tabs "se desconectaron". Hermana del bug del roster (v33) que aquel fix no barrió. |
+| Fix despacho v70: Pedidos = día operativo 6 AM + artDay() ELIMINADO (nadie puede reusar el corte a medianoche) | ✅ vivo | SQL de evidencia: pedidos delivery del día operativo = **23**, visibles con el corte a medianoche = **1**. Curl externo: `despacho-pedidos-dia-operativo-2026-08-16-v70`. |
+| Barrido de hermanas (misma clase): tira "auto-entregados hoy" de la app cortaba a medianoche | ✅ vivo | app v183 + sw v183 (se mueven juntos): `_renderAutoStrip` → `startOfOperationalDayART()`. `loadOrders` de la app ya estaba bien (6 AM). Curl externo v183 + sw v183. |
+| 🕓 Verificación física | ⏳ | Fila en PENDIENTES: próxima madrugada en servicio, Pedidos no se vacía a las 00:00. |
 
 ## Sesión 15-ago-2026 — 🎨 Mapa look GEMINI (despacho v69, dale Nico con imagen de referencia)
 

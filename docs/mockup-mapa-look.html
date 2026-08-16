@@ -32,8 +32,10 @@
 
   /* ═══ VARIANTE CLÁSICO (Voyager): beige cálido, parques verdes, avenidas amarillas —
      el estilo de los dibujos de referencia ═══ */
-  body.v-clasico .leaflet-mkBase-pane   { filter: saturate(1.18) contrast(1.06); }
-  body.v-clasico .leaflet-mkLabels-pane { filter: contrast(1.1); }
+  /* contraste de manzanas (pedido Nico 16-ago): manzanas beige más marcadas vs calles blancas */
+  /* saturación = la palanca correcta en mapas claros (contrast empuja el beige a blanco) */
+  body.v-clasico .leaflet-mkBase-pane   { filter: saturate(2.3) brightness(.93) contrast(1.06); }
+  body.v-clasico .leaflet-mkLabels-pane { filter: contrast(1.15); }
   body.v-clasico #map { background:#f6f3ea; }
 
   /* luz cálida (solo variante neón) */
@@ -74,6 +76,9 @@
   <button id="bGlow" class="on" onclick="tgl('glow')">avenidas neón</button>
   <button id="bCore" class="on" onclick="tgl('core')">núcleo amarillo</button>
   <button id="bDusk" class="on" onclick="tgl('dusk')">luz cálida</button>
+  <span class="sep"></span>
+  <button id="bBarrios" onclick="tglBarrios()">🏘 barrios</button>
+  <button id="bSoloServ" class="on" onclick="tglSoloServ()">🛵 solo en servicio</button>
 </div>
 <div id="map"></div>
 <script>
@@ -141,19 +146,45 @@ L.marker(CENTER, { icon:L.divIcon({ className:'', html:'<div class="flLocal"><i>
   L.marker([p[0], p[1]], { icon:L.divIcon({ className:'', html:'<div class="flPin"><span>' + p[2] + '</span></div>', iconSize:[26,26], iconAnchor:[13,24] }) }).addTo(map);
 });
 
-// cadetes de muestra
-function cad(pos, letra, color, nombre) {
-  L.marker(pos, { icon:L.divIcon({ className:'', html:'<div class="flCad" style="background:'+color+'">'+letra+'<i></i></div>', iconSize:[38,38], iconAnchor:[19,19] }), zIndexOffset:1000 }).addTo(map);
-  L.marker([pos[0]+0.0016, pos[1]], { icon:L.divIcon({ className:'flNameLbl', html:'<span style="color:'+color+'">'+nombre+'</span>', iconSize:[0,0] }), interactive:false }).addTo(map);
+// cadetes de muestra — EN SERVICIO siempre visibles; los SIN SEÑAL solo si el toggle lo pide
+// (pedido Nico 16-ago: los que no trabajan ensucian el mapa)
+var CADS_SERV = L.layerGroup().addTo(map), CADS_OFF = L.layerGroup();
+function cad(group, pos, letra, color, nombre, apagado) {
+  var op = apagado ? 'opacity:.45;filter:grayscale(.5)' : '';
+  group.addLayer(L.marker(pos, { icon:L.divIcon({ className:'', html:'<div class="flCad" style="background:'+color+';'+op+'">'+letra+'<i'+(apagado?' style="background:#6b7280"':'')+'></i></div>', iconSize:[38,38], iconAnchor:[19,19] }), zIndexOffset:1000 }));
+  group.addLayer(L.marker([pos[0]+0.0016, pos[1]], { icon:L.divIcon({ className:'flNameLbl', html:'<span style="color:'+color+(apagado?';opacity:.55':'')+'">'+nombre+'</span>', iconSize:[0,0] }), interactive:false }));
 }
-cad([-35.6528,-63.7639], 'M', '#facc15', 'Manuel');
-cad([-35.6689,-63.7455], 'C', '#38bdf8', 'Cami');
+cad(CADS_SERV, [-35.6528,-63.7639], 'M', '#facc15', 'Manuel', false);
+cad(CADS_SERV, [-35.6689,-63.7455], 'C', '#38bdf8', 'Cami', false);
+cad(CADS_OFF,  [-35.6635,-63.7595], 'A', '#fb923c', 'ale', true);
+cad(CADS_OFF,  [-35.6575,-63.7505], 'S', '#f472b6', 'suplente', true);
 L.polyline([[-35.6528,-63.7639],[-35.6510,-63.7560],[-35.6494,-63.7480],[-35.6480,-63.7411]], { color:'#facc15', weight:3.5, opacity:.9, dashArray:'1 7' }).addTo(map);
+var SOLO_SERV = true;
+function tglSoloServ() {
+  SOLO_SERV = !SOLO_SERV;
+  SOLO_SERV ? map.removeLayer(CADS_OFF) : CADS_OFF.addTo(map);
+  document.getElementById('bSoloServ').classList.toggle('on', SOLO_SERV);
+}
 
-// barrios lila (violeta oscuro con halo blanco en fondos claros, via CSS)
+// barrios lila (violeta oscuro con halo blanco en fondos claros, via CSS) —
+// TOGGLE MANUAL (pedido Nico 16-ago); en fondos claros arranca APAGADO porque el
+// tile ya trae su nombre chico horneado (sacarlo del tile = perder nombres de calles)
+var BARRIOS = L.layerGroup();
 [[-35.64983,-63.75455,'Frank Allan'],[-35.65528,-63.74743,'Pacífico'],[-35.66538,-63.765,'Talleres'],[-35.65862,-63.73514,'Indios Ranqueles'],[-35.67399,-63.75457,'El Molino'],[-35.65731,-63.77802,'Rucci'],[-35.65953,-63.77033,'Alborada'],[-35.67244,-63.77028,'San Etelvino']].forEach(function (b) {
-  L.marker([b[0],b[1]], { opacity:0, interactive:false }).addTo(map).bindTooltip(b[2], { permanent:true, direction:'center', className:'flBarrioLbl' });
+  BARRIOS.addLayer(L.marker([b[0],b[1]], { opacity:0, interactive:false }).bindTooltip(b[2], { permanent:true, direction:'center', className:'flBarrioLbl' }));
 });
+var BARRIOS_ON = false, BARRIOS_MANUAL = false;
+function setBarrios(on) {
+  BARRIOS_ON = on;
+  on ? BARRIOS.addTo(map) : map.removeLayer(BARRIOS);
+  document.getElementById('bBarrios').classList.toggle('on', on);
+}
+function tglBarrios() { BARRIOS_MANUAL = true; setBarrios(!BARRIOS_ON); }
+var _setVarOrig = setVar;
+setVar = function (id) {
+  _setVarOrig(id);
+  if (!BARRIOS_MANUAL) setBarrios(id === 'neon');   // default: neón con barrios, claros sin
+};
 
 setVar('neon');
 </script>
