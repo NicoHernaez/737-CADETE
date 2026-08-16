@@ -17,7 +17,7 @@
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
 | ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
 | ~~Ajustes candidatos v70 del Mapa~~ → ✅ **CONSTRUIDOS 16-ago como v71/v72** (dale "clásico default y neón en el selector") — ver sesión 16-ago. | — | — |
-| Captura de la pantalla de NICO del Mapa v72 (CLÁSICO default) + desglose Plata en vivo abierto + su dale/ajustes | Obra 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
+| Captura de la pantalla de NICO del despacho v74: tema AURORA (Pedidos en grilla full-width + CTA Cargar pedido + tab activo neón) + Mapa v73 (pin achicado) + desglose Plata en vivo abierto | Obras 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
@@ -394,6 +394,16 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 16-ago-2026 (madrugada, 3ª parte) — 🌌 TEMA AURORA en todo el despacho (v73/v74, dale Nico)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Proceso mockup-primero: 3 opciones de estilo futurista (🧊 VIDRIO / 💡 FLOTANTE / 🌌 AURORA) en `docs/mockup-futurista.html`, armadas de las referencias Pinterest de Nico | ✅ | Capturas `preview-futurista-{A,B,C}*.png`. **Laudo Nico: AURORA** + "el ícono del negocio (pin violeta) es el estilo que me gusta, pero más chico" + "ojo que Cargar pedido no desaparezca". |
+| v73: pin violeta 58→44px (base 74→56) | ✅ vivo | Curl `despacho-pin-achicado-2026-08-16-v73`. |
+| v74: TEMA AURORA en las 5 pestañas — bloque CSS al FINAL del style (pisa tokens por cascada, cero cambios de estructura/lógica). Fondo #04050a + luces aurora (solo desktop por perf) · cards #0e1626/#1c2940 · tab activo neón azul · pendientes glow ámbar pulsante (reduced-motion ok) · CTA Cargar pedido brillante · Fleet retonado (sidebar/sheet/chips) | ✅ vivo | Deploy post-servicio ("ya terminaron los cadetes, dale para adelante"). Curl externo `despacho-aurora-2026-08-16-v74` + piezas (TEMA AURORA/pendGlow/auto-fill 310px). |
+| Queja Nico con captura: Pedidos no entran + negro muerto → **grilla a todo el ancho** (`#app` suelta max-width en Pedidos; `#ordersList` = grid auto-fill 310px, cards colapsadas expanden en su celda) | ✅ vivo | CSS en el mismo bloque v74; el mockup lo demostró con 12 pedidos en 2 filas a 1920px. |
+| 🕓 Captura de Nico | ⏳ | Fila única en PENDIENTES (v74+v73+Plata). |
 
 ## Sesión 16-ago-2026 (madrugada, 2ª parte) — 🎨 Mapa CLÁSICO+NEÓN (v71/v72) + Plata desglose EN VIVO
 
