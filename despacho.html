@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-cards-mockup-kpis-negocio-2026-08-16-v81">
+<meta name="build-id" content="despacho-auto-chip-gate-direct-2026-08-16-v82">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -884,10 +884,13 @@ function switchTab(name) {
 var TENANT_META = { operator_type: null, center: null, alert_minutes: 10 };
 async function loadTenantMeta() {
   try {
-    var bc = await db.from('business_config').select('operator_type, acceptance_alert_minutes, city').eq('id', BIZ).limit(1);
+    var bc = await db.from('business_config').select('operator_type, acceptance_alert_minutes, city, intake_acceptance_mode').eq('id', BIZ).limit(1);
     TENANT_META.operator_type = (bc.data && bc.data[0] && bc.data[0].operator_type) || null;
     TENANT_META.alert_minutes = (bc.data && bc.data[0] && bc.data[0].acceptance_alert_minutes) || 10;
     TENANT_META.city = (bc.data && bc.data[0] && bc.data[0].city) || null;  // v41: geocode del resolutor en LA ciudad del tenant
+    // v82 (hueco cazado 16-ago): en tenants 'direct' (7Tres7) el pending lo confirma la
+    // CAJA — el despacho NO debe ofrecer los botones de aceptar (pisaban el flujo real).
+    TENANT_META.acceptance = (bc.data && bc.data[0] && bc.data[0].intake_acceptance_mode) || 'required';
   } catch (e) { console.warn('[tenant meta]', e); }
   // Pieza 7: centro del mapa = centro de las zonas del tenant (insert_merchant las crea
   // sobre su ubicación) — sin GPS fresco el mapa muestra SU ciudad, nunca el planisferio.
@@ -1669,7 +1672,7 @@ async function loadOrders() {
       n + ' ' + label + '</span></div>';
   }
   var html = '';
-  if (pendientes.length) html += secHead('🟡', pendientes.length === 1 ? 'esperando aceptación' : 'esperando aceptación', pendientes.length, 'text-amber-300')
+  if (pendientes.length) html += secHead('🟡', TENANT_META.acceptance === 'direct' ? 'entrando (los confirma la Caja)' : 'esperando aceptación', pendientes.length, 'text-amber-300')
     + pendientes.map(function (o) { return renderOrder(o, 'pendiente'); }).join('');
   if (sinAsignar.length) html += secHead('🔴', sinAsignar.length === 1 ? 'sin asignar' : 'sin asignar', sinAsignar.length, 'text-red-400')
     + sinAsignar.map(function (o) { return renderOrder(o, 'sin_asignar'); }).join('');
@@ -1971,8 +1974,12 @@ function renderOrder(o, sec) {
   // dirección · CHIPS de estado/cadete/tiempo/método. DESDE/HASTA sobrevive para
   // tenants de origen variable (grupos/cadetes solos).
   var horaEnt = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : hora;
+  // v82: en tenants 'direct' el pending es "entrando" (lo confirma la Caja) — sin botones.
+  var canAccept = TENANT_META.acceptance !== 'direct';
   var pill = sec === 'pendiente'
-    ? '<span class="stPill pend">' + (pendAlerta(o) ? '⚠ ' : '⏱ ') + 'pendiente</span>'
+    ? (canAccept
+        ? '<span class="stPill pend">' + (pendAlerta(o) ? '⚠ ' : '⏱ ') + 'pendiente</span>'
+        : '<span class="stPill pend">' + (pendAlerta(o) ? '⚠ ' : '⏳ ') + 'entrando</span>')
     : sec === 'sin_asignar' ? '<span class="stPill sina">sin asignar</span>'
     : sec === 'entregado' ? '<span class="stPill ent">✓ entregado</span>'
     : (o.status === 'delivering' ? '<span class="stPill cam">🛵 en camino</span>' : '<span class="stPill conf">✓ aceptado</span>');
@@ -2023,7 +2030,9 @@ function renderOrder(o, sec) {
         [5, 15, 30, 45].map(function (m) { return '<button class="acceptBtn" data-acc="' + o.id + '" data-min="' + m + '">' + m + "'</button>"; }).join('') +
         '<button class="acceptBtn otro" data-acc="' + o.id + '" data-min="otro">otro</button>' +
       '</div>';
-  var pendRow = sec === 'pendiente'
+  var pendRow = (sec === 'pendiente' && !canAccept)
+    ? '<div class="text-[11px] text-gray-500 pt-1">⏳ Lo confirma la Caja — acá aparece apenas entra.</div>'
+    : sec === 'pendiente'
     ? '<div class="space-y-1.5 pt-1">' +
         pendTimeRow +
         accChipsRow(o) +
@@ -3633,23 +3642,33 @@ async function pozoLiveDetail(k) {
   try {
     var win = POZO_LIVE_WIN;
     var q = db.from('orders')
-      .select('order_number, total, payment_method, status, delivered_at, created_at, delivery_address')
+      .select('id, order_number, total, payment_method, status, delivered_at, created_at, delivery_address')
       .eq('business_id', BIZ).eq('delivery_type', 'delivery').neq('status', 'cancelled');
     q = (k === '_sin') ? q.is('driver_id', null) : q.eq('driver_id', k);
     // entregados en la ventana + (solo hoy) los en curso del día operativo
+    // + v82 (pedido Nico, feature del panel viejo FASE 3 que la migración perdió):
+    //   CUÁLES fueron auto-entregados — delivery_events del cadete en la ventana;
+    //   un 'undone' posterior lo saca del set (terminó marcado a mano).
     var rs = await Promise.all([
       (function () { var x = q; x = x.eq('status', 'delivered').gte('delivered_at', win.startISO); if (win.endISO) x = x.lt('delivered_at', win.endISO); return x.order('delivered_at', { ascending: false }); })(),
       win.isHoy
-        ? db.from('orders').select('order_number, total, payment_method, status, created_at, delivery_address')
+        ? db.from('orders').select('id, order_number, total, payment_method, status, created_at, delivery_address')
             .eq('business_id', BIZ).eq('delivery_type', 'delivery').neq('status', 'cancelled')
             .is('delivered_at', null).gte('created_at', win.startISO)
             [k === '_sin' ? 'is' : 'eq']('driver_id', k === '_sin' ? null : k)
             .order('created_at', { ascending: true })
-        : Promise.resolve({ data: [] })
+        : Promise.resolve({ data: [] }),
+      (k === '_sin')
+        ? Promise.resolve({ data: [] })
+        : (function () { var e = db.from('delivery_events').select('order_id, event_type').eq('driver_id', k).in('event_type', ['auto_delivered', 'undone']).gte('created_at', win.startISO); if (win.endISO) e = e.lt('created_at', win.endISO); return e; })()
     ]);
     if (rs[0].error) throw rs[0].error;
     var done = (rs[0].data || []).filter(function (o) { return pozoMatchShift(o.delivered_at); });
     var act = (rs[1] && rs[1].data) || [];
+    var autoSet = {}, _undone = {};
+    ((rs[2] && rs[2].data) || []).forEach(function (e) { if (e.event_type === 'undone') _undone[e.order_id] = 1; });
+    ((rs[2] && rs[2].data) || []).forEach(function (e) { if (e.event_type === 'auto_delivered' && !_undone[e.order_id]) autoSet[e.order_id] = 1; });
+    var AUTO_CHIP = ' <span style="color:#6ee7b7;font-size:9px;font-weight:800;border:1px solid rgba(52,211,153,.4);border-radius:5px;padding:0 4px;vertical-align:1px">auto</span>';
     function fila(o, enCurso) {
       var cat = flPayCat(o.payment_method);
       var pmIco = cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '⋯';
@@ -3657,10 +3676,12 @@ async function pozoLiveDetail(k) {
         ? '<span style="color:#fbbf24">en curso</span>'
         : (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
       return '<div class="flex justify-between gap-2 text-[10.5px] py-0.5 pl-4" style="color:#b9b9c6">' +
-        '<span class="truncate" style="flex:1;min-width:0">#' + (o.order_number || '?') + ' · ' + hora + ' · ' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
+        '<span class="truncate" style="flex:1;min-width:0">#' + (o.order_number || '?') + (autoSet[o.id] ? AUTO_CHIP : '') + ' · ' + hora + ' · ' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
         '<span style="white-space:nowrap">' + pmIco + ' <b style="color:' + (PM_COLORS[cat] || '#9ca3af') + '">' + money(o.total) + '</b></span></div>';
     }
-    var h = done.map(function (o) { return fila(o, false); }).join('') + act.map(function (o) { return fila(o, true); }).join('');
+    var nAuto = done.filter(function (o) { return autoSet[o.id]; }).length;
+    var resumenAuto = nAuto ? '<div class="text-[10px] py-0.5 pl-4" style="color:#6ee7b7">✅ ' + nAuto + ' de ' + done.length + ' se marcaron solas (geofence)</div>' : '';
+    var h = resumenAuto + done.map(function (o) { return fila(o, false); }).join('') + act.map(function (o) { return fila(o, true); }).join('');
     box.innerHTML = h || '<div class="text-[10.5px] text-gray-500 py-1 pl-4">Sin pedidos en esta ventana.</div>';
     box.classList.remove('hidden');
   } catch (e) {
@@ -3759,10 +3780,21 @@ async function fillPozoOrders(id) {
     var ids = (r.order_ids || []).filter(Boolean);
     if (!ids.length) { el.innerHTML = '<span class="text-gray-600">Sin pedidos vinculados a este cierre</span>'; return; }
     var res = await db.from('orders')
-      .select('order_number, delivery_address, payment_method, total, delivered_at, delivery_zones(name)')
+      .select('id, order_number, delivery_address, payment_method, total, delivered_at, delivery_zones(name)')
       .in('id', ids).order('delivered_at', { ascending: true });
     if (res.error) { el.innerHTML = '<span class="text-red-400">⚠ No se pudieron cargar los pedidos: ' + pozoEsc(res.error.message) + '</span>'; return; }
     orders = res.data || [];
+    // v82: marcar CUÁLES fueron auto-entregados (feature del panel viejo que la
+    // migración perdió — pedido Nico). undone posterior = terminó a mano.
+    try {
+      var ev = await db.from('delivery_events').select('order_id, event_type')
+        .in('event_type', ['auto_delivered', 'undone']).in('order_id', ids);
+      var und = {};
+      (ev.data || []).forEach(function (e) { if (e.event_type === 'undone') und[e.order_id] = 1; });
+      var aset = {};
+      (ev.data || []).forEach(function (e) { if (e.event_type === 'auto_delivered' && !und[e.order_id]) aset[e.order_id] = 1; });
+      orders._auto = aset;
+    } catch (e2) { orders._auto = {}; }
     POZO_ORDERS_CACHE[id] = orders;
   }
   // v66: la columna de método con SUS colores (antes todo gris) + rellenar los "(n)"
@@ -3773,7 +3805,7 @@ async function fillPozoOrders(id) {
     var zona = (o.delivery_zones && o.delivery_zones.name) || '—';
     counts[flPayCat(o.payment_method)]++;
     return '<div class="flex justify-between gap-2 border-t border-[#26262f] py-0.5 text-gray-300">' +
-      '<span class="text-gray-500">#' + (o.order_number || '?') + '</span>' +
+      '<span class="text-gray-500">#' + (o.order_number || '?') + ((orders._auto && orders._auto[o.id]) ? ' <span style="color:#6ee7b7;font-size:9px;font-weight:800;border:1px solid rgba(52,211,153,.4);border-radius:5px;padding:0 4px">auto</span>' : '') + '</span>' +
       '<span class="flex-1 truncate">' + pozoEsc(o.delivery_address || '—') + '</span>' +
       '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>' +
       '<span class="whitespace-nowrap font-semibold" style="color:' + pmColorOf(o.payment_method) + '">' + pozoEsc(met) + '</span>' +

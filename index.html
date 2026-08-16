@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-16-dia-operativo-strip-v183">
+    <meta name="build-id" content="2026-08-16-gate-aceptacion-flag-v184">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2228,6 +2228,21 @@ function startOfOperationalDayART() {
     return new Date(`${yy}-${mm}-${dd}T06:00:00-03:00`).toISOString(); // 06:00 ART (UTC-3 todo el año)
 }
 
+// v184: ¿este tenant confirma pedidos desde Cadete OK? Cachea intake_acceptance_mode.
+// 7Tres7 = false SIEMPRE (cinturón además del flag: su Caja confirma e imprime).
+let _accModeCache = null;
+async function _tenantAcceptanceRequired() {
+    if (!state.session || state.session.business_id === LOGIN_PREFER_BIZ) return false;
+    if (_accModeCache === null) {
+        try {
+            const r = await db.from('business_config').select('intake_acceptance_mode')
+                .eq('id', state.session.business_id).limit(1);
+            _accModeCache = (r.data && r.data[0] && r.data[0].intake_acceptance_mode) || 'required';
+        } catch (_) { _accModeCache = 'required'; }  // fail-soft: fuera de 7Tres7, el default SaaS
+    }
+    return _accModeCache === 'required';
+}
+
 async function loadOrders() {
     const { id, name } = state.session;
     // Red de seguridad: si quedó alguna entrega encolada (se marcó entregado
@@ -2248,11 +2263,13 @@ async function loadOrders() {
         if (error) throw error;
         state.orders = data || [];
         _cacheOrders(state.orders);
-        // Aceptación v7 (mig 121): pendientes del TENANT (sin dueño todavía) — solo
-        // fuera de 7Tres7 (modo 'direct', jamás genera pending → cero cambio para la
-        // flota). Fail-soft: si falla, la lista normal sigue.
+        // Aceptación v7 (mig 121): pendientes del TENANT (sin dueño todavía).
+        // v184 (auditoría Nico 16-ago): el gate deja de ser el hardcode de 7Tres7 y pasa
+        // al flag REAL del tenant (intake_acceptance_mode==='required'); el hardcode
+        // queda como cinturón (7Tres7 = 'direct', su Caja confirma — la flota JAMÁS ve
+        // botones de aceptar). Fail-soft: si el flag no carga → 'required' fuera de 7Tres7.
         state.pendingOrders = [];
-        if (state.session.business_id && state.session.business_id !== LOGIN_PREFER_BIZ) {
+        if (state.session.business_id && await _tenantAcceptanceRequired()) {
             try {
                 const { data: pend } = await db.from('orders')
                     .select('id, order_number, delivery_address, pickup_address, origin_label, items, total, payment_method, scheduled_for, created_at, sender_phone_digits')
