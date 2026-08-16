@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-cadetes-brillo-2026-08-16-v76">
+<meta name="build-id" content="despacho-cargador-fix-pines-glow-2026-08-16-v77">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -164,8 +164,10 @@ try {
   @media (prefers-reduced-motion:reduce) { .flPulse::before { animation:none } .flCad b { transition:none } }
   /* v71 (dale mockup v70): gotas ROJAS 3D con número de parada (fieles a la referencia;
      el color-por-cadete vive en la ruta y el número del sidebar). Sin asignar = gris. */
-  .flPin { width:26px; height:26px; background:radial-gradient(circle at 34% 28%, #f87171, #dc2626 55%, #7f1d1d); border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 5px 12px rgba(0,0,0,.6), 0 0 14px rgba(239,68,68,.5); position:relative; }
-  .flPin.una { background:radial-gradient(circle at 34% 28%, #d1d5db, #6b7280 55%, #374151); box-shadow:0 5px 12px rgba(0,0,0,.6); }
+  /* v77 (pedido Nico): mismo tratamiento de brillo que las fichas de cadete —
+     resplandor neón más presente + gloss (ya venía del v71). */
+  .flPin { width:26px; height:26px; background:radial-gradient(circle at 34% 28%, #f87171, #dc2626 55%, #7f1d1d); border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 5px 12px rgba(0,0,0,.6), 0 0 18px rgba(239,68,68,.8); position:relative; }
+  .flPin.una { background:radial-gradient(circle at 34% 28%, #d1d5db, #6b7280 55%, #374151); box-shadow:0 5px 12px rgba(0,0,0,.6), 0 0 12px rgba(148,163,184,.45); }
   .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 26%, rgba(255,255,255,.6), rgba(255,255,255,0) 52%); pointer-events:none; }
   .flPin span { transform:rotate(45deg); font-size:12px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.7); }
   /* v71: pin violeta 3D PROTAGONISTA del local + base de anillos amarillos (mockup v70) */
@@ -325,7 +327,13 @@ try {
        todo el ancho — botón arriba, grilla de ~6 columnas abajo (la columna fija de
        420px desperdiciaba medio monitor). Cargador ABIERTO → vuelve el split 420/resto. */
     #pane-pedidos.on { display:block; }
-    #pane-pedidos.on:has(#intakeBody:not(.hidden)) { display:grid; grid-template-columns:420px minmax(0,1fr); gap:16px; align-items:start; }
+    /* v77 (captura Nico: cargador abierto = formulario en la columna GIGANTE y lista
+       aplastada): posiciones EXPLÍCITAS — el pane tiene 3 hijos (semáforo + cargador +
+       lista) y el auto-placement los repartía al revés. Cargador IZQUIERDA 480px,
+       semáforo y lista a la DERECHA ancha. */
+    #pane-pedidos.on:has(#intakeBody:not(.hidden)) { display:grid; grid-template-columns:480px minmax(0,1fr); gap:16px; align-items:start; }
+    #pane-pedidos.on:has(#intakeBody:not(.hidden)) > #intakeSection { grid-column:1; grid-row:1 / span 2; margin-bottom:0; }
+    #pane-pedidos.on:has(#intakeBody:not(.hidden)) > :not(#intakeSection) { grid-column:2; }
     #pane-pedidos.on > #intakeSection { margin-bottom:12px; }
     #pane-pedidos.on:not(:has(#intakeBody:not(.hidden))) #intakeToggle { max-width:300px; }
     #ordersList { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; align-items:start; }
