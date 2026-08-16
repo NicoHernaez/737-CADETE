@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-negocio-3col-2026-08-16-v80">
+<meta name="build-id" content="despacho-cards-mockup-kpis-negocio-2026-08-16-v81">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -55,6 +55,10 @@ try {
   .tabbar button.on::before { content:''; position:absolute; top:0; left:25%; right:25%; height:2px; background:#dc2626; border-radius:2px; }
   .pane { display:none; }
   .pane.on { display:block; }
+  /* v81: Negocio usa columnas .pcol — en celu son transparentes (contents) y el pane
+     apila con gap (reemplaza al space-y-4 que tenía el div). */
+  #pane-precios.on { display:flex; flex-direction:column; gap:16px; }
+  .pcol { display:contents; }
   /* ═══ DESKTOP ≥1024 (dale 28-jul, patrón §9): tabs arriba + columnas — coherencia, no rediseño ═══ */
   @media (min-width:1024px) {
     #app { max-width:1180px; }
@@ -267,12 +271,17 @@ try {
        Negocio en TRES columnas parejas — cards IZQ (Panel avanzado · Tarifa · Zonas $) +
        mapa protagonista al CENTRO + Mi negocio y Lugares a la DER. Full-width y sin scroll. */
     body:has(#pane-precios.on) #app { max-width:none; }
-    #pane-precios.on { display:grid; grid-template-columns:320px minmax(0,1fr) 320px; gap:16px; align-items:start; }
+    /* v81 fix definitivo (capturas Nico: "Mi negocio" a mitad de pantalla + huecos):
+       COLUMNAS REALES vía wrappers .pcol — cada lateral es un flex column compacto,
+       el grid solo reparte IZQ 320 / MAPA / DER 320. Fila 2 (1fr) absorbe el sobrante. */
+    #pane-precios.on { display:grid; grid-template-columns:320px minmax(0,1fr) 320px; grid-template-rows:min-content 1fr; gap:16px; align-items:start; }
     #pane-precios.on > * { margin-top:0; min-width:0; }
-    #zonasMapSec { grid-column:2; grid-row:1 / span 5; position:sticky; top:12px; }
+    #pane-precios.on .pcol { display:flex; flex-direction:column; gap:16px; }
+    #pcolIzq { grid-column:1; grid-row:1; }
+    #zonasMapSec { grid-column:2; grid-row:1 / span 2; position:sticky; top:12px; }
     #zonasMapSec #preciosMap { height:calc(100vh - 240px); min-height:420px; }
-    #pfPanelCard, #tarifaSec, #zonasDataSec { grid-column:1; }
-    #perfilSec, #lugaresSec { grid-column:3; }
+    #zonasDataSec { grid-column:1; grid-row:2; align-self:start; }
+    #pcolDer { grid-column:3; grid-row:1 / span 2; align-self:start; }
     #pane-pozo.on { display:grid; grid-template-columns:390px minmax(0,1fr); gap:16px; align-items:start; }
     #pane-pozo.on > * { margin-top:0; }
     #pozoCtrlSec { position:sticky; top:12px; }
@@ -329,6 +338,26 @@ try {
   #intakeToggle { background:linear-gradient(180deg,#38bdf8,#0284c7); border:1px solid #38bdf8; box-shadow:0 0 18px rgba(56,189,248,.45), inset 0 1px 0 rgba(255,255,255,.4); }
   #intakeToggle .text-sm { color:#04121f; }
   #intakeToggle #intakeChev { color:#075985; }
+  /* v81 · CONTRATO DEL MOCKUP en la card de pedido (señalado por Nico comparando):
+     #número + $precio neón arriba · cliente·dirección · chips de estado con color ·
+     borde azul glow en EN CAMINO. + KPIs del día arriba del tab. */
+  .oNum { font-weight:900; font-size:14px; color:#fff; }
+  .oTot { font-weight:800; font-size:13.5px; color:#7dd3fc; text-shadow:0 0 10px rgba(56,189,248,.45); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .stPill { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; padding:2px 8px; border-radius:6px; white-space:nowrap; }
+  .stPill.pend { background:rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.5); }
+  .stPill.sina { background:rgba(239,68,68,.13); color:#fca5a5; border:1px solid rgba(239,68,68,.45); }
+  .stPill.cam  { background:rgba(56,189,248,.2); color:#bae6fd; border:1px solid #38bdf8; box-shadow:0 0 10px rgba(56,189,248,.4); }
+  .stPill.conf { background:rgba(56,189,248,.12); color:#7dd3fc; border:1px solid rgba(56,189,248,.4); }
+  .stPill.ent  { background:rgba(52,211,153,.12); color:#6ee7b7; border:1px solid rgba(52,211,153,.4); }
+  .mChip { font-size:10.5px; font-weight:600; padding:2px 8px; border-radius:999px; background:#101b2e; border:1px solid #1c2940; color:#9fb0cb; white-space:nowrap; }
+  .oCard { background:linear-gradient(180deg,#0e1626,#0b111e); border-color:#1c2940; }
+  .oCard.oCam { border-color:rgba(56,189,248,.55); box-shadow:0 0 16px rgba(56,189,248,.16); }
+  #pedKpis { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+  #pedKpis > div { background:linear-gradient(180deg,#0e1626,#0b111e); border:1px solid #1c2940; border-radius:12px; padding:8px 10px; text-align:center; }
+  #pedKpis span { display:block; font-size:9.5px; text-transform:uppercase; letter-spacing:.08em; color:#8b93ab; font-weight:700; }
+  #pedKpis b { font-size:17px; font-weight:900; }
+  #pedKpis .cob b { color:#34d399; font-size:14px; }
+  @media (min-width:1024px) { #pedKpis { grid-template-columns:repeat(4,1fr); } }
   /* PEDIDOS a TODO el ancho (queja Nico con captura: negro muerto + pedidos que no
      entran): #app suelta el max-width y la lista es GRILLA de cards colapsadas. */
   @media (min-width:1024px) {
@@ -409,6 +438,8 @@ try {
       <!-- 0 · SEMÁFORO DEL DÍA (v38, dale Nico 13-ago — mockup aprobado + ajuste
            antigüedad de la peor demora). Responde "¿está todo bien AHORA?". -->
       <section id="semaforo" class="card p-3 hidden"></section>
+      <!-- v81 (contrato mockup AURORA, señalado por Nico): KPIs del día arriba de todo -->
+      <section id="pedKpis" class="hidden"></section>
       <!-- Pasada 23-jul (pieza 2): "Intake no configurado" MURIÓ — con intake hay un botón
            compacto; sin intake no hay NADA (cero jerga de estado interno al organizador). -->
       <!-- PATRÓN HOME §9 (dale 28-jul): el botón que NAVEGABA murió. El motor del intake
@@ -539,7 +570,10 @@ try {
 
     <!-- ═══ TAB PRECIOS (v42, pieza 3 — dale Nico 13-ago; el switch quién-paga
          queda SOLO LECTURA hasta la obra 6.7) ═══ -->
-    <div id="pane-precios" class="pane space-y-4">
+    <!-- v81: wrappers .pcol = columnas reales en desktop, transparentes en celu
+         (display:contents) — el orden visual del celu NO cambia. El gap lo pone el pane. -->
+    <div id="pane-precios" class="pane">
+      <div class="pcol" id="pcolIzq">
       <!-- 🧭 PANEL AVANZADO (v46, frente 1 — dale Nico 14-ago): de botón enterrado al pie
            del perfil a PRIMERA card del tab. Solo tenants con panel_enabled (hoy 7Tres7). -->
       <section id="pfPanelCard" class="card p-4 space-y-2 hidden" style="border-color:rgba(220,38,38,.55)">
@@ -556,6 +590,7 @@ try {
         </div>
         <p id="precioBaseMsg" class="text-[11px] text-gray-500"></p>
       </section>
+      </div>
       <!-- v53 (frente 4, dale Nico): el MAPA manda — 300px fijos murieron. En celu ~60%
            de pantalla con la lista pegada abajo; en compu mapa a toda la altura a la
            izquierda y los datos en columna a la derecha (sección partida en dos). -->
@@ -571,6 +606,7 @@ try {
         <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
       </section>
 
+      <div class="pcol" id="pcolDer">
       <!-- ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, SIN horarios:
            quedan para Capa 2/storefront por decisión de mig 98 + dale 13-ago) -->
       <section id="perfilSec" class="card p-4 space-y-2">
@@ -605,6 +641,7 @@ try {
         <p class="text-[11px] text-gray-500">Nombres que el buscador de direcciones resuelve solo. Lugar = dirección completa · barrio 🏘 = fija la zona de cobro.</p>
         <div id="aliasList" class="space-y-1 text-sm"><span class="text-[11px] text-gray-600">Cargando…</span></div>
       </section>
+      </div>
     </div>
 
     <p class="text-[11px] text-gray-600 pb-20 text-center">Cadete OK · Despacho · vista scopeada a tu cadetería</p>
@@ -1566,7 +1603,7 @@ async function loadOrders() {
   // SIEMPRE: rosterDay() + 06:00 ART.
   var day = { startISO: rosterDay() + 'T06:00:00-03:00' };
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, delivered_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -1579,6 +1616,7 @@ async function loadOrders() {
   $('ordersCount').textContent = orders.length;
   var box = $('ordersList');
   if (!orders.length) {
+    var kb0 = $('pedKpis'); if (kb0) kb0.classList.add('hidden');
     // Tanda 2 (fila 6): el vacío de Pedidos es el ÚNICO con mascota (los demás son listas de laburo).
     box.innerHTML = '<div class="text-center py-4">' +
       '<img src="/assets/brand/mascot-casco-v2.webp" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block">' +
@@ -1614,6 +1652,18 @@ async function loadOrders() {
   }
   sinAsignar = sortUrgency(sinAsignar);
   enCurso = sortUrgency(enCurso);
+  // v81 (contrato mockup): KPIs del día arriba de todo — Entregados · En curso ·
+  // Pendientes · Cobrado (suma de entregados del día operativo).
+  var kb = $('pedKpis');
+  if (kb) {
+    var cobradoDia = 0;
+    entregados.forEach(function (o) { cobradoDia += Number(o.total) || 0; });
+    kb.innerHTML = '<div><span>Entregados</span><b>' + entregados.length + '</b></div>' +
+      '<div><span>En curso</span><b>' + (enCurso.length + sinAsignar.length) + '</b></div>' +
+      '<div><span>Pendientes</span><b>' + pendientes.length + '</b></div>' +
+      '<div class="cob"><span>Cobrado</span><b>' + money(cobradoDia) + '</b></div>';
+    kb.classList.remove('hidden');
+  }
   function secHead(icon, label, n, cls) {
     return '<div class="flex items-center gap-2 pt-1"><span class="text-xs font-bold ' + cls + '">' + icon + ' ' +
       n + ' ' + label + '</span></div>';
@@ -1916,30 +1966,47 @@ function renderOrder(o, sec) {
   var sch = sec !== 'entregado' ? schedLabel(o.scheduled_for) : null;
   var etaChip = (o.accepted_eta_minutes && sec !== 'entregado' && sec !== 'pendiente')
     ? '<span class="text-[11px] text-emerald-300 font-bold whitespace-nowrap">✓ ' + o.accepted_eta_minutes + "'</span>" : '';
-  var rightMeta = sec === 'pendiente'
-    ? '<span class="text-[11px] whitespace-nowrap">' +
-        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span> · ' : '') +
-        '<span class="' + (pendAlerta(o) ? 'text-red-400 font-extrabold' : 'text-amber-300') + '">' + (pendAlerta(o) ? '⚠️ ' : '') + elapsedLabel(o.created_at) + '</span></span>'
-    : sec === 'en_curso'
-    ? '<span class="text-[11px] text-amber-300 whitespace-nowrap">' + (cadeteName(o.driver_id) || '—') + ' · ' +
-        (sch ? '<span class="' + sch.cls + ' font-bold">' + sch.txt + '</span>' : elapsedLabel(o.created_at)) + '</span>' + etaChip
-    : sec === 'entregado'
-      ? '<span class="badge b-delivered">✓</span><span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>'
-      : (sch
-        ? '<span class="text-xs font-bold whitespace-nowrap ' + sch.cls + '">' + sch.txt + ' · <span class="text-gray-500 font-normal text-[11px]">' + elapsedLabel(o.created_at) + '</span></span>'
-        : '<span class="text-[11px] text-gray-500" style="font-variant-numeric:tabular-nums">' + hora + '</span>') + etaChip;
-  // Pieza 4 (decisión de Nico): el encabezado son DIRECCIONES, no números de pedido.
-  // Origen variable (grupos / cadetes solos) → DESDE: y HASTA: · origen fijo (restaurantes)
-  // → solo HASTA: (repetir el propio local es ruido). Número + nombre al expandir.
+  // v81 (CONTRATO del mockup AURORA, comparación de Nico 16-ago — supersede el
+  // encabezado solo-direcciones del 23-jul): #número + $precio arriba · cliente ·
+  // dirección · CHIPS de estado/cadete/tiempo/método. DESDE/HASTA sobrevive para
+  // tenants de origen variable (grupos/cadetes solos).
+  var horaEnt = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : hora;
+  var pill = sec === 'pendiente'
+    ? '<span class="stPill pend">' + (pendAlerta(o) ? '⚠ ' : '⏱ ') + 'pendiente</span>'
+    : sec === 'sin_asignar' ? '<span class="stPill sina">sin asignar</span>'
+    : sec === 'entregado' ? '<span class="stPill ent">✓ entregado</span>'
+    : (o.status === 'delivering' ? '<span class="stPill cam">🛵 en camino</span>' : '<span class="stPill conf">✓ aceptado</span>');
+  var chips = [pill];
+  if (sec === 'pendiente') {
+    chips.push('<span class="mChip">' + elapsedLabel(o.created_at) + '</span>');
+    if (sch) chips.push('<span class="mChip ' + sch.cls + '">' + sch.txt + '</span>');
+  } else if (sec === 'en_curso') {
+    chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + '</span>');
+    chips.push('<span class="mChip' + (sch ? ' ' + sch.cls : '') + '">' + (sch ? sch.txt : elapsedLabel(o.created_at)) + '</span>');
+    if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
+  } else if (sec === 'entregado') {
+    chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + ' · ' + horaEnt + '</span>');
+    var pc = flPayCat(o.payment_method);
+    chips.push('<span class="mChip">' + (pc === 'cash' ? '💵 efectivo' : pc === 'transfer' ? '🏦 transf.' : pc === 'mp' ? '📱 MP' : '⋯') + '</span>');
+  } else {
+    chips.push('<span class="mChip">' + (sch ? '' : hora) + (sch ? sch.txt : '') + '</span>');
+    if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
+  }
+  var rightMeta = '';   // el meta ahora vive en los chips de abajo
   var hasta = String(o.delivery_address || '—').replace(/</g, '&lt;');
   var desdeVal = o.pickup_address || o.origin_label; // sin origen conocido no se muestra "DESDE: —" (ruido)
   var originVaries = TENANT_META.operator_type && TENANT_META.operator_type !== 'restaurant_with_fleet';
-  var titleBlock = (originVaries && desdeVal)
-    ? '<div class="flex-1 min-w-0">' +
-        '<div class="text-[11px] text-gray-400 truncate"><span class="text-emerald-500 font-bold">DESDE:</span> ' + String(desdeVal).replace(/</g, '&lt;') + '</div>' +
-        '<div class="text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>' +
-      '</div>'
-    : '<div class="flex-1 min-w-0 text-sm font-semibold truncate"><span class="text-[11px] text-red-400 font-bold">HASTA:</span> ' + hasta + '</div>';
+  var cliente = (o.customers && o.customers.name) ? String(o.customers.name).replace(/</g, '&lt;') + ' · ' : '';
+  var titleBlock = '<div class="flex-1 min-w-0">' +
+      '<div class="flex items-baseline justify-between gap-2">' +
+        '<span class="oNum">#' + (o.order_number || '—') + '</span>' +
+        '<span class="oTot">' + money(o.total) + '</span>' +
+      '</div>' +
+      ((originVaries && desdeVal)
+        ? '<div class="text-[11px] text-gray-400 truncate"><span class="text-emerald-500 font-bold">DESDE:</span> ' + String(desdeVal).replace(/</g, '&lt;') + '</div>' : '') +
+      '<div class="text-[12.5px] text-gray-300 truncate">' + cliente + hasta + '</div>' +
+      '<div class="flex gap-1.5 flex-wrap items-center mt-1.5">' + chips.join('') + '</div>' +
+    '</div>';
   // §7-quater (laudo 28-jul): PANEL ÚNICO de dos filas — tiempo arriba, cadetes abajo.
   // Tocar tiempo + tocar cadete = aceptado con ETA + ASIGNADO, en dos toques, orden libre.
   // Sin equipo (cadete solo en despacho): solo la fila de tiempo, un toque.
@@ -1966,7 +2033,8 @@ function renderOrder(o, sec) {
     : '';
   return '' +
     '<div class="oCard rounded-lg border border-[#26262f] p-3 space-y-2' + (isOpen ? ' open' : '') +
-      (sec === 'pendiente' ? (pendAlerta(o) ? ' oPendAlert' : ' oPend') : '') + '" data-order-id="' + o.id + '">' +
+      (sec === 'pendiente' ? (pendAlerta(o) ? ' oPendAlert' : ' oPend') : '') +
+      (sec === 'en_curso' && o.status === 'delivering' ? ' oCam' : '') + '" data-order-id="' + o.id + '">' +
       '<div class="oHead flex items-center gap-2">' +
         titleBlock +
         rightMeta +
