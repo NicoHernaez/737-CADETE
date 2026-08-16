@@ -19,7 +19,8 @@
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
 | ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
 | ~~Ajustes candidatos v70 del Mapa~~ → ✅ **CONSTRUIDOS 16-ago como v71/v72** (dale "clásico default y neón en el selector") — ver sesión 16-ago. | — | — |
-| Captura de la pantalla de NICO del despacho v75: AURORA + cadetes violeta + Pedidos grilla full-width + tabs reordenados + pin 44px + desglose Plata en vivo | Obras 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
+| Captura de la pantalla de NICO del despacho v82 (estado final de la maratón 15/16-ago: AURORA + brillos + cards mockup + KPIs + Negocio 3 col + chips auto + gate aceptación) + su dale/ajustes | Obras 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
+| Replay 3D (gemini-playground): hornear la noche que Nico pida ("horneá la noche de ayer" = regenerar data.js con el script del acta) · si gusta como demo, alimenta el pendiente MapLibre marketing | Nico 16-ago | A pedido |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
@@ -396,6 +397,13 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 16-ago-2026 (madrugada, 5ª parte — CIERRE) — 🎬 Replay 3D de la noche real + mascota en moto (gemini-playground)
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Repo AISLADO `NicoHernaez/gemini-playground` (público; SOLO demos, cero conexión con producción) con: index.html (mockup MapLibre Gemini) · **sim.html = REPLAY 3D de la noche del 15-ago con datos reales** (23 entregas + 601 pts GPS de Manuel/Fernando horneados en data.js estático — SIN nombres de clientes/direcciones completas/montos por ser repo público) · mascota Cadete OK en moto como marker (tinte hue por color de cadete, badge letra, sombra neón, espejo según rumbo) · fuentes Gemini en gemini-src/ | ✅ vivo | URL pinneada: https://rawcdn.githack.com/NicoHernaez/gemini-playground/f3d29be/sim.html — render verificado en browser (mascotas, trails, semáforo de pedidos, contadores cruzados vs DB: 20:34→3 ent+1 curso exacto). Capturas preview-sim-*.png. ⚠️ lección: raw.githack cachea /main/ agresivo → compartir SIEMPRE la URL con hash de commit (rawcdn). Receta para hornear otra noche: SQL de orders+delivery_locations → script python del 16-ago → data.js → push. |
+| Timeline recortada al fin real del servicio (el GPS post-servicio inflaba el replay 2 h) | ✅ | data.js t1 = última entrega + 10 min. |
 
 ## Sesión 16-ago-2026 (madrugada, 4ª parte) — ✅ chips AUTO en Plata + 🔒 gate de aceptación por flag (v82 + app v184)
 
