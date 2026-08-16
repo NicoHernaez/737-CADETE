@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-violeta-tabs-grid-2026-08-16-v75">
+<meta name="build-id" content="despacho-cadetes-brillo-2026-08-16-v76">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -149,8 +149,14 @@ try {
   #fleetMap .leaflet-marker-icon.flSmooth { transition:transform 1.1s linear; }
   #fleetMap.flZooming .leaflet-marker-icon.flSmooth { transition:none; }
   @media (prefers-reduced-motion:reduce) { #fleetMap .leaflet-marker-icon.flSmooth { transition:none; } }
-  .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.5); cursor:pointer; }
-  .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; }
+  /* v76 (aclaración Nico): la ficha del cadete hereda el ACABADO del pin del negocio —
+     gloss 3D arriba-izquierda + sombra interna abajo + resplandor neón en SU color
+     (currentColor: el render ya setea color=flColor en el style inline). */
+  .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.55), 0 0 14px currentColor; cursor:pointer; }
+  .flCad::after { content:""; position:absolute; inset:0; border-radius:50%; z-index:1; pointer-events:none;
+    background:radial-gradient(circle at 35% 28%, rgba(255,255,255,.6), rgba(255,255,255,0) 52%), linear-gradient(160deg, rgba(255,255,255,.08), rgba(0,0,0,.32)); }
+  .flCad span { position:relative; z-index:2; }
+  .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; z-index:2; }
   .flCad b { position:absolute; inset:-8px; transition:transform .6s linear; pointer-events:none; }
   .flCad b::before { content:""; position:absolute; top:-3px; left:50%; margin-left:-4px; border:4px solid transparent; border-bottom:7px solid currentColor; }
   .flPulse::before { content:""; position:absolute; inset:-7px; border-radius:50%; border:2px solid currentColor; opacity:.55; animation:flPl 1.6s ease-out infinite; }
@@ -2515,10 +2521,10 @@ async function assignCadete(orderId, cadeteId) {
 // toda query .eq(business_id, BIZ), mismos edges (routes-eta · snap-to-road · geocode).
 // Día operativo 6 AM (rosterDay) — artDay() corta a medianoche y a las 00:30 el turno
 // noche "desaparecería" en pleno servicio.
-// v75 (pedido Nico 16-ago): paleta de cadetes en la FAMILIA DEL VIOLETA del pin del
-// negocio (chau naranja/verde/amarillo) — 8 tonos violeta/magenta/índigo/celeste
-// eléctrico, distinguibles entre sí pero de la misma tribu neón.
-var FL_COLORS = ['#c084fc', '#f472b6', '#818cf8', '#e879f9', '#7dd3fc', '#a78bfa', '#f0abfc', '#6366f1'];
+// v76 (aclaración Nico: "me refería al BRILLO, no a la familia del violeta"): cada
+// cadete conserva SU color (paleta neón v55) — lo que se copia del pin del negocio es
+// el ACABADO: gloss 3D + resplandor neón (CSS .flCad::after + glow currentColor).
+var FL_COLORS = ['#facc15', '#38bdf8', '#4ade80', '#fb923c', '#f472b6', '#a78bfa', '#34d399', '#60a5fa'];
 var FLEET = {
   timer: null, inflight: false, didFit: false,
   sel: null, detailOpen: false, detailShift: 'todo',
