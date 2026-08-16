@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-aurora-2026-08-16-v74">
+<meta name="build-id" content="despacho-violeta-tabs-grid-2026-08-16-v75">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -315,8 +315,14 @@ try {
      entran): #app suelta el max-width y la lista es GRILLA de cards colapsadas. */
   @media (min-width:1024px) {
     body:has(#pane-pedidos.on) #app { max-width:none; }
-    #pane-pedidos.on { grid-template-columns:400px minmax(0,1fr); }
-    #ordersList { display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:12px; align-items:start; }
+    /* v75 (Nico: "sigue el scroll"): con el cargador CERRADO, Pedidos es UNA columna a
+       todo el ancho — botón arriba, grilla de ~6 columnas abajo (la columna fija de
+       420px desperdiciaba medio monitor). Cargador ABIERTO → vuelve el split 420/resto. */
+    #pane-pedidos.on { display:block; }
+    #pane-pedidos.on:has(#intakeBody:not(.hidden)) { display:grid; grid-template-columns:420px minmax(0,1fr); gap:16px; align-items:start; }
+    #pane-pedidos.on > #intakeSection { margin-bottom:12px; }
+    #pane-pedidos.on:not(:has(#intakeBody:not(.hidden))) #intakeToggle { max-width:300px; }
+    #ordersList { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; align-items:start; }
     #ordersList > :not([hidden]) ~ :not([hidden]) { margin-top:0; }
   }
 </style>
@@ -581,13 +587,13 @@ try {
   </div>
 
   <!-- Barra de tabs del despacho (obra 22-jul, cajón A). Visible solo con sesión (la togglea enterApp). -->
+  <!-- v75 (orden Nico 16-ago): Mapa · Pedidos · Plata · Equipo · Negocio.
+       v44: nombres de dueño, no de logística. Los ids/lógica NO cambian. -->
   <nav id="tabbar" class="tabbar hidden">
-    <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
-    <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
-    <!-- v44 (dale 13-ago): nombres de dueño, no de logística — Flota→Mapa ·
-         Pozo→Plata · Precios→Negocio. Los ids/lógica NO cambian. -->
     <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Mapa</button>
+    <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Plata</button>
+    <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
   </nav>
 
@@ -2509,9 +2515,10 @@ async function assignCadete(orderId, cadeteId) {
 // toda query .eq(business_id, BIZ), mismos edges (routes-eta · snap-to-road · geocode).
 // Día operativo 6 AM (rosterDay) — artDay() corta a medianoche y a las 00:30 el turno
 // noche "desaparecería" en pleno servicio.
-// v55 (dale Nico): paleta NEÓN — amarillo fuerte / azul fuerte / verde claro fuerte
-// al frente, para que nombres y líneas revienten sobre el mapa negro.
-var FL_COLORS = ['#facc15', '#38bdf8', '#4ade80', '#fb923c', '#f472b6', '#a78bfa', '#34d399', '#60a5fa'];
+// v75 (pedido Nico 16-ago): paleta de cadetes en la FAMILIA DEL VIOLETA del pin del
+// negocio (chau naranja/verde/amarillo) — 8 tonos violeta/magenta/índigo/celeste
+// eléctrico, distinguibles entre sí pero de la misma tribu neón.
+var FL_COLORS = ['#c084fc', '#f472b6', '#818cf8', '#e879f9', '#7dd3fc', '#a78bfa', '#f0abfc', '#6366f1'];
 var FLEET = {
   timer: null, inflight: false, didFit: false,
   sel: null, detailOpen: false, detailShift: 'todo',
