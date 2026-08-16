@@ -409,7 +409,8 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | v77: FIX cargador abierto (captura Nico — el formulario caía en la columna gigante; placement explícito: cargador IZQ 480px, semáforo+lista DER ancha) + pines de direcciones con glow reforzado | ✅ vivo | Curl `despacho-cargador-fix-pines-glow-2026-08-16-v77`. |
 | v78: tildes de ENTREGADOS con el acabado del cadete que entregó (gloss + glow en su color; ya llevaban el color, faltaba el estilo) | ✅ vivo | Curl `despacho-entregados-brillo-2026-08-16-v78`. |
 | 🧪 Playground Gemini aislado: repo `NicoHernaez/gemini-playground` (público, SOLO mockups para mirar) — mockup MapLibre 3D visible en https://raw.githack.com/NicoHernaez/gemini-playground/main/index.html | ✅ vivo | Render verificado en browser (canvas WebGL ok, captura `preview-gemini-playground-maplibre.png`). Dio origen al pendiente "Mapa 3D MapLibre para marketing". |
-| 🕓 Captura de Nico | ⏳ | Fila única en PENDIENTES (v78: aurora+brillo+grilla+tabs+cargador). |
+| v79/v80/v81 (bucle de reportes de Nico EN VIVO — regla nueva aplicada: "ejecutá y PROBÁ cada cosa"): arranca en MAPA + ↻ con toast y refresh del mapa (v79) · Negocio 3 columnas (v80) → v81 columnas REALES con wrappers .pcol (el grid desalineaba "Mi negocio" y dejaba huecos — 2 iteraciones de grid descartadas en test local) · CONTRATO del mockup en Pedidos: cards #num+$precio neón+cliente+chips de estado con color + KPIs del día (supersede el encabezado solo-direcciones del 23-jul) | ✅ vivo | **Testeado ANTES de deploy** con sesión local sembrada + renderOrder real inyectado: `test-v81-negocio-3col.png` / `test-v81-pedidos-cards.png`. Curls externos v79/v80/v81. |
+| 🕓 Captura de Nico | ⏳ | Fila única en PENDIENTES (v81: aurora + brillos + cards mockup + KPIs + Negocio parejo). |
 
 ## Sesión 16-ago-2026 (madrugada, 2ª parte) — 🎨 Mapa CLÁSICO+NEÓN (v71/v72) + Plata desglose EN VIVO
 
