@@ -16,7 +16,8 @@
 | 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
 | ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
-| Ajustes candidatos v70 del Mapa (detectados comparando captura real vs referencia Gemini): (a) calles más brillantes + glow neón + manzanas visibles · (b) pin violeta del local AL FRENTE (hoy queda enterrado bajo el cluster de cadetes) · (c) pines de pedidos ROJOS 3D como el mockup (hoy color-por-cadete, desvío declarado) | Obra look 15-ago | Dale explícito de Nico — NO construir antes |
+| ~~Ajustes candidatos v70 del Mapa~~ → ✅ **CONSTRUIDOS 16-ago como v71/v72** (dale "clásico default y neón en el selector") — ver sesión 16-ago. | — | — |
+| Captura de la pantalla de NICO del Mapa v72 (CLÁSICO default) + desglose Plata en vivo abierto + su dale/ajustes | Obra 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
@@ -393,6 +394,17 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 16-ago-2026 (madrugada, 2ª parte) — 🎨 Mapa CLÁSICO+NEÓN (v71/v72) + Plata desglose EN VIVO
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Dale de Nico sobre mockups: "clásico como default y neón en el selector" (+ 4 pedidos: contraste manzanas · barrios manuales · sin cadetes fuera de servicio · Plata sin candado de cierre) | ✅ construido | Selector: 🗺️ Clásico (default) · 🌙 Neón · 🛰️ Satélite · 🧭 Google; nombres viejos guardados migran solos (`FLV_LEGACY`). Filtros por variante en CSS via clase `flvClasico`/`flvNeon` en #fleetMap, SIEMPRE en el pane (lección v63). Curl externo: `despacho-mapa-clasico-neon-plata-vivo-2026-08-16-v72` + 12 hits de piezas nuevas (flvClasico/flLocalBase/pozoLiveToggle/voyager_nolabels). |
+| Pin violeta 3D protagonista (58px + base anillos, z 340/360) · gotas ROJAS 3D con nº (sin asignar gris) · luz cálida solo Neón · halo blanco de etiquetas en claros | ✅ vivo | Mismo CSS/valores validados en el mockup comparador con tiles reales (capturas preview-mapa-v70-*). v69 enterraba el pin con zIndexOffset -100 — reporte Nico con captura. |
+| 🏘 barrios = chip manual persistido (`despacho_barrios`, default OFF) — mata el duplicado con el nombre horneado del tile claro | ✅ vivo | flBarrioLabels ahora agrega/quita según flag; el tile claro conserva su nombre chico (inseparable de los nombres de calles). |
+| 👻 todos los cadetes: mapa muestra SOLO en servicio (roster hoy ∨ pedidos activos ∨ señal <2h ∨ seleccionado) | ✅ vivo | `flCadEnServicio()` en flRenderCadMarkers; sidebar/Equipo siguen completos (el semáforo vive ahí). |
+| Plata: desglose por cadete EN VIVO sin cierre (pedido Nico en servicio) | ✅ vivo | Filas del "día en vivo" expandibles → pedidos del día operativo desde orders (hora · dirección · método con color · total · en-curso ámbar); respeta ventana/turno/cadete; re-render del en-vivo re-llena el desglose abierto. |
+| 🕓 Captura de Nico (mapa v72 + desglose abierto) | ⏳ | Fila en PENDIENTES. |
 
 ## Sesión 16-ago-2026 (madrugada) — 🔥 FUEGO en servicio: a las 00:00 el tab Pedidos "arrancó de cero" (despacho v70 + app v183)
 
