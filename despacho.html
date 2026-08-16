@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-clasico-neon-plata-vivo-2026-08-16-v72">
+<meta name="build-id" content="despacho-pin-achicado-2026-08-16-v73">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -163,10 +163,11 @@ try {
   .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 26%, rgba(255,255,255,.6), rgba(255,255,255,0) 52%); pointer-events:none; }
   .flPin span { transform:rotate(45deg); font-size:12px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.7); }
   /* v71: pin violeta 3D PROTAGONISTA del local + base de anillos amarillos (mockup v70) */
-  .flLocal { width:58px; height:58px; background:radial-gradient(circle at 35% 32%, #c084fc, #7e22ce 55%, #581c87); border:4px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 14px 26px rgba(88,28,135,.75), inset 0 3px 6px rgba(255,255,255,.45), 0 0 22px rgba(168,85,247,.8); position:relative; animation:flLocalPulse 2s infinite alternate; }
-  .flLocal i { width:20px; height:20px; background:radial-gradient(circle at 35% 30%, #fff, #cbd5e1); border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 3px 5px rgba(0,0,0,.35); }
-  @keyframes flLocalPulse { 0% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 14px rgba(168,85,247,.7); } 100% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 30px rgba(168,85,247,1), 0 0 48px rgba(234,179,8,.55); } }
-  .flLocalBase { width:74px; height:74px; border-radius:50%; border:5px solid #facc15; box-shadow:0 0 0 7px rgba(11,15,25,.65), 0 0 0 12px #eab308, 0 0 26px rgba(234,179,8,.65), inset 0 0 16px rgba(234,179,8,.5); }
+  /* v73 (Nico: "lo achicaría, me parece grande"): 58→44px, base 74→56px */
+  .flLocal { width:44px; height:44px; background:radial-gradient(circle at 35% 32%, #c084fc, #7e22ce 55%, #581c87); border:3px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 10px 20px rgba(88,28,135,.75), inset 0 2px 5px rgba(255,255,255,.45), 0 0 16px rgba(168,85,247,.8); position:relative; animation:flLocalPulse 2s infinite alternate; }
+  .flLocal i { width:15px; height:15px; background:radial-gradient(circle at 35% 30%, #fff, #cbd5e1); border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 2px 4px rgba(0,0,0,.35); }
+  @keyframes flLocalPulse { 0% { box-shadow:0 10px 20px rgba(88,28,135,.75), 0 0 10px rgba(168,85,247,.7); } 100% { box-shadow:0 10px 20px rgba(88,28,135,.75), 0 0 22px rgba(168,85,247,1), 0 0 36px rgba(234,179,8,.55); } }
+  .flLocalBase { width:56px; height:56px; border-radius:50%; border:4px solid #facc15; box-shadow:0 0 0 5px rgba(11,15,25,.65), 0 0 0 9px #eab308, 0 0 20px rgba(234,179,8,.65), inset 0 0 12px rgba(234,179,8,.5); }
   #fleetMap:not(.flvNeon) .flLocalBase { box-shadow:0 0 0 7px rgba(255,255,255,.75), 0 0 0 12px #eab308, 0 0 20px rgba(234,179,8,.55), inset 0 0 16px rgba(234,179,8,.45); }
   @media (prefers-reduced-motion:reduce) { .flLocal { animation:none; } }
   .flDone { width:20px; height:20px; border-radius:50%; border:2px solid #fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; color:#0b0b10; opacity:.85; }
@@ -2583,11 +2584,11 @@ function fleetStart() {
     // enterraba con zIndexOffset -100 — reporte Nico con captura).
     FLEET.localMarker = L.layerGroup([
       L.marker(homeCenter, {
-        icon: L.divIcon({ className: '', html: '<div class="flLocalBase"></div>', iconSize: [74, 74], iconAnchor: [37, 37] }),
+        icon: L.divIcon({ className: '', html: '<div class="flLocalBase"></div>', iconSize: [56, 56], iconAnchor: [28, 28] }),
         interactive: false, zIndexOffset: 340
       }),
       L.marker(homeCenter, {
-        icon: L.divIcon({ className: '', html: '<div class="flLocal"><i></i></div>', iconSize: [58, 58], iconAnchor: [29, 58] }),
+        icon: L.divIcon({ className: '', html: '<div class="flLocal"><i></i></div>', iconSize: [44, 44], iconAnchor: [22, 44] }),
         interactive: false, zIndexOffset: 360
       })
     ]).addTo(fleetMap);
