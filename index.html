@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-14-cierre-dingbats-v182">
+    <meta name="build-id" content="2026-08-16-dia-operativo-strip-v183">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -3449,12 +3449,13 @@ async function _renderAutoStrip() {
     let strip = document.getElementById('auto-delivered-strip');
     let autoIds = [], undone = new Set();
     try {
-        const today = new Date(); today.setHours(0, 0, 0, 0);
+        // v183 (16-ago): "hoy" = día operativo 6 AM, no medianoche — a las 00:00 la
+        // tira se vaciaba en pleno servicio (hermana del bug de Pedidos del despacho).
         const { data } = await db.from('delivery_events')
             .select('order_id, event_type')
             .eq('driver_id', state.session.id)
             .in('event_type', ['auto_delivered', 'undone'])
-            .gte('created_at', today.toISOString());
+            .gte('created_at', startOfOperationalDayART());
         (data || []).forEach(e => e.event_type === 'undone' ? undone.add(e.order_id) : autoIds.push(e.order_id));
     } catch (_) { return; }
     const ids = [...new Set(autoIds)].filter(id => !undone.has(id));

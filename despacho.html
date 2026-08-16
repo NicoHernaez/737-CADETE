@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-mapa-look-gemini-2026-08-15-v69">
+<meta name="build-id" content="despacho-pedidos-dia-operativo-2026-08-16-v70">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -581,12 +581,9 @@ function toast(msg, type) {
 }
 function money(n) { var v = Number(n || 0); return '$' + v.toLocaleString('es-AR'); }
 
-// Día operativo en ART (UTC-3, sin DST). Devuelve {dateStr:'YYYY-MM-DD', startISO}.
-function artDay() {
-  var a = new Date(Date.now() - 3 * 3600 * 1000); // fields UTC == reloj de pared ART
-  var dateStr = a.toISOString().slice(0, 10);
-  return { dateStr: dateStr, startISO: dateStr + 'T00:00:00-03:00' };
-}
+// ☠️ artDay() MURIÓ (16-ago): cortaba a MEDIANOCHE y a las 00:00 el tab Pedidos
+// "arrancaba de cero" en pleno servicio. El día operativo corta a las 6 AM —
+// usar SIEMPRE rosterDay() (+ 'T06:00:00-03:00' para timestamps).
 
 function itemsToText(items) {
   if (!items) return '—';
@@ -1459,7 +1456,11 @@ function semaforoVer(orderId) {
 }
 
 async function loadOrders() {
-  var day = artDay();
+  // v70 (fuego 16-ago 00:00, reporte Nico): el tab Pedidos cortaba a MEDIANOCHE
+  // (artDay) y a las 00:00 "arrancaba de cero" en pleno servicio, mientras Mapa y
+  // Plata ya cortaban a las 6 AM. Hermana del bug del roster (v33) — día operativo
+  // SIEMPRE: rosterDay() + 06:00 ART.
+  var day = { startISO: rosterDay() + 'T06:00:00-03:00' };
   var res = await db.from('orders')
     .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, customers(name)')
     .eq('business_id', BIZ)
