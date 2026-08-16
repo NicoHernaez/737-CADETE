@@ -38,6 +38,11 @@
   .kpi { border-radius:14px; padding:10px 12px; }
   .kpi span { font-size:9.5px; text-transform:uppercase; letter-spacing:.08em; opacity:.55; display:block; }
   .kpi b { font-size:18px; font-weight:900; }
+  /* CTA "Cargar pedido" — el botón brillante de la referencia del checkout */
+  .cta { padding:9px 18px; border-radius:12px; border:1px solid #38bdf8; font-size:12.5px; font-weight:800; cursor:pointer;
+    background:linear-gradient(180deg, #38bdf8, #0284c7); color:#04121f;
+    box-shadow:0 0 18px rgba(56,189,248,.55), inset 0 1px 0 rgba(255,255,255,.4); }
+  .tB .cta { box-shadow:0 10px 20px rgba(2,132,199,.45), inset 0 1px 0 rgba(255,255,255,.4); }
 
   /* ═══ OPCIÓN A · 🧊 VIDRIO — glassmorphism oscuro (tu referencia de los círculos de vidrio) ═══ */
   body.tA { background:radial-gradient(900px 500px at 85% -10%, rgba(124,58,237,.16), transparent 60%), radial-gradient(700px 500px at -10% 110%, rgba(6,182,212,.12), transparent 55%), #05060a; }
@@ -93,12 +98,12 @@
   .tC .tot { color:#7dd3fc; text-shadow:0 0 10px rgba(56,189,248,.5); }
 </style>
 </head>
-<body class="tA">
+<body class="tC">
 <div id="picker">
-  <h1>⚡ Estilo FUTURISTA — elegí una de 3 (después va a TODAS las pestañas)</h1>
-  <button id="pA" class="on" onclick="setT('tA')">🧊 A · VIDRIO</button>
+  <h1>⚡ Estilo FUTURISTA — AURORA elegido (dale Nico); A y B quedan para comparar</h1>
+  <button id="pA" onclick="setT('tA')">🧊 A · VIDRIO</button>
   <button id="pB" onclick="setT('tB')">💡 B · FLOTANTE</button>
-  <button id="pC" onclick="setT('tC')">🌌 C · AURORA</button>
+  <button id="pC" class="on" onclick="setT('tC')">🌌 C · AURORA</button>
 </div>
 <div id="app">
   <div class="hdr">
@@ -116,10 +121,33 @@
   </div>
 
   <div class="sec">Pedidos del día — la grilla usa TODO el ancho (3-4 columnas en tu monitor, se acabó el negro muerto)</div>
-  <div class="chips">
+  <div class="chips" style="align-items:center">
+    <button class="cta">➕ Cargar pedido</button>
     <div class="chip">🛵 3 en curso</div><div class="chip">✅ 21 entregados</div><div class="chip">⏱ 1 esperando aceptación</div>
   </div>
   <div class="grid" id="grid"></div>
+
+  <div class="sec">Así viste AURORA a las otras pestañas (muestra)</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">
+    <div class="card">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.5;font-weight:800;margin-bottom:6px">💰 Plata · el día en vivo</div>
+      <div style="font-size:20px;font-weight:900">$777.600 <span style="font-size:11px;font-weight:600;opacity:.55">· 21 entregas</span></div>
+      <div style="font-size:11px;opacity:.75;margin:4px 0 8px">💵 <b style="color:#6ee7b7">(14) $520.100</b> · 🏦 <b style="color:#93c5fd">(2) $57.500</b> · 📱 <b style="color:#c4b5fd">(5) $200.000</b></div>
+      <div style="border-top:1px solid #1c2940;padding:5px 0;font-size:12px;display:flex;justify-content:space-between"><span>🟡 Manuel · 12 ent. ▾</span><b>$388.500</b></div>
+      <div style="font-size:10.5px;opacity:.65;padding-left:14px">#5799 · 21:44 · Calle 7 nº 1354 — 💵 <b style="color:#6ee7b7">$45.400</b></div>
+      <div style="font-size:10.5px;opacity:.65;padding-left:14px">#5795 · 21:04 · Av. San Martín nº 420 — 📱 <b style="color:#c4b5fd">$12.600</b></div>
+    </div>
+    <div class="card">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.5;font-weight:800;margin-bottom:6px">👥 Equipo</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1c2940"><span>🟡 Manuel <span class="pill" style="margin-left:6px">📱 APK activo</span></span><span class="st cam">EN VIVO</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1c2940"><span>🟢 Fernando <span class="pill" style="margin-left:6px">📱 dormido 3d</span></span><span class="st conf">hoy 📌</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0"><span>🟠 ale <span class="pill" style="margin-left:6px">📵 sin APK</span></span><span class="st pend">avisar</span></div>
+    </div>
+    <div class="card">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.5;font-weight:800;margin-bottom:6px">🗺️ Mapa</div>
+      <div style="font-size:12px;opacity:.8;line-height:1.5">El mapa queda como lo aprobaste (CLÁSICO/NEÓN con el pin violeta) — AURORA viste el MARCO: chips flotantes, sidebar, bottom sheet y detalle del cadete con los bordes neón y el fondo profundo.</div>
+    </div>
+  </div>
 </div>
 <script>
 function setT(t) {
