@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-entregados-brillo-2026-08-16-v78">
+<meta name="build-id" content="despacho-arranca-mapa-refresh-2026-08-16-v79">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -859,11 +859,13 @@ async function enterApp() {
   $('loginScreen').classList.add('hidden');
   $('app').classList.remove('hidden');
   $('tabbar').classList.remove('hidden');
-  switchTab('pedidos');
   $('bizName').textContent = SESSION.business_name;
   $('dispatcherName').textContent = 'Despacho · ' + (SESSION.name || '');
   buildIntakeLink();
   await loadTenantMeta();
+  // v79 (orden Nico 16-ago): la página ARRANCA EN MAPA (tab 1). Recién acá — después
+  // de loadTenantMeta — para que el mapa nazca centrado en el tenant, no en el default.
+  switchTab('flota');
   await loadAll();
   // Aceptación v7: polling 30s (decisión aprobada) — el despacho NO tenía auto-refresh
   // (solo el botón ↻) y un pendiente tiene que aparecer YA.
@@ -3881,6 +3883,11 @@ $('refreshBtn').onclick = function () {
   loadAll();
   var pp = $('pane-precios');
   if (pp && pp.classList.contains('on')) initPrecios();
+  // v79 (reporte Nico "no anda el ↻"): también refresca el MAPA al toque (antes solo
+  // esperaba su tick de 8s → parecía muerto ahí) y SIEMPRE avisa que hizo algo.
+  var pf = $('pane-flota');
+  if (pf && pf.classList.contains('on')) { try { fleetTick(); } catch (e) { console.warn('[refresh mapa]', e); } }
+  toast('Actualizado ✓', 'ok');
 };
 // Pieza 6: tabs del Pozo.
 (function () {
