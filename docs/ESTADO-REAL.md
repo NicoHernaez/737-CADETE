@@ -14,7 +14,8 @@
 | 🔥 "Las 3 del sombra" (¿distancias/tiempos confiables? ¿calles reales?) — sin respuesta registrada en actas | Nico 13-ago | Responder EN el informe de calibración del sombra (~27-ago) |
 | 🔥 bats print-server v3.9.9/v3.9.10 físicos (repo+pendrive listos desde 30-jul/7-ago) | Obra impresión | Próxima visita física al local |
 | 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
-| Captura de la pantalla de NICO del Mapa look Gemini v69 (verde neón + pin violeta + sidebar slate) — y su dale/ajustes (¿pines todos rojos como el mockup?) | Obra look 15-ago | Cuando Nico abra el despacho (Ctrl+Shift+R si ve el look viejo) |
+| ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
+| Ajustes candidatos v70 del Mapa (detectados comparando captura real vs referencia Gemini): (a) calles más brillantes + glow neón + manzanas visibles · (b) pin violeta del local AL FRENTE (hoy queda enterrado bajo el cluster de cadetes) · (c) pines de pedidos ROJOS 3D como el mockup (hoy color-por-cadete, desvío declarado) | Obra look 15-ago | Dale explícito de Nico — NO construir antes |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
