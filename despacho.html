@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-auto-chip-gate-direct-2026-08-16-v82">
+<meta name="build-id" content="despacho-pin-drag-rendicion-2026-08-16-v83">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -530,7 +530,7 @@ try {
            desktop en columnas. En celu se apilan (KPIs suben junto al en-vivo). -->
       <section id="pozoCtrlSec" class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <h2 id="pozoTitle" class="font-semibold text-sm">Plata de hoy</h2>
+          <h2 id="pozoTitle" class="font-semibold text-sm">Rendición de hoy</h2>
           <span class="text-[11px] text-gray-500">solo lectura</span>
         </div>
         <!-- HISTORIAL (v38): UN período; "Un día…" revela el calendario. -->
@@ -648,12 +648,13 @@ try {
   </div>
 
   <!-- Barra de tabs del despacho (obra 22-jul, cajón A). Visible solo con sesión (la togglea enterApp). -->
-  <!-- v75 (orden Nico 16-ago): Mapa · Pedidos · Plata · Equipo · Negocio.
-       v44: nombres de dueño, no de logística. Los ids/lógica NO cambian. -->
+  <!-- v83 (laudo Nico 16-ago): "Plata" pasa a llamarse "Rendición" (solo el LABEL —
+       los ids/lógica pozo* NO cambian). v75: orden Mapa · Pedidos · Rendición · Equipo ·
+       Negocio. v44: nombres de dueño, no de logística. -->
   <nav id="tabbar" class="tabbar hidden">
     <button id="tabbtn-flota" onclick="switchTab('flota')"><span class="tic">🗺️</span>Mapa</button>
     <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
-    <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Plata</button>
+    <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Rendición</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
   </nav>
@@ -684,6 +685,31 @@ var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   }
 });
 
+// v83 — cliente de AUDITORÍA (REGLA 2): mismo scope + x-encargado-id (staff.id de la
+// sesión) para que fn_vespa_capture_corrections popule corrected_by en las correcciones
+// (pin, resolutor). SOLO para REST/RPC — NUNCA functions.invoke con este cliente:
+// los edges no listan el header en su CORS allow-list y el preflight moriría mudo
+// (REGLA 4). PostgREST refleja los headers pedidos, así que REST/RPC no tiene el problema.
+var _dbAudit = null;
+function dbAudit() {
+  if (!_dbAudit && SESSION && SESSION.id) {
+    _dbAudit = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false },
+      global: {
+        fetch: function (url, options) {
+          options = options || {};
+          var headers = new Headers(options.headers || {});
+          headers.set('x-app', 'despacho');
+          if (BIZ) headers.set('x-business-id', BIZ);
+          if (SESSION && SESSION.id) headers.set('x-encargado-id', SESSION.id);
+          return fetch(url, Object.assign({}, options, { headers: headers }));
+        }
+      }
+    });
+  }
+  return _dbAudit || db;
+}
+
 // ── estado de sesión / scope ──
 var BIZ = null;                 // business_id del despachante — el scope de TODO
 var SESSION = null;             // { id, name, phone, business_id, business_name }
@@ -711,12 +737,12 @@ function phoneVariants(phone) {
   var out = {}; [d, last10, last8, '549' + last10, '+549' + last10].forEach(function (v) { out[v] = 1; });
   return Object.keys(out);
 }
-function toast(msg, type) {
+function toast(msg, type, ms) {
   var old = document.querySelector('.toast'); if (old) old.remove();
   var t = document.createElement('div');
   t.className = 'toast ' + (type || '');
   t.textContent = msg; document.body.appendChild(t);
-  setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 250); }, 2600);
+  setTimeout(function () { t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 250); }, ms || 2600);
 }
 function money(n) { var v = Number(n || 0); return '$' + v.toLocaleString('es-AR'); }
 
@@ -2571,9 +2597,38 @@ async function resolverConfirmD() {
     var upd = { delivery_address: addr, delivery_lat: RSV.lat, delivery_lng: RSV.lng, delivery_zone_id: RSV.zoneId };
     if (RSV.manual) upd.delivery_geocode_source = 'manual_pin';
     upd.zone_source = RSV.barrio ? 'barrio_alias' : (RSV.manual ? 'manual' : null);
-    var res = await db.from('orders').update(upd).eq('id', RSV.orderId).eq('business_id', BIZ);
+    // v83: dbAudit() → corrected_by real en vespa_corrections (REGLA 2; antes "🤖 Automático").
+    // .select() del row final: la regla de plata puede CONGELAR la zona (pedido liquidado)
+    // — si lo que quedó difiere de lo que se pidió, se dice RUIDOSO (clase #5748).
+    var res = await dbAudit().from('orders').update(upd).eq('id', RSV.orderId).eq('business_id', BIZ)
+      .select('delivery_zone_id').limit(1);
     if (res.error) throw res.error;
-    toast('✓ Dirección corregida — ' + _rsvZoneLabel(RSV.zoneId), 'ok');
+    var zonaFinal = res.data && res.data[0] ? res.data[0].delivery_zone_id : RSV.zoneId;
+    if (zonaFinal !== RSV.zoneId) {
+      // El server mandó otra zona: o el pedido ya está LIQUIDADO (regla de plata congela)
+      // o el recálculo por anillos del tenant decidió distinto. En ambos casos: decirlo.
+      toast('⚠ Dirección corregida, pero la zona quedó en ' + _rsvZoneLabel(zonaFinal) + ' (lo decidió el server: pedido ya liquidado en un cierre, o recálculo por anillos). Si cambia la plata, ajustalo a mano.', 'err', 7000);
+    } else {
+      toast('✓ Dirección corregida — ' + _rsvZoneLabel(zonaFinal), 'ok');
+    }
+    // v83: pin a mano = verdad de campo → enseña el cache por dirección (edge set_manual,
+    // reuse del próximo pedido de esa casa). Cliente db SIN header extra (REGLA 4 CORS).
+    // functions.invoke no tira ante error del edge → chequear error Y data.ok.
+    if (RSV.manual && addr.length > 2) {
+      var edgeErr = null, reuseSaved = false;
+      try {
+        var gres = await db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat: RSV.lat, lng: RSV.lng } } });
+        edgeErr = (gres && gres.error) || null;
+        reuseSaved = !edgeErr && gres && gres.data && gres.data.ok === true;
+      } catch (ge) { edgeErr = ge; }
+      if (!reuseSaved) {
+        var detail = (edgeErr && edgeErr.message) || edgeErr || 'respuesta inesperada del edge';
+        console.error('[resolutor] set_manual NO persistió (pedido corregido; reuse NO):', { address: addr, error: detail });
+        try {
+          await db.from('gps_debug').insert({ driver_id: null, info: { event: 'pin_set_manual_failed', source: 'despacho_resolutor', address: addr, error: String(detail) } });
+        } catch (_) {}
+      }
+    }
     // 💾 aprendizaje: lugar de Places confirmado → alias del tenant (post-pedido, ruidoso)
     var chk = document.getElementById('rsv-save');
     if (chk && chk.checked && RSV.placesPick && RSV.placesPick.hasStreet && RSV.placesPick.query) {
@@ -2951,6 +3006,78 @@ function flFixLabels() {
   });
 }
 
+// ── v83: PIN MANUAL en el despacho (port del panel, encargado.js _attachPinDrag) ──
+// Arrastrar el pin de un pedido (activo O entregado) = corregir delivery_lat/lng como
+// verdad de campo. Solo dispara en dragend; confirmación con distancia; cancelar/fallar
+// revierte el pin. Al confirmar: (1) RPC correct_delivery_pin vía dbAudit() — destino +
+// zona-por-turno + Vespa con corrected_by; si falla NO se sigue. (2) edge geocode
+// set_manual vía db (cliente SIN header extra — REGLA 4) para el reuse por dirección.
+// v2 del RPC (mig 142): si el pedido ya está liquidado devuelve zone_frozen=true y el
+// aviso es RUIDOSO (la clase del #5748: nada se congela más en silencio).
+function flAttachPinDrag(marker, o) {
+  var orig = marker.getLatLng();
+  marker.on('dragstart', function () { orig = marker.getLatLng(); });
+  marker.on('dragend', function () {
+    var p = marker.getLatLng();
+    var dist = Math.round(flDistM([orig.lat, orig.lng], [p.lat, p.lng]));
+    if (dist < 1) return; // movimiento nulo → no molestar
+    if (!window.confirm('¿Mover el destino de #' + (o.order_number || '?') + ' a este punto? (' + dist + ' metros)')) {
+      marker.setLatLng(orig);
+      return;
+    }
+    flSavePin(o, p.lat, p.lng).then(function (saved) {
+      if (saved) orig = p;
+      else marker.setLatLng(orig);
+    });
+  });
+}
+
+async function flSavePin(o, lat, lng) {
+  try {
+    var rpc = await dbAudit().rpc('correct_delivery_pin', { p_order_id: o.id, p_lat: lat, p_lng: lng });
+    if (rpc.error) { toast('Error guardando el pin: ' + rpc.error.message, 'err'); return false; }
+    if (!rpc.data || rpc.data.ok !== true) {
+      toast('No se pudo corregir: ' + ((rpc.data && rpc.data.reason) || 'respuesta inesperada'), 'err');
+      return false;
+    }
+    // edge set_manual (reuse por dirección). functions.invoke NO tira ante error del
+    // edge → chequear res.error Y data.ok (bug histórico 28-jun: ✅ mentiroso).
+    var addr = (o.delivery_address || '').trim();
+    var reuseSaved = false;
+    if (addr.length > 2) {
+      var edgeErr = null;
+      try {
+        var res = await db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat: lat, lng: lng } } });
+        edgeErr = (res && res.error) || null;
+        reuseSaved = !edgeErr && res && res.data && res.data.ok === true;
+      } catch (e) { edgeErr = e; }
+      if (!reuseSaved) {
+        var detail = (edgeErr && edgeErr.message) || edgeErr || 'respuesta inesperada del edge';
+        console.error('[pin] set_manual NO persistió (pedido corregido; reuse NO):', { order: o.order_number, address: addr, error: detail });
+        try {
+          await db.from('gps_debug').insert({
+            driver_id: o.driver_id || null,
+            info: { event: 'pin_set_manual_failed', source: 'despacho', order_number: o.order_number, address: addr, error: String(detail) }
+          });
+        } catch (_) {}
+      }
+    }
+    // Toasts HONESTOS — el congelado de zona por turno liquidado se dice, no se calla.
+    if (rpc.data.zone_frozen) {
+      toast('⚠ #' + (o.order_number || '?') + ': pin corregido, pero la ZONA quedó CONGELADA — el pedido ya está liquidado en un cierre (regla de plata). Si cambia la plata, ajustalo a mano.', 'err', 7000);
+    } else if (reuseSaved || addr.length <= 2) {
+      toast('✅ Destino de #' + (o.order_number || '?') + ' corregido', 'ok');
+    } else {
+      toast('✅ Destino de #' + (o.order_number || '?') + ' corregido (la dirección no se guardó para reuso — reintentá)', 'ok', 4500);
+    }
+    fleetTick();
+    return true;
+  } catch (e) {
+    toast('Error: ' + ((e && e.message) || e), 'err');
+    return false;
+  }
+}
+
 function flRenderOrderMarkers(d) {
   Object.keys(FLEET.orderMarkers).forEach(function (k) { fleetMap.removeLayer(FLEET.orderMarkers[k]); });
   FLEET.orderMarkers = {};
@@ -2974,12 +3101,15 @@ function flRenderOrderMarkers(d) {
       // vive en la ruta y en el número del sidebar.
       var m = L.marker([Number(o.delivery_lat), Number(o.delivery_lng)], {
         icon: L.divIcon({ className: '', html: '<div class="flPin' + (assigned ? '' : ' una') + '" style="opacity:' + (dim ? 0.35 : 1) + '"><span>' + num + '</span></div>', iconSize: [26, 26], iconAnchor: [13, 24] }),
-        zIndexOffset: 300
+        zIndexOffset: 300,
+        draggable: true // v83: pin manual — arrastrar = corregir destino
       }).addTo(fleetMap);
+      flAttachPinDrag(m, o);
       var cliente = (o.customers && o.customers.name) ? '<div class="text-xs">👤 ' + pozoEsc(o.customers.name) + '</div>' : '';
       m.bindPopup('<div style="min-width:150px"><b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) + cliente +
         '<div class="text-xs">' + pozoEsc(o.delivery_address || 'sin dirección') + '</div>' +
-        '<div class="text-xs" style="color:#6b7280">' + (assigned ? pozoEsc(cadeteName(o.driver_id) || '') : 'sin asignar') + ' · ' + (STATUS_ES[o.status] || o.status) + '</div></div>');
+        '<div class="text-xs" style="color:#6b7280">' + (assigned ? pozoEsc(cadeteName(o.driver_id) || '') : 'sin asignar') + ' · ' + (STATUS_ES[o.status] || o.status) + '</div>' +
+        '<div class="text-[10px]" style="color:#6b7280">📌 arrastrá el pin para corregir el destino</div></div>');
       FLEET.orderMarkers[o.id] = m;
     });
   });
@@ -2995,12 +3125,15 @@ function flRenderDoneMarkers(d) {
     var dim = FLEET.sel && o.driver_id !== FLEET.sel;
     var m = L.marker([Number(o.delivery_lat), Number(o.delivery_lng)], {
       icon: L.divIcon({ className: '', html: '<div class="flDone" style="background:' + color + ';color:' + color + ';opacity:' + (dim ? 0.25 : 0.92) + '"><b>✓</b></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
-      zIndexOffset: 100
+      zIndexOffset: 100,
+      draggable: true // v83: entregados TAMBIÉN se corrigen (zona se congela si liquidado — el toast avisa)
     }).addTo(fleetMap);
+    flAttachPinDrag(m, o);
     var z = d.zonesById[o.delivery_zone_id];
     var hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
     m.bindPopup('<b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) +
-      '<div class="text-xs">' + hora + ' · ' + pozoEsc((z && z.name) || 'sin zona') + ' · ' + pozoEsc(cadeteName(o.driver_id) || '—') + '</div>');
+      '<div class="text-xs">' + hora + ' · ' + pozoEsc((z && z.name) || 'sin zona') + ' · ' + pozoEsc(cadeteName(o.driver_id) || '—') + '</div>' +
+      '<div class="text-[10px]" style="color:#6b7280">📌 arrastrá para corregir el pin</div>');
     FLEET.doneMarkers.push(m);
   });
 }
@@ -3455,7 +3588,7 @@ async function flCloseShift() {
       zone_bonuses: s.zoneBonus, balance: s.bal, order_ids: s.orderIds, business_id: BIZ
     }]);
     if (ins.error) throw ins.error;
-    toast('✅ Turno cerrado — lo ves en 💰 Plata', 'ok');
+    toast('✅ Turno cerrado — lo ves en 💰 Rendición', 'ok');
     loadPozo();
   } catch (e) {
     toast('No se pudo cerrar el turno: ' + ((e && e.message) || e), 'err');
@@ -3742,7 +3875,7 @@ async function loadPozo() {
   else if (win.period === 'dia') q = q.eq('date', win.dateFrom);
   else q = q.gte('date', win.dateFrom);
   var res = await q.order('date', { ascending: false });
-  if ($('pozoTitle')) $('pozoTitle').textContent = win.isHoy ? 'Plata de hoy' : 'Historial';
+  if ($('pozoTitle')) $('pozoTitle').textContent = win.isHoy ? 'Rendición de hoy' : 'Historial';
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
   if (POZO_CADETE) rows = rows.filter(function (r) { return r.driver_id === POZO_CADETE; });
