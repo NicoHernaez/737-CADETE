@@ -3,57 +3,74 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mockup · Mapa look GEMINI v2 — ciudad gris-azul + avenidas neón</title>
+<title>Mockup · Mapa v70 — NEÓN + 2 fondos clásicos para comparar</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#0b0f19; color:#e5e7eb; font-family:system-ui,-apple-system,'Segoe UI',sans-serif; overflow:hidden; }
-  #bar { position:fixed; top:0; left:0; right:0; z-index:1000; display:flex; gap:8px; align-items:center;
+  #bar { position:fixed; top:0; left:0; right:0; z-index:1000; display:flex; gap:8px; align-items:center; flex-wrap:wrap;
     padding:8px 12px; background:rgba(11,15,25,.92); border-bottom:1px solid #1f2937; backdrop-filter:blur(6px); }
   #bar h1 { font-size:13px; font-weight:800; margin-right:8px; }
   #bar button { padding:6px 12px; border-radius:10px; border:1px solid #2b2b38; background:#15151d; color:#d1d5db;
     font-size:11.5px; font-weight:700; cursor:pointer; }
   #bar button.on { border-color:#dc2626; box-shadow:0 0 0 1px #dc2626; color:#fff; }
+  #bar .sep { width:1px; height:22px; background:#2b2b38; margin:0 4px; }
   #map { position:fixed; inset:0; top:44px; background:#151a26; }
 
-  /* ═══ LA TÉCNICA (candidata a v70) ═══
-     3 copias del MISMO tile CARTO dark_nolabels en panes distintos:
-     · base  → aclarado gris-azul: la ciudad y sus manzanas SE VEN
-     · glow  → contraste brutal (solo sobreviven las avenidas) teñido VERDE + blur glow,
-               mezclado con screen (el negro desaparece, el verde SUMA luz)
-     · core  → contraste aún mayor teñido AMARILLO, núcleo de las avenidas grandes
-     + labels amarillos como siempre. Filtros SIEMPRE en el pane (lección v63). */
-  .leaflet-mkBase-pane   { filter: brightness(3) contrast(.82) sepia(.45) hue-rotate(175deg) saturate(1.5); }
-  .leaflet-mkGlow-pane   { filter: brightness(4) contrast(2) sepia(1) saturate(5) hue-rotate(62deg) brightness(1.2) blur(.7px); mix-blend-mode:screen; opacity:.95; }
-  .leaflet-mkCore-pane   { filter: brightness(4) contrast(3.4) sepia(1) saturate(6) brightness(1.5); mix-blend-mode:screen; opacity:.85; }
-  .leaflet-mkLabels-pane { filter: sepia(1) saturate(6) brightness(2.3) contrast(1.35); }
+  /* ═══ VARIANTE NEÓN (v70, dale Nico): 3 copias del mismo tile mezcladas con luz ═══ */
+  body.v-neon .leaflet-mkBase-pane   { filter: brightness(3) contrast(.82) sepia(.45) hue-rotate(175deg) saturate(1.5); }
+  body.v-neon .leaflet-mkGlow-pane   { filter: brightness(4) contrast(2) sepia(1) saturate(5) hue-rotate(62deg) brightness(1.2) blur(.7px); mix-blend-mode:screen; opacity:.95; }
+  body.v-neon .leaflet-mkCore-pane   { filter: brightness(4) contrast(3.4) sepia(1) saturate(6) brightness(1.5); mix-blend-mode:screen; opacity:.85; }
+  body.v-neon .leaflet-mkLabels-pane { filter: sepia(1) saturate(6) brightness(2.3) contrast(1.35); }
 
-  /* luz cálida de atardecer arriba-izquierda (decorativa, como la referencia) */
+  /* ═══ VARIANTE CLARO (Positron): gris-blanco minimalista; leve contraste para que el
+     cuadriculado de calles blancas resalte sobre las manzanas grises ═══ */
+  body.v-claro .leaflet-mkBase-pane   { filter: contrast(1.12) saturate(1.05); }
+  body.v-claro .leaflet-mkLabels-pane { filter: contrast(1.15); }
+  body.v-claro #map { background:#e8eaed; }
+
+  /* ═══ VARIANTE CLÁSICO (Voyager): beige cálido, parques verdes, avenidas amarillas —
+     el estilo de los dibujos de referencia ═══ */
+  body.v-clasico .leaflet-mkBase-pane   { filter: saturate(1.18) contrast(1.06); }
+  body.v-clasico .leaflet-mkLabels-pane { filter: contrast(1.1); }
+  body.v-clasico #map { background:#f6f3ea; }
+
+  /* luz cálida (solo variante neón) */
   #dusk { position:absolute; inset:0; z-index:320; pointer-events:none;
     background: radial-gradient(120% 95% at -5% -5%, rgba(255,150,60,.30), rgba(255,150,60,.10) 40%, transparent 62%); }
+  body:not(.v-neon) #dusk { display:none !important; }
 
-  /* pin violeta 3D protagonista + base de anillos amarillos (como la referencia) */
+  /* pin violeta 3D protagonista + base de anillos amarillos — IGUAL en las 3 variantes */
   .flLocal { width:58px; height:58px; background:radial-gradient(circle at 35% 32%, #c084fc, #7e22ce 55%, #581c87); border:4px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 14px 26px rgba(88,28,135,.75), inset 0 3px 6px rgba(255,255,255,.45), 0 0 22px rgba(168,85,247,.8); position:relative; animation:flLocalPulse 2s infinite alternate; }
   .flLocal i { width:20px; height:20px; background:radial-gradient(circle at 35% 30%, #fff, #cbd5e1); border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 3px 5px rgba(0,0,0,.35); }
   @keyframes flLocalPulse { 0% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 14px rgba(168,85,247,.7); } 100% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 30px rgba(168,85,247,1), 0 0 48px rgba(234,179,8,.55); } }
   .flLocalBase { width:74px; height:74px; border-radius:50%; border:5px solid #facc15; box-shadow:0 0 0 7px rgba(11,15,25,.65), 0 0 0 12px #eab308, 0 0 26px rgba(234,179,8,.65), inset 0 0 16px rgba(234,179,8,.5); }
+  body:not(.v-neon) .flLocalBase { box-shadow:0 0 0 7px rgba(255,255,255,.75), 0 0 0 12px #eab308, 0 0 20px rgba(234,179,8,.55), inset 0 0 16px rgba(234,179,8,.45); }
   @media (prefers-reduced-motion:reduce) { .flLocal { animation:none; } }
 
-  /* gotas ROJAS 3D (fieles al mockup) con número de parada */
+  /* gotas ROJAS 3D con número — igual en las 3 */
   .flPin { width:26px; height:26px; background:radial-gradient(circle at 34% 28%, #f87171, #dc2626 55%, #7f1d1d); border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 5px 12px rgba(0,0,0,.6), 0 0 14px rgba(239,68,68,.5); position:relative; }
   .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 26%, rgba(255,255,255,.6), rgba(255,255,255,0) 52%); pointer-events:none; }
   .flPin span { transform:rotate(45deg); font-size:12px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.7); }
 
   .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.5); color:#0b0b10; }
   .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; background:#22c55e; }
+
+  /* etiquetas: halo negro en neón, halo BLANCO en fondos claros (si no, no se leen) */
   .flNameLbl { background:transparent !important; border:0 !important; box-shadow:none !important; font-weight:900; font-size:11px; letter-spacing:.04em; text-transform:uppercase; text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.9); padding:0; white-space:nowrap; }
   .flBarrioLbl { background:transparent !important; border:0 !important; box-shadow:none !important; font-weight:900; font-size:12.5px; letter-spacing:.09em; text-transform:uppercase; color:#d8ccff; text-shadow:0 1px 3px #000, 0 0 10px rgba(0,0,0,.95); padding:0; white-space:nowrap; }
+  body:not(.v-neon) .flNameLbl { text-shadow:0 1px 3px #fff, 0 0 8px rgba(255,255,255,.95), 0 0 2px #fff; }
+  body:not(.v-neon) .flBarrioLbl { color:#6d28d9; text-shadow:0 1px 3px #fff, 0 0 10px rgba(255,255,255,.95), 0 0 2px #fff; }
 </style>
 </head>
-<body>
+<body class="v-neon">
 <div id="bar">
-  <h1>🗺️ Look GEMINI v2 (propuesta v70)</h1>
+  <h1>🗺️ Mapa v70 — comparador de fondos</h1>
+  <button id="v-neon" class="on" onclick="setVar('neon')">🌙 NEÓN (v70, dale)</button>
+  <button id="v-claro" onclick="setVar('claro')">☀️ CLARO (Positron)</button>
+  <button id="v-clasico" onclick="setVar('clasico')">🗺️ CLÁSICO cálido (Voyager)</button>
+  <span class="sep"></span>
   <button id="bGlow" class="on" onclick="tgl('glow')">avenidas neón</button>
   <button id="bCore" class="on" onclick="tgl('core')">núcleo amarillo</button>
   <button id="bDusk" class="on" onclick="tgl('dusk')">luz cálida</button>
@@ -66,17 +83,51 @@ var map = L.map('map', { zoomControl:true, zoomSnap:0, zoomDelta:0.35, wheelPxPe
   map.createPane(n + 'Pane');
   map.getPane(n + 'Pane').style.zIndex = 200 + i * 5;
 });
-var URL_ROADS = 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png';
-L.tileLayer(URL_ROADS, { maxZoom:19, attribution:'© CARTO · OSM', pane:'mkBasePane' }).addTo(map);
-var GLOW = L.tileLayer(URL_ROADS, { maxZoom:19, pane:'mkGlowPane' }).addTo(map);
-var CORE = L.tileLayer(URL_ROADS, { maxZoom:19, pane:'mkCorePane' }).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { maxZoom:19, pane:'mkLabelsPane' }).addTo(map);
+function tl(url, pane) { return L.tileLayer(url, { maxZoom:19, attribution:'© CARTO · OSM', pane:pane }); }
+var URLS = {
+  darkRoads:  'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
+  darkLabels: 'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
+  lightRoads: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
+  lightLabels:'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png',
+  voyRoads:   'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png',
+  voyLabels:  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png'
+};
+// capas por variante: neon usa 3 copias del dark + labels; las claras usan base + labels
+var LAYERS = {
+  neon:    { base: tl(URLS.darkRoads,'mkBasePane'), glow: tl(URLS.darkRoads,'mkGlowPane'), core: tl(URLS.darkRoads,'mkCorePane'), labels: tl(URLS.darkLabels,'mkLabelsPane') },
+  claro:   { base: tl(URLS.lightRoads,'mkBasePane'), labels: tl(URLS.lightLabels,'mkLabelsPane') },
+  clasico: { base: tl(URLS.voyRoads,'mkBasePane'), labels: tl(URLS.voyLabels,'mkLabelsPane') }
+};
+var CUR = null, NEON_TGL = { glow:true, core:true, dusk:true };
+function setVar(id) {
+  if (CUR === id) return;
+  Object.keys(LAYERS).forEach(function (k) {
+    Object.keys(LAYERS[k]).forEach(function (p) { if (map.hasLayer(LAYERS[k][p])) map.removeLayer(LAYERS[k][p]); });
+  });
+  var L2 = LAYERS[id];
+  L2.base.addTo(map);
+  if (id === 'neon') {
+    if (NEON_TGL.glow) L2.glow.addTo(map);
+    if (NEON_TGL.core) L2.core.addTo(map);
+  }
+  L2.labels.addTo(map);
+  document.body.className = 'v-' + id;
+  CUR = id;
+  ['neon','claro','clasico'].forEach(function (v) { document.getElementById('v-' + v).classList.toggle('on', v === id); });
+  ['bGlow','bCore','bDusk'].forEach(function (b) { document.getElementById(b).style.display = (id === 'neon') ? '' : 'none'; });
+}
+function tgl(which) {
+  if (CUR !== 'neon') return;
+  if (which === 'glow') { NEON_TGL.glow = !NEON_TGL.glow; NEON_TGL.glow ? LAYERS.neon.glow.addTo(map) : map.removeLayer(LAYERS.neon.glow); document.getElementById('bGlow').classList.toggle('on', NEON_TGL.glow); }
+  if (which === 'core') { NEON_TGL.core = !NEON_TGL.core; NEON_TGL.core ? LAYERS.neon.core.addTo(map) : map.removeLayer(LAYERS.neon.core); document.getElementById('bCore').classList.toggle('on', NEON_TGL.core); }
+  if (which === 'dusk') { NEON_TGL.dusk = !NEON_TGL.dusk; document.getElementById('dusk').style.display = NEON_TGL.dusk ? '' : 'none'; document.getElementById('bDusk').classList.toggle('on', NEON_TGL.dusk); }
+}
 
 var dusk = document.createElement('div');
 dusk.id = 'dusk';
 map.getContainer().appendChild(dusk);
 
-// local: base de anillos amarillos + pin violeta ARRIBA de todo
+// local: base de anillos + pin violeta ARRIBA de todo (igual en las 3 variantes)
 L.marker(CENTER, { icon:L.divIcon({ className:'', html:'<div class="flLocalBase"></div>', iconSize:[74,74], iconAnchor:[37,37] }), interactive:false, zIndexOffset:800 }).addTo(map);
 L.marker(CENTER, { icon:L.divIcon({ className:'', html:'<div class="flLocal"><i></i></div>', iconSize:[58,58], iconAnchor:[29,58] }), interactive:false, zIndexOffset:900 }).addTo(map);
 
@@ -99,16 +150,12 @@ cad([-35.6528,-63.7639], 'M', '#facc15', 'Manuel');
 cad([-35.6689,-63.7455], 'C', '#38bdf8', 'Cami');
 L.polyline([[-35.6528,-63.7639],[-35.6510,-63.7560],[-35.6494,-63.7480],[-35.6480,-63.7411]], { color:'#facc15', weight:3.5, opacity:.9, dashArray:'1 7' }).addTo(map);
 
-// barrios lila
+// barrios lila (violeta oscuro con halo blanco en fondos claros, via CSS)
 [[-35.64983,-63.75455,'Frank Allan'],[-35.65528,-63.74743,'Pacífico'],[-35.66538,-63.765,'Talleres'],[-35.65862,-63.73514,'Indios Ranqueles'],[-35.67399,-63.75457,'El Molino'],[-35.65731,-63.77802,'Rucci'],[-35.65953,-63.77033,'Alborada'],[-35.67244,-63.77028,'San Etelvino']].forEach(function (b) {
   L.marker([b[0],b[1]], { opacity:0, interactive:false }).addTo(map).bindTooltip(b[2], { permanent:true, direction:'center', className:'flBarrioLbl' });
 });
 
-function tgl(which) {
-  if (which === 'glow') { var on = map.hasLayer(GLOW); on ? map.removeLayer(GLOW) : GLOW.addTo(map); document.getElementById('bGlow').classList.toggle('on', !on); }
-  if (which === 'core') { var on2 = map.hasLayer(CORE); on2 ? map.removeLayer(CORE) : CORE.addTo(map); document.getElementById('bCore').classList.toggle('on', !on2); }
-  if (which === 'dusk') { var v = dusk.style.display !== 'none'; dusk.style.display = v ? 'none' : ''; document.getElementById('bDusk').classList.toggle('on', !v); }
-}
+setVar('neon');
 </script>
 </body>
 </html>
