@@ -14,6 +14,7 @@
 | 🔥 "Las 3 del sombra" (¿distancias/tiempos confiables? ¿calles reales?) — sin respuesta registrada en actas | Nico 13-ago | Responder EN el informe de calibración del sombra (~27-ago) |
 | 🔥 bats print-server v3.9.9/v3.9.10 físicos (repo+pendrive listos desde 30-jul/7-ago) | Obra impresión | Próxima visita física al local |
 | 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
+| Captura de la pantalla de NICO del Mapa look Gemini v69 (verde neón + pin violeta + sidebar slate) — y su dale/ajustes (¿pines todos rojos como el mockup?) | Obra look 15-ago | Cuando Nico abra el despacho (Ctrl+Shift+R si ve el look viejo) |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
@@ -390,6 +391,23 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | E2E con la cuenta REAL de Nico (browser prod) | ✅ 4/4 | (1) 2302515656 → chooser = EXACTAMENTE 2 opciones · (2) NEGOCIO+PIN → despacho "7Tres7 Restaurante / Nico", semáforo y pedido real del día · (3) ⚙️→Panel avanzado+re-PIN → panel completo (Envíos/Inteligencia/…/Vespa, $38k, zonas) — nota: un intento previo rebotó por un prompt colgado del DRIVER del test, no del código; reproducido instrumentado = 0 errores · (4) CADETE → app nueva con tabs Envíos/Mi Turno/Perfil (ui_tabs=true aplicado a su fila cadete). Capturas nico-1..4 en scratchpad. |
 | Causa raíz del "no veo nada" (auditoría) | ✅ explicada | Sus filas: cadete en la cadetería de PRUEBA de julio (tabs apagados → pantalla vieja) + encargado 7Tres7 (→ panel). La puerta le mostraba 3+ opciones y ninguna llevaba al despacho. |
 | Efectos declarados | — | Su login NEGOCIO provisionó la integración de intake de 7Tres7 (primera vez; "Cargar pedido" del despacho ahora crea pedidos REALES que imprimen — es el comportamiento correcto de un negocio real). Su fila cadete vive en `cadete-nico-424ba0` (vacía): si quiere repartir EN 7Tres7, es un alta en Equipo. Epoch de SU fila cadete bumpeado por el test (sin víctimas). Sesiones del browser de prueba limpiadas. |
+
+## Sesión 15-ago-2026 — 🎨 Mapa look GEMINI (despacho v69, dale Nico con imagen de referencia)
+
+> Nico pidió cambiar la parte gráfica del Mapa en tiempo real y trajo el mockup: una imagen
+> generada en Gemini + código React/react-leaflet de Gemini. El código NO se pegó (el despacho
+> es vanilla single-file); se adaptó el LENGUAJE DE DISEÑO. La imagen fue el dale.
+
+| Qué | Estado | Verificación EJECUTADA |
+|---|---|---|
+| Calles del fondo oscuro: AZUL → VERDE NEÓN (filtro del pane `flRoadsPane`, hue-rotate 178°→62°) | ✅ vivo | Preview con tiles reales de GP: `screenshots/preview-mapa-look-v69-gemini.png` (avenidas verde fuerte, calles chicas grafito, nombres amarillos intactos, barrios lila intactos). Curl externo prod: build `despacho-mapa-look-gemini-2026-08-15-v69` + 7 hits de las piezas nuevas (flLocal/hue-rotate(62deg)/flLive lv). |
+| Local = pin VIOLETA 3D pulsante con anillo amarillo (`.flLocal`, reemplaza 🏪) | ✅ vivo | CSS adaptado del `custom-purple-pin` de Gemini; pulso con guard `prefers-reduced-motion`. Visible en el preview. |
+| Pines de pedidos con brillo 3D (`.flPin::before` gloss + glow) | ✅ vivo | **LO QUE QUEDÓ AFUERA del mockup (declarado):** el mockup los tenía TODOS ROJOS; se conservó el color POR CADETE porque empareja pin↔ruta↔cadete (funcional). Si Nico los quiere rojos igual, es un toque. |
+| Anillos de zona más presentes (weight 1.6→2, opacity .75→.8) | ✅ vivo | Colores verde→ámbar→rojo ya existían en `flApplyZones` y coinciden con la imagen — sin cambio de datos. |
+| Sidebar Cadetes estilo slate (pedido explícito "que siga estilo") | ✅ vivo | `#fleetSide` #0f172a, cards #182234 con hover, stats centradas con Cobrado esmeralda, chip "EN VIVO" esmeralda con borde (clases nuevas en `flLiveLabel`), pedidos activos como cards con precio esmeralda, chips overlay con blur, carrusel mobile y `.flWarn.gry` al mismo tono. |
+| Selector de 4 fondos + zoom fluido + flSmooth + semáforo APK | ✅ intactos | El cambio es solo filtros/CSS/markers — los filtros siguen EN EL PANE (lección v63), los otros 3 fondos no se tocaron. |
+| Mockup de 6 paletas (obra previa al código de Gemini) | 📋 registrado | `docs/mockup-mapa-look.html` — paletas conmutables sobre tiles vivos; quedó como herramienta para futuros ajustes de tinte. |
+| 🕓 Captura de la pantalla de NICO (regla 14-ago: curl no alcanza) | ⏳ | Fila nueva en PENDIENTES. |
 
 ## Sesión 14-ago-2026 — 🗺️ FRENTE 1 de la reparación post-migración: tab Mapa = Fleet completo (despacho v46-v48)
 
