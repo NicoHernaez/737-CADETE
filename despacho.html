@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-refresh-tab-2026-08-14-v68">
+<meta name="build-id" content="despacho-mapa-look-gemini-2026-08-15-v69">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -107,7 +107,7 @@ try {
   #fleetMapWrap { position:relative; z-index:0; border-radius:14px; overflow:hidden; border:1px solid #26262f; }
   #fleetMap { height:calc(100vh - 268px); height:calc(100dvh - 268px); min-height:340px; border-radius:0; }
   #fleetChips { position:absolute; top:8px; left:8px; right:8px; z-index:500; display:flex; gap:6px; flex-wrap:wrap; pointer-events:none; }
-  #fleetChips .ovchip { background:rgba(11,11,16,.85); border:1px solid #2b2b38; border-radius:999px; padding:3px 9px; font-size:11px; color:#e5e7eb; pointer-events:auto; }
+  #fleetChips .ovchip { background:rgba(17,24,39,.9); backdrop-filter:blur(6px); border:1px solid rgba(55,65,81,.7); border-radius:999px; padding:3px 10px; font-size:11px; color:#e5e7eb; pointer-events:auto; box-shadow:0 4px 12px rgba(0,0,0,.35); }
   #fleetChips .ovchip b { font-weight:800; }
   #fleetChips .ovchip.err { background:#2a1215; border-color:#7f1d1d; color:#fecaca; }
   #fleetChips .ovchip.tog { cursor:pointer; color:#6b7280; }
@@ -115,12 +115,14 @@ try {
   #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
   /* v55 (dale Nico): CONTRASTE NEÓN sobre el negro — calles más vivas, nombres de
      cadetes como etiquetas fuertes, líneas saturadas. */
-  /* v62/v63 (enroque aclarado por Nico): calles AZULES quietas · nombres/números de
-     calle en AMARILLO FUERTE · BARRIOS reales (OSM) en LILA como capa propia.
+  /* v62/v63 (enroque aclarado por Nico): nombres/números de calle en AMARILLO FUERTE ·
+     BARRIOS reales (OSM) en LILA como capa propia.
      v63: el filtro va en EL PANE (un elemento por capa), no en cada tile — esa era la
-     causa del zoom bruto (cientos de imgs filtradas trababan la animación). */
+     causa del zoom bruto (cientos de imgs filtradas trababan la animación).
+     v69 (dale Nico 15-ago, imagen Gemini): calles pasan de AZUL a VERDE NEÓN — las
+     avenidas (más brillantes en el tile) quedan verde fuerte, las calles chicas grafito. */
   /* ojo: Leaflet recorta el sufijo "Pane" del nombre → clase leaflet-flRoads-pane */
-  .leaflet-flRoads-pane { filter: brightness(1.75) sepia(1) saturate(3.2) hue-rotate(178deg) brightness(1.35) contrast(1.1); will-change: transform; }
+  .leaflet-flRoads-pane { filter: brightness(1.75) sepia(1) saturate(3) hue-rotate(62deg) brightness(1.32) contrast(1.12); will-change: transform; }
   .leaflet-flLabels-pane { filter: sepia(1) saturate(6) brightness(2.15) contrast(1.3); will-change: transform; }
   .flBarrioLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
     color:#c4b5fd; font-weight:900; font-size:12px; letter-spacing:.09em; text-transform:uppercase;
@@ -142,22 +144,35 @@ try {
   .flPulse::before { content:""; position:absolute; inset:-7px; border-radius:50%; border:2px solid currentColor; opacity:.55; animation:flPl 1.6s ease-out infinite; }
   @keyframes flPl { 0% { transform:scale(.7); opacity:.6 } 100% { transform:scale(1.25); opacity:0 } }
   @media (prefers-reduced-motion:reduce) { .flPulse::before { animation:none } .flCad b { transition:none } }
-  .flPin { width:24px; height:24px; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,.5); }
-  .flPin span { transform:rotate(45deg); font-size:11.5px; font-weight:800; color:#fff; }
+  /* v69 (imagen Gemini): gotas con brillo 3D — el color sigue siendo POR CADETE (funcional:
+     empareja pin↔ruta↔cadete; el mockup las tenía todas rojas, se declaró el desvío). */
+  .flPin { width:24px; height:24px; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 10px rgba(0,0,0,.55), 0 0 12px rgba(255,255,255,.12); position:relative; overflow:hidden; }
+  .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.55), rgba(255,255,255,0) 55%), linear-gradient(145deg, rgba(255,255,255,.08), rgba(0,0,0,.28)); pointer-events:none; }
+  .flPin span { transform:rotate(45deg); font-size:11.5px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  /* v69: el LOCAL es un pin violeta 3D con anillo amarillo y pulso (mockup Gemini) —
+     reemplaza al 🏪. */
+  .flLocal { width:42px; height:42px; background:radial-gradient(circle at 35% 35%, #a855f7, #6b21a8); border:3px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 10px 20px rgba(168,85,247,.6), inset 0 2px 4px rgba(255,255,255,.4); position:relative; animation:flLocalPulse 2s infinite alternate; }
+  .flLocal i { content:""; width:14px; height:14px; background:#fff; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 2px 4px rgba(0,0,0,.3); }
+  @keyframes flLocalPulse { 0% { box-shadow:0 0 10px rgba(168,85,247,.6); } 100% { box-shadow:0 0 25px rgba(168,85,247,1), 0 0 40px rgba(234,179,8,.5); } }
+  @media (prefers-reduced-motion:reduce) { .flLocal { animation:none; } }
   .flDone { width:20px; height:20px; border-radius:50%; border:2px solid #fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; color:#0b0b10; opacity:.85; }
   /* REGLA Nico 14-ago: sin scroll lateral — grilla de 2 por fila, envuelve hacia abajo. */
   #fleetCarousel { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; padding:10px 2px 2px; }
-  .flCard { min-width:0; background:#15151d; border:1px solid #26262f; border-radius:12px; padding:8px 10px; cursor:pointer; }
+  .flCard { min-width:0; background:#182234; border:1px solid rgba(31,41,55,.6); border-radius:12px; padding:8px 10px; cursor:pointer; }
   .flCard.sel { border-color:#dc2626; box-shadow:0 0 0 1px #dc2626; }
   .flCard .nm { font-weight:700; display:flex; align-items:center; gap:6px; font-size:12.5px; }
   .flDot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; }
   .flCard .st { font-size:10.5px; color:#8b8b98; margin-top:2px; }
   .flCard .nums { font-size:11.5px; margin-top:3px; }
-  .flLive { font-size:9.5px; font-weight:700; }
+  /* v69 (mockup Gemini): EN VIVO como chip esmeralda, SIN SEÑAL apagado */
+  .flLive { font-size:9.5px; font-weight:700; letter-spacing:.05em; }
+  .flLive.lv { color:#34d399; background:rgba(6,78,59,.55); border:1px solid rgba(6,95,70,.5); padding:1px 6px; border-radius:5px; font-weight:800; }
+  .flLive.age { color:#facc15; }
+  .flLive.off { color:#6b7280; }
   #fleetSide { display:none; }
   .flWarn { border-radius:10px; padding:6px 9px; font-size:11px; margin-top:8px; }
   .flWarn.amb { background:#3a2d10; border:1px solid #6b5514; color:#f0c464; }
-  .flWarn.gry { background:#15151d; border:1px solid #26262f; color:#6b7280; }
+  .flWarn.gry { background:rgba(17,24,39,.8); border:1px solid rgba(31,41,55,.8); color:#9ca3af; }
   .flWarn.red { background:#2a1215; border:1px solid #7f1d1d; color:#fecaca; }
   .flWarn a { color:#7dd3fc; text-decoration:underline; }
   /* v65: semáforo de APK (dale Nico) — chip rojo pulsante para "sin APK" */
@@ -183,12 +198,16 @@ try {
   .flActs button.on { border-color:#38bdf8; color:#7dd3fc; }
   .flActs button.warn { background:#2a1215; border-color:#5b1f24; color:#f8b4b4; }
   .flSideTitle { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:#8b8b98; font-weight:700; margin-top:10px; }
-  .flOrd { font-size:11px; color:#c9c9d4; padding:5px 4px; border-top:1px solid #1d1d27; display:flex; gap:6px; cursor:pointer; align-items:baseline; }
-  .flOrd:hover { background:#15151d; }
+  /* v69 (mockup Gemini): pedidos activos como cards slate, precio esmeralda */
+  .flOrd { font-size:11px; color:#c9c9d4; padding:7px 9px; background:#182234; border:1px solid rgba(31,41,55,.6); border-radius:10px; margin-top:6px; display:flex; gap:6px; cursor:pointer; align-items:baseline; }
+  .flOrd:hover { background:#1f2d45; }
+  .flOrd .prc { color:#34d399; font-weight:700; }
   .flStats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; }
-  .flStats > div { background:#15151d; border:1px solid #26262f; border-radius:10px; padding:6px 8px; font-size:10.5px; color:#8b8b98; }
-  .flStats b { display:block; color:#e5e7eb; font-size:14px; }
-  .flRow { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:9px; background:#15151d; border:1px solid #26262f; margin-top:6px; cursor:pointer; }
+  .flStats > div { background:rgba(30,41,59,.6); border:1px solid rgba(31,41,55,.9); border-radius:8px; padding:7px 6px; font-size:9.5px; color:#9ca3af; text-align:center; text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .flStats b { display:block; color:#fff; font-size:15px; font-weight:800; letter-spacing:0; }
+  .flStats > div:nth-child(3) b { color:#34d399; font-size:12.5px; padding-top:2px; }
+  .flRow { display:flex; align-items:center; gap:8px; padding:7px 9px; border-radius:10px; background:#182234; border:1px solid rgba(31,41,55,.6); margin-top:6px; cursor:pointer; }
+  .flRow:hover { background:#1f2d45; }
   .flRow.sel { border-color:#dc2626; }
   .flRow .nm { font-weight:700; font-size:12px; }
   .flRow .st { margin-left:auto; font-size:10px; color:#8b8b98; text-align:right; line-height:1.35; }
@@ -203,7 +222,7 @@ try {
     #fleetMapWrap { border-radius:0; border:0; border-top:1px solid #1e1e28; }
     #fleetMap { height:calc(100vh - 66px); }
     #fleetCarousel, #fleetWarnM { display:none; }
-    #fleetSide { display:block; background:#0e0e14; border-left:1px solid #1e1e28; border-top:1px solid #1e1e28; padding:12px; height:calc(100vh - 66px); overflow-y:auto; }
+    #fleetSide { display:block; background:#0f172a; border-left:1px solid #1f2937; border-top:1px solid #1f2937; padding:12px; height:calc(100vh - 66px); overflow-y:auto; box-shadow:-8px 0 24px rgba(0,0,0,.35); }
     #fleetSheet { left:auto; right:332px; bottom:16px; width:390px; border-radius:14px; border:1px solid #2a2a36; max-height:calc(100vh - 120px); }
     /* full-bleed sin scrollbars parásitos: el footer muere con el Mapa abierto */
     body:has(#pane-flota.on) { overflow-x:hidden; }
@@ -2518,8 +2537,9 @@ function fleetStart() {
     fleetMap.on('zoomend', function () { var el = $('fleetMap'); if (el) el.classList.remove('flZooming'); });
     fleetMap.on('zoomend moveend', flFixLabels);   // v59: las etiquetas se re-acomodan al navegar
     L.control.zoom({ position: 'bottomright' }).addTo(fleetMap);
+    // v69 (dale Nico 15-ago, imagen Gemini): el local es el pin violeta 3D protagonista.
     FLEET.localMarker = L.marker(homeCenter, {
-      icon: L.divIcon({ className: '', html: '<div style="font-size:20px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))">🏪</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      icon: L.divIcon({ className: '', html: '<div class="flLocal"><i></i></div>', iconSize: [42, 42], iconAnchor: [21, 42] }),
       interactive: false, zIndexOffset: -100
     }).addTo(fleetMap);
   }
@@ -2623,9 +2643,9 @@ function flRenderAll() {
 function flAge(c) { return c.last_location_at ? (Date.now() - new Date(c.last_location_at).getTime()) : Infinity; }
 function flLiveLabel(c) {
   var age = flAge(c);
-  if (age < 120000) return '<span class="flLive" style="color:#4ade80">EN VIVO</span>';
-  if (age < 600000) return '<span class="flLive" style="color:#facc15">hace ' + Math.floor(age / 60000) + 'm</span>';
-  return '<span class="flLive" style="color:#8b8b98">SIN SEÑAL</span>';
+  if (age < 120000) return '<span class="flLive lv">EN VIVO</span>';
+  if (age < 600000) return '<span class="flLive age">hace ' + Math.floor(age / 60000) + 'm</span>';
+  return '<span class="flLive off">SIN SEÑAL</span>';
 }
 
 function flRenderCadMarkers(d) {
@@ -2846,7 +2866,7 @@ function flApplyZones() {
     var c = [Number(z.polygon.center[0]), Number(z.polygon.center[1])];
     var color = Z_COLORS[Math.min(zones.length - 1 - i, Z_COLORS.length - 1)];
     var s = Number(z.surcharge || 0);
-    lg.addLayer(L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 1.6, opacity: 0.75, fillOpacity: 0.03, interactive: false })
+    lg.addLayer(L.circle(c, { radius: Number(z.polygon.radius), color: color, weight: 2, opacity: 0.8, fillOpacity: 0.03, interactive: false })
       .bindTooltip(pozoEsc(z.name) + (s ? ' ' + (s > 0 ? '+' : '−') + '$' + Math.abs(s).toLocaleString('es-AR') : '')));
   });
   lg.addTo(fleetMap);
@@ -2982,7 +3002,7 @@ function flRenderPanels(d) {
         '<b style="color:' + color + '">' + num + '</b>' +
         '<span style="color:#8b8b98">#' + (o.order_number || '?') + '</span>' +
         '<span class="truncate" style="flex:1;min-width:0">' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
-        '<span>' + money(o.total) + '</span></div>';
+        '<span class="prc">' + money(o.total) + '</span></div>';
     }).join('') : '<div class="text-xs text-gray-500 mt-1">Sin pedidos activos.</div>';
   }
 }

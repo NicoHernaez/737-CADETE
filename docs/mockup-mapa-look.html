@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Look del Mapa en tiempo real — variantes de paleta</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#0b0b10; color:#e5e7eb; font-family:system-ui,-apple-system,'Segoe UI',sans-serif; }
+  header { padding:14px 16px 10px; }
+  header h1 { font-size:16px; font-weight:800; }
+  header p { font-size:12px; color:#8b8b98; margin-top:3px; max-width:760px; }
+  #bar { display:flex; gap:8px; flex-wrap:wrap; padding:10px 16px; }
+  .vbtn { padding:9px 14px; border-radius:12px; border:1px solid #2b2b38; background:#15151d; color:#d1d5db;
+    font-size:12.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:8px; }
+  .vbtn .sw { width:26px; height:14px; border-radius:4px; display:inline-block; border:1px solid rgba(255,255,255,.25); }
+  .vbtn.on { border-color:#dc2626; box-shadow:0 0 0 1px #dc2626; color:#fff; }
+  .vbtn small { display:block; font-weight:400; font-size:10px; color:#8b8b98; }
+  #mapwrap { position:relative; margin:6px 16px 16px; border-radius:14px; overflow:hidden; border:1px solid #26262f; z-index:0; }
+  #map { height:calc(100vh - 190px); min-height:420px; background:#1a1a2e; }
+  /* ═══ Los MISMOS panes/filtros que despacho.html — acá se prueba la paleta ═══ */
+  .leaflet-mkRoads-pane { will-change:transform; }
+  .leaflet-mkLabels-pane { will-change:transform; }
+  /* muestra de elementos vivos (igual que .flCad / .flPin / .flBarrioLbl del despacho) */
+  .flCad { width:38px; height:38px; border-radius:50%; border:2.5px solid #fff; font-weight:800; font-size:15px;
+    display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.5); color:#0b0b10; }
+  .flCad i { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border-radius:50%; border:2px solid #0b0b10; background:#22c55e; }
+  .flPin { width:24px; height:24px; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,.5); background:#dc2626; }
+  .flPin span { transform:rotate(45deg); font-size:11.5px; font-weight:800; color:#fff; }
+  .flNameLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
+    font-weight:900; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+    text-shadow:0 1px 3px #000, 0 0 8px rgba(0,0,0,.9); padding:0; white-space:nowrap; }
+  .flBarrioLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
+    font-weight:900; font-size:12px; letter-spacing:.09em; text-transform:uppercase;
+    text-shadow:0 1px 3px #000, 0 0 9px rgba(0,0,0,.95); padding:0; white-space:nowrap; }
+  #hint { position:absolute; left:10px; bottom:10px; z-index:600; background:rgba(11,11,16,.85);
+    border:1px solid #2b2b38; border-radius:10px; padding:6px 10px; font-size:11px; color:#9ca3af; pointer-events:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗺️ Look del Mapa en tiempo real — variantes para tu dale</h1>
+  <p>Es el mapa REAL de General Pico con las mismas capas del despacho (CARTO dark en dos panes) — cada botón cambia SOLO los filtros de color, que es exactamente lo que se tocaría en producción. Cadetes, pin de destino, anillos y barrio son de muestra para juzgar el conjunto. Navegá y hacé zoom tranquilo.</p>
+</header>
+<div id="bar"></div>
+<div id="mapwrap">
+  <div id="map"></div>
+  <div id="hint">Elegí una variante arriba · los cadetes de muestra son Manuel 🟡 y Cami 🔵</div>
+</div>
+<script>
+// ── Variantes: (roads = filtro del pane de calles · labels = filtro del pane de nombres
+//    · barrio = color etiqueta de barrio · zone = color anillos) ──
+var VARIANTES = [
+  { id:'comando', nombre:'🌙 COMANDO (actual)', desc:'calles azules · nombres amarillos',
+    sw:'linear-gradient(90deg,#1d4ed8,#facc15)',
+    roads:'brightness(1.75) sepia(1) saturate(3.2) hue-rotate(178deg) brightness(1.35) contrast(1.1)',
+    labels:'sepia(1) saturate(6) brightness(2.15) contrast(1.3)',
+    barrio:'#c4b5fd', zone:'#38bdf8' },
+  { id:'fuego', nombre:'🔥 FUEGO (rojo marca)', desc:'calles rojas Cadete OK · nombres blancos',
+    sw:'linear-gradient(90deg,#dc2626,#f5f5f5)',
+    roads:'brightness(1.75) sepia(1) saturate(3.4) hue-rotate(318deg) brightness(1.3) contrast(1.1)',
+    labels:'grayscale(1) brightness(2.3) contrast(1.25)',
+    barrio:'#fca5a5', zone:'#f87171' },
+  { id:'radar', nombre:'🟢 RADAR (verde militar)', desc:'calles verdes · nombres verde claro',
+    sw:'linear-gradient(90deg,#15803d,#86efac)',
+    roads:'brightness(1.7) sepia(1) saturate(3) hue-rotate(62deg) brightness(1.3) contrast(1.12)',
+    labels:'sepia(1) saturate(4.5) hue-rotate(62deg) brightness(2.05) contrast(1.25)',
+    barrio:'#86efac', zone:'#4ade80' },
+  { id:'hielo', nombre:'❄️ HIELO (cian/blanco)', desc:'calles cian · nombres blancos',
+    sw:'linear-gradient(90deg,#06b6d4,#f5f5f5)',
+    roads:'brightness(1.75) sepia(1) saturate(3.2) hue-rotate(145deg) brightness(1.35) contrast(1.1)',
+    labels:'grayscale(1) brightness(2.3) contrast(1.25)',
+    barrio:'#a5f3fc', zone:'#22d3ee' },
+  { id:'fantasma', nombre:'⚪ FANTASMA (monocromo)', desc:'todo gris — SOLO los cadetes tienen color',
+    sw:'linear-gradient(90deg,#3f3f46,#d4d4d8)',
+    roads:'grayscale(1) brightness(1.85) contrast(1.15)',
+    labels:'grayscale(1) brightness(2.25) contrast(1.25)',
+    barrio:'#d4d4d8', zone:'#71717a' },
+  { id:'purpura', nombre:'🟣 PÚRPURA (sintético)', desc:'calles violeta · nombres rosados',
+    sw:'linear-gradient(90deg,#7c3aed,#f0abfc)',
+    roads:'brightness(1.75) sepia(1) saturate(3.2) hue-rotate(215deg) brightness(1.35) contrast(1.1)',
+    labels:'sepia(1) saturate(5) hue-rotate(250deg) brightness(2.1) contrast(1.25)',
+    barrio:'#f0abfc', zone:'#a78bfa' }
+];
+
+var CENTER = [-35.6605, -63.7542];   // local 7Tres7 · Calle 18 n737
+var map = L.map('map', { zoomControl:false, zoomSnap:0, zoomDelta:0.35, wheelPxPerZoomLevel:140, wheelDebounceTime:20 }).setView(CENTER, 14);
+map.createPane('mkRoadsPane');  map.getPane('mkRoadsPane').style.zIndex = 200;
+map.createPane('mkLabelsPane'); map.getPane('mkLabelsPane').style.zIndex = 210;
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom:19, attribution:'© CARTO · OSM', pane:'mkRoadsPane' }).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { maxZoom:19, pane:'mkLabelsPane' }).addTo(map);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+
+// muestras: local + 2 cadetes + pin destino + ruta + anillos + barrio
+L.marker(CENTER, { icon:L.divIcon({ className:'', html:'<div style="font-size:20px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))">🏪</div>', iconSize:[24,24], iconAnchor:[12,12] }), interactive:false }).addTo(map);
+function cad(pos, letra, color, nombre) {
+  L.marker(pos, { icon:L.divIcon({ className:'', html:'<div class="flCad" style="background:'+color+'">'+letra+'<i></i></div>', iconSize:[38,38], iconAnchor:[19,19] }) }).addTo(map);
+  L.marker([pos[0]+0.0016, pos[1]], { icon:L.divIcon({ className:'flNameLbl', html:'<span style="color:'+color+'">'+nombre+'</span>', iconSize:[0,0] }), interactive:false }).addTo(map);
+}
+cad([-35.6528, -63.7639], 'M', '#facc15', 'Manuel');
+cad([-35.6689, -63.7455], 'C', '#38bdf8', 'Cami');
+L.marker([-35.6472, -63.7411], { icon:L.divIcon({ className:'', html:'<div class="flPin"><span>3</span></div>', iconSize:[24,24], iconAnchor:[12,24] }) }).addTo(map);
+L.polyline([[-35.6528,-63.7639],[-35.6510,-63.7560],[-35.6494,-63.7480],[-35.6472,-63.7411]], { color:'#facc15', weight:3.5, opacity:.9, dashArray:'1 7' }).addTo(map);
+var ZONE_RINGS = [];
+[1500, 2200, 2800, 3500].forEach(function (r) {
+  ZONE_RINGS.push(L.circle(CENTER, { radius:r, fill:false, weight:1.2, opacity:.45, color:'#38bdf8' }).addTo(map));
+});
+var BARRIO = L.marker([-35.6485, -63.7690], { icon:L.divIcon({ className:'flBarrioLbl', html:'<span id="barrioLbl" style="color:#c4b5fd">FRANK ALLAN</span>', iconSize:[0,0] }), interactive:false }).addTo(map);
+
+// ── barra de variantes ──
+var bar = document.getElementById('bar');
+VARIANTES.forEach(function (v, i) {
+  var b = document.createElement('button');
+  b.className = 'vbtn' + (i === 0 ? ' on' : '');
+  b.id = 'vb-' + v.id;
+  b.innerHTML = '<span class="sw" style="background:' + v.sw + '"></span><span>' + v.nombre + '<small>' + v.desc + '</small></span>';
+  b.onclick = function () { aplicar(v); };
+  bar.appendChild(b);
+});
+function aplicar(v) {
+  map.getPane('mkRoadsPane').style.filter = v.roads;
+  map.getPane('mkLabelsPane').style.filter = v.labels;
+  var lbl = document.getElementById('barrioLbl');
+  if (lbl) lbl.style.color = v.barrio;
+  ZONE_RINGS.forEach(function (c) { c.setStyle({ color: v.zone }); });
+  document.querySelectorAll('.vbtn').forEach(function (x) { x.classList.remove('on'); });
+  document.getElementById('vb-' + v.id).classList.add('on');
+}
+aplicar(VARIANTES[0]);
+</script>
+</body>
+</html>
