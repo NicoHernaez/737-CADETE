@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-arranca-mapa-refresh-2026-08-16-v79">
+<meta name="build-id" content="despacho-negocio-3col-2026-08-16-v80">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -263,11 +263,16 @@ try {
   /* ═══ FRENTE 5 (v53): desktop de Negocio / Plata / Equipo — columna de controles +
      contenido protagonista (el molde que Pedidos ya usa). ═══ */
   @media (min-width:1024px) {
-    #pane-precios.on { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start; }
-    #pane-precios.on > * { margin-top:0; }
-    #zonasMapSec { grid-column:1; grid-row:1 / span 5; position:sticky; top:12px; }
+    /* v80 (captura Nico con marca verde: "todo a la derecha, mar vacío a la izquierda"):
+       Negocio en TRES columnas parejas — cards IZQ (Panel avanzado · Tarifa · Zonas $) +
+       mapa protagonista al CENTRO + Mi negocio y Lugares a la DER. Full-width y sin scroll. */
+    body:has(#pane-precios.on) #app { max-width:none; }
+    #pane-precios.on { display:grid; grid-template-columns:320px minmax(0,1fr) 320px; gap:16px; align-items:start; }
+    #pane-precios.on > * { margin-top:0; min-width:0; }
+    #zonasMapSec { grid-column:2; grid-row:1 / span 5; position:sticky; top:12px; }
     #zonasMapSec #preciosMap { height:calc(100vh - 240px); min-height:420px; }
-    #pfPanelCard, #tarifaSec, #zonasDataSec, #perfilSec, #lugaresSec { grid-column:2; }
+    #pfPanelCard, #tarifaSec, #zonasDataSec { grid-column:1; }
+    #perfilSec, #lugaresSec { grid-column:3; }
     #pane-pozo.on { display:grid; grid-template-columns:390px minmax(0,1fr); gap:16px; align-items:start; }
     #pane-pozo.on > * { margin-top:0; }
     #pozoCtrlSec { position:sticky; top:12px; }
