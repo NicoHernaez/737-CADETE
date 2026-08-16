@@ -17,7 +17,7 @@
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
 | ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
 | ~~Ajustes candidatos v70 del Mapa~~ → ✅ **CONSTRUIDOS 16-ago como v71/v72** (dale "clásico default y neón en el selector") — ver sesión 16-ago. | — | — |
-| Captura de la pantalla de NICO del despacho v74: tema AURORA (Pedidos en grilla full-width + CTA Cargar pedido + tab activo neón) + Mapa v73 (pin achicado) + desglose Plata en vivo abierto | Obras 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
+| Captura de la pantalla de NICO del despacho v75: AURORA + cadetes violeta + Pedidos grilla full-width + tabs reordenados + pin 44px + desglose Plata en vivo | Obras 16-ago | Cuando Nico abra el despacho (↻ si ve el viejo) |
 | Rutas por calles + pines de pedidos ACTIVOS vistos con reparto vivo | Cierre frente 1 (14-ago) | Esta noche 14-ago con servicio |
 | Manuel: APK transmitiendo (semáforo dice activo; verificar trail por SQL apenas reparta) | Hallazgo GPS 14-ago | Esta noche 14-ago |
 | Captura en celu REAL de Manuel de la obra Ordenar Viajes v181 | Laudo cierre físico (14-ago) | Nico/Manuel post-servicio |
@@ -403,7 +403,8 @@ integración externa con la key vieja muere en silencio). En el E2E se restauró
 | v73: pin violeta 58→44px (base 74→56) | ✅ vivo | Curl `despacho-pin-achicado-2026-08-16-v73`. |
 | v74: TEMA AURORA en las 5 pestañas — bloque CSS al FINAL del style (pisa tokens por cascada, cero cambios de estructura/lógica). Fondo #04050a + luces aurora (solo desktop por perf) · cards #0e1626/#1c2940 · tab activo neón azul · pendientes glow ámbar pulsante (reduced-motion ok) · CTA Cargar pedido brillante · Fleet retonado (sidebar/sheet/chips) | ✅ vivo | Deploy post-servicio ("ya terminaron los cadetes, dale para adelante"). Curl externo `despacho-aurora-2026-08-16-v74` + piezas (TEMA AURORA/pendGlow/auto-fill 310px). |
 | Queja Nico con captura: Pedidos no entran + negro muerto → **grilla a todo el ancho** (`#app` suelta max-width en Pedidos; `#ordersList` = grid auto-fill 310px, cards colapsadas expanden en su celda) | ✅ vivo | CSS en el mismo bloque v74; el mockup lo demostró con 12 pedidos en 2 filas a 1920px. |
-| 🕓 Captura de Nico | ⏳ | Fila única en PENDIENTES (v74+v73+Plata). |
+| v75 (3 ajustes de Nico sobre v74): paleta de cadetes → FAMILIA VIOLETA del pin (FL_COLORS: 8 tonos violeta/magenta/índigo/celeste, chau naranja/verde) · Pedidos desktop full-width real (cargador cerrado = 1 columna, botón compacto + grilla ~6×280px; abierto = split 420/resto) · tabs reordenados Mapa·Pedidos·Plata·Equipo·Negocio (ids/lógica intactos) | ✅ vivo | Curl externo `despacho-violeta-tabs-grid-2026-08-16-v75`. |
+| 🕓 Captura de Nico | ⏳ | Fila única en PENDIENTES (v75: aurora+violeta+grilla+tabs). |
 
 ## Sesión 16-ago-2026 (madrugada, 2ª parte) — 🎨 Mapa CLÁSICO+NEÓN (v71/v72) + Plata desglose EN VIVO
 
