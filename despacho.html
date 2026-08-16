@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pin-achicado-2026-08-16-v73">
+<meta name="build-id" content="despacho-aurora-2026-08-16-v74">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -261,6 +261,63 @@ try {
     #pane-equipo.on { display:grid; grid-template-columns:340px minmax(0,1fr); gap:16px; align-items:start; }
     #pane-equipo.on > * { margin-top:0; }
     #equipoAltaSec { position:sticky; top:12px; }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     v74 · TEMA AURORA — dale Nico 16-ago (mockup docs/mockup-futurista.html,
+     opción C). Va al FINAL del CSS: pisa los tokens base por cascada, la
+     estructura y la lógica no se tocan. Paleta: fondo #04050a con luces de
+     aurora (solo desktop, por perf) · cards #0e1626→#0b111e borde #1c2940 ·
+     activo = neón azul #38bdf8 · pendiente = glow ámbar pulsante.
+     ═══════════════════════════════════════════════════════════════════════ */
+  body { background:#04050a; }
+  @media (min-width:1024px) {
+    body { background:
+      linear-gradient(115deg, transparent 40%, rgba(56,189,248,.07) 46%, transparent 52%),
+      linear-gradient(75deg, transparent 55%, rgba(249,115,22,.06) 60%, transparent 66%),
+      linear-gradient(160deg, transparent 30%, rgba(167,139,250,.07) 38%, transparent 46%), #04050a;
+      background-attachment:fixed; }
+  }
+  .card { background:linear-gradient(180deg,#0e1626,#0b111e); border:1px solid #1c2940; box-shadow:0 10px 26px rgba(0,0,0,.35); }
+  input,select,textarea { background:#0a1120; border-color:#1c2940; }
+  input:focus,select:focus { border-color:#38bdf8; box-shadow:0 0 0 2px rgba(56,189,248,.18); }
+  .chip { background:#0d1420; border-color:#1c2940; color:#9fb0cb; }
+  .chipMore { border-color:#25405f; }
+  .toast { background:#0d1420; border-color:#25405f; }
+  .tabbar { background:#070b13; border-top-color:#1c2940; }
+  .tabbar button.on { color:#7dd3fc; text-shadow:0 0 8px rgba(56,189,248,.8); }
+  .tabbar button.on::before { background:#38bdf8; box-shadow:0 0 10px rgba(56,189,248,.8); }
+  @media (min-width:1024px) {
+    .tabbar.tabs-top button { border:1px solid transparent; }
+    .tabbar.tabs-top button.on { background:rgba(56,189,248,.08); border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(56,189,248,.35), inset 0 0 8px rgba(56,189,248,.1); }
+    .tabbar.tabs-top button.on::before { display:none; }
+  }
+  .pzTab.on { border-color:#38bdf8 !important; box-shadow:0 0 10px rgba(56,189,248,.35); }
+  .oPend { background:linear-gradient(180deg, rgba(245,158,11,.12), #0b111e 55%) !important; box-shadow:0 0 16px rgba(245,158,11,.2); animation:pendGlow 2s infinite alternate; }
+  @keyframes pendGlow { 100% { box-shadow:0 0 28px rgba(245,158,11,.38); } }
+  @media (prefers-reduced-motion:reduce) { .oPend { animation:none; } }
+  .oPendAlert { background:linear-gradient(180deg, rgba(239,68,68,.16), #0b111e 55%) !important; }
+  .accChip, .acceptBtn.otro, .rT, .rTd, .pfIn { background:#0a1120; border-color:#1c2940; }
+  #fleetMapWrap { border-color:#1c2940; }
+  #fleetSheet { background:#0b111e; border-color:#1c2940; }
+  .flCard, .flRow, .flOrd { background:#0e1626; border-color:#1c2940; }
+  .flCard:hover, .flRow:hover, .flOrd:hover { background:#12203a; }
+  .flStats > div { background:rgba(14,22,38,.85); border-color:#1c2940; }
+  .flRend > div { background:#0e1626; border-color:#1c2940; }
+  .flWarn.gry { background:rgba(10,17,32,.85); border-color:#1c2940; }
+  @media (min-width:1024px) { #fleetSide { background:#070d18; border-left-color:#1c2940; border-top-color:#1c2940; } }
+  #fleetChips .ovchip { background:rgba(8,14,26,.9); border-color:rgba(37,64,95,.8); }
+  /* CTA "Cargar pedido" = el botón brillante de la referencia (ojo Nico: que se vea) */
+  #intakeToggle { background:linear-gradient(180deg,#38bdf8,#0284c7); border:1px solid #38bdf8; box-shadow:0 0 18px rgba(56,189,248,.45), inset 0 1px 0 rgba(255,255,255,.4); }
+  #intakeToggle .text-sm { color:#04121f; }
+  #intakeToggle #intakeChev { color:#075985; }
+  /* PEDIDOS a TODO el ancho (queja Nico con captura: negro muerto + pedidos que no
+     entran): #app suelta el max-width y la lista es GRILLA de cards colapsadas. */
+  @media (min-width:1024px) {
+    body:has(#pane-pedidos.on) #app { max-width:none; }
+    #pane-pedidos.on { grid-template-columns:400px minmax(0,1fr); }
+    #ordersList { display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:12px; align-items:start; }
+    #ordersList > :not([hidden]) ~ :not([hidden]) { margin-top:0; }
   }
 </style>
 </head>
