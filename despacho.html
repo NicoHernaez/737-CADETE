@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pedidos-dia-operativo-2026-08-16-v70">
+<meta name="build-id" content="despacho-mapa-clasico-neon-plata-vivo-2026-08-16-v72">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -115,15 +115,27 @@ try {
   #flApproxBadge { position:absolute; left:8px; bottom:8px; z-index:500; background:#3a2d10; border:1px solid #b07d10; color:#f0c464; font-size:10.5px; border-radius:8px; padding:3px 8px; pointer-events:none; }
   /* v55 (dale Nico): CONTRASTE NEÓN sobre el negro — calles más vivas, nombres de
      cadetes como etiquetas fuertes, líneas saturadas. */
-  /* v62/v63 (enroque aclarado por Nico): nombres/números de calle en AMARILLO FUERTE ·
-     BARRIOS reales (OSM) en LILA como capa propia.
-     v63: el filtro va en EL PANE (un elemento por capa), no en cada tile — esa era la
-     causa del zoom bruto (cientos de imgs filtradas trababan la animación).
-     v69 (dale Nico 15-ago, imagen Gemini): calles pasan de AZUL a VERDE NEÓN — las
-     avenidas (más brillantes en el tile) quedan verde fuerte, las calles chicas grafito. */
+  /* ═══ v71 (dale Nico 16-ago): DOS LOOKS — CLÁSICO (Voyager cálido, DEFAULT) y NEÓN
+     (dark en 3 capas mezcladas con screen: base gris-azul + calles verdes + avenidas
+     amarillas). Los filtros dependen de la variante via clase en #fleetMap, y viven
+     SIEMPRE en el pane (lección v63: filtrar tiles sueltos traba el zoom). */
   /* ojo: Leaflet recorta el sufijo "Pane" del nombre → clase leaflet-flRoads-pane */
-  .leaflet-flRoads-pane { filter: brightness(1.75) sepia(1) saturate(3) hue-rotate(62deg) brightness(1.32) contrast(1.12); will-change: transform; }
-  .leaflet-flLabels-pane { filter: sepia(1) saturate(6) brightness(2.15) contrast(1.3); will-change: transform; }
+  #fleetMap.flvNeon    .leaflet-flRoads-pane  { filter: brightness(3) contrast(.82) sepia(.45) hue-rotate(175deg) saturate(1.5); will-change: transform; }
+  #fleetMap.flvNeon    .leaflet-flGlow-pane   { filter: brightness(4) contrast(2) sepia(1) saturate(5) hue-rotate(62deg) brightness(1.2) blur(.7px); mix-blend-mode:screen; opacity:.95; will-change: transform; }
+  #fleetMap.flvNeon    .leaflet-flCore-pane   { filter: brightness(4) contrast(3.4) sepia(1) saturate(6) brightness(1.5); mix-blend-mode:screen; opacity:.85; will-change: transform; }
+  #fleetMap.flvNeon    .leaflet-flLabels-pane { filter: sepia(1) saturate(6) brightness(2.3) contrast(1.35); will-change: transform; }
+  /* CLÁSICO: saturación = la palanca del contraste de manzanas (contrast empuja el beige a blanco) */
+  #fleetMap.flvClasico .leaflet-flRoads-pane  { filter: saturate(2.3) brightness(.93) contrast(1.06); will-change: transform; }
+  #fleetMap.flvClasico .leaflet-flLabels-pane { filter: contrast(1.15); }
+  #fleetMap.flvClasico { background:#f6f3ea; }
+  #fleetMap.flvNeon    { background:#151a26; }
+  /* luz cálida de atardecer (solo NEÓN, decorativa) */
+  #flDusk { position:absolute; inset:0; z-index:320; pointer-events:none; display:none;
+    background: radial-gradient(120% 95% at -5% -5%, rgba(255,150,60,.30), rgba(255,150,60,.10) 40%, transparent 62%); }
+  #fleetMap.flvNeon #flDusk { display:block; }
+  /* etiquetas sobre fondo claro: halo BLANCO (si no, no se leen) y barrios violeta oscuro */
+  #fleetMap:not(.flvNeon) .flNameLbl { text-shadow:0 1px 3px #fff, 0 0 8px rgba(255,255,255,.95), 0 0 2px #fff; }
+  #fleetMap:not(.flvNeon) .flBarrioLbl { color:#6d28d9; text-shadow:0 1px 3px #fff, 0 0 10px rgba(255,255,255,.95), 0 0 2px #fff; }
   .flBarrioLbl { background:transparent !important; border:0 !important; box-shadow:none !important;
     color:#c4b5fd; font-weight:900; font-size:12px; letter-spacing:.09em; text-transform:uppercase;
     text-shadow:0 1px 3px #000, 0 0 9px rgba(0,0,0,.95); padding:0; }
@@ -144,16 +156,18 @@ try {
   .flPulse::before { content:""; position:absolute; inset:-7px; border-radius:50%; border:2px solid currentColor; opacity:.55; animation:flPl 1.6s ease-out infinite; }
   @keyframes flPl { 0% { transform:scale(.7); opacity:.6 } 100% { transform:scale(1.25); opacity:0 } }
   @media (prefers-reduced-motion:reduce) { .flPulse::before { animation:none } .flCad b { transition:none } }
-  /* v69 (imagen Gemini): gotas con brillo 3D — el color sigue siendo POR CADETE (funcional:
-     empareja pin↔ruta↔cadete; el mockup las tenía todas rojas, se declaró el desvío). */
-  .flPin { width:24px; height:24px; border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 10px rgba(0,0,0,.55), 0 0 12px rgba(255,255,255,.12); position:relative; overflow:hidden; }
-  .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.55), rgba(255,255,255,0) 55%), linear-gradient(145deg, rgba(255,255,255,.08), rgba(0,0,0,.28)); pointer-events:none; }
-  .flPin span { transform:rotate(45deg); font-size:11.5px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.6); }
-  /* v69: el LOCAL es un pin violeta 3D con anillo amarillo y pulso (mockup Gemini) —
-     reemplaza al 🏪. */
-  .flLocal { width:42px; height:42px; background:radial-gradient(circle at 35% 35%, #a855f7, #6b21a8); border:3px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 10px 20px rgba(168,85,247,.6), inset 0 2px 4px rgba(255,255,255,.4); position:relative; animation:flLocalPulse 2s infinite alternate; }
-  .flLocal i { content:""; width:14px; height:14px; background:#fff; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 2px 4px rgba(0,0,0,.3); }
-  @keyframes flLocalPulse { 0% { box-shadow:0 0 10px rgba(168,85,247,.6); } 100% { box-shadow:0 0 25px rgba(168,85,247,1), 0 0 40px rgba(234,179,8,.5); } }
+  /* v71 (dale mockup v70): gotas ROJAS 3D con número de parada (fieles a la referencia;
+     el color-por-cadete vive en la ruta y el número del sidebar). Sin asignar = gris. */
+  .flPin { width:26px; height:26px; background:radial-gradient(circle at 34% 28%, #f87171, #dc2626 55%, #7f1d1d); border-radius:50% 50% 50% 4px; transform:rotate(-45deg); border:2px solid #fff; display:flex; align-items:center; justify-content:center; box-shadow:0 5px 12px rgba(0,0,0,.6), 0 0 14px rgba(239,68,68,.5); position:relative; }
+  .flPin.una { background:radial-gradient(circle at 34% 28%, #d1d5db, #6b7280 55%, #374151); box-shadow:0 5px 12px rgba(0,0,0,.6); }
+  .flPin::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(circle at 32% 26%, rgba(255,255,255,.6), rgba(255,255,255,0) 52%); pointer-events:none; }
+  .flPin span { transform:rotate(45deg); font-size:12px; font-weight:800; color:#fff; position:relative; text-shadow:0 1px 2px rgba(0,0,0,.7); }
+  /* v71: pin violeta 3D PROTAGONISTA del local + base de anillos amarillos (mockup v70) */
+  .flLocal { width:58px; height:58px; background:radial-gradient(circle at 35% 32%, #c084fc, #7e22ce 55%, #581c87); border:4px solid #facc15; border-radius:50% 50% 50% 0; transform:rotate(-45deg); box-shadow:0 14px 26px rgba(88,28,135,.75), inset 0 3px 6px rgba(255,255,255,.45), 0 0 22px rgba(168,85,247,.8); position:relative; animation:flLocalPulse 2s infinite alternate; }
+  .flLocal i { width:20px; height:20px; background:radial-gradient(circle at 35% 30%, #fff, #cbd5e1); border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:inset 0 3px 5px rgba(0,0,0,.35); }
+  @keyframes flLocalPulse { 0% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 14px rgba(168,85,247,.7); } 100% { box-shadow:0 14px 26px rgba(88,28,135,.75), 0 0 30px rgba(168,85,247,1), 0 0 48px rgba(234,179,8,.55); } }
+  .flLocalBase { width:74px; height:74px; border-radius:50%; border:5px solid #facc15; box-shadow:0 0 0 7px rgba(11,15,25,.65), 0 0 0 12px #eab308, 0 0 26px rgba(234,179,8,.65), inset 0 0 16px rgba(234,179,8,.5); }
+  #fleetMap:not(.flvNeon) .flLocalBase { box-shadow:0 0 0 7px rgba(255,255,255,.75), 0 0 0 12px #eab308, 0 0 20px rgba(234,179,8,.55), inset 0 0 16px rgba(234,179,8,.45); }
   @media (prefers-reduced-motion:reduce) { .flLocal { animation:none; } }
   .flDone { width:20px; height:20px; border-radius:50%; border:2px solid #fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; color:#0b0b10; opacity:.85; }
   /* REGLA Nico 14-ago: sin scroll lateral — grilla de 2 por fila, envuelve hacia abajo. */
@@ -2450,6 +2464,10 @@ var FLEET = {
   trailOn: false, trailBusy: false, trailLayer: null, snapCache: {},
   posHist: {}, geoTried: {},
   showDone: true, showZones: true,
+  // v71: barrios = elección manual persistida (default APAGADO — en Clásico el tile ya
+  // trae su nombre chico y se duplicaba); cadetes = solo los en servicio (default).
+  showBarrios: (function () { try { return localStorage.getItem('despacho_barrios') === '1'; } catch (e) { return false; } })(),
+  showAllCads: false,
   data: null
 };
 function flColor(id) {
@@ -2509,40 +2527,70 @@ function fleetStart() {
     }).setView(homeCenter, 14);
     fleetMap.createPane('flRoadsPane');
     fleetMap.getPane('flRoadsPane').style.zIndex = 200;
+    fleetMap.createPane('flGlowPane');
+    fleetMap.getPane('flGlowPane').style.zIndex = 202;
+    fleetMap.createPane('flCorePane');
+    fleetMap.getPane('flCorePane').style.zIndex = 204;
     fleetMap.createPane('flLabelsPane');
     fleetMap.getPane('flLabelsPane').style.zIndex = 210;
-    // v54 (dale Nico 14-ago): fondo OSCURO estilo comando como DEFAULT (el look del
-    // mockup aprobado — el OSM claro desentonaba con el despacho) + selector de fondos
-    // (mismas 4 capas del panel). La elección se recuerda por dispositivo.
-    // v56 (dale Nico): calles y nombres del fondo por SEPARADO — CARTO dark en dos capas
-    // (dark_nolabels = calles / dark_only_labels = nombres) teñidas por CSS: calles a
-    // AZUL, nombres y números de calle a AMARILLO. El look Tron sobre el mapa vivo.
+    // v71 (dale Nico 16-ago, mockups aprobados): CLÁSICO (Voyager cálido) DEFAULT +
+    // NEÓN (dark 3 capas screen-blend) en el selector. Los filtros por variante viven
+    // en CSS via clase flvClasico/flvNeon en #fleetMap. Elección persistida por
+    // dispositivo; los nombres viejos guardados ('🌙 Oscuro'/'☀️ Claro') se migran.
+    var flVoyRoads = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© CARTO · OSM', pane: 'flRoadsPane' });
+    var flVoyLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', { maxZoom: 19, pane: 'flLabelsPane' });
     var flDarkRoads = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© CARTO · OSM', pane: 'flRoadsPane' });
+    var flDarkGlow = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 19, pane: 'flGlowPane' });
+    var flDarkCore = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 19, pane: 'flCorePane' });
     var flDarkLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { maxZoom: 19, pane: 'flLabelsPane' });
     var flBases = {
-      '🌙 Oscuro': L.layerGroup([flDarkRoads, flDarkLabels]),
-      '🗺️ Google': L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }),
+      '🗺️ Clásico': L.layerGroup([flVoyRoads, flVoyLabels]),
+      '🌙 Neón': L.layerGroup([flDarkRoads, flDarkGlow, flDarkCore, flDarkLabels]),
       '🛰️ Satélite': L.tileLayer('https://mt1.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { maxZoom: 19 }),
-      '☀️ Claro': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OSM' })
+      '🧭 Google': L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 })
     };
+    var FLV_CLASS = { '🗺️ Clásico': 'flvClasico', '🌙 Neón': 'flvNeon' };
+    function flSetVariant(name) {
+      var el = $('fleetMap');
+      if (!el) return;
+      el.classList.remove('flvClasico', 'flvNeon');
+      if (FLV_CLASS[name]) el.classList.add(FLV_CLASS[name]);
+    }
     var savedBase = null;
     try { savedBase = localStorage.getItem('despacho_map_base'); } catch (e) {}
-    (flBases[savedBase] || flBases['🌙 Oscuro']).addTo(fleetMap);
+    var FLV_LEGACY = { '🌙 Oscuro': '🌙 Neón', '☀️ Claro': '🗺️ Clásico', '🗺️ Google': '🧭 Google' };
+    savedBase = FLV_LEGACY[savedBase] || savedBase;
+    var startBase = flBases[savedBase] ? savedBase : '🗺️ Clásico';
+    flBases[startBase].addTo(fleetMap);
+    flSetVariant(startBase);
     L.control.layers(flBases, null, { position: 'bottomright' }).addTo(fleetMap);
     fleetMap.on('baselayerchange', function (ev) {
       try { localStorage.setItem('despacho_map_base', ev.name); } catch (e) {}
+      flSetVariant(ev.name);
     });
+    // luz cálida (solo se ve en NEÓN, gobernada por CSS)
+    var flDuskEl = document.createElement('div');
+    flDuskEl.id = 'flDusk';
+    fleetMap.getContainer().appendChild(flDuskEl);
     // Deslizamiento suave tipo Uber: la transición vive en CSS (.flSmooth); durante el
     // zoom se apaga (clase en el contenedor) para que Leaflet reposicione sin "nadar".
     fleetMap.on('zoomstart', function () { var el = $('fleetMap'); if (el) el.classList.add('flZooming'); });
     fleetMap.on('zoomend', function () { var el = $('fleetMap'); if (el) el.classList.remove('flZooming'); });
     fleetMap.on('zoomend moveend', flFixLabels);   // v59: las etiquetas se re-acomodan al navegar
     L.control.zoom({ position: 'bottomright' }).addTo(fleetMap);
-    // v69 (dale Nico 15-ago, imagen Gemini): el local es el pin violeta 3D protagonista.
-    FLEET.localMarker = L.marker(homeCenter, {
-      icon: L.divIcon({ className: '', html: '<div class="flLocal"><i></i></div>', iconSize: [42, 42], iconAnchor: [21, 42] }),
-      interactive: false, zIndexOffset: -100
-    }).addTo(fleetMap);
+    // v71: pin violeta PROTAGONISTA con base de anillos — por ENCIMA de pedidos (300)
+    // y tildes, por DEBAJO de los cadetes (500) para no robarles el click (v69 lo
+    // enterraba con zIndexOffset -100 — reporte Nico con captura).
+    FLEET.localMarker = L.layerGroup([
+      L.marker(homeCenter, {
+        icon: L.divIcon({ className: '', html: '<div class="flLocalBase"></div>', iconSize: [74, 74], iconAnchor: [37, 37] }),
+        interactive: false, zIndexOffset: 340
+      }),
+      L.marker(homeCenter, {
+        icon: L.divIcon({ className: '', html: '<div class="flLocal"><i></i></div>', iconSize: [58, 58], iconAnchor: [29, 58] }),
+        interactive: false, zIndexOffset: 360
+      })
+    ]).addTo(fleetMap);
   }
   if (FLEET.baseFee == null) {
     db.from('business_config').select('delivery_base_fee').eq('id', BIZ).limit(1).then(function (r) {
@@ -2653,6 +2701,7 @@ function flRenderCadMarkers(d) {
   var seen = {};
   d.cads.forEach(function (c) {
     if (c.last_location_lat == null || c.last_location_lng == null) return;
+    if (!FLEET.showAllCads && !flCadEnServicio(c, d)) return;   // v71: fuera del servicio = fuera del mapa
     var ll = [Number(c.last_location_lat), Number(c.last_location_lng)];
     var color = flColor(c.id);
     var age = flAge(c);
@@ -2751,11 +2800,12 @@ function flRenderOrderMarkers(d) {
     byDriver[k].forEach(function (o, i) {
       if (o.delivery_lat == null || o.delivery_lng == null) return;
       var assigned = !!o.driver_id;
-      var color = assigned ? flColor(o.driver_id) : '#6b7280';
       var num = assigned ? (o.delivery_order != null ? o.delivery_order : i + 1) : '•';
       var dim = FLEET.sel && o.driver_id !== FLEET.sel;
+      // v71 (dale mockup v70): gotas ROJAS 3D; sin asignar = gris. El color-por-cadete
+      // vive en la ruta y en el número del sidebar.
       var m = L.marker([Number(o.delivery_lat), Number(o.delivery_lng)], {
-        icon: L.divIcon({ className: '', html: '<div class="flPin" style="background:' + color + ';opacity:' + (dim ? 0.35 : 1) + '"><span>' + num + '</span></div>', iconSize: [24, 24], iconAnchor: [12, 22] }),
+        icon: L.divIcon({ className: '', html: '<div class="flPin' + (assigned ? '' : ' una') + '" style="opacity:' + (dim ? 0.35 : 1) + '"><span>' + num + '</span></div>', iconSize: [26, 26], iconAnchor: [13, 24] }),
         zIndexOffset: 300
       }).addTo(fleetMap);
       var cliente = (o.customers && o.customers.name) ? '<div class="text-xs">👤 ' + pozoEsc(o.customers.name) + '</div>' : '';
@@ -2894,16 +2944,41 @@ var FL_BARRIOS_GP = [
 ];
 var FL_GP_CENTER = [-35.6571, -63.7573];
 function flBarrioLabels() {
-  if (!fleetMap || FLEET.barrioLayer) return;
-  var center = TENANT_META.center || FL_GP_CENTER;
-  if (flDistM(center, FL_GP_CENTER) > 25000) return;
-  var lg = L.layerGroup();
-  FL_BARRIOS_GP.forEach(function (b) {
-    lg.addLayer(L.marker([b[0], b[1]], { opacity: 0, interactive: false })
-      .bindTooltip(pozoEsc(b[2]), { permanent: true, direction: 'center', className: 'flBarrioLbl' }));
-  });
-  lg.addTo(fleetMap);
-  FLEET.barrioLayer = lg;
+  // v71: elección MANUAL (chip 🏘 barrios) — la capa se construye una vez y se
+  // agrega/quita según FLEET.showBarrios.
+  if (!fleetMap) return;
+  if (!FLEET.barrioLayer) {
+    var center = TENANT_META.center || FL_GP_CENTER;
+    if (flDistM(center, FL_GP_CENTER) > 25000) return;
+    var lg = L.layerGroup();
+    FL_BARRIOS_GP.forEach(function (b) {
+      lg.addLayer(L.marker([b[0], b[1]], { opacity: 0, interactive: false })
+        .bindTooltip(pozoEsc(b[2]), { permanent: true, direction: 'center', className: 'flBarrioLbl' }));
+    });
+    FLEET.barrioLayer = lg;
+  }
+  var on = fleetMap.hasLayer(FLEET.barrioLayer);
+  if (FLEET.showBarrios && !on) FLEET.barrioLayer.addTo(fleetMap);
+  if (!FLEET.showBarrios && on) fleetMap.removeLayer(FLEET.barrioLayer);
+}
+function flToggleBarrios() {
+  FLEET.showBarrios = !FLEET.showBarrios;
+  try { localStorage.setItem('despacho_barrios', FLEET.showBarrios ? '1' : '0'); } catch (e) {}
+  flBarrioLabels();
+  flRenderChips(FLEET.data || { act: [], done: [] });
+}
+function flToggleAllCads() {
+  FLEET.showAllCads = !FLEET.showAllCads;
+  flRenderAll();
+}
+// v71 (pedido Nico 16-ago: "los que no trabajan ensucian el mapa"): un cadete aparece
+// en el MAPA si trabaja hoy (roster) O tiene pedidos activos O dio señal en las últimas
+// 2 h O está seleccionado. El sidebar/Equipo siguen mostrando a todos.
+function flCadEnServicio(c, d) {
+  if (FLEET.sel === c.id) return true;
+  if (typeof rosterWorksToday === 'function' && rosterWorksToday(c.id)) return true;
+  if (((d && d.act) || []).some(function (o) { return o.driver_id === c.id; })) return true;
+  return flAge(c) < 2 * 3600000;
 }
 
 function flRenderChips(d) {
@@ -2917,6 +2992,8 @@ function flRenderChips(d) {
     '<div class="ovchip">💰 <b>' + money(cobrado) + '</b></div>' +
     '<div class="ovchip tog' + (FLEET.showDone ? ' on' : '') + '" onclick="flToggleDone()">✓ entregados</div>' +
     '<div class="ovchip tog' + (FLEET.showZones ? ' on' : '') + '" onclick="flToggleZones()">◎ zonas</div>' +
+    '<div class="ovchip tog' + (FLEET.showBarrios ? ' on' : '') + '" onclick="flToggleBarrios()">🏘 barrios</div>' +
+    '<div class="ovchip tog' + (FLEET.showAllCads ? ' on' : '') + '" onclick="flToggleAllCads()">👻 todos los cadetes</div>' +
     (FLEET.sel ? '<div class="ovchip tog on" onclick="flDeselect()">✕ ' + pozoEsc(cadeteName(FLEET.sel) || '') + '</div>' : '');
 }
 function flToggleDone() { FLEET.showDone = !FLEET.showDone; flRenderAll(); }
@@ -3353,6 +3430,10 @@ async function loadPozoLive(win) {
         '📱 <b style="color:' + PM_COLORS.mp + '">(' + nMp + ') ' + money(mp) + '</b>' +
         (other ? ' · otros <b style="color:' + PM_COLORS.other + '">(' + nOther + ') ' + money(other) + '</b>' : '') + '</div>' +
       (win.isHoy && act.length ? '<div class="text-[11px]" style="color:#fbbf24">🛵 ' + act.length + ' en curso · ' + money(porCobrar) + ' por cobrar</div>' : '');
+    // v72 (pedido Nico 16-ago): las filas por cadete del EN VIVO son EXPANDIBLES —
+    // el desglose por pedido NO espera al cierre de turno (antes solo existía
+    // expandiendo un cierre del Historial).
+    POZO_LIVE_WIN = win;
     var cadIds = Object.keys(perCad);
     if (!POZO_CADETE && cadIds.length) {
       cadIds.sort(function (a, b) { return perCad[b].s - perCad[a].s; });
@@ -3360,17 +3441,72 @@ async function loadPozoLive(win) {
         var p = perCad[k];
         var nm = k === '_sin' ? 'Sin asignar' : (cadeteName(k) || '¿?');
         var dot = k === '_sin' ? '#6b7280' : flColor(k);
-        h += '<div class="flex justify-between items-center text-[12px] pt-1" style="border-top:1px solid #1d1d27">' +
+        var open = POZO_LIVE_EXPANDED === k;
+        h += '<div class="flex justify-between items-center text-[12px] pt-1" style="border-top:1px solid #1d1d27;cursor:pointer" onclick="pozoLiveToggle(\'' + k + '\')" title="Tocá para ver el desglose de pedidos">' +
           '<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + dot + ';margin-right:6px"></span>' + pozoEsc(nm) +
           '<span class="text-gray-500 text-[10.5px]"> · ' + p.n + ' ent.' + (p.act ? ' · ' + p.act + ' en curso' : '') + '</span></span>' +
-          '<span>' + money(p.s) + (p.actS ? ' <span class="text-[10px]" style="color:#fbbf24">+' + money(p.actS) + '</span>' : '') + '</span></div>';
+          '<span>' + money(p.s) + (p.actS ? ' <span class="text-[10px]" style="color:#fbbf24">+' + money(p.actS) + '</span>' : '') +
+          ' <span class="text-gray-500 text-[10px]">' + (open ? '▴' : '▾') + '</span></span></div>' +
+          '<div id="pozoLiveDet-' + k + '"' + (open ? '' : ' class="hidden"') + '></div>';
       });
     }
     if (!done.length && !act.length) h += '<div class="text-[11px] text-gray-500">Sin movimiento todavía' + (POZO_CADETE ? ' para este cadete' : '') + '.</div>';
     h += '</div>';
     box.innerHTML = h;
+    // v72: si había un desglose abierto, se re-llena tras cada refresco del en-vivo
+    if (POZO_LIVE_EXPANDED && $('pozoLiveDet-' + POZO_LIVE_EXPANDED)) pozoLiveDetail(POZO_LIVE_EXPANDED);
   } catch (e) {
     box.innerHTML = '<div class="rounded-xl p-3 text-[11px] text-red-400" style="border:1px solid #7f1d1d;background:#1a0e10">⚠ El día en vivo no pudo cargar: ' + pozoEsc((e && e.message) || e) + '</div>';
+  }
+}
+
+// v72: desglose EN VIVO por cadete — pedidos del día operativo desde orders, sin
+// esperar el cierre de turno (pedido Nico 16-ago). Respeta la ventana y el turno.
+var POZO_LIVE_EXPANDED = null, POZO_LIVE_WIN = null;
+async function pozoLiveToggle(k) {
+  POZO_LIVE_EXPANDED = (POZO_LIVE_EXPANDED === k) ? null : k;
+  if (POZO_LIVE_WIN) loadPozoLive(POZO_LIVE_WIN);   // el re-render rellena el desglose abierto
+}
+async function pozoLiveDetail(k) {
+  var box = $('pozoLiveDet-' + k);
+  if (!box || !POZO_LIVE_WIN) return;
+  box.innerHTML = '<div class="text-[10.5px] text-gray-500 py-1 pl-4">Cargando desglose…</div>';
+  try {
+    var win = POZO_LIVE_WIN;
+    var q = db.from('orders')
+      .select('order_number, total, payment_method, status, delivered_at, created_at, delivery_address')
+      .eq('business_id', BIZ).eq('delivery_type', 'delivery').neq('status', 'cancelled');
+    q = (k === '_sin') ? q.is('driver_id', null) : q.eq('driver_id', k);
+    // entregados en la ventana + (solo hoy) los en curso del día operativo
+    var rs = await Promise.all([
+      (function () { var x = q; x = x.eq('status', 'delivered').gte('delivered_at', win.startISO); if (win.endISO) x = x.lt('delivered_at', win.endISO); return x.order('delivered_at', { ascending: false }); })(),
+      win.isHoy
+        ? db.from('orders').select('order_number, total, payment_method, status, created_at, delivery_address')
+            .eq('business_id', BIZ).eq('delivery_type', 'delivery').neq('status', 'cancelled')
+            .is('delivered_at', null).gte('created_at', win.startISO)
+            [k === '_sin' ? 'is' : 'eq']('driver_id', k === '_sin' ? null : k)
+            .order('created_at', { ascending: true })
+        : Promise.resolve({ data: [] })
+    ]);
+    if (rs[0].error) throw rs[0].error;
+    var done = (rs[0].data || []).filter(function (o) { return pozoMatchShift(o.delivered_at); });
+    var act = (rs[1] && rs[1].data) || [];
+    function fila(o, enCurso) {
+      var cat = flPayCat(o.payment_method);
+      var pmIco = cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '⋯';
+      var hora = enCurso
+        ? '<span style="color:#fbbf24">en curso</span>'
+        : (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
+      return '<div class="flex justify-between gap-2 text-[10.5px] py-0.5 pl-4" style="color:#b9b9c6">' +
+        '<span class="truncate" style="flex:1;min-width:0">#' + (o.order_number || '?') + ' · ' + hora + ' · ' + pozoEsc(o.delivery_address || 'sin dirección') + '</span>' +
+        '<span style="white-space:nowrap">' + pmIco + ' <b style="color:' + (PM_COLORS[cat] || '#9ca3af') + '">' + money(o.total) + '</b></span></div>';
+    }
+    var h = done.map(function (o) { return fila(o, false); }).join('') + act.map(function (o) { return fila(o, true); }).join('');
+    box.innerHTML = h || '<div class="text-[10.5px] text-gray-500 py-1 pl-4">Sin pedidos en esta ventana.</div>';
+    box.classList.remove('hidden');
+  } catch (e) {
+    box.innerHTML = '<div class="text-[10.5px] text-red-400 py-1 pl-4">⚠ No se pudo cargar el desglose: ' + pozoEsc((e && e.message) || e) + '</div>';
+    box.classList.remove('hidden');
   }
 }
 
