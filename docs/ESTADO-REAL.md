@@ -50,7 +50,24 @@
 | Reparto del pozo + mecánica fina del roster | Anotado 30-jul | La charla con los 8 |
 | Rediseño onboarding-permisos como EXPERIENCIA (spec lista) | Nico 8-ago | Sesión Cadete dedicada, mockups antes de código |
 | 🕓 crónicos re-listados sin dueño: pago QR real escaneado · impresión física del cierre · relay /wa desktop · re-verificación auto-entregado geofence · panel 7Tres7 sin E2E fresco | Barridos 13-ago | 🔥 sin gatillo — asignar en el próximo barrido E2E |
+| Captura de NICO de la Rendición VIVA (v84): entrar al tab debe mostrar números frescos + sello "· HH:MM" en la card El día en vivo (el bug del finde era data congelada del boot, NO filtros cruzados — verificado contra DB al minuto de las capturas del 17-ago 00:10) | Relevamiento 18-ago | Cuando Nico abra el despacho (↻ si ve v83) |
+| Pedidos #5590–5599 HARD-DELETED (madrugada post-13-ago, tríos idénticos $8.500/$6.000/$12.000 — pinta de fixtures de la sesión dev): confirmar con Nico que fueron suyos; si no, investigar | Forense juan2 18-ago | Nico confirma |
+| Camino robusto para el "pedido madrugador programado" (caso juan (2) 8:15 del 16-ago: NUNCA entró al sistema — local cerrado, cero writes; se recreó a las 21:10 como #5818): hoy depende de memoria humana. Proponer: carga en Caja con scheduled_for aunque el local esté cerrado, o recordatorio | Forense juan2 18-ago | Con dale de Nico — proponer diseño |
+| Primera corrida REAL del cron auto-close-mediodia a las 16:30 ART con servicio (el sáb 16 aún corrió 15:30 — la mig llegó esa noche; el dom 17 corrió 16:30 pero sin servicio) | Relevamiento 18-ago | Hoy lun 18-ago 16:30 ART — verificar settlement |
 
+
+> **CIERRE 18-ago (relevamiento finde + Rendición VIVA v84):** relevamiento sáb 16 (140 pedidos
+> récord, 0 cancelados; delivery Manuel 19/$583.400 + Fernando 11/$369.100; cierres cuadrados al
+> peso; dom 17 = 0 pedidos, día de cierre semanal — normal). Migs 142-143 funcionaron en servicio:
+> pin arrastrable usado en el #5787 con `corrected_by` = Nico real; guard re-marcado absorbió 13
+> intentos (bursts #5840 y #5867). "Rendición rota" del finde = NO era bug de queries: `switchTab`
+> no re-consultaba y el render del boot quedaba congelado horas (el "Todos 7/$178.000" era el estado
+> exacto de las 15:36; Manuel 18/$572.400 y Fernando 11/$369.100 eran correctos y frescos por el
+> click del chip). **Fix v84:** entrar al tab Rendición → `loadPozo()` · poll 30s la refresca con el
+> tab abierto · sello "· HH:MM" en El día en vivo (fallas-ruidosas). Verificado en browser con sesión
+> fake (switchTab dispara loadPozo, panes conmutan) + curl externo `despacho-rendicion-viva-2026-08-18-v84`.
+> Dato de gestión: los 3 peores tiempos del sáb (218/138/113 min) = los 3 pedidos con quilombo de
+> dirección/pin — el cuello sigue siendo direcciones, no flota.
 
 > **CIERRE 30-jul (obra push):** la "(c) push PWA" del cierre 28-jul pasó de anotada a
 > **construida y deployada (v160, mig 129, edge push-notify v1)** — ver fila 29 de ✅ y
