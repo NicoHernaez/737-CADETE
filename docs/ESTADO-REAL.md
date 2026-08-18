@@ -29,7 +29,7 @@
 | 🔥 Vespa fase 2: botón mecánico "Mover pin al propuesto" en el expediente | Plan pieza 2 (13-ago) | Junto al informe sombra (~27-ago) |
 | 🔥 "Las 3 del sombra" (¿distancias/tiempos confiables? ¿calles reales?) — sin respuesta registrada en actas | Nico 13-ago | Responder EN el informe de calibración del sombra (~27-ago) |
 | 🔥 bats print-server v3.9.9/v3.9.10 físicos (repo+pendrive listos desde 30-jul/7-ago) | Obra impresión | Próxima visita física al local |
-| 🔥 .aab v1.0.2 a Play Console + probar QR tracking en Android | 12-ago (7Tres7) | Acción física Nico, sin fecha — PONERLE fecha |
+| ~~.aab v1.0.2 a Play Console + probar QR tracking en Android~~ → ✅ **PUBLICADA 18-ago**: ficha de Play live (verificada por curl externo: 200 + Install) · redirect `/r/*` Android→Play probado en prod con los QR nuevos folleto/tripode (scans de prueba registrados y borrados). Falta solo el gustito: un escaneo físico real con un Android de carne y hueso | 12-ago (7Tres7) | Primer escaneo real de Nico o un cliente |
 | ~~Captura de la pantalla de NICO del Mapa look v69~~ → ✅ **RECIBIDA 15-ago noche** ("eeee, años luz"): `screenshots/nico-v69-mapa-look-gemini.png` — servicio real (21 entregados, $777.600, Manuel EN VIVO). | — | — |
 | ⏳ 1ª noche POST-fix medianoche: verificar a las 00:xx del 17-ago que el tab Pedidos NO se vacía (fix v70/v183 entró EN SERVICIO el 16-ago 00:3x) | Fuego 16-ago | Próxima madrugada de servicio |
 | ~~Ajustes candidatos v70 del Mapa~~ → ✅ **CONSTRUIDOS 16-ago como v71/v72** (dale "clásico default y neón en el selector") — ver sesión 16-ago. | — | — |
