@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-16-gate-aceptacion-flag-v184">
+    <meta name="build-id" content="2026-08-19-pago-cta-cte-categoria-v185">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -3837,20 +3837,28 @@ document.getElementById('btn-handoff-accept').addEventListener('click', () => _r
 document.getElementById('btn-handoff-reject').addEventListener('click', () => _resolveIncoming(false));
 
 // ─── Settlement / Cierre ─────────────────────────────────────
-// Tres categorías de pago con colores
+// Categorías de pago con colores. REGLA (18-ago, bug #5889): un método NO
+// reconocido JAMÁS cae a efectivo en silencio — cuenta_corriente entraba por el
+// viejo fallback e inflaba "Efectivo cobrado" del cierre (y el balance a rendir).
+// Cta. corriente NO es plata que entra: categoría propia, fuera de la rendición.
 const PAY_CATEGORIES = {
-    efectivo:      { match: m => m === 'cash' || m === 'efectivo',                             label: 'Efectivo',      icon: '💵', color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  border: 'rgba(34,197,94,0.35)'  },
+    // debito/credito/prepaga → efectivo es EXPLÍCITO (regla histórica "es cash que rinde"), ya no un fallback.
+    efectivo:      { match: m => ['cash', 'efectivo', 'contado', 'debito', 'credito', 'prepaga', 'debit_card', 'credit_card', 'prepaid_card'].includes(m), label: 'Efectivo',      icon: '💵', color: '#22c55e', bg: 'rgba(34,197,94,0.12)',  border: 'rgba(34,197,94,0.35)'  },
     mercadopago:   { match: m => m === 'mercadopago' || m === 'qr',                            label: 'MercadoPago',   icon: '🔵', color: '#38bdf8', bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.35)' },
     transferencia: { match: m => m === 'transfer' || m === 'transferencia',                     label: 'Transferencia', icon: '🟣', color: '#a78bfa', bg: 'rgba(167,139,250,0.12)',border: 'rgba(167,139,250,0.35)'},
+    cta_cte:       { match: m => ['cuenta_corriente', 'cta_cte', 'cta_corriente', 'current_account'].includes(m), label: 'Cta. Corriente', icon: '📒', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.35)' },
+    otros:         { match: () => false,                                                       label: 'Otros',         icon: '❔', color: '#9ca3af', bg: 'rgba(156,163,175,0.12)',border: 'rgba(156,163,175,0.35)'},
 };
 function getPayCategory(method) {
     for (const [key, cat] of Object.entries(PAY_CATEGORIES)) {
         if (cat.match(method)) return key;
     }
-    return 'efectivo'; // fallback: debito/credito/prepaga → efectivo (es cash que rinde)
+    // Falla RUIDOSA: método desconocido se ve como "Otros" (nunca suma a efectivo).
+    console.warn('[pay] método de pago NO reconocido:', method, '→ categoría "Otros" (no suma a efectivo). Mapearlo en PAY_CATEGORIES.');
+    return 'otros';
 }
 function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
-function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.efectivo; }
+function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.otros; }
 
 function renderSettlement(deliveredOrders) {
     const allDelivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
@@ -3879,8 +3887,9 @@ function renderSettlement(deliveredOrders) {
         : allDelivered.filter(o => _shiftForOrder(o) === state.shiftView);
     const count = delivered.length;
 
-    // Agrupar en 3 categorías
-    const totals = { efectivo: { count: 0, total: 0 }, mercadopago: { count: 0, total: 0 }, transferencia: { count: 0, total: 0 } };
+    // Agrupar por categoría (todas las de PAY_CATEGORIES — incluye cta_cte/otros)
+    const totals = {};
+    Object.keys(PAY_CATEGORIES).forEach(k => { totals[k] = { count: 0, total: 0 }; });
     delivered.forEach(o => {
         const cat = getPayCategory(o.payment_method);
         const total = Number(o.total) || 0;
@@ -3897,6 +3906,8 @@ function renderSettlement(deliveredOrders) {
     const breakdownEl = document.getElementById('payment-breakdown');
     breakdownEl.innerHTML = Object.entries(PAY_CATEGORIES).map(([key, cat]) => {
         const d = totals[key];
+        // cta_cte/otros solo aparecen cuando tienen movimiento (las 3 principales, siempre)
+        if (!d.count && (key === 'cta_cte' || key === 'otros')) return '';
         if (!d.count) return `<div class="flex justify-between text-slate-500 text-sm"><span>${cat.icon} ${cat.label} <span class="text-slate-600">(0)</span></span><span>$0</span></div>`;
         return `<div class="flex justify-between text-sm" style="color:${cat.color}">
             <span>${cat.icon} ${cat.label} <span style="opacity:0.6">(${d.count})</span></span>
@@ -4025,6 +4036,8 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
         if (!ok) return;
     }
 
+    // cash SOLO lo que getPayCategory clasifica 'efectivo' — cuenta_corriente y métodos
+    // desconocidos van a other_collected (fix 18-ago: #5889 cta cte entraba como efectivo).
     const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
     const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
     const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -4151,7 +4164,7 @@ async function loadMisCierres() {
             <span class="text-slate-300">ganaste <span class="font-bold text-sky-300">${_mcMoney(bruto)}</span></span>
           </div>
           <div class="text-[11px] text-slate-500">viajes ${_mcMoney(base)} · extras ${_mcMoney(extras)}${plusLine}</div>
-          <div class="text-[10px] text-slate-500">cobrado 💵${_mcMoney(s.cash_collected)} · 💳${_mcMoney(s.transfer_collected)} · 📱${_mcMoney(s.mp_collected)}</div>
+          <div class="text-[10px] text-slate-500">cobrado 💵${_mcMoney(s.cash_collected)} · 💳${_mcMoney(s.transfer_collected)} · 📱${_mcMoney(s.mp_collected)}${Number(s.other_collected) ? ' · 📒' + _mcMoney(s.other_collected) : ''}</div>
           <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
             <span class="text-xs ${balColor}">${balLabel}</span>
             <span class="flex items-center gap-2"><button onclick="shareCierreHistorial(${data.indexOf(s)})" class="text-xs px-2 py-1 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-500/30">📤</button>
@@ -4224,8 +4237,9 @@ async function loadAllCadetes() {
         const delivered = myOrders.filter(o => o.delivered_at);
         const active = myOrders.filter(o => !o.delivered_at);
 
-        // 3 categorías de pago
-        const totC = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+        // Categorías de pago (cta_cte/otros incluidas — nunca infladas dentro de efectivo)
+        const totC = {};
+        Object.keys(PAY_CATEGORIES).forEach(k => { totC[k] = 0; });
         delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
         const cashTotal = totC.efectivo;
         const cTripFee = parseFloat(c.trip_fee ?? BASE_PAY_PER_DELIVERY);
@@ -4266,6 +4280,7 @@ async function loadAllCadetes() {
                 <span style="color:#38bdf8">🔵 ${formatMoney(totC.mercadopago)}</span>
                 <span style="color:#a78bfa">🟣 ${formatMoney(totC.transferencia)}</span>
             </div>
+            ${(totC.cta_cte || totC.otros) ? `<div class="text-xs mb-2 flex gap-2 flex-wrap">${totC.cta_cte ? `<span style="color:#f59e0b">📒 Cta. Cte. ${formatMoney(totC.cta_cte)}</span>` : ''}${totC.otros ? `<span style="color:#9ca3af">❔ Otros ${formatMoney(totC.otros)}</span>` : ''}</div>` : ''}
             <div class="flex items-center justify-between text-sm border-t border-white/10 pt-2">
                 <span class="text-slate-400">Balance</span>
                 <span class="${balanceColor} font-semibold">${(balance >= 0 ? '' : '-') + formatMoney(Math.abs(balance))} ${balanceLabel}</span>
@@ -5532,7 +5547,9 @@ function _cierreFechaLinea() {
 // lección wa.me 23-jul, verificada en E2E del share) — el formato §6-ter pasa a
 // dingbats de TEXTO (· » + → = ✓ ×) que sobreviven al redirect.
 function _pmCierre(orders) {
-    const cats = { efectivo: { icon: '·', label: 'Efectivo', n: 0, t: 0 }, mercadopago: { icon: '·', label: 'MercadoPago', n: 0, t: 0 }, transferencia: { icon: '·', label: 'Transferencia', n: 0, t: 0 } };
+    // Todas las categorías de PAY_CATEGORIES (cta_cte/otros incluidas) — solo se listan las que tienen movimiento.
+    const cats = {};
+    Object.entries(PAY_CATEGORIES).forEach(([k, c]) => { cats[k] = { icon: '·', label: c.label, n: 0, t: 0 }; });
     orders.forEach(o => { const c = cats[getPayCategory(o.payment_method)]; c.n++; c.t += Number(o.total) || 0; });
     const lines = []; let cobrado = 0;
     Object.values(cats).forEach(c => { if (c.n) { lines.push(c.icon + ' ' + c.label + ' (' + c.n + '): ' + _fmtM0(c.t)); cobrado += c.t; } });
@@ -5659,13 +5676,15 @@ function shareCierreHistorial(i) {
         'Cobrado:',
         '· Efectivo: ' + _fmtM0(s.cash_collected),
         '· Transferencia: ' + _fmtM0(s.transfer_collected),
-        '· MercadoPago: ' + _fmtM0(s.mp_collected),
+        '· MercadoPago: ' + _fmtM0(s.mp_collected)]
+    .concat(Number(s.other_collected) ? ['· Otros (cta. cte., etc.): ' + _fmtM0(s.other_collected)] : [])
+    .concat([
         'Total cobrado: ' + _fmtM0((Number(s.cash_collected) || 0) + (Number(s.transfer_collected) || 0) + (Number(s.mp_collected) || 0) + (Number(s.other_collected) || 0)),
         '',
         bal > 0 ? '→ A RENDIR: ' + _fmtM0(bal) + '\n(solo el efectivo entra en la rendición)' : bal < 0 ? '→ A MI FAVOR: ' + _fmtM0(-bal) : '= Balance: Cuadrado ✓',
         '',
         'Cadete OK · generado por la app'
-    ].join('\n');
+    ]).join('\n');
     window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
 }
 

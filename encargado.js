@@ -3158,9 +3158,9 @@
     const signalCol = secAgo < 120 ? '#22c55e' : secAgo < 600 ? '#f59e0b' : '#ef4444';
     document.getElementById('enc-det-status').innerHTML = `${cadete.driver_status} &middot; <span style="color:${signalCol};font-weight:600">${signalTxt}</span>`;
 
-    // Payment categories
-    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0 };
-    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    // Payment categories (cta_cte/otros propias — nunca dentro de efectivo, fix 18-ago)
+    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
+    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
     delivered.forEach(o => {
       const cat = _payCategory(o.payment_method);
       totals[cat] += Number(o.total) || 0;
@@ -3217,15 +3217,18 @@
       html += `<div class="text-[11px] mb-2 px-2 py-1 rounded" style="background:rgba(16,185,129,.1);color:#6ee7b7;border:1px solid rgba(16,185,129,.25)">✅ Auto-entregados (${autoDelivered.length}): ${autoDelivered.map(o => '#' + o.order_number).join(' ')}</div>`;
     }
 
-    // Payment breakdown
+    // Payment breakdown (cta_cte/otros solo si tienen movimiento)
     const payCats = [
       { key: 'efectivo', label: 'Efectivo', icon: '\uD83D\uDCB5', color: '#22c55e' },
       { key: 'mercadopago', label: 'MercadoPago', icon: '\uD83D\uDD35', color: '#38bdf8' },
-      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' }
+      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' },
+      { key: 'cta_cte', label: 'Cta. Corriente', icon: '\uD83D\uDCD2', color: '#f59e0b', hideIfZero: true },
+      { key: 'otros', label: 'Otros', icon: '\u2754', color: '#9ca3af', hideIfZero: true }
     ];
     html += `<div class="space-y-1 mb-3">`;
     payCats.forEach(p => {
       const t = totals[p.key], c = counts[p.key];
+      if (p.hideIfZero && !c) return;
       html += `<div class="flex justify-between text-sm" style="color:${c ? p.color : '#475569'}">
         <span>${p.icon} ${p.label} <span style="opacity:0.5">(${c})</span></span>
         <span class="font-semibold">$${t.toLocaleString('es-AR')}</span>
@@ -3303,7 +3306,7 @@
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
-        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
         html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
           <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
@@ -3406,7 +3409,7 @@
     const sep = '-'.repeat(W), dbl = '='.repeat(W);
     const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
     const turno = shift === 'mediodia' ? 'mediodia' : shift === 'noche' ? 'noche' : 'dia completo';
-    const cobrado = (totals.efectivo || 0) + (totals.mercadopago || 0) + (totals.transferencia || 0);
+    const cobrado = (totals.efectivo || 0) + (totals.mercadopago || 0) + (totals.transferencia || 0) + (totals.cta_cte || 0) + (totals.otros || 0);
     const ganado = basePay + zoneBonuses;
     let t = '';
     t += dbl + '\n';
@@ -3421,6 +3424,8 @@
     if (counts.efectivo) t += row('  Efectivo (' + counts.efectivo + ')', m(totals.efectivo)) + '\n';
     if (counts.mercadopago) t += row('  MercadoPago (' + counts.mercadopago + ')', m(totals.mercadopago)) + '\n';
     if (counts.transferencia) t += row('  Transfer. (' + counts.transferencia + ')', m(totals.transferencia)) + '\n';
+    if (counts.cta_cte) t += row('  Cta.Corriente (' + counts.cta_cte + ')', m(totals.cta_cte)) + '\n';
+    if (counts.otros) t += row('  Otros (' + counts.otros + ')', m(totals.otros)) + '\n';
     t += row('  TOTAL COBRADO:', m(cobrado)) + '\n';
     t += sep + '\n';
     t += 'RENDICION (solo efectivo):\n';
@@ -3438,7 +3443,7 @@
     delivered.forEach(o => {
       const hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
       const cat = _payCategory(o.payment_method);
-      const catShort = cat === 'efectivo' ? 'Efec' : cat === 'mercadopago' ? 'MP' : 'Trans';
+      const catShort = cat === 'efectivo' ? 'Efec' : cat === 'mercadopago' ? 'MP' : cat === 'transferencia' ? 'Trans' : cat === 'cta_cte' ? 'CtaC' : 'Otro';
       t += row('  ' + hora + ' #' + o.order_number + ' ' + catShort, m(o.total)) + '\n';
     });
     t += dbl + '\n';
@@ -3549,7 +3554,8 @@
       cash_collected: Math.round(totals.efectivo || 0),
       transfer_collected: Math.round(totals.transferencia || 0),
       mp_collected: Math.round(totals.mercadopago || 0),
-      other_collected: 0,
+      // cta corriente + métodos no reconocidos: NO es efectivo, va aparte (fix 18-ago #5889)
+      other_collected: Math.round((totals.cta_cte || 0) + (totals.otros || 0)),
       base_pay: Math.round(basePay),
       zone_bonuses: Math.round(zoneBonuses),
       balance: Math.round(balance),
@@ -3732,10 +3738,16 @@
   }
 
   function _payCategory(method) {
-    if (method === 'cash' || method === 'efectivo') return 'efectivo';
+    if (method === 'cash' || method === 'efectivo' || method === 'contado') return 'efectivo';
+    // Regla histórica EXPLÍCITA (ya no fallback): plástico rinde como cash.
+    if (['debito', 'credito', 'prepaga', 'debit_card', 'credit_card', 'prepaid_card'].includes(method)) return 'efectivo';
     if (method === 'mercadopago' || method === 'qr') return 'mercadopago';
     if (method === 'transfer' || method === 'transferencia') return 'transferencia';
-    return 'efectivo'; // debito/credito/prepaga = cash
+    if (['cuenta_corriente', 'cta_cte', 'cta_corriente', 'current_account'].includes(method)) return 'cta_cte';
+    // Falla RUIDOSA (fix 18-ago, bug #5889): un método NO reconocido jamás cae a
+    // efectivo en silencio — inflaba "Efectivo cobrado" y el balance del cierre.
+    console.warn('[pay] método de pago NO reconocido:', method, '→ categoría "otros" (no suma a efectivo)');
+    return 'otros';
   }
 
   // ─── Turnos (CAD-BL-5: dividir admin cadete por turno) ──────
