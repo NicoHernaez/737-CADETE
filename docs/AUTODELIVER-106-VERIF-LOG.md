@@ -88,3 +88,4 @@ Una linea por hito y por fecha ART.
 - 2026-08-31 | HOT-PATH OK | hist_rows=136 primer registro 2026-08-30T22:21:15.679067+00:00
 - 2026-08-31 | DISCRIMINADOR OK | primer auto order d845e4de-1405-4071-8851-aed28248115c at 2026-08-31T00:07:04.38658+00:00
 - 2026-09-01 | ALARMA HOT-PATH | orders_updated=1 pero hist_rows=0 -> EJECUTAR ROLLBACK: correr database/106_ROLLBACK.sql en Supabase (es aditivo, sale limpio). Re-disenar con calma.
+- 2026-09-01 | HOT-PATH OK | hist_rows=3 primer registro 2026-09-01T23:10:59.487404+00:00
