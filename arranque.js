@@ -501,6 +501,17 @@
           : '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#4ade80">→ Te debe</span><span class="v" style="color:#4ade80">' + fmt(-rinde) + '</span></div>');
     }
 
+    // Totales de la noche = SUMA de las cuentas por negocio (lo tuyo · cobrado · a rendir · te deben).
+    function totalesDemo(cuentas) {
+      var tuyo = 0, cobrado = 0, rendir = 0, deben = 0;
+      cuentas.forEach(function (c) { var t = c[0] * baseFee + c[1]; tuyo += t; cobrado += c[2]; var r = c[2] - t; if (r >= 0) rendir += r; else deben += -r; });
+      return '<div style="font-weight:700;font-size:13px">Σ Tu noche</div>'
+        + '<div class="ar-row" style="padding:5px 0"><span class="k">Cobraste en total</span><span class="v">' + fmt(cobrado) + '</span></div>'
+        + (rendir > 0 ? '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#fbbf24">Rendís (suma por negocio)</span><span class="v" style="color:#fbbf24">' + fmt(rendir) + '</span></div>' : '')
+        + (deben > 0 ? '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#4ade80">Te deben (suma por negocio)</span><span class="v" style="color:#4ade80">' + fmt(deben) + '</span></div>' : '')
+        + '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#f5f5f5;font-weight:700">Lo tuyo</span><span class="v" style="color:#4ade80;font-size:16px">' + fmt(tuyo) + ' ✓</span></div>';
+    }
+
     /* ═════════════ C · Así cerrás el día ═════════════ */
     function renderC() {
       var viajes = 4, extras = EJ.extrasTotal, efectivo = 8000;
@@ -524,13 +535,17 @@
         + '</div>'
         // Rendición POR CONTRAPARTE (formato §6-ter del alta, pedido de Nico 2-sep): cada negocio es una cuenta
         // individual — "cobré $X · lo mío $Y → le rindo $Z" — y los totales son SUMAS de esas cuentas.
-        + '<details class="card" style="padding:12px 16px"' + (opts.multiNegocio ? ' open' : '') + '><summary style="cursor:pointer;font-size:13.5px;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center"><span>🏪 ¿Repartís para varios negocios?</span><span style="font-size:12px;color:#a3a3a3;font-weight:600">ver por negocio ▾</span></summary>'
+        // Ejemplo APARTE (una noche grande con dos negocios, pedido de Nico 2-sep: "montos más grandes, así se entiende
+        // mejor"): muestra los DOS sentidos — a uno le rendís, el otro te debe — y los totales como SUMA de cuentas.
+        + '<details class="card" style="padding:12px 16px"' + (opts.multiNegocio ? ' open' : '') + '><summary style="cursor:pointer;font-size:13.5px;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🏪 ¿Repartís para varios negocios?</span><span style="font-size:12px;color:#a3a3a3;font-weight:600;white-space:nowrap">ver ejemplo ▾</span></summary>'
         +   '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">'
-        // mismos números que la cuenta de arriba: 4 viajes · efectivo cobrado $8.000 (los 2 pedidos en efectivo) → suma de "te debe" = balance
-        +     negocioDemo('Pizzería del Centro', 3, EJ.extras[2] + EJ.extras[3], efectivo)
+        +     '<div class="ar-lbl">Una noche de ejemplo · 13 viajes · 2 negocios</div>'
+        +     negocioDemo('Pizzería del Centro', 8, 2 * (zExtra[0] ? zExtra[0].surcharge : 500) + (zExtra[1] ? zExtra[1].surcharge : 1000), 52000)
         +     '<div style="border-top:1px solid rgba(255,255,255,.08);margin:4px 0"></div>'
-        +     negocioDemo('Rotisería Don Luis', 1, 0, 0)
-        +     '<div class="ar-mini" style="margin-top:4px">Cada negocio es una cuenta aparte: cobrás sus pedidos, te quedás con lo tuyo y le rendís el resto. El cierre suma las cuentas, nunca las mezcla.</div>'
+        +     negocioDemo('Rotisería Don Luis', 5, (zExtra[0] ? zExtra[0].surcharge : 500), 9000)
+        +     '<div style="border-top:1px solid rgba(255,255,255,.08);margin:4px 0"></div>'
+        +     totalesDemo([[8, 2 * (zExtra[0] ? zExtra[0].surcharge : 500) + (zExtra[1] ? zExtra[1].surcharge : 1000), 52000], [5, (zExtra[0] ? zExtra[0].surcharge : 500), 9000]])
+        +     '<div class="ar-mini" style="margin-top:4px">Cada negocio es una cuenta aparte: cobrás sus pedidos, te quedás con lo tuyo y le rendís el resto (o te lo deben). El cierre suma las cuentas, nunca las mezcla.</div>'
         +   '</div></details>'
         + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué ganás vos</div><div style="font-size:14px">✓ Cobrás lo justo sin discutir.</div><div style="font-size:14px">✓ Tus cierres quedan guardados 30 días.</div></div>'
         + '<button type="button" class="ar-btn" id="ar-btn-c">Dale, dejemos el teléfono listo<small>Para que todo esto pase solo: 3 pasos cortos</small></button>'
