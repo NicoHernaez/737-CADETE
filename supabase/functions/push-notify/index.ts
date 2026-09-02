@@ -1,4 +1,5 @@
-// push-notify v2 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
+// push-notify v2.1 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
+// v2.1: { probe: "fcm" } verifica el secret contra Google sin mandar avisos (ver abajo).
 //
 // Invocada por el trigger trg_orders_notify_driver_push (pg_net, fire-and-forget) con body
 // { order_id, driver_id }. verify_jwt=false como el resto de los edges del proyecto — la defensa
@@ -143,7 +144,33 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const { order_id, driver_id } = await req.json().catch(() => ({}));
+    const { order_id, driver_id, probe } = await req.json().catch(() => ({}));
+
+    // v2.1 — { probe: "fcm" }: ejercita la dependencia REAL sin mandar nada (regla: un health que no ejerce
+    // la dependencia es un tablero verde mintiendo). Lee el secret → OAuth con la clave privada → messages:send
+    // con validate_only y un token inválido: FCM responde INVALID_ARGUMENT/NOT_FOUND (= API habilitada y
+    // credencial aceptada) o 403 PERMISSION_DENIED (= API de FCM v1 no habilitada / cuenta sin permiso).
+    // Nunca devuelve el secret: solo project_id y estados.
+    if (probe === "fcm") {
+      const sa = loadServiceAccount();
+      if (!sa) return json({ configured: false, status: "not_configured" });
+      let oauth = "ok", api = "ok";
+      try {
+        const access = await getFcmAccessToken(sa);
+        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+          body: JSON.stringify({ validate_only: true, message: { token: "probe-token-invalido", notification: { title: "probe", body: "probe" } } }),
+        });
+        const err = await r.json().catch(() => ({}));
+        const code = err?.error?.status || String(r.status);
+        api = (code === "INVALID_ARGUMENT" || code === "NOT_FOUND" || r.ok) ? "ok" : code + " " + String(err?.error?.message || "").slice(0, 160);
+      } catch (e) { oauth = String(e).slice(0, 200); api = "skipped"; }
+      const ok = oauth === "ok" && api === "ok";
+      console.log(`[push-notify] probe fcm project=${sa.project_id} oauth=${oauth} api=${api}`);
+      return json({ configured: true, ok, project_id: sa.project_id, oauth, api });
+    }
+
     if (!order_id || !driver_id) return json({ error: "order_id y driver_id requeridos" }, 400);
 
     // Anti-spoof: el pedido tiene que estar REALMENTE asignado a ese cadete AHORA.
