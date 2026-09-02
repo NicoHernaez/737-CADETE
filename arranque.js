@@ -179,16 +179,27 @@
     var zExtra = zonas.filter(function (z) { return z.surcharge > 0; });
     var EJ = {}; // se completa más abajo, a partir del mapa único
 
-    root.id = 'ar-root'; root.className = (root.className ? root.className + ' ' : '') + 'ar-scope';
+    // Secuencia de pantallas (por defecto las 4). El camino "cadete solo" monta [a,b] y después [c] (cs2 "Así cobrás"
+    // hace de plano configurable entre medio). Los ids del DOM son por instancia (prefijo) para poder montar dos veces.
+    var SEQ = (opts.pantallas && opts.pantallas.length) ? opts.pantallas : ['a', 'b', 'd', 'c'];
+    function siguiente(p) { var i = SEQ.indexOf(p); return i >= 0 && i + 1 < SEQ.length ? SEQ[i + 1] : null; }
+    var CHIP = { a: '📥 Te llegan', b: '🗺️ Te ordena', d: '📏 Cobrás', c: '💰 Cerrás el día' };
+    var PFX = opts.prefijo || 'ar';
+    if (!root.id) root.id = PFX + '-root';   // el contenedor conserva su id si ya tiene uno (onboard lo busca por id al remontar)
+    root.className = (root.className ? root.className + ' ' : '') + 'ar-scope';
     root.innerHTML = ''
-      + '<div class="ar-chips"><span class="ar-chip on" data-c="a">📥 Te llegan</span><span class="ar-chip" data-c="b">🗺️ Te ordena</span><span class="ar-chip" data-c="d">📏 Cobrás</span><span class="ar-chip" data-c="c">💰 Cerrás el día</span></div>'
+      + '<div class="ar-chips">' + SEQ.map(function (k, i) { return '<span class="ar-chip' + (i === 0 ? ' on' : '') + '" data-c="' + k + '">' + CHIP[k] + '</span>'; }).join('') + '</div>'
       + '<div class="ar-sub" id="ar-sub">Arranque · probalo con el dedo</div>'
       + '<div class="ar-guia"><div class="ar-av" id="ar-av"><img src="' + MASCOT + '" alt=""></div><div class="ar-globo" id="ar-globo"></div></div>'
       + '<div id="ar-a"></div><div id="ar-b" class="ar-oculto"></div><div id="ar-d" class="ar-oculto"></div><div id="ar-c" class="ar-oculto"></div>';
 
+    // Los ids internos siguen siendo "ar-…" (el prefijo solo distingue el root); se buscan DENTRO del root, así dos
+    // instancias no se pisan mientras no estén visibles a la vez.
     var $ = function (id) { return root.querySelector('#' + id); };
     function globo(t, feliz) { $('ar-globo').textContent = t; $('ar-av').className = 'ar-av' + (feliz ? ' feliz' : ''); }
-    function chip(c, estado) { var el = root.querySelector('.ar-chip[data-c="' + c + '"]'); el.className = 'ar-chip' + (estado ? ' ' + estado : ''); }
+    function chip(c, estado) { var el = root.querySelector('.ar-chip[data-c="' + c + '"]'); if (el) el.className = 'ar-chip' + (estado ? ' ' + estado : ''); }
+    function terminar() { mem.done = true; guardarMem(); progreso('done', { pedido: hecho.pedido, ruta: hecho.ruta }); if (opts.onDone) opts.onDone(); }
+    function avanzar(p) { var n = siguiente(p); if (n) ir(n); else terminar(); }
 
     /* ═════════════ A · Así te llegan los pedidos ═════════════ */
     // 2-sep (laudo Nico): el pedido que sale COMPLETO se guarda solo (sin botón "Guardar"); en la lista hay
@@ -225,7 +236,7 @@
         +   '<div class="ar-flecha">↓</div><div class="ar-res" id="ar-res-foto"></div><div class="ar-pedido" id="ar-pedido-foto"></div>'
         +   '<div class="ar-mini">Sirve hasta con letra fea. Si algo no se lee, te lo marca en amarillo y lo corregís vos.</div></div>'
         + '</div>'
-        + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;border-color:rgba(245,158,11,.35)"><div style="font-weight:700;font-size:14px">🔗 Tu enlace, una sola vez</div><div class="ar-enlace">app.cadeteok.com/envio-para-vos</div><div class="ar-mini" style="color:#e5e5e5">Se lo mandás al negocio <b>una vez</b> y cada pedido te entra solo, ya armado. Es lo único que tenés que hacer.</div></div>'
+        + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;border-color:rgba(245,158,11,.35)"><div style="font-weight:700;font-size:14px">🔗 Tu enlace, una sola vez</div><div class="ar-enlace">' + esc(opts.enlace || 'app.cadeteok.com/envio-para-vos') + '</div><div class="ar-mini" style="color:#e5e5e5">Se lo mandás al negocio <b>una vez</b> y cada pedido te entra solo, ya armado. Es lo único que tenés que hacer.</div></div>'
         + '<button type="button" class="ar-btn" id="ar-btn-a" disabled>Dale, sigamos<small>Armá un pedido primero, es un toque</small></button>'
         + '<a href="#" class="ar-link" id="ar-skip-a">Seguir después</a>'
         + '</div>';
@@ -363,7 +374,7 @@
       }
       $('ar-foto').addEventListener('click', sacarFoto);
       $('ar-foto').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sacarFoto(); } });
-      $('ar-btn-a').addEventListener('click', function () { ir('b'); });
+      $('ar-btn-a').addEventListener('click', function () { avanzar('a'); });
       $('ar-skip-a').addEventListener('click', function (e) { e.preventDefault(); progreso('skip', { en: 'a' }); if (opts.onSkip) opts.onSkip(); });
     }
 
@@ -406,10 +417,12 @@
         +   '<div class="ar-total"><div>Total: <b id="ar-tot-min">—</b> · <span id="ar-tot-km">—</span> <span class="ar-cambio" id="ar-cambio"></span></div><a href="#" id="ar-sugerido">↺ orden sugerido</a></div>'
         + '</div>'
         + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué ganás vos</div><div style="font-size:14px">✓ Menos vueltas, más viajes por hora.</div><div style="font-size:14px">✓ Sabés cuánto tardás antes de salir.</div></div>'
-        + '<button type="button" class="ar-btn" id="ar-btn-b">Y cada viaje se paga por distancia<small>mirá el plano</small></button>'
+        + (siguiente('b') === 'd' ? '<button type="button" class="ar-btn" id="ar-btn-b">Y cada viaje se paga por distancia<small>mirá el plano</small></button>'
+          : siguiente('b') === 'c' ? '<button type="button" class="ar-btn" id="ar-btn-b">Y al final del día…<small>te hace las cuentas solas</small></button>'
+          : '<button type="button" class="ar-btn" id="ar-btn-b">Dale, sigamos<small>Ahora, cuánto cobrás por cada viaje</small></button>')
         + '<a href="#" class="ar-link" id="ar-skip-b">Seguir después</a>'
         + '</div>';
-      $('ar-btn-b').addEventListener('click', function () { ir('d'); });
+      $('ar-btn-b').addEventListener('click', function () { avanzar('b'); });
       $('ar-skip-b').addEventListener('click', function (e) { e.preventDefault(); progreso('skip', { en: 'b' }); if (opts.onSkip) opts.onSkip(); });
       $('ar-sugerido').addEventListener('click', function (e) { e.preventDefault(); orden = SUGERIDO.slice(); render(); globo('Volvimos al orden que te propuso la app.', false); });
       var lista = $('ar-lista');
@@ -543,7 +556,7 @@
         + '<button type="button" class="ar-btn" id="ar-btn-d">Y al final del día…<small>te hace las cuentas solas</small></button>'
         + '<a href="#" class="ar-link" id="ar-skip-d">Seguir después</a>'
         + '</div>';
-      $('ar-btn-d').addEventListener('click', function () { ir('c'); });
+      $('ar-btn-d').addEventListener('click', function () { avanzar('d'); });
       $('ar-skip-d').addEventListener('click', function (e) { e.preventDefault(); progreso('skip', { en: 'd' }); if (opts.onSkip) opts.onSkip(); });
     }
 
@@ -606,7 +619,8 @@
           + '<div style="margin-top:10px"><div class="ar-lbl" style="margin-bottom:4px">Una noche de ejemplo · 13 viajes · 2 negocios</div>' + cierreHTML(grande, pagosGrande)
           + '<div class="ar-mini" style="margin-top:6px">Cada negocio es una cuenta aparte: cobrás sus pedidos, te quedás con lo tuyo y le rendís el resto (o te lo deben). El cierre suma las cuentas, nunca las mezcla.</div></div></details>')
         + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué ganás vos</div><div style="font-size:14px">✓ Cobrás lo justo sin discutir.</div><div style="font-size:14px">✓ Tus cierres quedan guardados 30 días.</div></div>'
-        + '<button type="button" class="ar-btn" id="ar-btn-c">Dale, dejemos el teléfono listo<small>Para que todo esto pase solo: 3 pasos cortos</small></button>'
+        + '<button type="button" class="ar-btn" id="ar-btn-c">' + (opts.ctaFinal ? esc(opts.ctaFinal) + (opts.ctaFinalSub ? '<small>' + esc(opts.ctaFinalSub) + '</small>' : '') : 'Dale, dejemos el teléfono listo<small>Para que todo esto pase solo: 3 pasos cortos</small>') + '</button>'
+        + '<div id="ar-c-hint" style="font-size:12px;color:#f87171"></div>'
         + '</div>';
       Array.prototype.forEach.call(root.querySelectorAll('.ar-turno'), function (b) {
         b.addEventListener('click', function () {
@@ -615,12 +629,12 @@
           globo(t === 'todo' ? 'Todo el día junta los dos turnos. Cada cierre queda guardado 30 días.' : t === 'mediodia' ? 'El mediodía se cierra solo a las 16:30 si no lo cerrás vos.' : 'La noche se cierra sola a las 2 de la mañana. Vos podés cerrarla antes.', false);
         });
       });
-      $('ar-btn-c').addEventListener('click', function () { mem.done = true; guardarMem(); progreso('done', { pedido: hecho.pedido, ruta: hecho.ruta }); if (opts.onDone) opts.onDone(); });
+      $('ar-btn-c').addEventListener('click', function () { terminar(); });
     }
 
     /* ═════════════ navegación interna ═════════════ */
     function ir(p) {
-      ['a', 'b', 'd', 'c'].forEach(function (k) { $('ar-' + k).classList.toggle('ar-oculto', k !== p); });
+      ['a', 'b', 'd', 'c'].forEach(function (k) { var el = $('ar-' + k); if (el) el.classList.toggle('ar-oculto', k !== p); });
       try { window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
       var okA = hecho.pedido ? 'ok' : '', okB = hecho.ruta ? 'ok' : '';
       if (p === 'a') { chip('a', 'on'); chip('b', ''); chip('d', ''); chip('c', ''); $('ar-sub').textContent = 'Arranque · probalo con el dedo'; globo('Cargar un pedido te lleva 10 segundos. Probá: en WhatsApp, tocá el mensaje y elegí Copiar.', false); progreso('ver', { pantalla: 'a' }); }
@@ -628,8 +642,9 @@
       if (p === 'd') { chip('a', okA); chip('b', okB); chip('d', 'on'); chip('c', ''); $('ar-sub').textContent = 'Arranque · zonas y precios de tu negocio'; renderD(); globo('Cada anillo es una zona. Más lejos, más extra. Los 4 pedidos de recién ya tienen el suyo.', false); progreso('ver', { pantalla: 'd' }); }
       if (p === 'c') { chip('a', okA); chip('b', okB); chip('d', 'ok'); chip('c', 'on'); $('ar-sub').textContent = 'Arranque · cierre de ejemplo'; renderC(); globo('Se acabó el "¿cuánto te debo?" a las 2 de la mañana. Tocá un turno.', false); progreso('ver', { pantalla: 'c' }); }
     }
-    renderA(); ir('a');
-    return { ir: ir };
+    if (SEQ.indexOf('a') >= 0) renderA();
+    ir(SEQ[0]);
+    return { ir: ir, root: root };
   }
 
   global.CADETE_ARRANQUE = { mount: mount, parsear: parsear, injectCSS: injectCSS };
