@@ -34,6 +34,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- 2-sep-2026: avisos FCM (mig 147). Ícono monocromo + color + canal por defecto para las notificaciones
+             que llegan con la app cerrada (el canal "pedidos" lo crea la app al iniciar sesión). -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_cadete" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notif_cadete" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="pedidos" />
     </application>
 
     <!-- Permissions -->

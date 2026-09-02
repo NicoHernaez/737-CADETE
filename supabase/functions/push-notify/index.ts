@@ -1,17 +1,18 @@
-// push-notify v1 — Aviso Web Push al cadete cuando le asignan un pedido (mig 129, 30-jul-2026)
+// push-notify v2 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
 //
-// Invocada por el trigger trg_orders_notify_driver_push (pg_net, fire-and-forget)
-// con body { order_id, driver_id }. verify_jwt=false como el resto de los edges
-// del proyecto — la defensa NO es un secreto compartido: el edge relee el pedido
-// con service role y solo manda si orders.driver_id coincide con el driver_id
-// pedido. Un caller externo puede, como mucho, provocar un aviso LEGÍTIMO duplicado.
+// Invocada por el trigger trg_orders_notify_driver_push (pg_net, fire-and-forget) con body
+// { order_id, driver_id }. verify_jwt=false como el resto de los edges del proyecto — la defensa
+// NO es un secreto compartido: el edge relee el pedido con service role y solo manda si
+// orders.driver_id coincide. Un caller externo puede, como mucho, provocar un aviso LEGÍTIMO duplicado.
 //
-// VAPID: claves en Supabase Vault (secret 'cadete_push_vapid'), leídas vía RPC
-// push_get_vapid() que solo service_role puede ejecutar. Fallo de vault = 500
-// ruidoso (regla robusto-no-parche: nada falla en silencio).
-//
-// Suscripciones muertas (410 Gone / 404): se marcan is_active=false (soft, nunca
-// DELETE). Otros errores: error_count++ + last_error para diagnóstico.
+// DOS canales, el mismo mensaje:
+//   1) Web Push (VAPID) a push_subscriptions — PWA/iPhone (mig 129, intacto).
+//   2) FCM v1 (Firebase) a push_tokens — el APK "Cadete OK" (mig 147). Es el canal de la flota:
+//      el WebView del APK no tiene PushManager, o sea sin FCM la app cerrada NO avisa.
+// Secretos: VAPID en Vault (push_get_vapid, solo service_role) · FCM_SERVICE_ACCOUNT en los secrets
+// del edge (JSON de cuenta de servicio de Firebase, lo carga Nico desde el dashboard).
+// Sin FCM_SERVICE_ACCOUNT el edge NO falla: responde fcm:"not_configured" y lo loguea (ruidoso, no mudo).
+// Tokens muertos (UNREGISTERED / NOT_FOUND / INVALID_ARGUMENT de token): is_active=false (soft, nunca DELETE).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
@@ -41,7 +42,7 @@ function startOfOperationalDayART(): string {
   return new Date(d.getTime() + 3 * 3600 * 1000).toISOString();
 }
 
-// ApplicationServer cacheado a nivel módulo (las claves no cambian entre invocaciones)
+// ── Web Push (VAPID) ─────────────────────────────────────────────────────────
 let _appServer: webpush.ApplicationServer | null = null;
 async function getAppServer(): Promise<webpush.ApplicationServer> {
   if (_appServer) return _appServer;
@@ -55,6 +56,88 @@ async function getAppServer(): Promise<webpush.ApplicationServer> {
     vapidKeys,
   });
   return _appServer;
+}
+
+// ── FCM v1 (Firebase) ────────────────────────────────────────────────────────
+type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri?: string };
+let _sa: ServiceAccount | null | undefined; // undefined = no leído · null = no configurado
+let _fcmToken: { value: string; exp: number } | null = null;
+
+function loadServiceAccount(): ServiceAccount | null {
+  if (_sa !== undefined) return _sa;
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
+  if (!raw) { _sa = null; console.warn("[push-notify] FCM_SERVICE_ACCOUNT ausente: el APK NO recibe avisos"); return null; }
+  try {
+    const sa = JSON.parse(raw);
+    if (!sa.project_id || !sa.client_email || !sa.private_key) throw new Error("faltan project_id/client_email/private_key");
+    _sa = sa;
+  } catch (e) {
+    _sa = null;
+    console.error("[push-notify] FCM_SERVICE_ACCOUNT inválido:", String(e));
+  }
+  return _sa;
+}
+
+function b64url(bytes: Uint8Array | string): string {
+  const bin = typeof bytes === "string" ? bytes : String.fromCharCode(...bytes);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function importPrivateKey(pem: string): Promise<CryptoKey> {
+  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+/g, "");
+  const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  return crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+}
+
+// OAuth2 con JWT firmado (RS256) → access token de ~1 h, cacheado en el módulo.
+async function getFcmAccessToken(sa: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (_fcmToken && _fcmToken.exp - 120 > now) return _fcmToken.value;
+  const tokenUri = sa.token_uri || "https://oauth2.googleapis.com/token";
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(JSON.stringify({
+    iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: tokenUri, iat: now, exp: now + 3600,
+  }));
+  const key = await importPrivateKey(sa.private_key);
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(header + "." + claims)));
+  const assertion = header + "." + claims + "." + b64url(sig);
+  const res = await fetch(tokenUri, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) throw new Error("fcm_oauth: " + res.status + " " + JSON.stringify(data).slice(0, 200));
+  _fcmToken = { value: data.access_token, exp: now + (Number(data.expires_in) || 3600) };
+  return _fcmToken.value;
+}
+
+async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, msg: { title: string; body: string; data: Record<string, string>; tag: string }) {
+  const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: {
+        token,
+        notification: { title: msg.title, body: msg.body },
+        data: msg.data,
+        android: {
+          priority: "high",
+          ttl: "3600s", // un aviso de pedido de hace horas es ruido, no información
+          notification: { channel_id: "pedidos", sound: "default", tag: msg.tag, notification_priority: "PRIORITY_HIGH", default_vibrate_timings: true },
+        },
+      },
+    }),
+  });
+  if (res.ok) return { ok: true as const };
+  const err = await res.json().catch(() => ({}));
+  const code = err?.error?.status || String(res.status);
+  const detail = JSON.stringify(err?.error?.details || err?.error?.message || err).slice(0, 300);
+  // UNREGISTERED = el teléfono desinstaló/reinstaló · NOT_FOUND / INVALID_ARGUMENT(token) = token inválido
+  const gone = code === "UNREGISTERED" || code === "NOT_FOUND" || res.status === 404 || (code === "INVALID_ARGUMENT" && /token/i.test(detail));
+  return { ok: false as const, gone, code, detail };
 }
 
 Deno.serve(async (req: Request) => {
@@ -75,14 +158,6 @@ Deno.serve(async (req: Request) => {
       return json({ skipped: "inactive_order" });
     }
 
-    const { data: subs, error: sErr } = await admin
-      .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, error_count")
-      .eq("staff_id", driver_id)
-      .eq("is_active", true);
-    if (sErr) return json({ error: "subs_lookup: " + sErr.message }, 500);
-    if (!subs || subs.length === 0) return json({ sent: 0, reason: "no_subscriptions" });
-
     // Badge: pedidos activos del cadete en el día operativo (espejo de loadOrders)
     const { count } = await admin
       .from("orders")
@@ -93,53 +168,83 @@ Deno.serve(async (req: Request) => {
       .is("delivered_at", null)
       .gte("created_at", startOfOperationalDayART());
 
-    const payload = JSON.stringify({
-      type: "order_assigned",
-      order_id: order.id,
-      title: order.order_number ? `🛵 Pedido nuevo #${order.order_number}` : "🛵 Pedido nuevo",
-      body: [
-        order.delivery_address || "Tocá para ver el detalle",
-        order.scheduled_for ? `🕐 ${order.scheduled_for}` : null,
-      ].filter(Boolean).join(" · "),
-      count: typeof count === "number" ? count : undefined,
-      tag: "pedido-" + order.id,
-    });
+    const title = order.order_number ? `🛵 Pedido nuevo #${order.order_number}` : "🛵 Pedido nuevo";
+    const body = [
+      order.delivery_address || "Tocá para ver el detalle",
+      order.scheduled_for ? `🕐 ${order.scheduled_for}` : null,
+    ].filter(Boolean).join(" · ");
+    const tag = "pedido-" + order.id;
+    const countStr = typeof count === "number" ? String(count) : "";
 
-    const appServer = await getAppServer();
-    let sent = 0, gone = 0, failed = 0;
-
-    await Promise.all(subs.map(async (s) => {
+    // ── 1) Web Push (PWA / iPhone) ──
+    const web = { sent: 0, gone: 0, failed: 0, subs: 0, error: null as string | null };
+    const { data: subs, error: sErr } = await admin
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, error_count")
+      .eq("staff_id", driver_id)
+      .eq("is_active", true);
+    if (sErr) web.error = "subs_lookup: " + sErr.message;
+    else if (subs && subs.length) {
+      web.subs = subs.length;
+      const payload = JSON.stringify({ type: "order_assigned", order_id: order.id, title, body, count: typeof count === "number" ? count : undefined, tag });
       try {
-        const subscriber = appServer.subscribe({
-          endpoint: s.endpoint,
-          keys: { p256dh: s.p256dh, auth: s.auth },
-        });
-        // ttl 1h: un aviso de pedido de hace horas es ruido, no información
-        await subscriber.pushTextMessage(payload, { ttl: 3600, urgency: webpush.Urgency.High });
-        sent++;
-        await admin.from("push_subscriptions")
-          .update({ last_seen_at: new Date().toISOString(), error_count: 0, last_error: null })
-          .eq("id", s.id);
-      } catch (err) {
-        const status = err instanceof webpush.PushMessageError ? err.response?.status : null;
-        const isGone = status === 410 || status === 404;
-        if (isGone) {
-          gone++;
-          await admin.from("push_subscriptions")
-            .update({ is_active: false, last_error: `gone ${status}` })
-            .eq("id", s.id);
-        } else {
-          failed++;
-          console.error("[push-notify] fallo sub", s.id, String(err));
-          await admin.from("push_subscriptions")
-            .update({ error_count: (s.error_count || 0) + 1, last_error: String(err).slice(0, 500) })
-            .eq("id", s.id);
-        }
-      }
-    }));
+        const appServer = await getAppServer();
+        await Promise.all(subs.map(async (s) => {
+          try {
+            const subscriber = appServer.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
+            await subscriber.pushTextMessage(payload, { ttl: 3600, urgency: webpush.Urgency.High });
+            web.sent++;
+            await admin.from("push_subscriptions").update({ last_seen_at: new Date().toISOString(), error_count: 0, last_error: null }).eq("id", s.id);
+          } catch (err) {
+            const status = err instanceof webpush.PushMessageError ? err.response?.status : null;
+            if (status === 410 || status === 404) {
+              web.gone++;
+              await admin.from("push_subscriptions").update({ is_active: false, last_error: `gone ${status}` }).eq("id", s.id);
+            } else {
+              web.failed++;
+              console.error("[push-notify] fallo sub", s.id, String(err));
+              await admin.from("push_subscriptions").update({ error_count: (s.error_count || 0) + 1, last_error: String(err).slice(0, 500) }).eq("id", s.id);
+            }
+          }
+        }));
+      } catch (e) { web.error = String(e); console.error("[push-notify] web push", String(e)); }
+    }
 
-    console.log(`[push-notify] order=${order.order_number} driver=${driver_id} sent=${sent} gone=${gone} failed=${failed}`);
-    return json({ sent, gone, failed, subs: subs.length });
+    // ── 2) FCM nativo (APK Cadete OK) ──
+    const fcm = { sent: 0, gone: 0, failed: 0, tokens: 0, status: "ok" as string };
+    const { data: toks, error: tErr } = await admin
+      .from("push_tokens")
+      .select("id, token, error_count")
+      .eq("staff_id", driver_id)
+      .eq("is_active", true);
+    if (tErr) fcm.status = "tokens_lookup: " + tErr.message;
+    else if (toks && toks.length) {
+      fcm.tokens = toks.length;
+      const sa = loadServiceAccount();
+      if (!sa) fcm.status = "not_configured";
+      else {
+        try {
+          const access = await getFcmAccessToken(sa);
+          await Promise.all(toks.map(async (t) => {
+            const r = await sendFcm(sa, access, t.token, { title, body, tag, data: { type: "order_assigned", order_id: String(order.id), order_number: String(order.order_number || ""), count: countStr, tag } });
+            if (r.ok) {
+              fcm.sent++;
+              await admin.from("push_tokens").update({ last_seen_at: new Date().toISOString(), error_count: 0, last_error: null }).eq("id", t.id);
+            } else if (r.gone) {
+              fcm.gone++;
+              await admin.from("push_tokens").update({ is_active: false, last_error: `gone ${r.code}` }).eq("id", t.id);
+            } else {
+              fcm.failed++;
+              console.error("[push-notify] fallo fcm", t.id, r.code, r.detail);
+              await admin.from("push_tokens").update({ error_count: (t.error_count || 0) + 1, last_error: (r.code + " " + r.detail).slice(0, 500) }).eq("id", t.id);
+            }
+          }));
+        } catch (e) { fcm.status = String(e); console.error("[push-notify] fcm", String(e)); }
+      }
+    } else fcm.status = "no_tokens";
+
+    console.log(`[push-notify] order=${order.order_number} driver=${driver_id} web=${web.sent}/${web.subs} fcm=${fcm.sent}/${fcm.tokens} (${fcm.status})`);
+    return json({ web, fcm, sent: web.sent + fcm.sent });
   } catch (err) {
     console.error("[push-notify] error", String(err));
     return json({ error: String(err) }, 500);

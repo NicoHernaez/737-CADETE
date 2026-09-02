@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rojo de marca Cadete OK para el ícono de notificación (FCM) -->
+    <color name="notif_cadete">#DC2626</color>
+</resources>

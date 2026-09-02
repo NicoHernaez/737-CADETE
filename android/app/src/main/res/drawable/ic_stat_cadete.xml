@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono chico de notificación (barra de estado): monocromo blanco, Android lo tiñe con notif_cadete.
+     Casco estilizado: cúpula + visera. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3C7.6,3 4,6.6 4,11v3c0,1.1 0.9,2 2,2h1v-5c0,-2.8 2.2,-5 5,-5s5,2.2 5,5v5h1c1.1,0 2,-0.9 2,-2v-3C20,6.6 16.4,3 12,3z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9,12h6c0.6,0 1,0.4 1,1v5c0,0.6 -0.4,1 -1,1H9c-0.6,0 -1,-0.4 -1,-1v-5C8,12.4 8.4,12 9,12z" />
+</vector>
