@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-arranque-2026-09-02-v21">
+<meta name="build-id" content="onboard-permisos-2026-09-02-v22">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -14,6 +14,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/guias-gps.js"></script>
 <script src="/arranque.js"></script>
+<script src="/permisos.js"></script>
 <style>
   :root { --rojo:#dc2626; --bg:#0a0a0f; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -130,12 +131,14 @@
 
     <!-- ── E2: permisos ── -->
     <section id="e2" style="display:none">
-      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">3 · Permisos del GPS</h2>
-      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Sin esto, el GPS se corta cuando bloqueás la pantalla y los pedidos no se marcan solos.</p>
+      <!-- 2-sep v22: el capítulo "Dejá tu teléfono listo" lo renderiza /permisos.js (un permiso por pantalla, verde honesto).
+           El título/pie de acá son el fallback legacy (iOS o si el módulo no carga). -->
+      <div id="eq-perms-legacy-head"><h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">3 · Permisos del GPS</h2>
+      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Sin esto, el GPS se corta cuando bloqueás la pantalla y los pedidos no se marcan solos.</p></div>
       <div id="eq-perms-body"></div>
       <div style="display:flex; gap:10px; margin-top:14px">
         <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(2)">Atrás</button>
-        <button class="btn-primary" onclick="eqGo(4)">Listo, probar el GPS</button>
+        <button class="btn-primary" id="eq-perms-legacy-next" onclick="eqGo(4)">Listo, probar el GPS</button>
       </div>
     </section>
 
@@ -675,7 +678,7 @@
       var override = localStorage.getItem('onboard_brand_override');
       D.brand = override || (info.model ? CADETE_GPS.brandOf(info.model) : D.brand);
       var perms = document.getElementById('eq-perms-body');
-      if (perms && perms.innerHTML) renderPerms();
+      if (perms && perms.innerHTML && !permisosMontado) renderPerms();
       if (typeof renderDetect === 'function') { try { renderDetect(); } catch (_) {} }
     }).catch(function () {});
   }
@@ -798,7 +801,28 @@
   function diag(t, s, on) {
     return '<div class="diagrama"><div><div class="dt">' + t + '</div>' + (s ? '<div class="ds">' + s + '</div>' : '') + '</div><span class="tgl' + (on ? ' on' : '') + '"></span></div>';
   }
+  // 2-sep v22: Android → capítulo nuevo (permisos.js). iOS o módulo ausente → lista legacy de abajo (falla ruidosa).
+  var permisosMontado = false;
   function renderPerms() {
+    if (!D.isIOS && window.CADETE_PERMISOS) {
+      var head = $('eq-perms-legacy-head'), next = $('eq-perms-legacy-next');
+      if (head) head.style.display = 'none'; if (next) next.style.display = 'none';
+      if (permisosMontado) return;
+      permisosMontado = true;
+      var cap2 = window.Capacitor;
+      CADETE_PERMISOS.mount($('eq-perms-body'), {
+        D: D, guides: (window.CADETE_GPS && CADETE_GPS.GUIDES) || {},
+        bg: (cap2 && cap2.Plugins && cap2.Plugins.BackgroundGeolocation) || null,
+        onDone: function () { eqGo(4); },
+        onGoInstall: function () { eqGo(1); },
+        onProgress: function (ev, data) { state.permisos = state.permisos || []; state.permisos.push(ev + (data && data.paso ? ':' + data.paso : '')); }
+      });
+      return;
+    }
+    if (!D.isIOS && !window.CADETE_PERMISOS) console.warn('[onboard] permisos.js no cargó → lista legacy');
+    renderPermsLegacy();
+  }
+  function renderPermsLegacy() {
     var h = '';
     if (D.isIOS) {
       h = '<div class="card" style="padding:16px">'
