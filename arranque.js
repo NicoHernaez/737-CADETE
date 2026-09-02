@@ -197,8 +197,8 @@
     function renderA() {
       $('ar-a').innerHTML = ''
         + '<div style="display:flex;flex-direction:column;gap:12px">'
-        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="flex:1;min-width:0">Así te llegan los pedidos</h2><span class="ar-ejemplo" style="position:static">PRÁCTICA</span></div>'
-        + '<div class="ar-mini" style="font-size:13.5px;color:#d4d4d4">Esto es una <b style="color:#fff">práctica con pedidos de ejemplo</b>: nada se manda a ningún lado. Tenés <b style="color:#fff">3 maneras</b> de cargar tus envíos: pegás el chat, le sacás una foto al papel, o tu enlace, que se manda una sola vez. Probá la primera.</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="flex:1;min-width:0">Así te llegan los pedidos</h2><span class="ar-ejemplo" style="position:static">PRÁCTICA · nada se manda</span></div>'
+        + '<div style="font-size:15px;color:#f5f5f5">Tenés <b>3 maneras</b> de subir los pedidos.</div>'
         + '<div class="ar-bocas"><button type="button" class="ar-boca on" data-boca="chat"><span>📋</span>Pegás el chat</button><button type="button" class="ar-boca" data-boca="foto"><span>📷</span>Foto al papel</button></div>'
         + '<div id="ar-boca-chat" style="display:flex;flex-direction:column;gap:10px">'
         +   '<div class="ar-app"><div class="ar-bar ar-bar-wa"><span>WhatsApp</span><b>Pizzería del Centro</b></div>'
@@ -243,10 +243,13 @@
       // Lista de pedidos cargados con Editar / Quitar (deshacer > confirmar)
       function pintarLista() {
         $('ar-cargados-lista').innerHTML = cargados.map(function (c, i) {
-          return '<div class="ar-cargado" style="align-items:center"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (i + 1) + ' · ' + esc(c.dir) + '</span>'
-            + '<span style="display:flex;align-items:center;gap:6px;flex:0 0 auto"><span>' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span>'
-            + '<button type="button" class="ar-edit" data-i="' + i + '" aria-label="Editar" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:8px;padding:4px 7px;font-size:12px;cursor:pointer">✏️</button>'
-            + '<button type="button" class="ar-quitar" data-i="' + i + '" aria-label="Quitar" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;padding:4px 7px;font-size:12px;cursor:pointer">🗑</button></span></div>';
+          // Dos líneas: arriba la dirección entera (envuelve); abajo monto · pago a la izquierda y Editar / Quitar a la derecha.
+          return '<div class="ar-cargado" style="flex-direction:column;align-items:stretch;gap:6px;padding:9px 10px">'
+            + '<div style="display:flex;gap:8px;align-items:flex-start"><span class="ar-num" style="flex:0 0 22px;width:22px;height:22px;font-size:12px">' + (i + 1) + '</span><span style="font-size:14px;font-weight:700;color:#f5f5f5;line-height:1.3;word-break:break-word">📍 ' + esc(c.dir) + '</span></div>'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="color:#e5e5e5;white-space:normal">' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span>'
+            + '<span style="display:flex;gap:6px;flex:0 0 auto">'
+            + '<button type="button" class="ar-edit" data-i="' + i + '" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit;cursor:pointer">✏️ Editar</button>'
+            + '<button type="button" class="ar-quitar" data-i="' + i + '" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit;cursor:pointer">🗑 Quitar</button></span></div></div>';
         }).join('');
         $('ar-cargados-n').textContent = cargados.length; $('ar-cargados').classList.toggle('ar-oculto', cargados.length === 0);
         $('ar-cargados-hint').textContent = cargados.length >= 2 ? 'Cuando tengas todos, la app te los ordena en un toque. Seguí cuando quieras.' : 'Si algo salió mal: ✏️ lo corregís, 🗑 lo quitás. Sumá otro: copiá el segundo mensaje y pegalo.';
