@@ -141,15 +141,17 @@
   // Solo para la DEMO: en la app real esto lo hace el intake (edge merchant-intake).
   function parsear(t) {
     var s = ' ' + String(t || '').replace(/\s+/g, ' ').trim() + ' ';
-    var monto = null, m = s.match(/\$\s?([\d.]+)/) || s.match(/\b(\d{1,3}(?:\.\d{3})+|\d{4,6})\b\s*(?:pesos|mangos)?/i);
+    // Dirección PRIMERO y se saca del texto antes de buscar el monto: "Belgrano 1200, efectivo" no es $1.200.
+    var dir = null, d = s.match(/\b(calle\s+\d+\s+(?:n(?:ro|°|º)?\.?\s*)?\d+)/i) || s.match(/\b((?:av\.?|avenida\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?\s+\d{2,5})\b/);
+    if (d) dir = d[1].replace(/\s+/g, ' ');
+    var sinDir = d ? s.replace(d[0], ' ') : s;
+    var monto = null, m = s.match(/\$\s?([\d.]+)/) || sinDir.match(/\b(\d{1,3}(?:\.\d{3})+|\d{4,6})\b\s*(?:pesos|mangos)?/i);
     if (m) monto = parseInt(m[1].replace(/\./g, ''), 10);
     var pago = null;
     if (/efectivo|cash|billete/i.test(s)) pago = 'efectivo';
     else if (/transfer|cbu|alias/i.test(s)) pago = 'transferencia';
     else if (/mercado ?pago|\bmp\b|qr/i.test(s)) pago = 'mercadopago';
     else if (/cta\.? ?cte|cuenta corriente|fiado/i.test(s)) pago = 'cta_cte';
-    var dir = null, d = s.match(/\b(calle\s+\d+\s+(?:n(?:ro|°|º)?\.?\s*)?\d+)/i) || s.match(/\b((?:av\.?|avenida\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?\s+\d{2,5})\b/);
-    if (d) dir = d[1].replace(/\s+/g, ' ');
     return { dir: dir, monto: monto, pago: pago };
   }
 
@@ -189,11 +191,14 @@
     function chip(c, estado) { var el = root.querySelector('.ar-chip[data-c="' + c + '"]'); el.className = 'ar-chip' + (estado ? ' ' + estado : ''); }
 
     /* ═════════════ A · Así te llegan los pedidos ═════════════ */
+    // 2-sep (laudo Nico): el pedido que sale COMPLETO se guarda solo (sin botón "Guardar"); en la lista hay
+    // Editar / Quitar por si algo salió mal. Si falta un dato, se abre el editor con lo que falta en ámbar.
+    // Y se encuadra como PRÁCTICA: nada de lo que hace acá se manda a ningún lado.
     function renderA() {
       $('ar-a').innerHTML = ''
         + '<div style="display:flex;flex-direction:column;gap:12px">'
-        + '<h2>Así te llegan los pedidos</h2>'
-        + '<div class="ar-mini" style="font-size:13.5px;color:#d4d4d4">Tenés <b style="color:#fff">3 maneras</b> de cargar tus envíos: pegás el chat, le sacás una foto al papel, o tu enlace, que se manda una sola vez.</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="flex:1;min-width:0">Así te llegan los pedidos</h2><span class="ar-ejemplo" style="position:static">PRÁCTICA</span></div>'
+        + '<div class="ar-mini" style="font-size:13.5px;color:#d4d4d4">Esto es una <b style="color:#fff">práctica con pedidos de ejemplo</b>: nada se manda a ningún lado. Tenés <b style="color:#fff">3 maneras</b> de cargar tus envíos: pegás el chat, le sacás una foto al papel, o tu enlace, que se manda una sola vez. Probá la primera.</div>'
         + '<div class="ar-bocas"><button type="button" class="ar-boca on" data-boca="chat"><span>📋</span>Pegás el chat</button><button type="button" class="ar-boca" data-boca="foto"><span>📷</span>Foto al papel</button></div>'
         + '<div id="ar-boca-chat" style="display:flex;flex-direction:column;gap:10px">'
         +   '<div class="ar-app"><div class="ar-bar ar-bar-wa"><span>WhatsApp</span><b>Pizzería del Centro</b></div>'
@@ -207,9 +212,8 @@
         +   '<div class="ar-app"><div class="ar-bar ar-bar-ck"><span>🛵 Cadete OK</span><b>Pedido nuevo</b></div><div class="ar-ck">'
         +     '<div class="ar-lbl">2 · Tocá Pegar</div>'
         +     '<div class="ar-pegar" id="ar-pegar"></div>'
-        +     '<div class="ar-flecha">↓</div><div class="ar-res" id="ar-res"></div><div class="ar-pedido" id="ar-pedido"></div>'
-        +     '<button type="button" class="ar-btn ar-oculto" id="ar-guardar">✓ Guardar pedido</button>'
-        +     '<div class="card ar-oculto" id="ar-cargados" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px"><div class="ar-lbl">Pedidos cargados hoy · <span id="ar-cargados-n">0</span></div><div id="ar-cargados-lista" style="display:flex;flex-direction:column;gap:4px"></div><div class="ar-mini" id="ar-cargados-hint"></div></div>'
+        +     '<div class="ar-flecha">↓</div><div class="ar-res" id="ar-res"></div><div class="ar-pedido" id="ar-pedido"></div><div id="ar-editor"></div>'
+        +     '<div class="card ar-oculto" id="ar-cargados" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px"><div class="ar-lbl">Pedidos cargados hoy · <span id="ar-cargados-n">0</span></div><div id="ar-cargados-lista" style="display:flex;flex-direction:column;gap:6px"></div><div class="ar-mini" id="ar-cargados-hint"></div></div>'
         +     '<div class="ar-lbl" style="margin-top:2px">O escribí como te lo mandan a vos</div>'
         +     '<textarea class="ar-ta" id="ar-propio" rows="2" placeholder="Ej: 3 lomitos a Belgrano 1200, $15.000, efectivo"></textarea>'
         +     '<button type="button" class="ar-btn ar-ghost" id="ar-propio-btn">Armar el pedido</button>'
@@ -226,15 +230,58 @@
         + '<a href="#" class="ar-link" id="ar-skip-a">Seguir después</a>'
         + '</div>';
 
-      var copiado = null, elegido = null, ultimo = null, cargados = [];
+      var copiado = null, elegido = null, cargados = [];
+      var msgs = root.querySelectorAll('.ar-msg');
       function resetPegar(hint) {
         var p = $('ar-pegar'); p.className = 'ar-pegar' + (copiado ? ' listo' : '');
         p.innerHTML = '<span class="ar-pegar-btn">📋 Pegar</span><span id="ar-pegar-hint">' + esc(hint || (copiado ? 'Copiado de WhatsApp. Tocá Pegar.' : 'Primero copiá un mensaje en WhatsApp')) + '</span>';
       }
       resetPegar();
       function habilitarSeguir() { var b = $('ar-btn-a'); b.disabled = false; b.innerHTML = 'Dale, sigamos<small>Ahora mirá cómo te ordena los viajes</small>'; }
+      function limpiarZona() { $('ar-res').innerHTML = ''; $('ar-pedido').className = 'ar-pedido'; $('ar-pedido').innerHTML = ''; $('ar-editor').innerHTML = ''; }
+
+      // Lista de pedidos cargados con Editar / Quitar (deshacer > confirmar)
+      function pintarLista() {
+        $('ar-cargados-lista').innerHTML = cargados.map(function (c, i) {
+          return '<div class="ar-cargado" style="align-items:center"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (i + 1) + ' · ' + esc(c.dir) + '</span>'
+            + '<span style="display:flex;align-items:center;gap:6px;flex:0 0 auto"><span>' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span>'
+            + '<button type="button" class="ar-edit" data-i="' + i + '" aria-label="Editar" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:8px;padding:4px 7px;font-size:12px;cursor:pointer">✏️</button>'
+            + '<button type="button" class="ar-quitar" data-i="' + i + '" aria-label="Quitar" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;padding:4px 7px;font-size:12px;cursor:pointer">🗑</button></span></div>';
+        }).join('');
+        $('ar-cargados-n').textContent = cargados.length; $('ar-cargados').classList.toggle('ar-oculto', cargados.length === 0);
+        $('ar-cargados-hint').textContent = cargados.length >= 2 ? 'Cuando tengas todos, la app te los ordena en un toque. Seguí cuando quieras.' : 'Si algo salió mal: ✏️ lo corregís, 🗑 lo quitás. Sumá otro: copiá el segundo mensaje y pegalo.';
+        Array.prototype.forEach.call(root.querySelectorAll('.ar-quitar'), function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-i'); cargados.splice(i, 1); pintarLista(); progreso('pedido_quitado'); globo('Quitado. Si fue sin querer, pegalo de nuevo.', false); }); });
+        Array.prototype.forEach.call(root.querySelectorAll('.ar-edit'), function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-i'); editor(cargados[i], function (r) { cargados[i] = r; pintarLista(); globo('Corregido.', true); }, 'Corregí lo que haga falta'); }); });
+      }
+      function agregar(r, fuente) {
+        cargados.push(r); pintarLista(); limpiarZona();
+        copiado = null; Array.prototype.forEach.call(msgs, function (x) { x.classList.remove('sel'); });
+        resetPegar('Guardado ✓ Copiá el siguiente mensaje en WhatsApp y pegalo acá');
+        hecho.pedido = true; guardarMem(); progreso('pedido_guardado', { n: cargados.length, fuente: fuente });
+        globo(cargados.length >= 2 ? 'Dos pedidos cargados. Así de simple se arma la noche.' : 'Eso. Diez segundos y ya quedó guardado, sin tipear nada. Sumá otro.', true);
+        habilitarSeguir();
+        var s = root.querySelector('.ar-msg:not(.sel)'); if (s && s.scrollIntoView) s.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      }
+      // Editor inline (3 campos): completa lo que falta o corrige un pedido cargado
+      function editor(r, onOk, titulo) {
+        var opciones = ['efectivo', 'mercadopago', 'transferencia', 'cta_cte'].map(function (k) { return '<option value="' + k + '"' + (r.pago === k ? ' selected' : '') + '>' + PAY[k].icon + ' ' + PAY[k].label + '</option>'; }).join('');
+        var falta = function (v) { return v ? '' : 'border-color:rgba(245,158,11,.7);'; };
+        $('ar-editor').innerHTML = '<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-color:rgba(245,158,11,.35)">'
+          + '<div class="ar-lbl">' + esc(titulo || 'Completá lo que falta') + '</div>'
+          + '<input class="ar-ta" id="ar-ed-dir" style="min-height:0;padding:9px 12px;' + falta(r.dir) + '" placeholder="Dirección · ej. Calle 25 nro 648" value="' + esc(r.dir || '') + '">'
+          + '<input class="ar-ta" id="ar-ed-monto" inputmode="numeric" style="min-height:0;padding:9px 12px;' + falta(r.monto != null) + '" placeholder="Monto · ej. 12000" value="' + (r.monto != null ? r.monto : '') + '">'
+          + '<select class="ar-ta" id="ar-ed-pago" style="min-height:0;padding:9px 12px;' + falta(r.pago) + '"><option value=""' + (r.pago ? '' : ' selected') + '>¿Cómo paga?</option>' + opciones + '</select>'
+          + '<div style="display:flex;gap:8px"><button type="button" class="ar-btn" id="ar-ed-ok" style="padding:10px">Listo ✓</button><button type="button" class="ar-btn ar-ghost" id="ar-ed-no" style="padding:10px;flex:0 0 90px">Cancelar</button></div></div>';
+        $('ar-ed-no').addEventListener('click', function () { $('ar-editor').innerHTML = ''; });
+        $('ar-ed-ok').addEventListener('click', function () {
+          var dir = $('ar-ed-dir').value.trim(), monto = parseInt(String($('ar-ed-monto').value).replace(/\D/g, ''), 10), pago = $('ar-ed-pago').value;
+          if (!dir || !(monto > 0) || !pago) { globo('Falta algo: dirección, monto y cómo paga. Lo marcado en ámbar.', false); editor({ dir: dir, monto: monto > 0 ? monto : null, pago: pago || null }, onOk, titulo); return; }
+          $('ar-editor').innerHTML = ''; onOk({ dir: dir, monto: monto, pago: pago });
+        });
+        var f = $('ar-editor').querySelector('input, select'); if (f) f.focus();
+      }
       function mostrarResultado(resId, pedId, r, fuente, guardable) {
-        var res = $(resId), ped = $(pedId); res.innerHTML = ''; ped.className = 'ar-pedido'; ped.innerHTML = '';
+        var res = $(resId), ped = $(pedId); res.innerHTML = ''; ped.className = 'ar-pedido'; ped.innerHTML = ''; if (guardable) $('ar-editor').innerHTML = '';
         var items = [
           { ok: !!r.dir, txt: r.dir ? '📍 ' + r.dir : '📍 Dirección: ¿cuál es?' },
           { ok: r.monto != null, txt: r.monto != null ? fmt(r.monto) : '$ Monto: ¿cuánto?' },
@@ -252,19 +299,18 @@
               + '<div class="ar-fp"><span>💰 Cobrar</span><span>' + fmt(r.monto) + ' · ' + esc(PAY[r.pago].label) + '</span></div>'
               + '<div class="ar-fp"><span>🛵 Viaje</span><span>' + fmt(baseFee) + ' base</span></div>';
             ped.className = 'ar-pedido in';
-            hecho.pedido = true; guardarMem(); progreso('pedido_armado', { fuente: fuente });
-            if (guardable) { ultimo = r; $('ar-guardar').classList.remove('ar-oculto'); globo('Eso. Diez segundos y ya está armado. Guardalo y sumá el siguiente.', true); }
-            else globo('Eso. Diez segundos y ya está cargado. Sin tipear nada.', true);
-            habilitarSeguir();
+            progreso('pedido_armado', { fuente: fuente });
+            if (guardable) setTimeout(function () { agregar(r, fuente); }, reduce ? 0 : 900);
+            else { hecho.pedido = true; guardarMem(); globo('Eso. Diez segundos y ya está cargado. Sin tipear nada.', true); habilitarSeguir(); }
           } else {
-            ped.innerHTML = '<div style="font-size:13px;color:#fbbf24">Falta ' + (faltan === 1 ? 'un dato' : faltan + ' datos') + ': lo completás con un toque y listo. Nunca se traba.</div>';
+            ped.innerHTML = '<div style="font-size:13px;color:#fbbf24">Falta ' + (faltan === 1 ? 'un dato' : faltan + ' datos') + ': lo completás acá abajo y listo. Nunca se traba.</div>';
             ped.className = 'ar-pedido in';
             globo('Casi. Lo que no se entiende te lo pide, no lo inventa.', false);
+            if (guardable) editor(r, function (ok) { agregar(ok, fuente + ' (completado)'); });
           }
         }, reduce ? 0 : 750);
       }
       // 1 · WhatsApp: tocar = mantener apretado → menú → Copiar
-      var msgs = root.querySelectorAll('.ar-msg');
       Array.prototype.forEach.call(msgs, function (b) {
         b.addEventListener('click', function () {
           Array.prototype.forEach.call(msgs, function (x) { x.classList.remove('sel'); });
@@ -280,26 +326,12 @@
         resetPegar('Copiado ✓ Ahora volvé a Cadete OK y tocá Pegar');
         globo('Copiado. Ahora bajá a Cadete OK y tocá Pegar.', false);
       });
-      // 2 · Cadete OK: pegar (el texto "se escribe solo")
+      // 2 · Cadete OK: pegar (el texto "se escribe solo") → se arma → se guarda solo
       $('ar-pegar').addEventListener('click', function () {
         if (!copiado) { globo('Primero copiá un mensaje en WhatsApp: mantené apretado y elegí Copiar.', false); return; }
         var p = $('ar-pegar'); p.className = 'ar-pegar texto'; p.textContent = '';
-        var t = copiado, i = 0; ultimo = null;
+        var t = copiado, i = 0;
         (function tick() { p.textContent = t.slice(0, i); i += reduce ? t.length : 3; if (i <= t.length + 2) setTimeout(tick, 14); else { p.textContent = t; mostrarResultado('ar-res', 'ar-pedido', parsear(t), 'del chat', true); } })();
-      });
-      // 3 · Guardar y sumar el siguiente
-      $('ar-guardar').addEventListener('click', function () {
-        if (!ultimo) return;
-        cargados.push(ultimo);
-        $('ar-cargados-lista').innerHTML = cargados.map(function (c, i) { return '<div class="ar-cargado"><span>' + (i + 1) + ' · ' + esc(c.dir) + '</span><span>' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span></div>'; }).join('');
-        $('ar-cargados-n').textContent = cargados.length; $('ar-cargados').classList.remove('ar-oculto');
-        $('ar-guardar').classList.add('ar-oculto'); $('ar-res').innerHTML = ''; $('ar-pedido').className = 'ar-pedido'; $('ar-pedido').innerHTML = '';
-        copiado = null; ultimo = null; Array.prototype.forEach.call(msgs, function (x) { x.classList.remove('sel'); });
-        resetPegar('Copiá el siguiente mensaje en WhatsApp y pegalo acá');
-        $('ar-cargados-hint').textContent = cargados.length >= 2 ? 'Cuando tengas todos, la app te los ordena en un toque. Seguí cuando quieras.' : 'Sumá otro: copiá el segundo mensaje de WhatsApp y pegalo. Se agrega a la lista.';
-        globo(cargados.length >= 2 ? 'Dos pedidos cargados. Así de simple se arma la noche.' : 'Guardado. Sumá otro: copiá el siguiente mensaje.', true);
-        progreso('pedido_guardado', { n: cargados.length });
-        var s = root.querySelector('.ar-msg:not(.sel)'); if (s && s.scrollIntoView) s.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
       });
       // Texto propio
       $('ar-propio-btn').addEventListener('click', function () {
@@ -339,7 +371,7 @@
     var PARADAS = [
       { id: 'a', dir: 'Calle 25 nro 648', x: 109, y: 143, pago: 'efectivo', monto: 12000 },
       { id: 'b', dir: 'San Martín 456', x: 190, y: 120, pago: 'transferencia', monto: 9500 },
-      { id: 'c', dir: 'Calle 18 nro 737', x: 262, y: 67, pago: 'mercadopago', monto: 15000 },
+      { id: 'c', dir: 'Calle 9 nro 1520', x: 262, y: 67, pago: 'mercadopago', monto: 15000 },
       { id: 'd', dir: 'Belgrano 1200', x: 235, y: 180, pago: 'cta_cte', monto: 11000 }
     ];
     var SUGERIDO = ['a', 'b', 'c', 'd'], orden = SUGERIDO.slice(), totalSugerido = null, drag = null;
@@ -363,7 +395,7 @@
         + '<h2>Así te ordena los viajes</h2>'
         + '<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:10px">'
         +   '<div class="ar-mapa" id="ar-mapa"><svg viewBox="0 0 340 230" preserveAspectRatio="none" aria-hidden="true"><rect class="ar-calle" x="0" y="92" width="340" height="6"></rect><rect class="ar-calle" x="150" y="0" width="6" height="230"></rect><rect class="ar-calle" x="0" y="170" width="340" height="4" opacity=".7"></rect><rect class="ar-calle" x="262" y="0" width="4" height="230" opacity=".7"></rect><path class="ar-ruta" id="ar-ruta" d=""></path></svg>'
-        +   '<div class="ar-local" style="left:15%;top:82%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local</div></div><div id="ar-pines"></div></div>'
+        +   '<div class="ar-local" style="left:15%;top:82%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local · salís de acá</div></div><div id="ar-pines"></div></div>'
         +   '<div class="ar-lista" id="ar-lista"></div>'
         +   '<div class="ar-mini">Mantené apretado <b style="color:#fff">⋮⋮</b> y arrastrá el renglón. El mapa y los minutos se rearman solos.</div>'
         +   '<div class="ar-total"><div>Total: <b id="ar-tot-min">—</b> · <span id="ar-tot-km">—</span> <span class="ar-cambio" id="ar-cambio"></span></div><a href="#" id="ar-sugerido">↺ orden sugerido</a></div>'
@@ -488,7 +520,7 @@
         + '<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:10px">'
         +   '<div class="ar-lbl">El mismo mapa de recién, con los anillos del negocio</div>'
         +   '<div class="ar-mapa"><svg viewBox="0 0 340 230" preserveAspectRatio="none" aria-hidden="true"><rect class="ar-calle" x="0" y="92" width="340" height="6"></rect><rect class="ar-calle" x="150" y="0" width="6" height="230"></rect><rect class="ar-calle" x="0" y="170" width="340" height="4" opacity=".7"></rect><rect class="ar-calle" x="262" y="0" width="4" height="230" opacity=".7"></rect>' + anillos + '</svg>'
-        +   '<div class="ar-local" style="left:15%;top:82%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local</div></div><div>' + pins + '</div></div>'
+        +   '<div class="ar-local" style="left:15%;top:82%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local · salís de acá</div></div><div>' + pins + '</div></div>'
         // 2 · cómo se lee
         +   '<div style="display:flex;flex-direction:column;gap:5px;font-size:13.5px;line-height:1.35">'
         +     '<div><b style="color:#fff">' + fmt(baseFee) + '</b> por viaje, siempre. Es la base.</div>'
