@@ -26,3 +26,6 @@ supabase/.temp/
 
 # Superdesign: temporales del canvas (init/ y design-system.md SÍ se versionan)
 .superdesign/tmp/
+
+# Firebase: config del APK (no es secreto, pero no viaja por git: se baja de la consola de Firebase, proyecto "Cadete OK")
+android/app/google-services.json

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-08-19-pago-cta-cte-categoria-v185">
+    <meta name="build-id" content="2026-09-02-push-fcm-nativo-v186">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -6188,6 +6188,8 @@ async function _pushEnsureSubscription({ loud = false } = {}) {
 }
 
 function _pushDeactivateCurrent() {
+    // APK: al cerrar sesión el token deja de avisar a ESTE cadete (soft; se reactiva al volver a entrar)
+    if (state._pushToken) { db.rpc('push_disable_token', { p_token: state._pushToken }).catch(() => {}); state._pushToken = null; }
     if (!_pushSupported()) return;
     navigator.serviceWorker.getRegistration()
         .then(reg => reg && reg.pushManager.getSubscription())
@@ -6195,9 +6197,43 @@ function _pushDeactivateCurrent() {
         .catch(() => {});
 }
 
+// ── APK "Cadete OK" (Capacitor): avisos NATIVOS por Firebase (FCM), mig 147 + edge push-notify v2 (2-sep-2026) ──
+// El WebView no tiene PushManager: el token del teléfono lo da el plugin PushNotifications y se guarda con la
+// RPC push_save_token. Sin permiso (Android 13+) pedimos una vez; si lo niega, queda registrado en gps_debug y
+// se re-ofrece en la próxima apertura. Canal "pedidos" con importancia alta = suena aunque la app esté cerrada.
+function _pushNativePlugin() { const cap = window.Capacitor || {}; return (cap.Plugins && cap.Plugins.PushNotifications) || null; }
+async function _pushNativeInit() {
+    const P = _pushNativePlugin(); if (!P) return false;
+    try {
+        if (!state._pushNativeListeners) {
+            state._pushNativeListeners = true;
+            P.addListener('registration', async (t) => {
+                try {
+                    const appv = (window.Capacitor && window.Capacitor.getPlatform) ? 'apk' : 'apk';
+                    const { error } = await db.rpc('push_save_token', { p_staff_id: state.session.id, p_token: t.value, p_platform: 'android', p_app_version: appv + ' ' + ((document.querySelector('meta[name="build-id"]') || {}).content || ''), p_model: _deviceModel ? _deviceModel() : null });
+                    if (error) throw error;
+                    state._pushToken = t.value;
+                    _gpsDebug('push_token_saved', { len: String(t.value || '').length });
+                } catch (e) { _gpsDebug('push_token_save_err', { error: String((e && e.message) || e) }); }
+            });
+            P.addListener('registrationError', (e) => { _gpsDebug('push_registration_err', { error: String((e && e.error) || e) }); });
+            // Aviso recibido con la app ABIERTA: refrescar pedidos (la notificación del sistema igual se muestra por el canal)
+            P.addListener('pushNotificationReceived', () => { try { loadOrders(); } catch (_) {} });
+            // Tocó la notificación: la app ya abre; refrescamos y limpiamos las entregadas
+            P.addListener('pushNotificationActionPerformed', () => { try { loadOrders(); P.removeAllDeliveredNotifications(); } catch (_) {} });
+        }
+        try { await P.createChannel({ id: 'pedidos', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, sound: 'default', vibration: true }); } catch (_) {}
+        let perm = await P.checkPermissions();
+        if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await P.requestPermissions();
+        if (perm.receive !== 'granted') { _gpsDebug('push_permission', { receive: perm.receive }); return false; }
+        await P.register();
+        return true;
+    } catch (e) { _gpsDebug('push_native_init_err', { error: String((e && e.message) || e) }); return false; }
+}
 async function initPushAvisos() {
     if (!state.session || (state.session.role || '').toLowerCase() !== 'cadete') return;
-    if (!_pushSupported()) return; // WebView viejo / APK Capacitor: dormido, sin ruido
+    if (_pushNativePlugin()) { await _pushNativeInit(); return; } // APK: FCM nativo, sin banner (el permiso lo pide el sistema)
+    if (!_pushSupported()) return; // WebView viejo sin plugin: dormido, sin ruido
     if (Notification.permission === 'granted') { _pushEnsureSubscription(); return; }
     if (Notification.permission === 'denied') return;
     const dismissed = localStorage.getItem(PUSH_DISMISS_KEY);
