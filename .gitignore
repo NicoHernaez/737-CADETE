@@ -23,3 +23,6 @@ docs/referencias/
 
 # Artefactos del CLI de Supabase
 supabase/.temp/
+
+# Superdesign: temporales del canvas (init/ y design-system.md SÍ se versionan)
+.superdesign/tmp/

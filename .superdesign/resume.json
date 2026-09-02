@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "onboard-permisos-capitulo": {
+      "targetKind": "new-target",
+      "projectId": "abeb4227-fdfd-419c-b4ab-bf69ac1c88b5",
+      "activeDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "assets-brand-wordmark-v2-trans.png",
+        "assets-brand-mascot-casco-v2.webp"
+      ],
+      "brandAssets": {
+        "logo": {
+          "assetKey": "assets-brand-wordmark-v2-trans.png",
+          "url": "https://vgbujcuwptvheqijyjbe.supabase.co/storage/v1/object/public/hmac-uploads/projects/abeb4227-fdfd-419c-b4ab-bf69ac1c88b5/brand-assets/assets-brand-wordmark-v2-trans.png/wordmark-v2-trans.png",
+          "sourcePath": "assets/brand/wordmark-v2-trans.png"
+        },
+        "mascotCasco": {
+          "assetKey": "assets-brand-mascot-casco-v2.webp",
+          "url": "https://vgbujcuwptvheqijyjbe.supabase.co/storage/v1/object/public/hmac-uploads/projects/abeb4227-fdfd-419c-b4ab-bf69ac1c88b5/brand-assets/assets-brand-mascot-casco-v2.webp/mascot-casco-v2.webp",
+          "sourcePath": "assets/brand/mascot-casco-v2.webp"
+        },
+        "mascotMoto": {
+          "assetKey": "assets-brand-mascot-moto-v2.webp",
+          "url": "https://vgbujcuwptvheqijyjbe.supabase.co/storage/v1/object/public/hmac-uploads/projects/abeb4227-fdfd-419c-b4ab-bf69ac1c88b5/brand-assets/assets-brand-mascot-moto-v2.webp/mascot-moto-v2.webp",
+          "sourcePath": "assets/brand/mascot-moto-v2.webp"
+        }
+      },
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md",
+        ".superdesign/init/layouts.md",
+        ".superdesign/init/components.md",
+        "guias-gps.js:55:79"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "31b11594607bac15c61ca86491c8403d9847fa777ca830991e60b0d3f4d504a3",
+        ".superdesign/init/theme.md": "1a4130deb0ef29bed3ecdf25381b4ba70ecf298ac4a877fd45216f517dd732c1",
+        ".superdesign/init/layouts.md": "b20f9a07f93ddc2abc2b5249b9f3b970364569dcc7314bf8f31d2f98d54270d6",
+        ".superdesign/init/components.md": "94d01ba16ce5202b4aaab3daea321c70f74ba5d26c80eb2434f5171ea89cb1de",
+        "guias-gps.js": "f7b3a11e4a8c2e7536384529f00c3fb0da2ece8e178e08e2ad4f34027c088acf"
+      },
+      "components": [],
+      "drafts": {
+        "7d946dcf-917b-488b-9d5a-8e6804d442ae": {
+          "title": "Capítulo permisos · 1/3 Ubicación (pendiente)",
+          "visualDirection": "onboard.html dark, fórmula historia→botón→verificación→festejo",
+          "currentVersion": 1,
+          "model": "gemini-3.1-pro",
+          "creditsConsumed": 18
+        },
+        "1cca4df7-ee4f-40d3-ad39-ac94802cdc08": {
+          "title": "0 · Así te llegan los pedidos (arranque: pegar chat / foto / enlace una vez)",
+          "visualDirection": "arranque v3: chat+foto compactos lado a lado, enlace protagonista (borde ámbar), un solo Seguir después (dale Nico 2-sep)",
+          "parentDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+          "currentVersion": 3,
+          "model": "gemini-3.1-pro",
+          "sourceTarget": "onboard-permisos-capitulo",
+          "sourceDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae"
+        },
+        "a3d7b83f-fd1d-4db7-88a1-40355c2a71f5": {
+          "title": "1 · Ubicación · verificado (festejo)",
+          "visualDirection": "flow page heredada del draft Ubicación (pendiente)",
+          "parentDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+          "currentVersion": 1,
+          "model": "gemini-3.1-pro",
+          "sourceTarget": "onboard-permisos-capitulo",
+          "sourceDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae"
+        },
+        "50cf1cf6-ffd6-4563-812c-f2b888aeea7c": {
+          "title": "2 · Batería (pendiente)",
+          "visualDirection": "flow page heredada del draft Ubicación (pendiente)",
+          "parentDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+          "currentVersion": 1,
+          "model": "gemini-3.1-pro",
+          "sourceTarget": "onboard-permisos-capitulo",
+          "sourceDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae"
+        },
+        "1ae918c4-2fb2-436e-ab74-94d496939f8e": {
+          "title": "3 · Retoques de tu Samsung (acordeón, verde honesto)",
+          "visualDirection": "retoques v2: lo hecho plegado, lo pendiente ABIERTO con por qué + Cómo llegar (.ruta) + diagrama + Abrir Ajustes de la app + Ya lo hice (pedido Nico 2-sep)",
+          "parentDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+          "currentVersion": 2,
+          "model": "gemini-3.1-pro",
+          "sourceTarget": "onboard-permisos-capitulo",
+          "sourceDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae"
+        },
+        "e699dfdc-cbbb-409e-95a9-275707471e69": {
+          "title": "Re-entrada · se apagó un ajuste",
+          "visualDirection": "flow page heredada del draft Ubicación (pendiente)",
+          "parentDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+          "currentVersion": 1,
+          "model": "gemini-3.1-pro",
+          "sourceTarget": "onboard-permisos-capitulo",
+          "sourceDraftId": "7d946dcf-917b-488b-9d5a-8e6804d442ae"
+        },
+        "a5e3fa16-2f63-45ae-a470-90a0e555feed": {
+          "title": "0b · Así te ordena los viajes",
+          "visualDirection": "venta: mapa CSS con 4 pines + ruta punteada + paradas con minutos; autor claude-fable-5-1 (import, sin créditos) · v2: paradas reordenables (agarre ⋮⋮, fila arrastrándose + hueco punteado, ↺ orden sugerido)",
+          "currentVersion": 2,
+          "model": "claude-fable-5-1",
+          "importedFrom": ".superdesign/tmp/draft-0b-viajes.html"
+        },
+        "4e21df79-d86e-4b94-af10-b8f4103a416e": {
+          "title": "0c · Así cerrás el día",
+          "visualDirection": "venta: cierre de ejemplo con desglose y balance verde; autor claude-fable-5-1 (import, sin créditos) · v2: card Cómo pagaron los clientes (efectivo/MP/transferencia/cta cte; solo efectivo rinde)",
+          "currentVersion": 2,
+          "model": "claude-fable-5-1",
+          "importedFrom": ".superdesign/tmp/draft-0c-cierre.html"
+        }
+      },
+      "notes": "Spec: docs/SPEC-ONBOARDING-PERMISOS-EXPERIENCIA.md. Orden aprobado 2-sep: arranque (te llegan) → te ordena los viajes → cerrás el día → Ubicación pend → Ubicación ok → Batería → Retoques → Re-entrada. Créditos Free AGOTADOS (126,5): las páginas nuevas se autoran a mano e importan con import-design-draft (sin créditos). Pendiente: laudo de Nico sobre las 8 pantallas antes de código.",
+      "updatedAt": "2026-09-02T13:38:26.670Z",
+      "flowOrder": [
+        "1cca4df7-ee4f-40d3-ad39-ac94802cdc08",
+        "a5e3fa16-2f63-45ae-a470-90a0e555feed",
+        "4e21df79-d86e-4b94-af10-b8f4103a416e",
+        "7d946dcf-917b-488b-9d5a-8e6804d442ae",
+        "a3d7b83f-fd1d-4db7-88a1-40355c2a71f5",
+        "50cf1cf6-ffd6-4563-812c-f2b888aeea7c",
+        "1ae918c4-2fb2-436e-ab74-94d496939f8e",
+        "e699dfdc-cbbb-409e-95a9-275707471e69"
+      ],
+      "creditsConsumedTotal": 126.5
+    }
+  }
+}
