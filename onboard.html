@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-app-primero-2026-08-08-v20">
+<meta name="build-id" content="onboard-arranque-2026-09-02-v21">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -13,6 +13,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/guias-gps.js"></script>
+<script src="/arranque.js"></script>
 <style>
   :root { --rojo:#dc2626; --bg:#0a0a0f; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -82,8 +83,8 @@
     <a href="/" class="applink" style="font-size:12px; color:#737373; text-decoration:none">Abrir la app →</a>
   </div>
   <div id="eq-steps" style="display:flex; gap:6px; padding:6px 18px 14px; justify-content:center">
-    <div class="step-dot on" data-e="0"></div><div class="step-dot" data-e="1"></div>
-    <div class="step-dot" data-e="2"></div><div class="step-dot" data-e="3"></div><div class="step-dot" data-e="4"></div>
+    <div class="step-dot on" data-e="0"></div><div class="step-dot" data-e="1"></div><div class="step-dot" data-e="2"></div>
+    <div class="step-dot" data-e="3"></div><div class="step-dot" data-e="4"></div><div class="step-dot" data-e="5"></div>
   </div>
 
   <div style="flex:1; padding:0 18px 28px; overflow-y:auto">
@@ -118,20 +119,29 @@
       </div>
     </section>
 
+    <!-- ── E1b: ARRANQUE (2-sep, laudo Nico) — vende antes de pedir permisos: te llegan · te ordena · cerrás el día.
+         Lo renderiza /arranque.js (3 pantallas interactivas). "Seguir después" salta a permisos. ── -->
+    <section id="e1b" style="display:none">
+      <div id="ar-root"></div>
+      <div style="display:flex; gap:10px; margin-top:14px">
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(1)">Atrás</button>
+      </div>
+    </section>
+
     <!-- ── E2: permisos ── -->
     <section id="e2" style="display:none">
-      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">2 · Permisos del GPS</h2>
+      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">3 · Permisos del GPS</h2>
       <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Sin esto, el GPS se corta cuando bloqueás la pantalla y los pedidos no se marcan solos.</p>
       <div id="eq-perms-body"></div>
       <div style="display:flex; gap:10px; margin-top:14px">
-        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(1)">Atrás</button>
-        <button class="btn-primary" onclick="eqGo(3)">Listo, probar el GPS</button>
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(2)">Atrás</button>
+        <button class="btn-primary" onclick="eqGo(4)">Listo, probar el GPS</button>
       </div>
     </section>
 
     <!-- ── E3: probar GPS ── -->
     <section id="e3" style="display:none">
-      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">3 · Probar mi GPS</h2>
+      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">4 · Probar mi GPS</h2>
       <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Mandamos 2-3 señales de prueba para confirmar que tu equipo reporta bien.</p>
 
       <div id="eq-quien" class="card" style="padding:14px 16px; margin-bottom:12px">
@@ -148,8 +158,8 @@
       </div>
       <div id="eq-test-result" style="margin-top:12px"></div>
       <div style="display:flex; gap:10px; margin-top:14px">
-        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(2)">Atrás</button>
-        <button class="btn-primary" id="eq-e3-next" onclick="eqGo(4)" disabled>Terminar</button>
+        <button class="btn-ghost" style="flex:0 0 90px" onclick="eqGo(3)">Atrás</button>
+        <button class="btn-primary" id="eq-e3-next" onclick="eqGo(5)" disabled>Terminar</button>
       </div>
     </section>
 
@@ -161,7 +171,7 @@
       <div id="eq-resumen" class="card" style="padding:14px 16px; text-align:left; margin-bottom:14px"></div>
       <a id="eq-wa-btn" class="btn-primary" style="display:block; text-decoration:none; box-sizing:border-box; background:#25D366; margin-bottom:10px" target="_blank" rel="noopener">💬 Avisarle al encargado</a>
       <a href="/" class="applink btn-ghost" style="display:block; text-decoration:none; box-sizing:border-box">Abrir Cadete OK</a>
-      <button class="btn-ghost" style="margin-top:10px; border:none; background:transparent; color:#737373; font-size:12px" onclick="eqGo(3)">Repetir la prueba de GPS</button>
+      <button class="btn-ghost" style="margin-top:10px; border:none; background:transparent; color:#737373; font-size:12px" onclick="eqGo(4)">Repetir la prueba de GPS</button>
     </section>
   </div>
   <div style="text-align:center; color:#3f3f46; font-size:11px; padding:0 0 14px">Cadete OK · alta de dispositivos</div>
@@ -1100,15 +1110,48 @@
   }
 
   // ── Navegación ─────────────────────────────────────────────────────────────
+  // 2-sep v21: entra el ARRANQUE como paso 2 (e1b) → permisos pasa a 3, GPS a 4, listo a 5.
   function eqGo(n) {
-    var secs = ['e0', 'e1', 'e2', 'e3', 'e4'];
+    var secs = ['e0', 'e1', 'e1b', 'e2', 'e3', 'e4'];
     for (var i = 0; i < secs.length; i++) $(secs[i]).style.display = (i === n ? 'block' : 'none');
     var dots = document.querySelectorAll('#eq-steps .step-dot');
     for (var j = 0; j < dots.length; j++) dots[j].className = 'step-dot' + (Number(dots[j].getAttribute('data-e')) <= n ? ' on' : '');
     window.scrollTo(0, 0);
     if (n === 1) renderApp();
-    if (n === 2) renderPerms();
-    if (n === 4) renderResumen();
+    if (n === 2) mountArranque();
+    if (n === 3) renderPerms();
+    if (n === 5) renderResumen();
+  }
+  // ── Paso 2 (e1b): ARRANQUE — 3 pantallas de /arranque.js con la tarifa base del TENANT ──
+  var arranqueMontado = false;
+  function mountArranque() {
+    if (arranqueMontado) return;
+    var root = $('ar-root');
+    if (!window.CADETE_ARRANQUE) {
+      // Falla RUIDOSA (no silenciosa): sin el módulo, se avisa y se sigue a permisos.
+      root.innerHTML = '<div class="card" style="padding:14px 16px;border-color:rgba(245,158,11,.4)"><span class="eq-chip warn">⚠️ No cargó el arranque</span><div style="font-size:13px;color:#e5e5e5;margin-top:8px">Recargá la página. Si sigue, seguí a los permisos.</div><button class="btn-primary" style="margin-top:10px" onclick="eqGo(3)">Ir a permisos</button></div>';
+      return;
+    }
+    arranqueMontado = true;
+    CADETE_ARRANQUE.mount(root, {
+      baseFee: state.baseFee,
+      zones: state.zones || [],
+      onDone: function () { eqGo(3); },
+      onSkip: function () { eqGo(3); },
+      onProgress: function (ev, data) { state.arranque = state.arranque || []; state.arranque.push(ev); }
+    });
+  }
+  // Tarifa base + anillos del tenant = UNA fuente (RPC definer wizard_equipo_zonas, mig 144: delivery_zones
+  // tiene RLS y la anon key no las ve directo). Sin hardcode: si falla, el arranque avisa por consola y usa ejemplo.
+  function loadBaseFee(bizId) {
+    fetch(SB + '/rest/v1/rpc/wizard_equipo_zonas', { method: 'POST', headers: sbHeaders(), body: JSON.stringify({ p_business_id: bizId }) })
+      .then(function (r) { return r.json(); })
+      .then(function (rows) {
+        if (!Array.isArray(rows) || !rows.length) { console.warn('[onboard] wizard_equipo_zonas sin filas para', bizId, rows); return; }
+        var base = parseInt(rows[0].base_fee, 10); if (base > 0) state.baseFee = base; else console.warn('[onboard] delivery_base_fee vacía para', bizId);
+        state.zones = rows.map(function (z) { return { name: z.name, radius: parseFloat(z.radius_m), surcharge: parseFloat(z.surcharge) || 0 }; }).filter(function (z) { return z.radius > 0; });
+      })
+      .catch(function (e) { console.warn('[onboard] no pude leer zonas/tarifa', e); });
   }
 
   window.eqGo = eqGo;
@@ -1117,6 +1160,7 @@
   renderDetect();
   loadStaff();
   loadSupport(DEFAULT_BUSINESS_ID);
+  loadBaseFee(DEFAULT_BUSINESS_ID);
 })();
 </script>
 
