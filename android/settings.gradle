@@ -1,3 +1,9 @@
+// 2-sep-2026: los plugins de Capacitor 7 compilan con Java 21; esta PC solo tiene JDK 17 → Gradle baja el JDK 21
+// solo (toolchain auto-provisioning, sin instalar nada a mano ni pedir admin). Queda en ~/.gradle/jdks.
+plugins {
+  id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
 include ':app'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')

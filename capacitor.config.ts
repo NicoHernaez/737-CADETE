@@ -1,8 +1,10 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
+  // 2-sep-2026 (laudo Nico): UNA sola marca, "Cadete OK"; 7Tres7 es el negocio adentro. El appId NO cambia
+  // (la flota actualiza encima del APK v1.1 sin perder nada).
   appId: 'com.sietetres7.cadete',
-  appName: '7Tres7 Cadete',
+  appName: 'Cadete OK',
   webDir: 'www',
   server: {
     // Sprint 5: el APK carga la web EN VIVO de Vercel. Así los cambios del frontend
@@ -24,7 +26,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_delivery',
-      iconColor: '#3b82f6'
+      iconColor: '#dc2626'
     }
   },
   android: {

@@ -9,7 +9,7 @@
     },
     {
       "source": "/apk",
-      "destination": "/apk/cadete-shell-v1.1.apk",
+      "destination": "/apk/cadete-shell-v1.2.apk",
       "permanent": false
     }
   ],

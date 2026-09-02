@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">7Tres7 Cadete</string>
-    <string name="title_activity_main">7Tres7 Cadete</string>
+    <string name="app_name">Cadete OK</string>
+    <string name="title_activity_main">Cadete OK</string>
     <string name="package_name">com.sietetres7.cadete</string>
     <string name="custom_url_scheme">com.sietetres7.cadete</string>
 </resources>
