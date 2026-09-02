@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-permisos-2026-09-02-v22">
+<meta name="build-id" content="onboard-gps-capitulo-2026-09-02-v23">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -143,9 +143,15 @@
     </section>
 
     <!-- ── E3: probar GPS ── -->
-    <section id="e3" style="display:none">
-      <h2 style="font-size:19px; font-weight:800; margin:2px 0 4px">4 · Probar mi GPS</h2>
-      <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Mandamos 2-3 señales de prueba para confirmar que tu equipo reporta bien.</p>
+    <!-- 2-sep v23: mismo tono y mascota que el capítulo (paso 11 del storyboard: "cierra con evidencia, no con promesa") -->
+    <section id="e3" class="ar-scope" style="display:none">
+      <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:12px">
+        <div class="ar-chips"><span class="ar-chip ok">📍 Ubicación</span><span class="ar-chip ok">🔋 Batería</span><span class="ar-chip ok">⚙️ Retoques</span><span class="ar-chip on">📡 Probá tu GPS</span></div>
+        <div class="ar-sub">Último paso · 10 segundos</div>
+        <div class="ar-guia"><div class="ar-av" id="eq-gps-av"><img src="/assets/brand/mascot-casco-v2.webp" alt=""></div><div class="ar-globo" id="eq-gps-globo">Todo lo de recién se prueba en 10 segundos: si tu teléfono reporta bien, terminamos con evidencia y no con promesa.</div></div>
+        <h2 style="font-size:22px; font-weight:800; line-height:1.15; margin:0">Probá tu GPS</h2>
+        <div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué pasa ahora</div><div style="font-size:14px">📡 Mandamos 2 o 3 señales de prueba, como si estuvieras repartiendo.</div><div style="font-size:14px">✓ Si llegan con buena precisión, tu equipo queda dado de alta.</div></div>
+      </div>
 
       <div id="eq-quien" class="card" style="padding:14px 16px; margin-bottom:12px">
         <div class="lbl">¿Quién sos?</div>
@@ -1047,10 +1053,14 @@
     // state.gps se setea ANTES de armar el html: el botón de soporte incluye el diagnóstico
     var preResult = !run.fixes.length ? 'fail' : (best <= 60 ? 'ok' : (best <= 150 ? 'aprox' : 'fail'));
     state.gps = { ok: preResult === 'ok', best: best, fixes: run.fixes.length, error: errKind || null, result: preResult, pings: run.fixes.slice(-3) };
+    // la mascota reacciona al resultado (mismo tono que el capítulo)
+    var _gl = $('eq-gps-globo'), _av = $('eq-gps-av');
+    function _mascota(t, feliz) { if (_gl) _gl.textContent = t; if (_av) _av.className = 'ar-av' + (feliz ? ' feliz' : ''); }
     if (!run.fixes.length) {
       result = 'fail';
+      _mascota('No llegó señal. Fijate el motivo acá abajo y probá de nuevo: no pasa nada.', false);
       var why = errKind === 'denied'
-        ? 'No diste el permiso de ubicación. Tocá "Permitir" cuando el teléfono lo pida (o revisá el paso 2) y probá de nuevo.'
+        ? 'No diste el permiso de ubicación. Tocá "Permitir" cuando el teléfono lo pida (o volvé al paso Ubicación) y probá de nuevo.'
         : errKind === 'unavailable'
           ? 'El teléfono no pudo obtener ubicación (GPS apagado o sin señal). Prendé la ubicación y probá de nuevo.'
           : 'No llegó ninguna señal en 20 segundos. Salí cerca de una ventana o afuera y probá de nuevo.';
@@ -1059,15 +1069,18 @@
         + supportBtnHtml('La prueba de GPS falló') + '</div>';
     } else if (best <= 60) {
       result = 'ok';
-      html = '<div class="card" style="padding:16px; border-color:rgba(34,197,94,.4)"><span class="eq-chip ok">✅ GPS funcionando</span>'
+      _mascota('¡Eso! Tu equipo reporta bien. Ya estás listo para repartir.', true);
+      html = '<div class="card" style="padding:16px; border-color:rgba(34,197,94,.4)"><span class="eq-chip ok">✅ GPS funcionando · verificado en tu teléfono</span>'
         + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px">Precisión: <b>' + best + ' m</b> · ' + run.fixes.length + ' señales enviadas de prueba. Tu equipo reporta bien.</div></div>';
     } else if (best <= 150) {
       result = 'aprox';
+      _mascota('Funciona, pero con poca precisión. Un retoque y queda.', false);
       html = '<div class="card" style="padding:16px; border-color:rgba(245,158,11,.4)"><span class="eq-chip warn">⚠️ GPS aproximado (' + best + ' m)</span>'
-        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Funciona, pero con poca precisión. Activá <b>"Usar ubicación precisa"</b> en los permisos (paso 2) o probá afuera, y repetí la prueba.</div>'
+        + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Funciona, pero con poca precisión. Activá <b>"Usar ubicación exacta"</b> (paso Ubicación) o probá afuera, y repetí la prueba.</div>'
         + supportBtnHtml('GPS solo aproximado') + '</div>';
     } else {
       result = 'fail';
+      _mascota('Eso es WiFi, no GPS de verdad. Salí afuera y probá de nuevo.', false);
       html = '<div class="card" style="padding:16px; border-color:rgba(239,68,68,.4)"><span class="eq-chip bad">❌ Solo ubicación aproximada (~' + best + ' m)</span>'
         + '<div style="font-size:13px; color:#e5e5e5; margin-top:8px; line-height:1.5">Eso es triangulación de WiFi, no GPS real (pasa adentro de edificios). Salí afuera, esperá unos segundos y probá de nuevo. Si sigue igual, revisá que la ubicación precisa esté activada.</div>'
         + supportBtnHtml('Sin GPS real, solo triangulación WiFi') + '</div>';
@@ -1145,6 +1158,7 @@
     if (n === 1) renderApp();
     if (n === 2) mountArranque();
     if (n === 3) renderPerms();
+    if (n === 4 && window.CADETE_ARRANQUE && CADETE_ARRANQUE.injectCSS) CADETE_ARRANQUE.injectCSS(); // E3 usa el estilo del capítulo
     if (n === 5) renderResumen();
   }
   // ── Paso 2 (e1b): ARRANQUE — 3 pantallas de /arranque.js con la tarifa base del TENANT ──
