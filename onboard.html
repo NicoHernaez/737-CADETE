@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-gps-capitulo-2026-09-02-v23">
+<meta name="build-id" content="onboard-telemetria-2026-09-02-v24">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -822,7 +822,7 @@
         bg: (cap2 && cap2.Plugins && cap2.Plugins.BackgroundGeolocation) || null,
         onDone: function () { eqGo(4); },
         onGoInstall: function () { eqGo(1); },
-        onProgress: function (ev, data) { state.permisos = state.permisos || []; state.permisos.push(ev + (data && data.paso ? ':' + data.paso : '')); }
+        onProgress: function (ev, data) { state.permisos = state.permisos || []; state.permisos.push(ev + (data && data.paso ? ':' + data.paso : '')); track('permisos', ev, data); }
       });
       return;
     }
@@ -1087,10 +1087,14 @@
     }
     $('eq-test-result').innerHTML = html;
     $('eq-e3-next').disabled = false;
+    track('gps', 'resultado', { result: result, best: best, fixes: run.fixes.length, error: errKind || null });
     saveCheck();
   }
 
   function saveCheck() {
+    // 2-sep: un navegador automatizado (Playwright/E2E) NUNCA escribe device_checks a nombre de un cadete real
+    // (pasó el 2-sep: fila "fail" de ale, borrada a mano). Regla no-datos-sintéticos.
+    if (esPrueba()) { console.warn('[onboard] navegador automatizado / ?e2e=1: device_checks NO se guarda'); return; }
     var g = state.gps || {};
     var row = {
       staff_id: state.staffId || null,
@@ -1155,12 +1159,35 @@
     var dots = document.querySelectorAll('#eq-steps .step-dot');
     for (var j = 0; j < dots.length; j++) dots[j].className = 'step-dot' + (Number(dots[j].getAttribute('data-e')) <= n ? ' on' : '');
     window.scrollTo(0, 0);
+    track('wizard', 'paso', { n: n, seccion: secs[n] });
     if (n === 1) renderApp();
     if (n === 2) mountArranque();
     if (n === 3) renderPerms();
     if (n === 4 && window.CADETE_ARRANQUE && CADETE_ARRANQUE.injectCSS) CADETE_ARRANQUE.injectCSS(); // E3 usa el estilo del capítulo
     if (n === 5) renderResumen();
   }
+  // ── Telemetría de abandono POR PASO (spec §3 "medición"; mig 145 onboarding_events) ──
+  // Fire-and-forget: un fallo de red jamás frena el onboarding (pero se loguea). Sesión = una carga de la página.
+  // Navegador automatizado → is_test=true (se filtra en las lecturas), nunca contamina la medición real.
+  // Prueba automatizada = navigator.webdriver (no siempre lo exponen las herramientas) O ?e2e=1 explícito en la URL.
+  // Los E2E de este repo DEBEN abrir /onboard?equipo=1&e2e=1 — así nunca escriben device_checks ni miden como reales.
+  function esPrueba() { return !!navigator.webdriver || qs.get('e2e') === '1'; }
+  var trackSession = (function () { try { var k = 'onboard_track_session'; var v = sessionStorage.getItem(k); if (!v) { v = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8); sessionStorage.setItem(k, v); } return v; } catch (_) { return String(Date.now()); } })();
+  function track(paso, evento, data) {
+    var row = {
+      session_id: trackSession, staff_id: state.staffId || null, business_id: state.businessId,
+      paso: paso, evento: evento, data: data || {},
+      platform: D.platform, is_native: !!D.isNative, model: D.model, brand: D.brand,
+      build: (function () { var m = document.querySelector('meta[name="build-id"]'); return m ? m.content : null; })(),
+      is_test: esPrueba()
+    };
+    try {
+      fetch(SB + '/rest/v1/onboarding_events', { method: 'POST', headers: sbHeaders({ 'Prefer': 'return=minimal' }), body: JSON.stringify(row), keepalive: true })
+        .then(function (r) { if (!r.ok) console.warn('[onboard] telemetría rechazada', r.status, paso, evento); })
+        .catch(function (e) { console.warn('[onboard] telemetría sin red', paso, evento, e); });
+    } catch (e) { console.warn('[onboard] telemetría', e); }
+  }
+
   // ── Paso 2 (e1b): ARRANQUE — 3 pantallas de /arranque.js con la tarifa base del TENANT ──
   var arranqueMontado = false;
   function mountArranque() {
@@ -1177,7 +1204,7 @@
       zones: state.zones || [],
       onDone: function () { eqGo(3); },
       onSkip: function () { eqGo(3); },
-      onProgress: function (ev, data) { state.arranque = state.arranque || []; state.arranque.push(ev); }
+      onProgress: function (ev, data) { state.arranque = state.arranque || []; state.arranque.push(ev); track('arranque', ev, data); }
     });
   }
   // Tarifa base + anillos del tenant = UNA fuente (RPC definer wizard_equipo_zonas, mig 144: delivery_zones
