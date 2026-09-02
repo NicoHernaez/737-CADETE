@@ -172,12 +172,8 @@
       console.warn('[arranque] zonas del negocio ausentes (delivery_zones) → plano de ejemplo genérico');
       zonas = [{ name: 'Zona 1', radius: 1500, surcharge: 0 }, { name: 'Zona 2', radius: 2200, surcharge: 500 }, { name: 'Zona 3', radius: 2800, surcharge: 1000 }];
     }
-    // Ejemplo coherente entre pantallas: pedidos 1 y 2 en la zona más cercana, 3 y 4 en las siguientes con recargo.
     var zExtra = zonas.filter(function (z) { return z.surcharge > 0; });
-    var EJ = { zonaDe: { a: 0, b: 0, c: Math.min(zonas.length - 1, zonas.indexOf(zExtra[1] || zExtra[0] || zonas[0])), d: Math.min(zonas.length - 1, zonas.indexOf(zExtra[0] || zonas[0])) } };
-    EJ.extras = ['a', 'b', 'c', 'd'].map(function (k) { return zonas[EJ.zonaDe[k]].surcharge || 0; });
-    EJ.extrasTotal = EJ.extras.reduce(function (s, v) { return s + v; }, 0);
-    EJ.conExtra = EJ.extras.filter(function (v) { return v > 0; }).length;
+    var EJ = {}; // se completa más abajo, a partir del mapa único
 
     root.id = 'ar-root';
     root.innerHTML = ''
@@ -332,21 +328,32 @@
     }
 
     /* ═════════════ B · Así te ordena los viajes ═════════════ */
+    // UN solo mapa para todo el arranque (ruta y plano): mismo local, mismos 4 pedidos, misma escala.
+    // Escala: 1 px = 10 m → los anillos reales del negocio se dibujan a escala y cada pedido cae en SU zona
+    // (a y b en la primera, c en la tercera, d en la segunda con los anillos de 7Tres7 1,6/2,2/2,8/3,5 km).
+    var M_PER_PX = 10;
     var LOCAL = { x: 51, y: 189 };
     var PARADAS = [
-      { id: 'a', dir: 'Calle 25 nro 648', x: 109, y: 143 },
-      { id: 'b', dir: 'San Martín 456', x: 204, y: 115 },
-      { id: 'c', dir: 'Calle 18 nro 737', x: 262, y: 67 },
-      { id: 'd', dir: 'Belgrano 1200', x: 299, y: 161 }
+      { id: 'a', dir: 'Calle 25 nro 648', x: 109, y: 143, pago: 'efectivo', monto: 12000 },
+      { id: 'b', dir: 'San Martín 456', x: 190, y: 120, pago: 'transferencia', monto: 9500 },
+      { id: 'c', dir: 'Calle 18 nro 737', x: 262, y: 67, pago: 'mercadopago', monto: 15000 },
+      { id: 'd', dir: 'Belgrano 1200', x: 235, y: 180, pago: 'cta_cte', monto: 11000 }
     ];
     var SUGERIDO = ['a', 'b', 'c', 'd'], orden = SUGERIDO.slice(), totalSugerido = null, drag = null;
     function byId(id) { for (var i = 0; i < PARADAS.length; i++) if (PARADAS[i].id === id) return PARADAS[i]; }
     function dist(p, q) { var dx = p.x - q.x, dy = p.y - q.y; return Math.sqrt(dx * dx + dy * dy); }
+    function metros(id) { return dist(LOCAL, byId(id)) * M_PER_PX; }
+    function zonaIdx(id) { var m = metros(id); for (var i = 0; i < zonas.length; i++) if (m <= zonas[i].radius) return i; return zonas.length - 1; }
     function calc(ord) {
       var prev = LOCAL, legs = [], km = 0;
-      ord.forEach(function (id) { var p = byId(id); var k = dist(prev, p) * 0.024; km += k; legs.push(Math.max(2, Math.round(k / 0.34))); prev = p; });
+      ord.forEach(function (id) { var p = byId(id); var k = dist(prev, p) * M_PER_PX / 1000; km += k; legs.push(Math.max(2, Math.round(k / 0.34))); prev = p; });
       return { legs: legs, km: km, min: legs.reduce(function (a, b) { return a + b; }, 0) };
     }
+    // Ejemplo coherente entre pantallas: zona y extra de cada pedido salen del MISMO mapa (no de una tabla aparte).
+    EJ.zonaDe = { a: zonaIdx('a'), b: zonaIdx('b'), c: zonaIdx('c'), d: zonaIdx('d') };
+    EJ.extras = ['a', 'b', 'c', 'd'].map(function (k) { return zonas[EJ.zonaDe[k]].surcharge || 0; });
+    EJ.extrasTotal = EJ.extras.reduce(function (s, v) { return s + v; }, 0);
+    EJ.conExtra = EJ.extras.filter(function (v) { return v > 0; }).length;
     function renderB() {
       $('ar-b').innerHTML = ''
         + '<div style="display:flex;flex-direction:column;gap:12px">'
@@ -446,42 +453,53 @@
     }
 
     /* ═════════════ D · Así cobrás por distancia (plano de zonas y precios del negocio) ═════════════ */
+    // Orden de lectura (pedido de Nico: que la página guíe, sin densidad): 1 el mismo mapa de recién con los anillos
+    // encima · 2 cómo se lee, en tres líneas · 3 tabla de zonas · 4 los 4 pedidos con su zona · 5 de dónde salen los
+    // precios y dónde se ajustan.
+    var COL = ['#22c55e', '#f59e0b', '#06b6d4', '#ef4444', '#a78bfa']; // misma paleta de anillos que el alta/despacho
+    var nombreZona = function (z) { return z.name.replace(/\s*\(.*\)$/, ''); };
     function renderD() {
-      var COL = ['#22c55e', '#f59e0b', '#06b6d4', '#ef4444', '#a78bfa']; // misma paleta de anillos que el alta/despacho
-      var maxR = zonas[zonas.length - 1].radius, CX = 170, CY = 118, RMAX = 104;
-      var px = function (m) { return Math.max(18, m / maxR * RMAX); };
-      // anillos (de afuera hacia adentro para que el más chico quede arriba)
       var anillos = '';
       for (var i = zonas.length - 1; i >= 0; i--) {
-        anillos += '<circle cx="' + CX + '" cy="' + CY + '" r="' + px(zonas[i].radius).toFixed(1) + '" fill="' + COL[i % COL.length] + '" fill-opacity=".07" stroke="' + COL[i % COL.length] + '" stroke-opacity=".75" stroke-width="1.5"></circle>'
-          + '<text x="' + (CX + 6) + '" y="' + (CY - px(zonas[i].radius) + 13).toFixed(1) + '" font-size="10" font-weight="700" fill="' + COL[i % COL.length] + '">' + esc(zonas[i].name.replace(/\s*\(.*\)$/, '')) + (zonas[i].surcharge > 0 ? ' +' + fmt(zonas[i].surcharge) : ' · base') + '</text>';
+        var r = zonas[i].radius / M_PER_PX;
+        anillos += '<circle cx="' + LOCAL.x + '" cy="' + LOCAL.y + '" r="' + r.toFixed(1) + '" fill="' + COL[i % COL.length] + '" fill-opacity=".06" stroke="' + COL[i % COL.length] + '" stroke-opacity=".8" stroke-width="1.5"></circle>';
       }
-      // pines de ejemplo: cada uno a mitad de su anillo, en ángulos distintos
-      var angs = { a: 200, b: 320, c: 40, d: 130 }, pins = '';
-      ['a', 'b', 'c', 'd'].forEach(function (k, i) {
-        var zi = EJ.zonaDe[k], rIn = zi > 0 ? px(zonas[zi - 1].radius) : 0, rOut = px(zonas[zi].radius);
-        var r = (rIn + rOut) / 2, a = angs[k] * Math.PI / 180;
-        var x = CX + r * Math.cos(a), y = CY + r * Math.sin(a);
-        pins += '<div class="ar-pin" style="left:' + (x / 340 * 100).toFixed(1) + '%;top:' + (y / 236 * 100).toFixed(1) + '%">' + (i + 1) + '</div>';
-      });
-      var filas = ['a', 'b', 'c', 'd'].map(function (k, i) {
-        var z = zonas[EJ.zonaDe[k]], c = COL[EJ.zonaDe[k] % COL.length];
-        return '<div class="ar-row"><span class="k" style="display:flex;align-items:center;gap:8px;min-width:0"><span class="ar-num">' + (i + 1) + '</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(byId(k).dir) + '</span></span>'
-          + '<span class="v" style="white-space:nowrap"><span style="color:' + c + ';font-size:12px;font-weight:700">' + esc(z.name.replace(/\s*\(.*\)$/, '')) + '</span> · ' + fmt(baseFee) + (z.surcharge > 0 ? ' <b style="color:#4ade80">+' + fmt(z.surcharge) + '</b>' : '') + '</span></div>';
+      var pins = orden.map(function (id, i) { var p = byId(id); return '<div class="ar-pin" style="left:' + (p.x / 340 * 100).toFixed(1) + '%;top:' + (p.y / 230 * 100).toFixed(1) + '%;border-color:' + COL[EJ.zonaDe[id] % COL.length] + '">' + (i + 1) + '</div>'; }).join('');
+      var tabla = zonas.map(function (z, i) {
+        var c = COL[i % COL.length];
+        return '<div class="ar-row" style="padding:7px 0"><span class="k" style="display:flex;align-items:center;gap:8px;color:#f5f5f5"><span style="width:10px;height:10px;border-radius:50%;background:' + c + ';flex:0 0 10px"></span>' + esc(nombreZona(z)) + '<span style="color:#a3a3a3;font-size:12px">· hasta ' + (z.radius / 1000).toFixed(1).replace('.', ',') + ' km</span></span><span class="v" style="color:' + (z.surcharge > 0 ? '#4ade80' : '#a3a3a3') + '">' + (z.surcharge > 0 ? '+' + fmt(z.surcharge) : 'sin extra') + '</span></div>';
       }).join('');
-      var leyenda = zonas.map(function (z, i) { return '<span class="ar-chip" style="border-color:' + COL[i % COL.length] + '55;color:' + COL[i % COL.length] + '">' + esc(z.name.replace(/\s*\(.*\)$/, '')) + ' · hasta ' + (z.radius / 1000).toFixed(1).replace('.', ',') + ' km · ' + (z.surcharge > 0 ? '+' + fmt(z.surcharge) : 'sin extra') + '</span>'; }).join('');
+      var filas = orden.map(function (id, i) {
+        var z = zonas[EJ.zonaDe[id]], c = COL[EJ.zonaDe[id] % COL.length];
+        return '<div class="ar-row" style="padding:7px 0"><span class="k" style="display:flex;align-items:center;gap:8px;min-width:0"><span class="ar-num">' + (i + 1) + '</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f5f5f5">' + esc(byId(id).dir) + '</span></span>'
+          + '<span class="v" style="white-space:nowrap"><span style="color:' + c + ';font-size:12px;font-weight:700">' + esc(nombreZona(z)) + '</span> · ' + fmt(baseFee + (z.surcharge || 0)) + '</span></div>';
+      }).join('');
+      var totalViajes = orden.reduce(function (s, id) { return s + baseFee + (zonas[EJ.zonaDe[id]].surcharge || 0); }, 0);
+      var origen = opts.multiNegocio
+        ? 'Vienen <b style="color:#fff">predefinidos</b> para arrancar. Los montos y los anillos los cambiás cuando quieras desde <b style="color:#fff">tu perfil → Precios y zonas</b>.'
+        : 'Los define <b style="color:#fff">tu negocio</b> y los ves en la app antes de cada viaje. Si cambian, la app se entera sola: nunca cobrás con precios viejos.';
       $('ar-d').innerHTML = ''
         + '<div style="display:flex;flex-direction:column;gap:12px">'
         + '<h2>Así cobrás por distancia</h2>'
+        // 1 · el mismo mapa, ahora con los anillos
         + '<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:10px">'
-        +   '<div class="ar-mapa" style="height:236px"><svg viewBox="0 0 340 236" preserveAspectRatio="none" aria-hidden="true"><rect class="ar-calle" x="0" y="116" width="340" height="5"></rect><rect class="ar-calle" x="168" y="0" width="5" height="236"></rect>' + anillos + '</svg>'
-        +   '<div class="ar-local" style="left:50%;top:50%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local</div></div><div>' + pins + '</div></div>'
-        +   '<div class="ar-chips">' + leyenda + '</div>'
-        +   '<div class="ar-lbl" style="margin-top:2px">Los 4 pedidos de recién</div>'
-        +   filas
-        +   '<div class="ar-mini">Base <b style="color:#fff">' + fmt(baseFee) + '</b> por viaje. Cuanto más lejos, más extra: se calcula solo con tu recorrido, sin discutir.</div>'
+        +   '<div class="ar-lbl">El mismo mapa de recién, con los anillos del negocio</div>'
+        +   '<div class="ar-mapa"><svg viewBox="0 0 340 230" preserveAspectRatio="none" aria-hidden="true"><rect class="ar-calle" x="0" y="92" width="340" height="6"></rect><rect class="ar-calle" x="150" y="0" width="6" height="230"></rect><rect class="ar-calle" x="0" y="170" width="340" height="4" opacity=".7"></rect><rect class="ar-calle" x="262" y="0" width="4" height="230" opacity=".7"></rect>' + anillos + '</svg>'
+        +   '<div class="ar-local" style="left:15%;top:82%"><div class="ar-anillo"></div><div class="ar-punto"></div><div class="ar-tag">🏪 Local</div></div><div>' + pins + '</div></div>'
+        // 2 · cómo se lee
+        +   '<div style="display:flex;flex-direction:column;gap:5px;font-size:13.5px;line-height:1.35">'
+        +     '<div><b style="color:#fff">' + fmt(baseFee) + '</b> por viaje, siempre. Es la base.</div>'
+        +     '<div>Cada anillo que cruzás suma un <b style="color:#4ade80">extra</b>. Más lejos, más extra.</div>'
+        +     '<div>El extra lo pone <b style="color:#fff">la app</b> con tu recorrido, no la memoria de nadie.</div>'
+        +   '</div>'
         + '</div>'
-        + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué ganás vos</div><div style="font-size:14px">✓ El extra por zona lo pone la app, no la memoria de nadie.</div><div style="font-size:14px">✓ Sabés cuánto vale un viaje antes de aceptarlo.</div></div>'
+        // 3 · tabla de zonas
+        + '<div class="card" style="padding:10px 16px 6px"><div class="ar-lbl" style="margin-bottom:2px">Las zonas de tu negocio</div>' + tabla + '</div>'
+        // 4 · los 4 pedidos
+        + '<div class="card" style="padding:10px 16px 8px"><div class="ar-lbl" style="margin-bottom:2px">Los 4 pedidos de recién, ya con su precio</div>' + filas
+        +   '<div class="ar-row" style="padding:8px 0 4px;border:none"><span class="k" style="color:#f5f5f5;font-weight:700">Los 4 viajes</span><span class="v" style="color:#4ade80;font-size:15px">' + fmt(totalViajes) + '</span></div></div>'
+        // 5 · de dónde salen y dónde se ajustan
+        + '<div class="ar-mini" style="padding:0 4px">' + origen + '</div>'
         + '<button type="button" class="ar-btn" id="ar-btn-d">Y al final del día…<small>te hace las cuentas solas</small></button>'
         + '<a href="#" class="ar-link" id="ar-skip-d">Seguir después</a>'
         + '</div>';
@@ -489,64 +507,64 @@
       $('ar-skip-d').addEventListener('click', function (e) { e.preventDefault(); progreso('skip', { en: 'd' }); if (opts.onSkip) opts.onSkip(); });
     }
 
-    // Cuenta de UN negocio para el desglose por contraparte: viajes × base + extras = lo tuyo; cobraste sus pedidos
-    // (efectivo) → le rendís cobrado − lo tuyo (si cobraste menos, el negocio te debe).
-    function negocioDemo(nombre, viajes, extras, cobrado) {
-      var tuyo = viajes * baseFee + extras, rinde = cobrado - tuyo;
-      return '<div style="font-weight:700;font-size:13px">🏪 ' + esc(nombre) + ' · ' + viajes + (viajes === 1 ? ' viaje' : ' viajes') + '</div>'
-        + '<div class="ar-row" style="padding:5px 0"><span class="k">Viajes (' + viajes + ' × ' + fmt(baseFee) + ')' + (extras > 0 ? ' + extras' : '') + '</span><span class="v">' + fmt(tuyo) + '</span></div>'
-        + '<div class="ar-row" style="padding:5px 0"><span class="k">Cobraste (sus pedidos, efectivo)</span><span class="v">' + fmt(cobrado) + '</span></div>'
-        + (rinde >= 0
-          ? '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#fbbf24">→ Le rendís</span><span class="v" style="color:#fbbf24">' + fmt(rinde) + '</span></div>'
-          : '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#4ade80">→ Te debe</span><span class="v" style="color:#4ade80">' + fmt(-rinde) + '</span></div>');
+    // ═════════════ C · Así cerrás el día — FORMATO APROBADO por Nico (2-sep, captura del alta "cadete solo") ═════════════
+    // Orden de lectura: (1) por negocio: viajes × base · extras · cobraste en efectivo → le rendís / te debe · lo tuyo
+    // (2) cómo pagaron (cantidad y monto por medio, colores PAY_CATEGORIES) → Total cobrado (N viajes)
+    // (3) Total a rendir / Te deben (SUMA por negocio) · Lo tuyo ✓.
+    // Matemática = la del cierre real (19-ago): solo el EFECTIVO pasa por el cadete; MP/transferencia/cta cte le entran
+    // al negocio directo → rendís = efectivo cobrado − lo tuyo (si es negativo, el negocio te debe).
+    function cuentaHTML(c) {
+      var tuyo = c.viajes * baseFee + c.extras, saldo = c.efectivo - tuyo;
+      return '<div style="font-weight:700;font-size:13.5px;margin-top:2px">🏪 ' + esc(c.nombre) + '</div>'
+        + '<div class="ar-row" style="padding:5px 0"><span class="k">Viajes (' + c.viajes + ' × ' + fmt(baseFee) + ')</span><span class="v">' + fmt(c.viajes * baseFee) + '</span></div>'
+        + '<div class="ar-row" style="padding:5px 0"><span class="k">➕ Extras por distancia' + (c.conExtra ? ' (' + c.conExtra + ')' : '') + '</span><span class="v">+' + fmt(c.extras) + '</span></div>'
+        + '<div class="ar-row" style="padding:5px 0"><span class="k">Cobraste en efectivo (sus pedidos)</span><span class="v">' + fmt(c.efectivo) + '</span></div>'
+        + (saldo >= 0
+          ? '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#fbbf24">→ Le rendís</span><span class="v" style="color:#fbbf24">' + fmt(saldo) + '</span></div>'
+          : '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#4ade80">→ Te debe</span><span class="v" style="color:#4ade80">' + fmt(-saldo) + '</span></div>')
+        + '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#4ade80">→ Lo tuyo</span><span class="v" style="color:#4ade80">' + fmt(tuyo) + '</span></div>';
     }
-
-    // Totales de la noche = SUMA de las cuentas por negocio (lo tuyo · cobrado · a rendir · te deben).
-    function totalesDemo(cuentas) {
-      var tuyo = 0, cobrado = 0, rendir = 0, deben = 0;
-      cuentas.forEach(function (c) { var t = c[0] * baseFee + c[1]; tuyo += t; cobrado += c[2]; var r = c[2] - t; if (r >= 0) rendir += r; else deben += -r; });
-      return '<div style="font-weight:700;font-size:13px">Σ Tu noche</div>'
-        + '<div class="ar-row" style="padding:5px 0"><span class="k">Cobraste en total</span><span class="v">' + fmt(cobrado) + '</span></div>'
-        + (rendir > 0 ? '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#fbbf24">Rendís (suma por negocio)</span><span class="v" style="color:#fbbf24">' + fmt(rendir) + '</span></div>' : '')
-        + (deben > 0 ? '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:#4ade80">Te deben (suma por negocio)</span><span class="v" style="color:#4ade80">' + fmt(deben) + '</span></div>' : '')
-        + '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#f5f5f5;font-weight:700">Lo tuyo</span><span class="v" style="color:#4ade80;font-size:16px">' + fmt(tuyo) + ' ✓</span></div>';
+    function cierreHTML(cuentas, pagos) {
+      var sep = '<div style="border-top:1px solid rgba(255,255,255,.08);margin:6px 0"></div>';
+      var tuyo = 0, rendir = 0, deben = 0, viajes = 0;
+      cuentas.forEach(function (c) { var t = c.viajes * baseFee + c.extras; tuyo += t; viajes += c.viajes; var s = c.efectivo - t; if (s >= 0) rendir += s; else deben += -s; });
+      var cobrado = pagos.reduce(function (a, p) { return a + p[2]; }, 0);
+      var filasPago = pagos.map(function (p) { var c = PAY[p[0]]; return '<div class="ar-row" style="padding:5px 0"><span class="k" style="color:' + c.color + '">' + c.icon + ' ' + c.label + ' <span style="font-size:11px;color:#a3a3a3">(' + p[1] + ')</span></span><span class="v" style="color:' + c.color + '">' + fmt(p[2]) + '</span></div>'; }).join('');
+      return cuentas.map(cuentaHTML).join(sep)
+        + sep + filasPago
+        + '<div class="ar-row" style="padding:5px 0;border:none"><span class="k" style="color:#f5f5f5;font-weight:700">Total cobrado <span style="font-weight:400;color:#a3a3a3">(' + viajes + ' viajes)</span></span><span class="v">' + fmt(cobrado) + '</span></div>'
+        + '<div class="ar-mini" style="margin:2px 0 4px">MP, transferencia y cta. cte. le entran al negocio directo: no pasan por vos.</div>'
+        + sep
+        + (rendir > 0 ? '<div class="ar-row" style="padding:6px 0;border:none"><span class="k" style="color:#fbbf24;font-weight:700">Total a rendir <span style="font-weight:400">(suma por negocio)</span></span><span class="v" style="color:#fbbf24;font-size:15px">' + fmt(rendir) + '</span></div>' : '')
+        + (deben > 0 ? '<div class="ar-row" style="padding:6px 0;border:none"><span class="k" style="color:#4ade80;font-weight:700">Te deben <span style="font-weight:400">(suma por negocio)</span></span><span class="v" style="color:#4ade80;font-size:15px">' + fmt(deben) + '</span></div>' : '')
+        + '<div class="ar-row" style="padding:6px 0;border:none"><span class="k" style="color:#4ade80;font-weight:800">Lo tuyo</span><span class="v" style="color:#4ade80;font-size:17px">' + fmt(tuyo) + ' ✓</span></div>';
     }
-
-    /* ═════════════ C · Así cerrás el día ═════════════ */
     function renderC() {
-      var viajes = 4, extras = EJ.extrasTotal, efectivo = 8000;
-      var corresponde = viajes * baseFee + extras, debe = corresponde - efectivo;
-      var pagos = [['efectivo', 2, 8000], ['mercadopago', 1, 6000], ['transferencia', 1, 3500], ['cta_cte', 1, 4000]];
-      var totalPedidos = pagos.reduce(function (a, p) { return a + p[2]; }, 0);
-      var filasPago = pagos.map(function (p) { var c = PAY[p[0]]; return '<div class="ar-row"><span class="k" style="color:' + c.color + '">' + c.icon + ' ' + c.label + ' <span style="font-size:11px;color:#a3a3a3">(' + p[1] + ')</span></span><span class="v" style="color:' + c.color + '">' + fmt(p[2]) + '</span></div>'; }).join('');
+      // Cuenta principal = los MISMOS 4 pedidos del mapa (dirección · zona · forma de pago · monto).
+      var pagosPorCat = {};
+      orden.forEach(function (id) { var p = byId(id); pagosPorCat[p.pago] = pagosPorCat[p.pago] || [p.pago, 0, 0]; pagosPorCat[p.pago][1]++; pagosPorCat[p.pago][2] += p.monto; });
+      var pagos4 = ['efectivo', 'mercadopago', 'transferencia', 'cta_cte'].filter(function (k) { return pagosPorCat[k]; }).map(function (k) { return pagosPorCat[k]; });
+      var efectivo4 = pagosPorCat.efectivo ? pagosPorCat.efectivo[2] : 0;
+      var principal = opts.multiNegocio
+        ? [{ nombre: 'Pizzería del Centro', viajes: 3, extras: EJ.extras[2] + EJ.extras[3], conExtra: EJ.conExtra, efectivo: efectivo4 }, { nombre: 'Rotisería Don Luis', viajes: 1, extras: 0, conExtra: 0, efectivo: 0 }]
+        : [{ nombre: 'Tu negocio · los 4 pedidos de recién', viajes: 4, extras: EJ.extrasTotal, conExtra: EJ.conExtra, efectivo: efectivo4 }];
+      // Noche grande de ejemplo (pedido de Nico: montos grandes, así se entiende mejor): dos negocios, los dos sentidos.
+      var z1 = zExtra[0] ? zExtra[0].surcharge : 500, z2 = zExtra[1] ? zExtra[1].surcharge : 1000;
+      var grande = [{ nombre: 'Pizzería del Centro', viajes: 8, extras: 2 * z1 + z2, conExtra: 3, efectivo: 52000 }, { nombre: 'Rotisería Don Luis', viajes: 5, extras: z1, conExtra: 1, efectivo: 9000 }];
+      var pagosGrande = [['efectivo', 7, 61000], ['mercadopago', 4, 38000], ['transferencia', 2, 17000]];
       $('ar-c').innerHTML = ''
         + '<div style="display:flex;flex-direction:column;gap:12px">'
         + '<h2>Así cerrás el día</h2>'
-        + '<div class="card" style="padding:16px;position:relative"><span class="ar-ejemplo">EJEMPLO</span>'
+        + '<div class="ar-mini" style="font-size:13.5px;color:#d4d4d4">Al final del turno la app te hace las cuentas: por negocio, por forma de pago, y lo tuyo al final.</div>'
+        + '<div class="card" style="padding:14px 16px;position:relative"><span class="ar-ejemplo">EJEMPLO</span>'
         +   '<div style="font-weight:800;font-size:15px;margin-bottom:8px">Cierre de turno</div>'
         +   '<div class="ar-turnos" role="tablist"><button type="button" class="ar-turno" data-t="mediodia">☀️ Mediodía</button><button type="button" class="ar-turno on" data-t="noche">🌙 Noche</button><button type="button" class="ar-turno" data-t="todo">Todo el día</button></div>'
-        +   '<div class="ar-row"><span class="k">Viajes (' + viajes + ') × ' + fmt(baseFee) + '</span><span class="v">' + fmt(viajes * baseFee) + '</span></div>'
-        +   '<div class="ar-row"><span class="k">Extras por zona (' + EJ.conExtra + ')</span><span class="v" style="color:#4ade80">+' + fmt(extras) + '</span></div>'
-        +   '<div class="ar-row"><span class="k" style="color:#f5f5f5;font-weight:600">Te corresponde</span><span class="v" style="font-size:15px">' + fmt(corresponde) + '</span></div>'
-        +   '<div class="ar-lbl" style="margin:12px 0 4px">Cómo pagaron los ' + viajes + ' pedidos · ' + fmt(totalPedidos) + '</div>'
-        +   filasPago
-        +   '<div class="ar-mini" style="margin-top:4px">Solo el <b style="color:#22c55e">efectivo</b> pasa por tu mano: el resto le entra al local directo.</div>'
-        +   '<div class="ar-balance"><div style="font-size:13px;color:#a3a3a3">El local te debe</div><div class="ar-monto">' + fmt(debe) + '</div></div>'
+        +   cierreHTML(principal, pagos4)
         + '</div>'
-        // Rendición POR CONTRAPARTE (formato §6-ter del alta, pedido de Nico 2-sep): cada negocio es una cuenta
-        // individual — "cobré $X · lo mío $Y → le rindo $Z" — y los totales son SUMAS de esas cuentas.
-        // Ejemplo APARTE (una noche grande con dos negocios, pedido de Nico 2-sep: "montos más grandes, así se entiende
-        // mejor"): muestra los DOS sentidos — a uno le rendís, el otro te debe — y los totales como SUMA de cuentas.
-        + '<details class="card" style="padding:12px 16px"' + (opts.multiNegocio ? ' open' : '') + '><summary style="cursor:pointer;font-size:13.5px;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🏪 ¿Repartís para varios negocios?</span><span style="font-size:12px;color:#a3a3a3;font-weight:600;white-space:nowrap">ver ejemplo ▾</span></summary>'
-        +   '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">'
-        +     '<div class="ar-lbl">Una noche de ejemplo · 13 viajes · 2 negocios</div>'
-        +     negocioDemo('Pizzería del Centro', 8, 2 * (zExtra[0] ? zExtra[0].surcharge : 500) + (zExtra[1] ? zExtra[1].surcharge : 1000), 52000)
-        +     '<div style="border-top:1px solid rgba(255,255,255,.08);margin:4px 0"></div>'
-        +     negocioDemo('Rotisería Don Luis', 5, (zExtra[0] ? zExtra[0].surcharge : 500), 9000)
-        +     '<div style="border-top:1px solid rgba(255,255,255,.08);margin:4px 0"></div>'
-        +     totalesDemo([[8, 2 * (zExtra[0] ? zExtra[0].surcharge : 500) + (zExtra[1] ? zExtra[1].surcharge : 1000), 52000], [5, (zExtra[0] ? zExtra[0].surcharge : 500), 9000]])
-        +     '<div class="ar-mini" style="margin-top:4px">Cada negocio es una cuenta aparte: cobrás sus pedidos, te quedás con lo tuyo y le rendís el resto (o te lo deben). El cierre suma las cuentas, nunca las mezcla.</div>'
-        +   '</div></details>'
+        + (opts.multiNegocio ? '' :
+          '<details class="card" style="padding:12px 16px"><summary style="cursor:pointer;font-size:13.5px;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🏪 ¿Repartís para varios negocios?</span><span style="font-size:12px;color:#a3a3a3;font-weight:600;white-space:nowrap">ver una noche grande ▾</span></summary>'
+          + '<div style="margin-top:10px"><div class="ar-lbl" style="margin-bottom:4px">Una noche de ejemplo · 13 viajes · 2 negocios</div>' + cierreHTML(grande, pagosGrande)
+          + '<div class="ar-mini" style="margin-top:6px">Cada negocio es una cuenta aparte: cobrás sus pedidos, te quedás con lo tuyo y le rendís el resto (o te lo deben). El cierre suma las cuentas, nunca las mezcla.</div></div></details>')
         + '<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div class="ar-lbl">Qué ganás vos</div><div style="font-size:14px">✓ Cobrás lo justo sin discutir.</div><div style="font-size:14px">✓ Tus cierres quedan guardados 30 días.</div></div>'
         + '<button type="button" class="ar-btn" id="ar-btn-c">Dale, dejemos el teléfono listo<small>Para que todo esto pase solo: 3 pasos cortos</small></button>'
         + '</div>';
