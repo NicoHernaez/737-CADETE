@@ -1,6 +1,6 @@
 {
 	"appId": "com.sietetres7.cadete",
-	"appName": "7Tres7 Cadete",
+	"appName": "Cadete OK",
 	"webDir": "www",
 	"server": {
 		"url": "https://737-cadete.vercel.app",
@@ -12,7 +12,7 @@
 		"Geolocation": {},
 		"LocalNotifications": {
 			"smallIcon": "ic_stat_delivery",
-			"iconColor": "#3b82f6"
+			"iconColor": "#dc2626"
 		}
 	},
 	"android": {

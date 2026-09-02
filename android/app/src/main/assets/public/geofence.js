@@ -109,7 +109,7 @@
       this.lastPosition = { lat: latitude, lng: longitude };
 
       const distance = haversine(latitude, longitude, this.targetLat, this.targetLng);
-      this._throttledSaveLocation(latitude, longitude, accuracy, speed, heading);
+      this._throttledSaveLocation(latitude, longitude, accuracy, speed, heading, pos.timestamp);
 
       const wasInside = this.insideGeofence;
       // Histéresis con tolerancia por accuracy del GPS:
@@ -154,13 +154,18 @@
       }
     }
 
-    async _throttledSaveLocation(lat, lng, accuracy, speed, heading) {
+    async _throttledSaveLocation(lat, lng, accuracy, speed, heading, fixTsMs) {
       const now = Date.now();
       if (now - this.lastSavedAt < LOCATION_SAVE_INTERVAL_MS) return;
       this.lastSavedAt = now;
       if (!this.db) return;
       const driverId = this.getDriverId();
       if (!driverId) return;
+      // 8-ago: recorded_at = hora REAL del fix (pos.timestamp). Si el navegador
+      // suspende los callbacks y los suelta en ráfaga, el motor de auto-entrega
+      // evalúa igual con los tiempos reales (created_at = hora de subida).
+      const recordedAt = (typeof fixTsMs === 'number' && fixTsMs > 0 && fixTsMs <= now + 120000)
+        ? new Date(fixTsMs).toISOString() : null;
       try {
         const activeOrderIds = this.getActiveOrderIds();
         await this.db.from('delivery_locations').insert({
@@ -171,6 +176,7 @@
           speed: speed ?? null,
           heading: heading ?? null,
           battery_level: null,
+          recorded_at: recordedAt,
           active_order_ids: activeOrderIds.length ? activeOrderIds : null
         });
         // Best-effort: update staff.last_location_*

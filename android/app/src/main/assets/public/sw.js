@@ -1,12 +1,14 @@
-const CACHE = '737-cadete-v79';
+const CACHE = '737-cadete-v185';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
-  '/', '/index.html', '/manifest.json',
-  '/encargado.js', '/geofence.js', '/geocoding.js', '/barrios.js', '/heatmap.js',
+  '/', '/index.html', '/entrar', '/manifest.json',
+  '/encargado.js', '/geofence.js', '/geocoding.js', '/guias-gps.js', '/barrios.js', '/heatmap.js',
+  '/lib/qrcode.js',
   '/assets/brand/logo-wordmark-80.png',
-  '/assets/brand/logo-icon-192.png',
-  '/assets/brand/mascot-moto-7tres7-256.png',
-  '/assets/brand/mascot-helmet-256.png'
+  '/assets/brand/casco-icon-192.png',
+  '/assets/brand/mascot-moto-v2.webp',
+  '/assets/brand/mascot-casco-v2.webp',
+  '/assets/brand/wordmark-v2-trans.png'
 ];
 
 self.addEventListener('install', e => {
@@ -21,6 +23,52 @@ self.addEventListener('activate', e => {
     ))
   );
   self.clients.claim();
+});
+
+// ─── Web Push (mig 129, 30-jul-2026) ─────────────────────────
+// El edge push-notify manda { title, body, count, tag, order_id } cuando a este
+// cadete le asignan un pedido. Si la app está VISIBLE no mostramos notificación
+// (la app ya toast+vibra por Realtime) — le pasamos el evento a la página.
+// Con la app cerrada/de fondo: notificación → Android pone solo el globito en
+// el ícono mientras esté sin leer (el "número tipo WhatsApp"); setAppBadge se
+// usa además donde el browser lo expone (desktop/iOS PWA — Android Chrome no).
+self.addEventListener('push', e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (_) {}
+  e.waitUntil((async () => {
+    if (typeof data.count === 'number' && self.navigator && 'setAppBadge' in self.navigator) {
+      try {
+        if (data.count > 0) await self.navigator.setAppBadge(data.count);
+        else await self.navigator.clearAppBadge();
+      } catch (_) {}
+    }
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = wins.some(w => w.visibilityState === 'visible');
+    if (visible) {
+      wins.forEach(w => { try { w.postMessage({ type: 'push', data }); } catch (_) {} });
+      return;
+    }
+    await self.registration.showNotification(data.title || '🛵 Pedido nuevo', {
+      body: data.body || 'Tenés un pedido asignado',
+      icon: '/assets/brand/casco-icon-192.png',
+      badge: '/assets/brand/casco-icon-192.png',
+      tag: data.tag || ('pedido-' + (data.order_id || Date.now())),
+      renotify: true,
+      vibrate: [220, 100, 220, 100, 220],
+      data: { url: '/' }
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(wins => {
+      const w = wins.find(w => 'focus' in w);
+      if (w) return w.focus();
+      return self.clients.openWindow((e.notification.data && e.notification.data.url) || '/');
+    })
+  );
 });
 
 self.addEventListener('fetch', e => {

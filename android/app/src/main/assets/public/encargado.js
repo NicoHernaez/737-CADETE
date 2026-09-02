@@ -16,8 +16,7 @@
   const COLOR_OPTIONS = ['#22c55e','#3b82f6','#f59e0b','#ef4444','#a78bfa','#ec4899','#06b6d4','#84cc16'];
   const PLANO_BOUNDS_KEY = 'enc_plano_bounds_v1';
   const DEFAULT_BOUNDS = [[-35.6895, -63.7905], [-35.6220, -63.7155]];
-  const NUDGE = 0.0003; // ~33m per click
-  const SCALE = 0.0005; // scale step
+  // NUDGE/SCALE eliminadas 3-jul junto con el sub-modo Mapa (alineación del plano)
 
   let _map = null;
   let _db = null;
@@ -32,6 +31,7 @@
   // Layers
   let _planoOverlay = null;
   let _planoBounds = null;
+  let _baseLayers = null;   // bases de tiles del control (zonas2 conmuta a 'Claro' y restaura)
   let _fleetMarkers = {};
   let _fleetDestMarkers = []; // destination markers (orders)
   let _orderMarkers = {};     // orderId → marker (para focus desde detail panel)
@@ -49,6 +49,7 @@
   let _vespaPollInterval = null;
   // Sprint 5 — tracking moto vivo
   let _breadcrumbLayers = {}; // cadeteId → L.polyline del recorrido último 30 min
+  let _trailOn = false; // 8-ago: el recorrido histórico NO se dibuja ni al seleccionar — solo con el botón 🧭 Recorrido del detalle
   let _snapCache = new Map(); // cache snap-to-road por cadeteId+timestamp último punto
   // Capa 4 — marker direccional (flecha/beak orientada al rumbo)
   let _cadetePosHistory = {}; // cadeteId → { pts:[{lat,lng}], moving:bool, heading:deg }
@@ -56,15 +57,22 @@
   const HEADING_HISTORY = 4;  // 4 puntos = 3 deltas para la histéresis del smoothing
   const MOVE_MIN_M = 6;       // desplazamiento mínimo entre samples para contar como "se movió"
   const MOVE_SIMPLE_M = 8;    // umbral simple cuando todavía hay <3 deltas (recién logueado)
-  // Capa 5 — ruta proyectada (polyline multi-stop del cadete seleccionado, solo delivering).
-  // Cache en memoria (NO en DB: ver Deuda registrada — escribir orders cada 60s dispararía
-  // create_print_jobs_for_order y trigger_update_customer_stats). Solo Nico ve esta vista.
-  let _routeLayer = null;     // L.polyline de la ruta proyectada del cadete seleccionado
-  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng }
+  // Capa 5 — ruta proyectada POR CALLES de TODOS los cadetes en recorrido (11-ago, pedido
+  // Nico: "siempre por calles, esté seleccionado o no, y en simultáneo" — el conector recto
+  // murió). Una polyline por cadete con su color; con un cadete seleccionado, las ajenas se
+  // atenúan (espejo del _dimC de los markers). Cache en memoria (NO en DB: ver Deuda
+  // registrada — escribir orders cada 60s dispararía create_print_jobs_for_order y
+  // trigger_update_customer_stats). Solo Nico ve esta vista.
+  let _routeLayers = {};      // cadeteId → L.polyline de su ruta proyectada
+  let _routeInFlight = {};    // cadeteId → true mientras espera routes-eta (no solapar)
+  let _routeCache = new Map();// cadeteId → { orderKey, computedAt, fromLat, fromLng, fallback }
   const ROUTE_TTL_MS = 60000; // recomputar pasados 60s
   const ROUTE_MOVE_M = 120;   // ...o si el cadete se movió >120m desde el último cómputo
 
   // Editor state
+  let _bizId = null;          // business_id del encargado — SCOPE multi-tenant de TODAS las lecturas.
+                              // El panel nació single-tenant; sin este filtro un 2º tenant leakea sus
+                              // zonas/pedidos en el panel de 7Tres7 (incidente 15-jul: zonas de Grupo Pico).
   let _zones = [];
   let _barrios = [];
   let _zoneLayers = [];
@@ -88,6 +96,12 @@
     document.getElementById('screen-encargado').classList.add('active');
 
     _planoBounds = _loadPlanoBounds();
+    // Resolver el business_id del encargado ANTES de cargar zonas/datos (scope multi-tenant).
+    // Fallback a 7Tres7 si la resolución falla (el panel hoy es 7Tres7-only por ENCARGADO_PHONE).
+    try {
+      const { data: _me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+      _bizId = (_me && _me.business_id) || 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';
+    } catch (_) { _bizId = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5'; }
     await _loadZones();
     _initMap();
     _switchTab('fleet');
@@ -103,7 +117,8 @@
     _fleetMarkers = {};
     _markerSig = {};
     _cadetePosHistory = {};
-    _routeLayer = null;
+    _routeLayers = {};
+    _routeInFlight = {};
     _routeCache = new Map();
     _zoneLayers = [];
     _barrioLayers = [];
@@ -124,8 +139,15 @@
     const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
       maxZoom: 19
     });
+    // Claro (CartoDB Voyager): base limpia para el editor v2 — los anillos y precios contrastan
+    // fuerte Y se ven las manzanas/nombres de calles (Positron era demasiado pálido, feedback
+    // Nico 3-jul). Tema por mapa: Fleet/Intel siguen con su base.
+    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19
+    });
     gmaps.addTo(_map);
-    L.control.layers({ 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark }, null, { position: 'topright' }).addTo(_map);
+    _baseLayers = { 'Google Maps': gmaps, 'Satélite': satellite, 'Oscuro': dark, 'Claro': positron };
+    L.control.layers(_baseLayers, null, { position: 'topright' }).addTo(_map);
 
     // Pin del local 7Tres7
     const localIcon = L.divIcon({
@@ -157,16 +179,22 @@
     _fleetMarkers = {};
     _markerSig = {};
     _cadetePosHistory = {};
-    if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    Object.values(_routeLayers).forEach(r => { try { _map.removeLayer(r); } catch(_){} });
+    _routeLayers = {};
+    _routeInFlight = {};
     _routeCache = new Map();
     Object.values(_breadcrumbLayers).forEach(b => { try { _map.removeLayer(b); } catch(_){} });
     _breadcrumbLayers = {};
+    _setSnapFallbackBadge(false);
     _clearDestMarkers();
     if (_heatLayer) { _map.removeLayer(_heatLayer); _heatLayer = null; }
     _heatMarkerGroup.clearLayers();
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
+    _z2ClearLayers();
+    // Al salir del tab Editor, restaurar la base de tiles si zonas2 la cambió a Claro
+    if (_mapModeCleanup) { _mapModeCleanup(); _mapModeCleanup = null; }
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
@@ -179,13 +207,14 @@
     document.getElementById('enc-historico-panel')?.classList.add('hidden');
     document.getElementById('enc-vespa-panel')?.classList.add('hidden');
     document.getElementById('enc-cadetes-panel')?.classList.add('hidden');
+    document.getElementById('enc-perfil-panel')?.classList.add('hidden');
     // Sprint 4 Vespa: stop polling badge cuando salimos del tab
     if (_vespaPollInterval) { clearInterval(_vespaPollInterval); _vespaPollInterval = null; }
 
     // CAD-BL-HF1: ocultar controles de Leaflet (layers, zoom, etc) cuando hay
     // panel overlay encima del mapa (histórico, intel, vespa). Tienen z-index 1000.
     const lcc = document.querySelector('.leaflet-control-container');
-    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes') ? 'none' : '';
+    if (lcc) lcc.style.display = (tab === 'historico' || tab === 'intel' || tab === 'vespa' || tab === 'cadetes' || tab === 'perfil') ? 'none' : '';
 
     // Sidebar lateral fijo (Cadetes / Pedidos activos / Hoy) solo tiene sentido
     // en la tab Fleet. En Intel, Histórico y Vespa se solapa con sus propios paneles.
@@ -198,6 +227,102 @@
     else if (tab === 'historico') _initHistoricoTab();
     else if (tab === 'vespa') _initVespaTab();
     else if (tab === 'cadetes') _initCadetesTab();
+    else if (tab === 'perfil') _initPerfilTab();
+  }
+
+  // ── Tab Perfil del negocio (6.6) ─────────────────────────────────────────
+  const _PERFIL_FIELDS = ['business_name','phone','whatsapp','email','address','city','province','cuit','delivery_fee','delivery_min_order','delivery_time_minutes','zone_surcharge_paid_by','plus_approval_mode','cadete_support_whatsapp'];
+  let _perfilOrig = {}, _perfilBizId = null;
+  function _pfDigits(s){ return (s||'').replace(/[^0-9]/g,''); }
+  function _pfGet(f){ return (document.getElementById('pf-'+f)?.value || '').trim(); }
+  function _pfValidate(){
+    const e = {};
+    if(!_pfGet('business_name')) e.business_name='No puede quedar vacío';
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(_pfGet('email'))) e.email='Email inválido';
+    if(_pfGet('phone') && !/^[0-9]{8,15}$/.test(_pfDigits(_pfGet('phone')))) e.phone='8 a 15 dígitos';
+    if(_pfGet('whatsapp') && !/^[0-9]{10,15}$/.test(_pfDigits(_pfGet('whatsapp')))) e.whatsapp='10 a 15 dígitos';
+    if(_pfGet('cadete_support_whatsapp') && !/^[0-9]{10,15}$/.test(_pfDigits(_pfGet('cadete_support_whatsapp')))) e.cadete_support_whatsapp='10 a 15 dígitos';
+    const fee=_pfGet('delivery_fee'); if(fee!=='' && (isNaN(+fee)||+fee<0)) e.delivery_fee='Número ≥ 0';
+    const min=_pfGet('delivery_min_order'); if(min!=='' && (isNaN(+min)||+min<0)) e.delivery_min_order='Número ≥ 0';
+    const t=_pfGet('delivery_time_minutes'); if(t!=='' && (isNaN(+t)||+t<=0||+t>240)) e.delivery_time_minutes='1 a 240';
+    return e;
+  }
+  function _pfRefresh(){
+    const errs=_pfValidate();
+    const dirty=_PERFIL_FIELDS.some(f=>(document.getElementById('pf-'+f)?.value)!==_perfilOrig[f]);
+    _PERFIL_FIELDS.forEach(f=>{
+      const el=document.getElementById('pf-'+f), msg=document.querySelector('.pf-err[data-for="'+f+'"]');
+      if(el) el.style.borderColor = errs[f] ? '#ef4444' : 'rgba(255,255,255,0.12)';
+      if(msg) msg.textContent = errs[f]||'';
+    });
+    const d=document.getElementById('pf-dirty'); if(d) d.style.visibility=dirty?'visible':'hidden';
+    const ok=dirty && Object.keys(errs).length===0;
+    const btn=document.getElementById('pf-save');
+    if(btn){ btn.disabled=!ok; btn.style.opacity=ok?'1':'0.5'; btn.style.cursor=ok?'pointer':'not-allowed'; btn.textContent=dirty?'Guardar cambios':'Sin cambios'; }
+  }
+  async function _pfSave(){
+    const btn=document.getElementById('pf-save'); if(btn.disabled) return;
+    const changes={};
+    _PERFIL_FIELDS.forEach(f=>{ const v=document.getElementById('pf-'+f).value; if(v!==_perfilOrig[f]) changes[f]=v; });
+    btn.disabled=true; btn.textContent='Guardando…';
+    const { data, error } = await _db.rpc('set_business_profile', { p_business_id:_perfilBizId, p_changes:changes });
+    if(error){ btn.disabled=false; btn.textContent='Error — reintentar'; alert('Error al guardar: '+error.message); return; }
+    if(!data || data.ok!==true){
+      const errs=(data&&data.errors)||{};
+      _PERFIL_FIELDS.forEach(f=>{ const msg=document.querySelector('.pf-err[data-for="'+f+'"]'); const el=document.getElementById('pf-'+f); if(errs[f]){ if(msg) msg.textContent=errs[f]; if(el) el.style.borderColor='#ef4444'; } });
+      btn.disabled=false; btn.textContent='Revisá los campos'; return;
+    }
+    _PERFIL_FIELDS.forEach(f=>_perfilOrig[f]=document.getElementById('pf-'+f).value);
+    _pfRefresh();
+    const d=document.getElementById('pf-dirty'); if(d){ d.style.color='#34d399'; d.textContent='✓ Guardado'; d.style.visibility='visible'; setTimeout(()=>{ d.style.color='#fbbf24'; d.textContent='● Tenés cambios sin guardar'; d.style.visibility='hidden'; }, 2500); }
+  }
+  async function _initPerfilTab(){
+    const panel=document.getElementById('enc-perfil-panel'); panel.classList.remove('hidden');
+    panel.innerHTML='<div style="text-align:center;color:#64748b;padding:2rem">Cargando…</div>';
+    const { data: me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
+    _perfilBizId = me && me.business_id;
+    if(!_perfilBizId){ panel.innerHTML='<div style="color:#f87171;padding:1rem">No se pudo resolver el negocio.</div>'; return; }
+    const { data: bc, error } = await _db.from('business_config')
+      .select('business_name,phone,whatsapp,email,address,city,province,cuit,delivery_fee,delivery_min_order,delivery_time_minutes,zone_surcharge_paid_by,plus_approval_mode,cadete_support_whatsapp')
+      .eq('id', _perfilBizId).maybeSingle();
+    if(error||!bc){ panel.innerHTML='<div style="color:#f87171;padding:1rem">Error cargando el perfil.</div>'; return; }
+    const val=(f)=> bc[f]==null ? '' : String(bc[f]);
+    const inS='background:#13131a;border:1px solid rgba(255,255,255,0.12);border-radius:.5rem;padding:.55rem .65rem;color:#e2e8f0;font-size:.85rem;width:100%;box-sizing:border-box';
+    const inp=(f,label,ph)=>`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><label style="font-size:.72rem;color:#94a3b8">${label}</label><input id="pf-${f}" value="${val(f).replace(/"/g,'&quot;')}" placeholder="${ph||''}" style="${inS}"><div class="pf-err" data-for="${f}" style="color:#f87171;font-size:.68rem"></div></div>`;
+    const two=(a,b)=>`<div style="display:flex;gap:10px"><div style="flex:1">${a}</div><div style="flex:1">${b}</div></div>`;
+    const sel=(f,label,opts)=>`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><label style="font-size:.72rem;color:#94a3b8">${label}</label><select id="pf-${f}" style="${inS}">${opts}</select><div class="pf-err" data-for="${f}"></div></div>`;
+    const card=(title,inner)=>`<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:.9rem;padding:1rem;margin-bottom:14px"><p style="font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin:0 0 10px;font-weight:700">${title}</p>${inner}</div>`;
+    // Precio por zona = FUENTE DE VERDAD ÚNICA (fix 15-jul). Con zonas activas, "Costo de envío" es
+    // READ-ONLY (informa "Desde $X") y remite al editor de zonas. Editable solo si el tenant NO tiene zonas.
+    const _pfCircleZones = (_zones || []).filter(z => z.is_active !== false && z.polygon && z.polygon.type === 'circle');
+    const _pfHasZones = _pfCircleZones.length > 0;
+    const _pfMinPrice = (Number(bc.delivery_fee) || 0) + (_pfHasZones ? Math.min(..._pfCircleZones.map(z => Number(z.surcharge) || 0)) : 0);
+    const feeField = _pfHasZones
+      ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px">
+           <label style="font-size:.72rem;color:#94a3b8">Costo de envío ($)</label>
+           <input id="pf-delivery_fee" value="${val('delivery_fee').replace(/"/g,'&quot;')}" disabled style="${inS};opacity:.55;cursor:not-allowed">
+           <div style="font-size:.68rem;color:#94a3b8;line-height:1.45">🔒 Este negocio cobra <b>por zona</b>. Desde <b style="color:#e2e8f0">$${_pfMinPrice.toLocaleString('es-AR')}</b> — se configura en el <a id="pf-goto-zonas" href="#" style="color:#38bdf8;text-decoration:underline">editor de zonas</a>.</div>
+           <div class="pf-err" data-for="delivery_fee" style="color:#f87171;font-size:.68rem"></div>
+         </div>`
+      : inp('delivery_fee','Costo de envío ($)');
+    panel.innerHTML=`<div style="max-width:620px;margin:0 auto">
+      <h2 style="font-size:1.05rem;margin:0 0 2px">🏢 Perfil del negocio</h2>
+      <p style="color:#64748b;font-size:.75rem;margin:0 0 14px">Editá los datos de tu negocio. Se guardan con validación y quedan registrados (quién y cuándo).</p>
+      ${card('🪪 Identidad', inp('business_name','Nombre del negocio *')+two(inp('phone','Teléfono'),inp('whatsapp','WhatsApp'))+inp('email','Email *')+inp('address','Dirección')+two(inp('city','Ciudad'),inp('province','Provincia'))+inp('cuit','CUIT','Opcional, solo números'))}
+      ${card('🛵 Delivery', two(feeField,inp('delivery_min_order','Pedido mínimo ($)'))+two(inp('delivery_time_minutes','Tiempo estimado (min)'),sel('zone_surcharge_paid_by','¿Quién paga el recargo de zona?','<option value="business">Lo absorbe el local</option><option value="customer">Lo paga el cliente</option>')))}
+      ${card('👥 Cadetes', two(sel('plus_approval_mode','Aprobación de extras (plus)','<option value="manual">Manual (el encargado aprueba)</option><option value="auto">Automática</option><option value="cobro_directo">Cobro directo del cadete</option>'),inp('cadete_support_whatsapp','WhatsApp de soporte al cadete')))}
+      ${card('🔒 Config que aún requiere SQL (no editable acá)','<p style="font-size:.68rem;color:#64748b;line-height:1.4"><b style="color:#94a3b8">Zonas</b> → editor propio (tab Editor). · <b style="color:#94a3b8">Auto-entregado</b> y <b style="color:#94a3b8">detector de pin</b> (umbrales delicados). · <b style="color:#94a3b8">Horarios</b> (en Admin). · <b style="color:#94a3b8">Integraciones/secrets</b>. · <b style="color:#94a3b8">Plan y comisión</b> (plataforma). · <b style="color:#94a3b8">Idioma/zona horaria</b> (alta).</p>')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 28px">
+        <span id="pf-dirty" style="color:#fbbf24;font-size:.78rem;visibility:hidden">● Tenés cambios sin guardar</span>
+        <button id="pf-save" disabled style="background:linear-gradient(135deg,#0ea5e9,#38bdf8);color:#fff;border:none;border-radius:.6rem;padding:.6rem 1.4rem;font-weight:600;font-size:.85rem;opacity:.5;cursor:not-allowed">Sin cambios</button>
+      </div></div>`;
+    document.getElementById('pf-zone_surcharge_paid_by').value = val('zone_surcharge_paid_by') || 'business';
+    document.getElementById('pf-plus_approval_mode').value = val('plus_approval_mode') || 'manual';
+    _perfilOrig={}; _PERFIL_FIELDS.forEach(f=>_perfilOrig[f]=document.getElementById('pf-'+f).value);
+    _PERFIL_FIELDS.forEach(f=>{ const el=document.getElementById('pf-'+f); el.addEventListener('input',_pfRefresh); el.addEventListener('change',_pfRefresh); });
+    document.getElementById('pf-save').addEventListener('click',_pfSave);
+    const _pfGz = document.getElementById('pf-goto-zonas'); if(_pfGz) _pfGz.addEventListener('click', (e)=>{ e.preventDefault(); _switchTab('editor'); });
+    _pfRefresh();
   }
 
   function _clearEditorLayers() {
@@ -261,6 +386,251 @@
     return `hace ${Math.floor(sec/3600)}h`;
   }
 
+  // ── PIN MANUAL: arrastrar el marker de DESTINO → corregir delivery_lat/lng (verdad de campo) ──
+  // Solo dispara en 'dragend' (al soltar), NUNCA durante el drag. Confirma con la distancia movida;
+  // si cancela, el pin vuelve a su lugar. Al confirmar: RPC correct_delivery_pin (destino + zona por
+  // turno + Vespa) y LUEGO edge geocode set_manual (reuse por dirección). Si el RPC falla, no llama al edge.
+  function _attachPinDrag(marker, order, onSaved) {
+    let orig = marker.getLatLng();
+    marker.on('dragstart', () => { orig = marker.getLatLng(); });
+    marker.on('dragend', async () => {
+      const p = marker.getLatLng();
+      const dist = Math.round(_haversineMeters(orig.lat, orig.lng, p.lat, p.lng));
+      if (dist < 1) return; // movimiento nulo → no molestar
+      const ok = window.confirm(`¿Mover el destino de #${order.order_number} a este punto? (${dist} metros)`);
+      if (!ok) { marker.setLatLng(orig); return; } // cancela → el pin vuelve a su lugar
+      const saved = await _savePinCorrection(order, p.lat, p.lng);
+      if (saved) { orig = p; if (onSaved) { try { onSaved(); } catch(_){} } }
+      else { marker.setLatLng(orig); } // si falló, revertir el pin
+    });
+  }
+
+  async function _savePinCorrection(order, lat, lng) {
+    try {
+      // 1) RPC: graba destino + zona-por-turno + Vespa. Si falla, NO seguimos al edge.
+      const { error: rpcErr } = await _db.rpc('correct_delivery_pin',
+        { p_order_id: order.id, p_lat: lat, p_lng: lng });
+      if (rpcErr) { _showToast('Error guardando el pin: ' + rpcErr.message); return false; }
+      // 2) edge geocode set_manual: override del cache por dirección (reuse futuro). Solo si (1) anduvo.
+      //    OJO: functions.invoke NO tira excepción ante error del edge → lo devuelve en { error }.
+      //    El try/catch solo atrapa throws de red; hay que chequear AMBOS o el fallo es silencioso.
+      //    (Bug histórico 28-jun: 3/3 correcciones quedaron en 'google', 0 'manual_pin' en todo el
+      //    cache, y la UI mentía "✅ corregido". El semáforo mentiroso en otra cara.)
+      const addr = (order.delivery_address || '').trim();
+      let reuseSaved = false;
+      if (addr.length > 2) {
+        let edgeErr = null;
+        try {
+          const res = await _db.functions.invoke('geocode', { body: { address: addr, set_manual: { lat, lng } } });
+          edgeErr = res?.error || null;
+          reuseSaved = !edgeErr && res?.data?.ok === true; // el edge devuelve { ok:true, mode:'set_manual' }
+        } catch (e) {
+          edgeErr = e;
+        }
+        if (!reuseSaved) {
+          // El pedido YA quedó corregido (RPC OK). Solo falló el REUSE-por-dirección → NO revertimos.
+          const detail = edgeErr?.message || edgeErr || 'respuesta inesperada del edge';
+          console.error('[pin] set_manual del edge NO persistió (pedido corregido; reuse NO):',
+            { order: order.order_number, address: addr, error: detail });
+          try { // log persistente para diagnóstico; nunca rompe el flujo de la corrección
+            await _db.from('gps_debug').insert({
+              driver_id: order.driver_id || null,
+              info: { event: 'pin_set_manual_failed', order_number: order.order_number, address: addr, error: String(detail) }
+            });
+          } catch (_) {}
+        }
+      }
+      // Toast HONESTO: diferencia "pedido + reuse OK" de "pedido OK pero reuse falló" — no un ✅ plano que miente.
+      if (reuseSaved || addr.length <= 2) {
+        _showToast(`✅ Destino de #${order.order_number} corregido`);
+      } else {
+        _showToast(`✅ Destino de #${order.order_number} corregido (la dirección no se guardó para reuso — reintentá)`);
+      }
+      _updateFleet(); // refresca el pin a la posición nueva + ruta/breadcrumb
+      return true;
+    } catch (e) {
+      _showToast('Error: ' + (e?.message || e));
+      return false;
+    }
+  }
+
+  // ── DETECTOR DE PIN SOSPECHOSO (mig 91, spec docs/DETECTOR-PIN-SOSPECHOSO.md) ──
+  // Lista read-only desde v_pines_sospechosos (parada real del cadete lejos del pin
+  // geocodeado). "Corregir en mapa" → tab Fleet con DOS marcadores: pin actual (ROJO,
+  // draggable = flujo v99 existente) y parada real (VERDE, con botón "usar esta posición").
+  // Al corregir (RPC correct_delivery_pin + edge set_manual vía _savePinCorrection) la
+  // fila desaparece sola de la vista en la próxima carga.
+  let _pinFixLayer = [];
+
+  function _clearPinFixLayer() {
+    _pinFixLayer.forEach(l => { try { _map.removeLayer(l); } catch(_){} });
+    _pinFixLayer = [];
+  }
+
+  async function _loadPinesSospechosos() {
+    const wrap = document.getElementById('intel-pines');
+    const list = document.getElementById('intel-pines-list');
+    if (!wrap || !list) return;
+    try {
+      const { data, error } = await _db.from('v_pines_sospechosos').select('*').eq('business_id', _bizId).limit(50);
+      if (error) throw error;
+      const rows = data || [];
+      if (!rows.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+      wrap.classList.remove('hidden');
+      const cnt = document.getElementById('intel-pines-count');
+      if (cnt) cnt.textContent = rows.length;
+      list.innerHTML = rows.map((r, i) => {
+        const fecha = r.last_delivered_at
+          ? new Date(r.last_delivered_at).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
+          : '';
+        const badge = r.ya_corregida
+          ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-500/25 text-purple-300" title="Ya se corrigió el pin de esta dirección antes y volvió a dar lejos: puede ser un cliente que recibe en otro lado — no re-corregir a ciegas">ya corregida antes</span>'
+          : '';
+        const veces = Number(r.veces) || 1;
+        const contexto = veces > 1
+          ? ` · pasó <b class="text-amber-200/90">${veces} veces</b> en esta dirección`
+          : '';
+        return `<div class="rounded bg-white/5 px-2 py-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-semibold text-white truncate" style="max-width:230px" title="${_esc(r.direccion)}">${_esc(r.direccion)}</span>
+            ${badge}
+          </div>
+          <div class="text-[11px] text-slate-300 leading-snug mt-1">
+            La entrega <b>#${r.last_order_number}</b> (${fecha}) terminó a <b class="text-amber-200">${_humanDist(r.last_dist_m)}</b> del pin${contexto}.
+          </div>
+          <div class="flex items-center gap-1.5 mt-1.5">
+            <button data-pin-fix="${i}" class="text-[11px] px-2 py-1 rounded bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 font-semibold whitespace-nowrap">🗺️ Corregir pin</button>
+            <button data-pin-ok="${i}" class="text-[11px] px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 font-semibold whitespace-nowrap" title="La dirección está bien aunque el GPS haya quedado lejos (el cliente recibe en la vereda, un pasillo, otro portón). Sale del detector.">✓ Está bien así</button>
+          </div>
+        </div>`;
+      }).join('');
+      list.querySelectorAll('[data-pin-fix]').forEach(btn => {
+        btn.onclick = () => _openPinFix(rows[parseInt(btn.dataset.pinFix, 10)]);
+      });
+      list.querySelectorAll('[data-pin-ok]').forEach(btn => {
+        btn.onclick = () => _markPinOk(rows[parseInt(btn.dataset.pinOk, 10)], btn);
+      });
+    } catch (e) {
+      console.error('[pines-sospechosos]', e);
+      wrap.classList.add('hidden');
+    }
+  }
+
+  // Distancia en lenguaje humano: 2630 → "2,6 km" · 480 → "480 m"
+  function _humanDist(m) {
+    const n = Number(m) || 0;
+    if (n >= 1000) return (n / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' km';
+    return Math.round(n).toLocaleString('es-AR') + ' m';
+  }
+
+  // "✓ Está bien así": marca la DIRECCIÓN como revisada-válida (por address_key). Sale del
+  // detector y no se re-lista salvo que una entrega futura quede AÚN más lejos. Alimenta a Vespa
+  // como señal "distancia con explicación sana" (RPC review_pin_ok → mig 100).
+  async function _markPinOk(r, btn) {
+    const dist = Math.round(Number(r.peor_dist_m) || Number(r.last_dist_m) || 0);
+    const ok = window.confirm(
+      `¿Confirmás que "${r.direccion}" está bien así?\n\n` +
+      `El pin queda como está y la dirección sale del detector. No se vuelve a listar ` +
+      `salvo que una entrega futura quede todavía más lejos (>${_humanDist(dist + 300)}).`
+    );
+    if (!ok) return;
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    try {
+      const { error } = await _db.rpc('review_pin_ok', {
+        p_business_id: r.business_id || null,
+        p_address_key: r.address_key,
+        p_dist_m: dist,
+        p_last_order_id: r.last_order_id || null
+      });
+      if (error) throw error;
+      _showToast('✓ Dirección marcada como correcta');
+      _loadPinesSospechosos();
+    } catch (e) {
+      console.error('[pin-ok]', e);
+      _showToast('No se pudo guardar — reintentá');
+      if (btn) { btn.disabled = false; btn.textContent = '✓ Está bien así'; }
+    }
+  }
+
+  function _openPinFix(r) {
+    // orderLike con lo que _savePinCorrection/_attachPinDrag necesitan (id, número, dirección, driver)
+    const orderLike = {
+      id: r.last_order_id,
+      order_number: r.last_order_number,
+      delivery_address: r.direccion,
+      driver_id: r.last_driver_id
+    };
+    const pin = [parseFloat(r.pin_lat), parseFloat(r.pin_lng)];
+    const stop = [parseFloat(r.stop_lat), parseFloat(r.stop_lng)];
+    if (!isFinite(pin[0]) || !isFinite(stop[0])) { _showToast('Fila sin coordenadas — recargá la lista'); return; }
+
+    _switchTab('fleet');
+    _clearPinFixLayer();
+
+    const onFixed = () => { _clearPinFixLayer(); _loadPinesSospechosos(); };
+
+    // Línea punteada pin actual → parada real (contexto visual de cuánto está corrido)
+    const line = L.polyline([pin, stop], { color: '#f59e0b', weight: 2, opacity: 0.7, dashArray: '6,6' }).addTo(_map);
+    _pinFixLayer.push(line);
+
+    // Pin ACTUAL (rojo, draggable → mismo flujo v99: confirm + RPC + edge set_manual)
+    const redIcon = L.divIcon({
+      className: '',
+      html: '<div style="display:flex;flex-direction:column;align-items:center"><div style="background:#ef4444;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 0 14px #ef444480,0 2px 6px rgba(0,0,0,0.4)">📍</div><div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #ef4444;margin-top:-2px"></div></div>',
+      iconSize: [30, 40], iconAnchor: [15, 40]
+    });
+    const red = L.marker(pin, { icon: redIcon, draggable: true, zIndexOffset: 2000 })
+      .bindPopup(`<b style="color:#ef4444">Pin actual</b> de #${orderLike.order_number}<br>${_esc(r.direccion)}<br><span style="opacity:0.7">Arrastralo al lugar correcto, o tocá el punto verde.</span>`)
+      .addTo(_map);
+    _attachPinDrag(red, orderLike, onFixed);
+    _pinFixLayer.push(red);
+
+    // Parada REAL del cadete (verde, sugerencia con botón "usar esta posición")
+    const greenIcon = L.divIcon({
+      className: '',
+      html: '<div style="background:#22c55e;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 0 14px #22c55e80,0 2px 6px rgba(0,0,0,0.4)">🛵</div>',
+      iconSize: [30, 30], iconAnchor: [15, 15]
+    });
+    const green = L.marker(stop, { icon: greenIcon, zIndexOffset: 1900 })
+      .bindPopup(`<b style="color:#22c55e">Parada real del cadete</b> (a ${Number(r.last_dist_m).toLocaleString('es-AR')} m del pin)<br>
+        <button id="pinfix-use" style="margin-top:6px;background:#22c55e;color:white;border:none;border-radius:6px;padding:5px 10px;font-weight:600;cursor:pointer">✅ Usar esta posición</button>
+        <button id="pinfix-cancel" style="margin-top:6px;margin-left:4px;background:transparent;color:#94a3b8;border:1px solid #334155;border-radius:6px;padding:5px 10px;cursor:pointer">Cancelar</button>`)
+      .addTo(_map);
+    green.on('popupopen', () => {
+      const useBtn = document.getElementById('pinfix-use');
+      const cancelBtn = document.getElementById('pinfix-cancel');
+      if (useBtn) useBtn.onclick = async () => {
+        green.closePopup();
+        const ok = window.confirm(`¿Corregir el pin de #${orderLike.order_number} a la parada real del cadete (${Number(r.last_dist_m).toLocaleString('es-AR')} m)?`);
+        if (!ok) return;
+        const saved = await _savePinCorrection(orderLike, stop[0], stop[1]);
+        if (saved) onFixed();
+      };
+      if (cancelBtn) cancelBtn.onclick = () => { green.closePopup(); _clearPinFixLayer(); };
+    });
+    _pinFixLayer.push(green);
+
+    try { _map.fitBounds(L.latLngBounds([pin, stop]), { padding: [60, 60], maxZoom: 17 }); } catch(_){}
+    setTimeout(() => { try { green.openPopup(); } catch(_){} }, 400);
+  }
+
+  // Trae TODAS las filas paginando de a 1000 (PostgREST topa cada request en
+  // 1000; un .limit(N>1000) NO lo evita). buildQuery() devuelve una query NUEVA
+  // por llamada (filtros + .order() para paginación estable); se le encadena
+  // .range(). Acumula hasta agotar el rango o llegar a maxRows (tope seguridad).
+  async function _fetchAllPaged(buildQuery, maxRows = 50000) {
+    const PAGE = 1000;
+    let all = [];
+    for (let offset = 0; offset < maxRows; offset += PAGE) {
+      const { data, error } = await buildQuery().range(offset, offset + PAGE - 1);
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      all = all.concat(data);
+      if (data.length < PAGE) break; // última hoja
+    }
+    return all;
+  }
+
   async function _updateFleet() {
     if (!_map || _currentTab !== 'fleet') return;
 
@@ -268,21 +638,21 @@
     const [cadeteRes, activeRes, deliveredRes, cacheRes, zonesRes] = await Promise.all([
       _db.from('staff')
         .select('id, name, driver_status, last_location_lat, last_location_lng, last_location_at')
-        .in('role', ['cadete', 'Cadete']).eq('is_active', true),
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, created_at, status, delivery_order')
-        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled').eq('business_id', _bizId)
         .is('delivered_at', null)
         .gte('created_at', todayIso)
         .order('created_at', { ascending: true }),
       _db.from('orders')
         .select('id, order_number, delivery_address, delivery_lat, delivery_lng, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id')
-        .eq('delivery_type', 'delivery').neq('status', 'cancelled')
+        .eq('delivery_type', 'delivery').neq('status', 'cancelled').eq('business_id', _bizId)
         .not('delivered_at', 'is', null)
         .gte('created_at', todayIso)
         .order('delivered_at', { ascending: true }),
-      _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true),
-      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true)
+      _fetchAllPaged(() => _db.from('geocode_cache').select('address_key, lat, lng').eq('found', true).order('address_key', { ascending: true })).then(data => ({ data })),
+      _db.from('delivery_zones').select('id, name, surcharge, color, polygon').eq('is_active', true).eq('business_id', _bizId)
     ]);
 
     const cadetes = cadeteRes.data || [];
@@ -332,10 +702,13 @@
       seen.add(c.id);
       if (!c.last_location_lat || !c.last_location_lng) return;
       // C4 (2026-06-03): con un cadete seleccionado, los demás NO se ocultan — se
-      // atenúan (opacity baja) para no perder el contexto del mapa. El breadcrumb del
-      // no-seleccionado sí se limpia (ruido visual); el marker queda tenue.
+      // atenúan (opacity baja) para no perder el contexto del mapa.
       const _dim = !!(_selectedCadeteId && c.id !== _selectedCadeteId);
-      if (_dim && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; }
+      // Trazado A DEMANDA v2 (Nico 8-ago): seleccionar un cadete YA NO dibuja el
+      // recorrido (ensuciaba el mapa). Solo se dibuja con el botón 🧭 Recorrido del
+      // panel de detalle (_trailOn), y siempre solo para el cadete seleccionado.
+      const _showTrail = (c.id === _selectedCadeteId) && _trailOn;
+      if (!_showTrail && _breadcrumbLayers[c.id]) { try { _map.removeLayer(_breadcrumbLayers[c.id]); } catch(_){} delete _breadcrumbLayers[c.id]; _setSnapFallbackBadge(false); }
       const color = _getCadeteColor(c.id);
       const secAgo = c.last_location_at ? Math.floor((Date.now() - new Date(c.last_location_at).getTime()) / 1000) : 99999;
       const isLive = secAgo < 120; // signal within 2 min
@@ -391,8 +764,8 @@
         const _rot = _el && _el.querySelector('.enc-rot');
         if (_rot) _rot.style.transform = `rotate(${Math.round(hs.heading)}deg)`;
       }
-      // Sprint 5: breadcrumb solo del cadete en foco (o de todos si no hay filtro)
-      if (isRecent && !_dim) _updateBreadcrumb(c, color);
+      // Trazado a demanda: dibujar el recorrido de HOY SOLO del cadete seleccionado.
+      if (isRecent && _showTrail) _updateBreadcrumb(c, color);
     });
     for (const id of Object.keys(_fleetMarkers)) {
       if (!seen.has(id)) { _map.removeLayer(_fleetMarkers[id]); delete _fleetMarkers[id]; }
@@ -415,7 +788,6 @@
       const _dimC = !!(_selectedCadeteId && cId !== _selectedCadeteId); // C4: atenuar
       const cadete = cadetes.find(c => c.id === cId);
       const initial = (cadete?.name || '?').charAt(0);
-      let prevLat = cadete?.last_location_lat, prevLng = cadete?.last_location_lng;
 
       // 2026-06-11 FIX: numerar pines + dibujar la ruta por delivery_order (el orden que
       // el operador FIJÓ en Caja), NO por created_at/numero de pedido. activeOrders venía
@@ -448,23 +820,18 @@
           ${_esc(o.delivery_address || '')}<br>
           ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(initial)} &mdash; entrega ${num}</span>`;
-        const m = L.marker([coords.lat, coords.lng], { icon })
+        const m = L.marker([coords.lat, coords.lng], { icon, draggable: true })
           .bindPopup(popup)
           .addTo(_map);
+        _attachPinDrag(m, o); // pin manual: arrastrar destino → corrige coords (solo este marker, no el de cadete)
         if (_dimC) m.setOpacity(0.3); // C4: pedidos de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
         if (_focusedOrderId === o.id) { try { m.getElement()?.classList.add('enc-order-focused'); } catch(_){} }
 
-        // Conector recto cadete→parada→parada. Para el cadete SELECCIONADO no lo dibujamos:
-        // Capa 5 le pinta la ruta real (sigue calles) por encima. Para el resto, queda el
-        // conector recto tenue como contexto.
-        if (prevLat && prevLng && cId !== _selectedCadeteId) {
-          const line = L.polyline([[prevLat, prevLng], [coords.lat, coords.lng]],
-            { color, weight: 2.5, opacity: _dimC ? 0.12 : 0.45, dashArray: '8,6' }).addTo(_map);
-          _fleetDestMarkers.push(line);
-        }
-        prevLat = coords.lat; prevLng = coords.lng;
+        // 11-ago: el conector recto cadete→parada MURIÓ — Capa 5 pinta la ruta real por
+        // calles para TODOS los cadetes en recorrido (la recta solo sobrevive como fallback
+        // gris de emergencia dentro de _updateProjectedRoute cuando Google no responde).
       });
     }
 
@@ -497,7 +864,7 @@
         const surcharge = zone ? zone.surcharge : 0;
         const total = Number(o.total) || 0;
         runningTotal += total;
-        runningPay += 3500 + surcharge; // BASE_PAY default + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
+        runningPay += (Z2_DEFAULTS.base || 4000) + surcharge; // base del tenant (DB) + zone bonus (per-cadete trip_fee se aplica en _openCadeteDetail)
 
         const icon = L.divIcon({
           className: '',
@@ -517,8 +884,9 @@
           Total: <b>$${total.toLocaleString('es-AR')}</b> &middot; ${time}<br>
           ${itemsHtml ? `<div style="margin-top:4px;font-size:11px;max-width:240px">${itemsHtml}</div>` : ''}
           <span style="opacity:0.6">${_esc(cName)} &mdash; entrega ${idx+1}/${orders.length}</span>`;
-        const m = L.marker([coords.lat, coords.lng], { icon })
+        const m = L.marker([coords.lat, coords.lng], { icon, draggable: true })
           .bindPopup(popup).addTo(_map);
+        _attachPinDrag(m, o); // pin manual: arrastrar destino entregado → corrige coords (zona se congela si liquidado)
         if (_dimC) m.setOpacity(0.25); // C4: entregas de cadetes no seleccionados, tenues
         _fleetDestMarkers.push(m);
         _orderMarkers[o.id] = m;
@@ -537,60 +905,119 @@
     }
   }
 
+  // Downsample uniforme a <=max puntos preservando el primero y el último (arranque del
+  // día y posición actual). No es un dibujante nuevo: solo achica el set del día entero
+  // para el mismo trazador de siempre + respetar el cap de snap-to-road (100 puntos).
+  function _downsampleTrail(arr, max) {
+    if (!arr || arr.length <= max) return arr || [];
+    const step = (arr.length - 1) / (max - 1);
+    const out = [];
+    for (let i = 0; i < max; i++) out.push(arr[Math.round(i * step)]);
+    return out;
+  }
+
+  // FIX 5 (7-ago, regla fail-loud): cuando el breadcrumb queda en puntos crudos
+  // (snap-to-road caído O degradado a source:'fallback' — caso impago GCP ago-2026,
+  // que pintaba líneas rectas EN SILENCIO), se muestra un badge chico sobre el mapa.
+  function _setSnapFallbackBadge(on) {
+    try {
+      const cont = _map && _map.getContainer ? _map.getContainer() : null;
+      if (!cont) return;
+      let b = cont.querySelector('#snap-fallback-badge');
+      if (on) {
+        if (!b) {
+          b = document.createElement('div');
+          b.id = 'snap-fallback-badge';
+          b.textContent = '⚠ Trazado aproximado — sin ajuste a calles';
+          b.style.cssText = 'position:absolute;bottom:14px;left:10px;z-index:800;background:rgba(120,53,15,.92);color:#fcd34d;font-size:11px;font-weight:600;padding:4px 10px;border-radius:9999px;border:1px solid rgba(245,158,11,.5);pointer-events:none;';
+          cont.appendChild(b);
+        }
+      } else if (b) {
+        b.remove();
+      }
+    } catch (_) {}
+  }
+
   // ─── Sprint 5: breadcrumb del recorrido del cadete con snap-to-road ──
+  // Trazado A DEMANDA (Nico 24-jul): solo se llama para el cadete seleccionado, y muestra
+  // el recorrido DE HOY (día operativo 6 AM ART), no los últimos 30 min. El histórico de
+  // otros días/turnos es otra cosa (replay GPS, docs/GPS-REPLAY-SPEC.md) — acá no.
   async function _updateBreadcrumb(cadete, color) {
     if (_currentTab !== 'fleet') return;
     try {
-      const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-      const { data: locs } = await _db.from('delivery_locations')
+      const since = _startOfOperationalDayART();
+      const { data: locsRaw } = await _db.from('delivery_locations')
         .select('latitude, longitude, created_at')
         .eq('driver_id', cadete.id)
         .gte('created_at', since)
         .order('created_at', { ascending: true })
-        .limit(30);
+        .limit(1000);
+      const locs = _downsampleTrail(locsRaw, 100);
 
       if (!locs || locs.length < 2) {
         if (_breadcrumbLayers[cadete.id]) {
           try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
           delete _breadcrumbLayers[cadete.id];
         }
+        _setSnapFallbackBadge(false);
         return;
       }
 
       // Cache: si el último timestamp no cambió, reusar snap previo (no llamar Roads API)
+      // FIX 5: la entry del cache ahora es { pts, approx } — approx=true cuando quedó
+      // en puntos crudos (invoke falló, respuesta malformada, o la edge degradó a
+      // source:'fallback'). El badge se gobierna con ese flag.
       const lastTs = locs[locs.length - 1].created_at;
       const cacheKey = `${cadete.id}|${lastTs}|${locs.length}`;
-      let snappedPoints = _snapCache.get(cacheKey);
+      let snapEntry = _snapCache.get(cacheKey);
 
-      if (!snappedPoints) {
+      if (!snapEntry || !Array.isArray(snapEntry.pts)) {
         const points = locs
           .map(l => [Number(l.latitude), Number(l.longitude)])
           .filter(p => !Number.isNaN(p[0]) && !Number.isNaN(p[1]));
         if (points.length < 2) return;
+        let snappedPts, approx;
         try {
           const { data: snapResp } = await _db.functions.invoke('snap-to-road', { body: { points } });
-          snappedPoints = (snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length)
-            ? snapResp.snapped
-            : points;
+          const ok = snapResp && Array.isArray(snapResp.snapped) && snapResp.snapped.length === points.length;
+          snappedPts = ok ? snapResp.snapped : points;
+          approx = !ok || snapResp.source === 'fallback';
         } catch (e) {
-          snappedPoints = points;
+          snappedPts = points;
+          approx = true;
         }
-        _snapCache.set(cacheKey, snappedPoints);
+        snapEntry = { pts: snappedPts, approx };
+        _snapCache.set(cacheKey, snapEntry);
         // Limpiar cache vieja (mantener máx 20 entries)
         if (_snapCache.size > 20) {
           const firstKey = _snapCache.keys().next().value;
           _snapCache.delete(firstKey);
         }
       }
+      const snappedPoints = snapEntry.pts;
+      _setSnapFallbackBadge(snapEntry.approx === true);
 
-      // Reemplazar polyline previa
+      // Reemplazar rastro previo
       if (_breadcrumbLayers[cadete.id]) {
         try { _map.removeLayer(_breadcrumbLayers[cadete.id]); } catch(_){}
       }
-      _breadcrumbLayers[cadete.id] = L.polyline(snappedPoints, {
-        color, weight: 4, opacity: 0.65, smoothFactor: 1.5,
-        dashArray: null
-      }).addTo(_map);
+      // Rastro con estela que se desvanece (cola de cometa): cada tramo se dibuja por separado
+      // con opacidad/grosor crecientes hacia el punto MÁS NUEVO. snappedPoints viene ordenado
+      // viejo→nuevo (query created_at ASC), así que el último tramo es el más reciente. El tramo
+      // viejo queda tenue y fino; el reciente, nítido. n puntos → n-1 tramos (máx 29, liviano).
+      const _trail = L.layerGroup();
+      const _n = snappedPoints.length;
+      for (let i = 0; i < _n - 1; i++) {
+        const t = _n > 2 ? (i + 1) / (_n - 1) : 1; // 0 (viejo) → 1 (nuevo)
+        L.polyline([snappedPoints[i], snappedPoints[i + 1]], {
+          color,
+          weight: 1.5 + 1.8 * t,        // 1.5 (fino, viejo) → 3.3 (nuevo) — más afinado que el 4 previo
+          opacity: 0.3 + 0.45 * t,      // 0.3 (día temprano, VISIBLE) → 0.75 (ahora) — el día entero se lee
+          lineCap: 'round', lineJoin: 'round', smoothFactor: 1.5
+        }).addTo(_trail);
+      }
+      _trail.addTo(_map);
+      _breadcrumbLayers[cadete.id] = _trail;
     } catch (e) {
       console.warn('[breadcrumb]', e?.message);
     }
@@ -613,65 +1040,100 @@
     return coords;
   }
 
-  // Dibuja/actualiza la ruta proyectada multi-stop del cadete SELECCIONADO, SOLO para
-  // sus pedidos en 'delivering', ordenados por delivery_order (NULLS last → created_at).
-  // optimize=false → respeta el orden manual del encargado (consistente con C3). El cache
-  // en memoria evita recomputar: solo recalcula si pasaron >60s, se movió >120m, o cambió
-  // el set de pedidos. resolveCoords se inyecta (es closure de _updateFleet).
+  // Dibuja/actualiza la ruta proyectada multi-stop de TODOS los cadetes con pedidos en
+  // 'delivering' (11-ago: antes solo el seleccionado), ordenados por delivery_order
+  // (NULLS last → created_at). optimize=false → respeta el orden manual del encargado
+  // (consistente con C3). El cache en memoria evita recomputar por cadete: solo recalcula
+  // si pasaron >60s, se movió >120m, o cambió su set de pedidos. Con un cadete
+  // seleccionado, las rutas ajenas se atenúan (espejo del _dimC de los markers).
+  // resolveCoords se inyecta (es closure de _updateFleet).
   async function _updateProjectedRoute(cadetes, activeOrders, resolveCoords) {
-    const clearRoute = () => {
-      if (_routeLayer) { try { _map.removeLayer(_routeLayer); } catch(_){} _routeLayer = null; }
+    const removeRoute = (cId) => {
+      if (_routeLayers[cId]) { try { _map.removeLayer(_routeLayers[cId]); } catch(_){} delete _routeLayers[cId]; }
     };
-    if (!_selectedCadeteId) { clearRoute(); return; }
-    const cadete = cadetes.find(c => c.id === _selectedCadeteId);
-    if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) { clearRoute(); return; }
 
-    const stops = activeOrders
-      .filter(o => o.status === 'delivering' && _ownerIdOf(o, cadetes) === _selectedCadeteId)
-      .map(o => ({ o, coords: resolveCoords(o) }))
-      .filter(s => s.coords)
-      .sort((a, b) => {
-        const ao = a.o.delivery_order, bo = b.o.delivery_order;
-        if (ao != null && bo != null) return ao - bo;
-        if (ao != null) return -1;
-        if (bo != null) return 1;
-        return new Date(a.o.created_at) - new Date(b.o.created_at);
+    // Paradas en curso agrupadas por cadete
+    const stopsByCadete = {};
+    activeOrders.forEach(o => {
+      if (o.status !== 'delivering') return;
+      const cId = _ownerIdOf(o, cadetes);
+      if (!cId) return;
+      const coords = resolveCoords(o);
+      if (!coords) return;
+      (stopsByCadete[cId] = stopsByCadete[cId] || []).push({ o, coords });
+    });
+    Object.values(stopsByCadete).forEach(stops => stops.sort((a, b) => {
+      const ao = a.o.delivery_order, bo = b.o.delivery_order;
+      if (ao != null && bo != null) return ao - bo;
+      if (ao != null) return -1;
+      if (bo != null) return 1;
+      return new Date(a.o.created_at) - new Date(b.o.created_at);
+    }));
+
+    // Rutas huérfanas (cadete sin paradas en curso o sin posición) → fuera del mapa
+    Object.keys(_routeLayers).forEach(cId => {
+      const cadete = cadetes.find(c => c.id === cId);
+      if (!stopsByCadete[cId] || !cadete?.last_location_lat) removeRoute(cId);
+    });
+
+    await Promise.all(Object.entries(stopsByCadete).map(async ([cId, stops]) => {
+      const cadete = cadetes.find(c => c.id === cId);
+      if (!cadete || !cadete.last_location_lat || !cadete.last_location_lng) return;
+      const dim = !!(_selectedCadeteId && cId !== _selectedCadeteId); // espejo C4
+      const styleOf = (fallback) => ({
+        color: fallback ? '#9ca3af' : _getCadeteColor(cId), // gris = recta de emergencia
+        weight: fallback ? 2.5 : (dim ? 3 : 4),
+        opacity: dim ? 0.2 : (fallback ? 0.55 : 0.6),
+        dashArray: fallback ? '3,9' : '10,10', // punteado finito y espaciado avisa "ruta aproximada"
+        smoothFactor: 1.3
       });
-    if (!stops.length) { clearRoute(); return; }
 
-    const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
-    const orderKey = stops.map(s => s.o.id).join(',');
-    const now = Date.now();
-    const cached = _routeCache.get(_selectedCadeteId);
-    const fresh = cached
-      && cached.orderKey === orderKey
-      && (now - cached.computedAt) <= ROUTE_TTL_MS
-      && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
-    if (fresh && _routeLayer) return; // ruta vigente, no recomputar
-
-    let coords = null;
-    try {
-      const { data, error } = await _db.functions.invoke('routes-eta', {
-        body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
-      });
-      if (error) throw error;
-      if (data && data.polyline) coords = _decodePolyline(data.polyline);
-    } catch (e) {
-      console.warn('[capa5 route]', e?.message);
-    }
-    // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden
-    if (!coords || coords.length < 2) {
-      coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
-    }
-    // El cadete pudo deseleccionarse mientras esperábamos la edge: revalidar
-    if (!_selectedCadeteId || _selectedCadeteId !== cadete.id) { clearRoute(); return; }
-
-    _routeCache.set(_selectedCadeteId, { orderKey, computedAt: now, fromLat, fromLng });
-    clearRoute();
-    _routeLayer = L.polyline(coords, {
-      color: _getCadeteColor(_selectedCadeteId), weight: 4, opacity: 0.6,
-      dashArray: '10,10', smoothFactor: 1.3
-    }).addTo(_map);
+      const fromLat = Number(cadete.last_location_lat), fromLng = Number(cadete.last_location_lng);
+      const orderKey = stops.map(s => s.o.id).join(',');
+      const now = Date.now();
+      const cached = _routeCache.get(cId);
+      const fresh = cached
+        && cached.orderKey === orderKey
+        && (now - cached.computedAt) <= ROUTE_TTL_MS
+        && _haversineMeters(fromLat, fromLng, cached.fromLat, cached.fromLng) <= ROUTE_MOVE_M;
+      if (fresh && _routeLayers[cId]) {
+        // Ruta vigente: solo refrescar estilo (la selección/atenuado pudo cambiar)
+        try { _routeLayers[cId].setStyle(styleOf(cached.fallback)); } catch (_) {}
+        return;
+      }
+      if (_routeInFlight[cId]) return; // cómputo ya en vuelo para este cadete
+      _routeInFlight[cId] = true;
+      try {
+        let coords = null;
+        let usedFallback = false;
+        try {
+          const { data, error } = await _db.functions.invoke('routes-eta', {
+            body: { origin: [fromLat, fromLng], destinations: stops.map(s => [s.coords.lat, s.coords.lng]), optimize: false }
+          });
+          if (error) throw error;
+          if (data && data.polyline) coords = _decodePolyline(data.polyline);
+        } catch (e) {
+          console.warn('[capa5 route]', cadete.name, e?.message);
+        }
+        // Fallback (sin Google / sin polyline): línea recta origin → paradas en orden. Se
+        // marca VISUALMENTE distinta (gris, más fina, punteado espaciado) + tooltip, para que
+        // el encargado sepa que NO es la ruta real por calles (Google no respondió).
+        if (!coords || coords.length < 2) {
+          coords = [[fromLat, fromLng], ...stops.map(s => [s.coords.lat, s.coords.lng])];
+          usedFallback = true;
+        }
+        _routeCache.set(cId, { orderKey, computedAt: now, fromLat, fromLng, fallback: usedFallback });
+        removeRoute(cId);
+        _routeLayers[cId] = L.polyline(coords, styleOf(usedFallback)).addTo(_map);
+        if (usedFallback) {
+          _routeLayers[cId].bindTooltip('⚠️ Ruta aproximada (línea recta) — Google no respondió', {
+            sticky: true, direction: 'top', opacity: 0.9
+          });
+        }
+      } finally {
+        _routeInFlight[cId] = false;
+      }
+    }));
   }
 
   // ─── Heatmap tab (deprecated — reemplazado por Intel) ──────
@@ -680,25 +1142,27 @@
   async function _loadHeatmapData(period) {
     document.getElementById('enc-heatmap-status').textContent = 'Cargando...';
 
-    // 1) Pedidos con filtro de período
-    let query = _db.from('orders')
-      .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
-      .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
-      .order('created_at', { ascending: false });
+    // 1) Pedidos con filtro de período (paginado — 'all' puede pasar 1000)
+    const orders = await _fetchAllPaged(() => {
+      let query = _db.from('orders')
+        .select('delivery_address, delivery_lat, delivery_lng, total, created_at')
+        .eq('delivery_type', 'delivery').not('delivery_address', 'is', null)
+        .eq('business_id', _bizId)
+        .order('created_at', { ascending: false }).order('id', { ascending: true });
+      const now = new Date();
+      if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
+      else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
+      else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
+      else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
+      // 'all' → sin filtro
+      return query;
+    });
 
-    const now = new Date();
-    if (period === 'week') { const s = new Date(now); s.setDate(s.getDate()-7); query = query.gte('created_at', s.toISOString()); }
-    else if (period === 'month') { const s = new Date(now); s.setMonth(s.getMonth()-1); query = query.gte('created_at', s.toISOString()); }
-    else if (period === '6months') { const s = new Date(now); s.setMonth(s.getMonth()-6); query = query.gte('created_at', s.toISOString()); }
-    else if (period === 'year') { const s = new Date(now); s.setFullYear(s.getFullYear()-1); query = query.gte('created_at', s.toISOString()); }
-    // 'all' → sin filtro
-
-    const { data: orders } = await query;
-
-    // 2) Traer todo el geocode_cache (339+ puntos geocodeados)
-    const { data: allCache } = await _db.from('geocode_cache')
+    // 2) Traer todo el geocode_cache (paginado — >1000 puntos geocodeados)
+    const allCache = await _fetchAllPaged(() => _db.from('geocode_cache')
       .select('address_key, original_address, lat, lng, found')
-      .eq('found', true);
+      .eq('found', true)
+      .order('address_key', { ascending: true }));
     const cacheMap = {};
     (allCache || []).forEach(c => { cacheMap[c.address_key] = c; });
 
@@ -780,17 +1244,20 @@
   async function _startBackgroundGeocoding() {
     if (_geocodingInProgress) return;
 
-    const { data: customers } = await _db.from('customers')
-      .select('address').not('address', 'is', null).neq('address', '');
+    const customers = await _fetchAllPaged(() => _db.from('customers')
+      .select('address').not('address', 'is', null).neq('address', '')
+      .eq('business_id', _bizId)
+      .order('address', { ascending: true }));
     if (!customers?.length) return;
 
     const uniqueAddrs = [...new Set(customers.map(c => c.address).filter(a => a && a.trim().length > 3))];
     const keys = uniqueAddrs.map(a => ({ addr: a, key: _normalizeKey(a) }));
 
-    // Check which ones are already cached
-    const allKeys = keys.map(k => k.key);
-    const { data: cached } = await _db.from('geocode_cache').select('address_key').in('address_key', allKeys);
-    const cachedSet = new Set((cached || []).map(c => c.address_key));
+    // Keys ya cacheadas (paginado; el .in con >1000 keys además reventaría el
+    // largo de la URL). Set para saber cuáles faltan geocodear.
+    const cachedRows = await _fetchAllPaged(() => _db.from('geocode_cache')
+      .select('address_key').order('address_key', { ascending: true }));
+    const cachedSet = new Set((cachedRows || []).map(c => c.address_key));
     const toDo = keys.filter(k => !cachedSet.has(k.key));
 
     if (!toDo.length) return;
@@ -865,6 +1332,7 @@
 
     await _populateIntelFilters();
     await _loadIntelData();
+    _loadPinesSospechosos(); // detector de pin sospechoso (fire-and-forget, no bloquea el tab)
     _startBackgroundGeocoding();
   }
 
@@ -892,6 +1360,7 @@
       .select('id, name')
       .in('role', ['cadete','Cadete'])
       .eq('is_active', true)
+      .eq('business_id', _bizId)
       .order('name');
     (cadetes || []).forEach(c => {
       const opt = document.createElement('option');
@@ -909,41 +1378,45 @@
     const payment = document.getElementById('intel-payment').value;
     const mapMode = document.getElementById('intel-mapmode').value;
 
-    let q = _db.from('orders')
-      .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
-      .eq('delivery_type', 'delivery')
-      .eq('status', 'delivered');
+    // Paginado (antes .limit(5000) que NO evita el cap de 1000): con período
+    // 'all'/'year'/'6meses' hay >1000 entregados → KPIs y rankings subcontaban.
+    let pedidos;
+    try {
+      pedidos = await _fetchAllPaged(() => {
+        let q = _db.from('orders')
+          .select('id, order_number, customer_id, customers(name), driver_id, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
+          .eq('delivery_type', 'delivery')
+          .eq('status', 'delivered')
+          .eq('business_id', _bizId);
+        if (day) {
+          const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
+          const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
+          q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
+        } else if (period !== 'all') {
+          const now = new Date();
+          const s = new Date(now);
+          if (period === 'week') s.setDate(s.getDate()-7);
+          else if (period === 'month') s.setMonth(s.getMonth()-1);
+          else if (period === '6months') s.setMonth(s.getMonth()-6);
+          else if (period === 'year') s.setFullYear(s.getFullYear()-1);
+          q = q.gte('delivered_at', s.toISOString());
+        }
+        if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
+        if (cadete !== 'all') q = q.eq('driver_id', cadete);
+        if (payment !== 'all') {
+          if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
+          else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
+          else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
+        }
+        return q.order('id', { ascending: true });
+      });
+    } catch (error) { console.error('[intel]', error); return; }
 
-    if (day) {
-      const startUtc = new Date(`${day}T00:00:00-03:00`).toISOString();
-      const endUtc = new Date(`${day}T23:59:59-03:00`).toISOString();
-      q = q.gte('delivered_at', startUtc).lte('delivered_at', endUtc);
-    } else if (period !== 'all') {
-      const now = new Date();
-      const s = new Date(now);
-      if (period === 'week') s.setDate(s.getDate()-7);
-      else if (period === 'month') s.setMonth(s.getMonth()-1);
-      else if (period === '6months') s.setMonth(s.getMonth()-6);
-      else if (period === 'year') s.setFullYear(s.getFullYear()-1);
-      q = q.gte('delivered_at', s.toISOString());
-    }
-    if (zone !== 'all') q = q.eq('delivery_zone_id', zone);
-    if (cadete !== 'all') q = q.eq('driver_id', cadete);
-    if (payment !== 'all') {
-      if (payment === 'cash') q = q.in('payment_method', ['cash','efectivo']);
-      else if (payment === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
-      else if (payment === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
-    }
-    q = q.limit(5000);
-
-    const { data: orders, error } = await q;
-    if (error) { console.error('[intel]', error); return; }
-    let pedidos = orders || [];
-
-    // Suplir lat/lng faltantes desde geocode_cache
-    const { data: cache } = await _db.from('geocode_cache')
+    // Suplir lat/lng faltantes desde geocode_cache (paginado, >1000 puntos)
+    const cache = await _fetchAllPaged(() => _db.from('geocode_cache')
       .select('address_key, original_address, lat, lng, found')
-      .eq('found', true);
+      .eq('found', true)
+      .order('address_key', { ascending: true }));
     const cacheMap = {};
     (cache || []).forEach(c => { cacheMap[c.address_key] = c; });
     pedidos.forEach(o => {
@@ -1097,14 +1570,15 @@
   let _lucyAddrCache = null;
   async function _loadLucyAddressesAndRender() {
     if (!_lucyAddrCache) {
-      const { data, error } = await _db
-        .from('lucy_addresses')
-        .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
-        .eq('geocode_found', true)
-        .eq('in_gp_bbox', true)
-        .limit(2000);
-      if (error) { console.warn('[lucy_addresses]', error); return; }
-      _lucyAddrCache = data || [];
+      // Paginado (antes .limit(2000) que no evita el cap de 1000).
+      try {
+        _lucyAddrCache = await _fetchAllPaged(() => _db
+          .from('lucy_addresses')
+          .select('id, phone, nombre, address_raw, address_geocoded, lat, lng, zone_id, distance_m, customer_id, customers(retention_status, total_orders, total_spent, average_ticket, last_order_at)')
+          .eq('geocode_found', true)
+          .eq('in_gp_bbox', true)
+          .order('id', { ascending: true }));
+      } catch (error) { console.warn('[lucy_addresses]', error); return; }
     }
 
     // Agrupar por (lat,lng) round 5 para markers proporcionales
@@ -1412,17 +1886,26 @@
   // HISTÓRICO TAB — Cierres de cadetes (item 4 backlog 5may)
   // ═════════════════════════════════════════════════════════════
   let _histLastData = []; // cache para export CSV
+  let _replayLoadPromise = null; // carga on-demand de replay.js (GPS Replay v0)
 
   async function _initHistoricoTab() {
     document.getElementById('enc-historico-panel').classList.remove('hidden');
 
-    const ids = ['hist-view','hist-range','hist-day','hist-shift','hist-cadete','hist-payment','hist-zone'];
+    // Histórico UNIFICADO (v179, dale Nico 13-ago): los filtros aplican SOLOS al
+    // cambiar (como siempre); el período es UNO ("Un día…" revela el calendario);
+    // el Replay GPS vive DENTRO de cada fila expandida — el botón global murió.
+    const ids = ['hist-day','hist-shift','hist-cadete'];
     ids.forEach(id => { document.getElementById(id).onchange = _loadHistoricoData; });
     document.getElementById('hist-export').onclick = _exportHistoricoCSV;
-
-    // Toggle filtros pago/zona según vista (solo aplican en "Por pedido")
-    document.getElementById('hist-view').addEventListener('change', _updateHistoricoVisibility);
-    _updateHistoricoVisibility();
+    const periodSel = document.getElementById('hist-period');
+    periodSel.onchange = () => {
+      const esDia = periodSel.value === 'dia';
+      const dayEl = document.getElementById('hist-day');
+      dayEl.classList.toggle('hidden', !esDia);
+      if (!esDia) dayEl.value = '';
+      else if (!dayEl.value) dayEl.value = new Date().toLocaleDateString('en-CA');
+      _loadHistoricoData();
+    };
 
     // Popular dropdown cadetes — vaciar siempre (sin "if length<=1")
     // Sin esto, si una sesión vieja ya populó con duplicados, quedaban en cache.
@@ -1433,6 +1916,7 @@
       .select('id, name')
       .in('role', ['cadete', 'Cadete'])
       .eq('is_active', true)
+      .eq('business_id', _bizId)
       .order('name', { ascending: true });
     (activos || []).forEach(c => {
       const opt = document.createElement('option');
@@ -1445,28 +1929,47 @@
       cadeteSel.value = cadeteSelected;
     }
 
-    // Popular dropdown zonas (mismo patrón)
-    const zoneSel = document.getElementById('hist-zone');
-    const zoneSelected = zoneSel.value;
-    while (zoneSel.options.length > 1) zoneSel.remove(1);
-    (_zones || []).forEach(z => {
-      const opt = document.createElement('option');
-      opt.value = z.id;
-      opt.textContent = `${z.name} (${z.surcharge >= 0 ? '+' : ''}$${z.surcharge})`;
-      zoneSel.appendChild(opt);
-    });
-    if (zoneSelected && [...zoneSel.options].some(o => o.value === zoneSelected)) {
-      zoneSel.value = zoneSelected;
-    }
-
+    // (v179: el dropdown de zonas murió con la vista "Por pedido" — la zona se ve
+    // en la fila expandida de cada cierre.)
     _loadHistoricoData();
   }
 
-  function _updateHistoricoVisibility() {
-    const view = document.getElementById('hist-view').value;
-    const isPedidos = view === 'pedidos';
-    document.getElementById('hist-payment').classList.toggle('hidden', !isPedidos);
-    document.getElementById('hist-zone').classList.toggle('hidden', !isPedidos);
+  // ── GPS Replay v0 (read-only) ──────────────────────────────
+  // v179: el botón global "▶ Ver el turno" MURIÓ — el replay se abre desde la
+  // fila expandida de cada cierre, que ya trae día+turno+cadete exactos.
+  // El módulo vive en replay.js (window.CadeteReplay), cargado on-demand.
+
+  function _ensureReplayLoaded() {
+    if (window.CadeteReplay) return Promise.resolve();
+    if (!_replayLoadPromise) {
+      _replayLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'replay.js'; s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('No se pudo cargar replay.js'));
+        document.head.appendChild(s);
+      });
+    }
+    return _replayLoadPromise;
+  }
+
+  async function _openReplayFor(dayValue, shift, cadeteId) {
+    if (!dayValue) { _showToast('Este cierre no tiene fecha — no se puede reproducir'); return; }
+    // Nombres de cadetes desde el propio dropdown del Histórico
+    const nameMap = {};
+    [...document.getElementById('hist-cadete').options].forEach(o => { if (o.value !== 'all') nameMap[o.value] = o.textContent; });
+    try {
+      await _ensureReplayLoaded();
+    } catch (e) { _showToast('No se pudo cargar el reproductor'); return; }
+    window.CadeteReplay.open({
+      db: _db,                 // cliente global (solo SELECTs — no requiere header de audit)
+      bizId: _bizId,           // scope multi-tenant (REGLA 6)
+      dayValue, shift, cadeteId,
+      colorFor: _getCadeteColor,
+      nameFor: (id) => nameMap[id] || 'Cadete',
+      center: GP_CENTER,
+      local: LOCAL_7TRES7,
+    });
   }
 
   // Filtro de fecha: maneja DATE (delivery_settlements.date) vs TIMESTAMPTZ (orders.delivered_at)
@@ -1494,69 +1997,46 @@
     return query;
   }
 
+  // v179 — Histórico UNIFICADO: una sola consulta (cierres) y el detalle de
+  // pedidos se carga LAZY al expandir cada fila (via settlement.order_ids).
   async function _loadHistoricoData() {
-    const view = document.getElementById('hist-view').value;
-    const range = document.getElementById('hist-range').value;
-    const dayValue = document.getElementById('hist-day').value;
+    const period = document.getElementById('hist-period').value;
+    const dayValue = period === 'dia' ? document.getElementById('hist-day').value : '';
+    const range = period === 'dia' ? '30' : period;   // con día puntual el rango no juega
     const shiftFilter = document.getElementById('hist-shift').value;
     const cadeteFilter = document.getElementById('hist-cadete').value;
-    const paymentFilter = document.getElementById('hist-payment').value;
-    const zoneFilter = document.getElementById('hist-zone').value;
 
     // Cadetes activos para name lookup
     const { data: cadetes } = await _db.from('staff')
       .select('id, name')
       .in('role', ['cadete', 'Cadete'])
-      .eq('is_active', true);
-    const nameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
-    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+      .eq('is_active', true)
+      .eq('business_id', _bizId);
+    _histNameMap = new Map((cadetes || []).map(c => [c.id, c.name]));
 
-    if (view === 'cierres') {
-      let q = _db.from('delivery_settlements')
-        .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, created_at')
-        .order('date', { ascending: false }).order('created_at', { ascending: false });
-      q = _histDateFilter(q, dayValue, range, 'date');
-      if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
-      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-      const { data: rows, error } = await q;
-      if (error) { console.error('[hist cierres]', error); return; }
-      const enriched = (rows || []).map(r => ({ ...r, cadete_name: nameMap.get(r.driver_id) || 'Desconocido' }));
-      _histLastData = enriched;
-      _histLastView = 'cierres';
-      _renderCierresSummary(enriched);
-      _renderCierresTable(enriched);
-    } else {
-      // Por pedido: ordenes delivered con cadete + zona + método
-      let q = _db.from('orders')
-        .select('id, order_number, driver_id, delivery_address, delivery_zone_id, total, payment_method, delivered_at, customer_notes')
-        .eq('delivery_type', 'delivery').eq('status', 'delivered')
-        .not('driver_id', 'is', null)
-        .order('delivered_at', { ascending: false });
-      q = _histDateFilter(q, dayValue, range, 'delivered_at');
-      if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
-      if (zoneFilter !== 'all') q = q.eq('delivery_zone_id', zoneFilter);
-      if (paymentFilter !== 'all') {
-        if (paymentFilter === 'cash') q = q.in('payment_method', ['cash','efectivo']);
-        else if (paymentFilter === 'mp') q = q.in('payment_method', ['mercadopago','qr']);
-        else if (paymentFilter === 'transfer') q = q.in('payment_method', ['transfer','transferencia']);
-      }
-      const { data: rows, error } = await q;
-      if (error) { console.error('[hist pedidos]', error); return; }
-      let enriched = (rows || []).map(r => ({
-        ...r,
-        cadete_name: nameMap.get(r.driver_id) || 'Sin asignar',
-        zone_obj: zoneNameMap.get(r.delivery_zone_id),
-        shift_calc: _shiftForOrder(r),
-      }));
-      // Filtro de turno post-query (porque shift no está en orders)
-      if (shiftFilter !== 'all') enriched = enriched.filter(r => r.shift_calc === shiftFilter);
-      _histLastData = enriched;
-      _histLastView = 'pedidos';
-      _renderPedidosSummary(enriched);
-      _renderPedidosTable(enriched);
-    }
+    let rows;
+    try {
+      rows = await _fetchAllPaged(() => {
+        let q = _db.from('delivery_settlements')
+          .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, notes, order_ids, created_at')
+          .eq('business_id', _bizId)
+          .order('date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: true });
+        q = _histDateFilter(q, dayValue, range, 'date');
+        if (shiftFilter !== 'all') q = q.eq('shift', shiftFilter);
+        if (cadeteFilter !== 'all') q = q.eq('driver_id', cadeteFilter);
+        return q;
+      });
+    } catch (error) { console.error('[hist]', error); return; }
+    const enriched = (rows || []).map(r => ({ ...r, cadete_name: _histNameMap.get(r.driver_id) || 'Desconocido' }));
+    _histLastData = enriched;
+    _histExpanded = null;
+    _histOrdersCache = {};
+    _renderCierresSummary(enriched);
+    _renderHistUnified(enriched);
   }
-  let _histLastView = 'cierres';
+  let _histNameMap = new Map();
+  let _histExpanded = null;      // id del cierre expandido (uno por vez)
+  let _histOrdersCache = {};     // pedidos por settlement id (fetch lazy al expandir)
 
   function _renderCierresSummary(rows) {
     const el = document.getElementById('hist-summary');
@@ -1578,151 +2058,128 @@
     `).join('');
   }
 
-  // Tabla con columnas alineadas correctamente (table-layout fixed para evitar drift).
-  function _renderCierresTable(rows) {
+  // ── Vista UNIFICADA (v179, dale Nico 13-ago): filas de cierres, click en la
+  // fila → expande sus pedidos (dirección, zona, método, total) + pie de
+  // rendición + ▶ Replay GPS. Una expandida por vez. Este molde ES el diseño
+  // del Historial del despacho (que nace calcado, sin Replay en v1).
+  function _renderHistUnified(rows) {
     const el = document.getElementById('hist-table-wrap');
     if (!rows.length) {
-      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el rango seleccionado</div>';
+      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin cierres en el período seleccionado</div>';
       return;
     }
-    const cols = [
-      { h: 'Fecha', a: 'left', w: '100px' },
-      { h: 'Turno', a: 'left', w: '90px' },
-      { h: 'Cadete', a: 'left', w: 'auto' },
-      { h: 'Entregas', a: 'right', w: '80px' },
-      { h: 'Base', a: 'right', w: '90px' },
-      { h: 'Bonus', a: 'right', w: '90px' },
-      { h: 'Cash', a: 'right', w: '100px' },
-      { h: 'Transfer', a: 'right', w: '100px' },
-      { h: 'MP', a: 'right', w: '100px' },
-      { h: 'Balance', a: 'right', w: '100px' },
-    ];
-    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
-    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
-    const rowHtml = rows.map(r => {
-      const shift = r.shift === 'mediodia' ? 'Mediodía' : r.shift === 'noche' ? 'Noche' : 'Manual';
-      const shiftBg = r.shift === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
-      const shiftFg = r.shift === 'mediodia' ? '#f59e0b' : r.shift === 'noche' ? '#818cf8' : '#94a3b8';
-      const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
-      return `<tr class="border-t border-white/5 hover:bg-white/5">
-        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${r.date}</td>
-        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
-        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">${r.total_deliveries}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.base_pay||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-slate-300 px-3 py-2" style="text-align:right">$${(r.zone_bonuses||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-emerald-300 px-3 py-2" style="text-align:right">$${(r.cash_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-purple-300 px-3 py-2" style="text-align:right">$${(r.transfer_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm text-cyan-300 px-3 py-2" style="text-align:right">$${(r.mp_collected||0).toLocaleString('es-AR')}</td>
-        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</td>
-      </tr>`;
+    el.innerHTML = rows.map(r => {
+      const shift = r.shift === 'mediodia' ? '☀️ Mediodía' : r.shift === 'noche' ? '🌙 Noche' : '✋ Manual';
+      const cobrado = (r.cash_collected||0) + (r.transfer_collected||0) + (r.mp_collected||0) + (r.other_collected||0);
+      const open = _histExpanded === r.id;
+      return `
+      <div class="border-t border-white/5" style="background:#0f0f15">
+        <div class="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-white/5 ${open ? 'bg-white/5' : ''}" data-hist-row="${r.id}">
+          <span class="text-sm text-slate-300 whitespace-nowrap" style="width:90px">${r.date}</span>
+          <span class="text-xs whitespace-nowrap" style="width:104px">${shift}</span>
+          <span class="text-sm text-white font-medium flex-1 truncate">${_esc(r.cadete_name)}</span>
+          <span class="text-sm text-slate-300 whitespace-nowrap">${r.total_deliveries} entrega${r.total_deliveries === 1 ? '' : 's'}</span>
+          <span class="text-sm font-semibold text-slate-200 whitespace-nowrap" style="width:110px;text-align:right">$${cobrado.toLocaleString('es-AR')}</span>
+          <span class="text-slate-500">${open ? '▾' : '▸'}</span>
+        </div>
+        ${open ? `<div id="hist-det-${r.id}" class="px-3 pb-3 text-xs text-slate-400">Cargando pedidos…</div>` : ''}
+      </div>`;
     }).join('');
-    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+    el.querySelectorAll('[data-hist-row]').forEach(row => {
+      row.addEventListener('click', () => _histToggleRow(row.dataset.histRow));
+    });
+    if (_histExpanded) _histFillDetail(_histExpanded);
   }
 
-  function _renderPedidosSummary(rows) {
-    const el = document.getElementById('hist-summary');
-    const total = rows.length;
-    const totalCash = rows.filter(r => ['cash','efectivo'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const totalMp = rows.filter(r => ['mercadopago','qr'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const totalTransfer = rows.filter(r => ['transfer','transferencia'].includes(r.payment_method)).reduce((s,r)=>s+(Number(r.total)||0),0);
-    const cards = [
-      { label: 'Pedidos', value: total, color: '#a78bfa' },
-      { label: 'Efectivo', value: '$' + totalCash.toLocaleString('es-AR'), color: '#22c55e' },
-      { label: 'MercadoPago', value: '$' + totalMp.toLocaleString('es-AR'), color: '#38bdf8' },
-      { label: 'Transferencia', value: '$' + totalTransfer.toLocaleString('es-AR'), color: '#a78bfa' },
-    ];
-    el.innerHTML = cards.map(c => `
-      <div class="p-2.5 rounded-lg bg-white/5 border border-white/10">
-        <div class="text-xs text-slate-500 uppercase tracking-wider">${c.label}</div>
-        <div class="text-lg font-bold mt-0.5" style="color:${c.color}">${c.value}</div>
-      </div>
-    `).join('');
+  function _histToggleRow(id) {
+    _histExpanded = _histExpanded === id ? null : id;
+    _renderHistUnified(_histLastData);
   }
 
-  function _renderPedidosTable(rows) {
-    const el = document.getElementById('hist-table-wrap');
-    if (!rows.length) {
-      el.innerHTML = '<div class="p-6 text-center text-sm text-slate-500">Sin pedidos en el rango/filtros seleccionados</div>';
-      return;
+  async function _histFillDetail(id) {
+    const r = _histLastData.find(x => x.id === id);
+    const det = document.getElementById('hist-det-' + id);
+    if (!r || !det) return;
+    let orders = _histOrdersCache[id];
+    if (!orders) {
+      const ids = (r.order_ids || []).filter(Boolean);
+      if (ids.length) {
+        try {
+          const { data, error } = await _db.from('orders')
+            .select('id, order_number, delivery_address, delivery_zone_id, payment_method, total, delivered_at')
+            .in('id', ids).order('delivered_at', { ascending: true });
+          if (error) throw error;
+          orders = data || [];
+        } catch (e) {
+          det.innerHTML = `<div class="text-red-400">⚠ No se pudieron cargar los pedidos: ${_esc(e?.message || String(e))}</div>`;
+          return;
+        }
+      } else orders = [];
+      _histOrdersCache[id] = orders;
     }
-    const cols = [
-      { h: 'Fecha', a: 'left', w: '90px' },
-      { h: 'Hora', a: 'left', w: '70px' },
-      { h: 'Turno', a: 'left', w: '90px' },
-      { h: 'Cadete', a: 'left', w: '100px' },
-      { h: '#', a: 'left', w: '60px' },
-      { h: 'Dirección', a: 'left', w: 'auto' },
-      { h: 'Zona', a: 'left', w: '120px' },
-      { h: 'Método', a: 'left', w: '100px' },
-      { h: 'Total', a: 'right', w: '100px' },
-    ];
-    const colgroup = `<colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>`;
-    const headerHtml = cols.map(c => `<th class="text-xs text-slate-400 font-semibold px-3 py-2" style="text-align:${c.a}">${c.h}</th>`).join('');
-    const rowHtml = rows.map(r => {
-      const dt = r.delivered_at ? new Date(r.delivered_at) : null;
-      const fecha = dt ? dt.toISOString().slice(0,10) : '';
-      const hora = dt ? dt.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : '';
-      const shift = r.shift_calc === 'mediodia' ? 'Mediodía' : r.shift_calc === 'noche' ? 'Noche' : '—';
-      const shiftBg = r.shift_calc === 'mediodia' ? 'rgba(245,158,11,0.15)' : r.shift_calc === 'noche' ? 'rgba(99,102,241,0.15)' : 'rgba(148,163,184,0.15)';
-      const shiftFg = r.shift_calc === 'mediodia' ? '#f59e0b' : r.shift_calc === 'noche' ? '#818cf8' : '#94a3b8';
-      const z = r.zone_obj;
-      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded text-xs" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-xs text-slate-600">—</span>';
-      const pCat = _payCategory(r.payment_method);
-      const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
-      const pLabel = pCat === 'efectivo' ? 'Efectivo' : pCat === 'mercadopago' ? 'MP' : 'Transfer';
-      return `<tr class="border-t border-white/5 hover:bg-white/5">
-        <td class="text-sm text-slate-300 px-3 py-2 whitespace-nowrap">${fecha}</td>
-        <td class="text-sm text-slate-400 px-3 py-2 whitespace-nowrap">${hora}</td>
-        <td class="px-3 py-2"><span class="text-xs font-semibold px-2 py-0.5 rounded" style="background:${shiftBg};color:${shiftFg}">${shift}</span></td>
-        <td class="text-sm text-white font-medium px-3 py-2 truncate">${_esc(r.cadete_name)}</td>
-        <td class="text-sm text-slate-400 px-3 py-2">#${r.order_number}</td>
-        <td class="text-sm text-slate-300 px-3 py-2 truncate">${_esc(r.delivery_address || '—')}</td>
-        <td class="px-3 py-2">${zBadge}</td>
-        <td class="text-sm px-3 py-2" style="color:${pColor}">${pLabel}</td>
-        <td class="text-sm font-semibold px-3 py-2" style="text-align:right;color:${pColor}">$${(Number(r.total)||0).toLocaleString('es-AR')}</td>
-      </tr>`;
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z]));
+    const lines = orders.map(o => {
+      const z = zoneNameMap.get(o.delivery_zone_id);
+      const zBadge = z ? `<span class="px-1.5 py-0.5 rounded" style="background:${z.color}22;color:${z.color}">${_esc(z.name)}</span>` : '<span class="text-slate-600">—</span>';
+      const pCat = _payCategory(o.payment_method);
+      const pLabel = pCat === 'efectivo' ? '💵 Efectivo' : pCat === 'mercadopago' ? '📱 MP' : '💳 Transfer';
+      return `<div class="flex items-center gap-2 py-1 border-t border-white/5">
+        <span class="text-slate-500" style="width:52px">#${o.order_number}</span>
+        <span class="text-slate-300 flex-1 truncate">${_esc(o.delivery_address || '—')}</span>
+        <span style="width:96px">${zBadge}</span>
+        <span class="text-slate-400" style="width:90px">${pLabel}</span>
+        <span class="text-slate-200 font-semibold" style="width:84px;text-align:right">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
+      </div>`;
     }).join('');
-    el.innerHTML = `<table style="width:100%;table-layout:fixed;background:#0f0f15;border-collapse:collapse">${colgroup}<thead style="background:#16161e"><tr>${headerHtml}</tr></thead><tbody>${rowHtml}</tbody></table>`;
+    const balCol = r.balance > 0 ? '#22c55e' : r.balance < 0 ? '#ef4444' : '#94a3b8';
+    const pie = `<div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-white/10 flex-wrap">
+      <span>base $${(r.base_pay||0).toLocaleString('es-AR')} · zonas ${r.zone_bonuses >= 0 ? '+' : ''}$${(r.zone_bonuses||0).toLocaleString('es-AR')} · balance <b style="color:${balCol}">$${(r.balance||0).toLocaleString('es-AR')}</b>${r.notes ? ' · ' + _esc(r.notes) : ''}</span>
+      <button class="text-xs px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 font-semibold" data-hist-replay="${r.id}">▶ Replay GPS</button>
+    </div>`;
+    det.innerHTML = (lines || '<div class="text-slate-600 py-1">Sin pedidos vinculados a este cierre</div>') + pie;
+    const rb = det.querySelector('[data-hist-replay]');
+    if (rb) rb.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      _openReplayFor(r.date, r.shift || 'all', r.driver_id || 'all');
+    });
   }
 
-  function _exportHistoricoCSV() {
+  // (v179: _renderPedidosSummary y _renderPedidosTable MURIERON con la vista
+  // "Por pedido" — el detalle vive en la fila expandida del cierre.)
+
+  // ── CSV ÚNICO (v179): cierres + pedidos anidados, columnas fijas ──
+  async function _exportHistoricoCSV() {
     if (!_histLastData.length) return;
-    let headers, rowsCsv;
-    if (_histLastView === 'cierres') {
-      headers = ['fecha','turno','cadete','entregas','base_pay','zone_bonuses','cash','transfer','mp','other','balance','notes'];
-      rowsCsv = _histLastData.map(r => [
-        r.date,
-        r.shift || 'manual',
-        `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
-        r.total_deliveries, r.base_pay, r.zone_bonuses,
-        r.cash_collected, r.transfer_collected, r.mp_collected, r.other_collected,
-        r.balance,
-        `"${(r.notes||'').replace(/"/g,'""')}"`,
-      ].join(','));
-    } else {
-      headers = ['fecha','hora','turno','cadete','order','direccion','zona','metodo','total'];
-      rowsCsv = _histLastData.map(r => {
-        const dt = r.delivered_at ? new Date(r.delivered_at) : null;
-        const fecha = dt ? dt.toISOString().slice(0,10) : '';
-        const hora = dt ? dt.toTimeString().slice(0,5) : '';
-        const zone = r.zone_obj ? r.zone_obj.name : '';
-        return [
-          fecha, hora, r.shift_calc || '',
-          `"${(r.cadete_name||'').replace(/"/g,'""')}"`,
-          r.order_number,
-          `"${(r.delivery_address||'').replace(/"/g,'""')}"`,
-          `"${zone.replace(/"/g,'""')}"`,
-          r.payment_method || '',
-          r.total,
-        ].join(',');
-      });
+    const headers = ['tipo','fecha','turno','cadete','pedido','direccion','zona','metodo','total','entregas','base','bonus','cash','transfer','mp','balance'];
+    const esc = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const zoneNameMap = new Map((_zones || []).map(z => [z.id, z.name]));
+    const out = [headers.join(',')];
+    for (const r of _histLastData) {
+      out.push(['cierre', r.date, r.shift || 'manual', esc(r.cadete_name), '', '', '', '', '',
+        r.total_deliveries, r.base_pay, r.zone_bonuses, r.cash_collected, r.transfer_collected, r.mp_collected, r.balance].join(','));
+      const ids = (r.order_ids || []).filter(Boolean);
+      if (!ids.length) continue;
+      let orders = _histOrdersCache[r.id];
+      if (!orders) {
+        try {
+          const { data } = await _db.from('orders')
+            .select('id, order_number, delivery_address, delivery_zone_id, payment_method, total, delivered_at')
+            .in('id', ids).order('delivered_at', { ascending: true });
+          orders = data || [];
+          _histOrdersCache[r.id] = orders;
+        } catch (_e) { orders = []; }
+      }
+      for (const o of orders) {
+        out.push(['pedido', r.date, r.shift || 'manual', esc(r.cadete_name), o.order_number,
+          esc(o.delivery_address), esc(zoneNameMap.get(o.delivery_zone_id) || ''), o.payment_method || '',
+          Number(o.total) || 0, '', '', '', '', '', '', ''].join(','));
+      }
     }
-    const blob = new Blob([[headers.join(','), ...rowsCsv].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `historico_${_histLastView}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `historico_${new Date().toISOString().slice(0,10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1732,13 +2189,14 @@
   // ═════════════════════════════════════════════════════════════
   function _initEditorTab() {
     document.getElementById('enc-editor-panel').classList.remove('hidden');
-    _showPlano();
+    // OJO: acá NO se agrega el plano (el add huérfano del tab era la capa que el v2
+    // "heredaba" — bug 3-jul). Cada sub-modo agrega lo suyo en su init.
 
     document.querySelectorAll('[data-edit-mode]').forEach(btn => {
       btn.onclick = () => _switchEditMode(btn.dataset.editMode);
     });
 
-    _switchEditMode('mapa');
+    _switchEditMode('zonas2'); // default: el editor nuevo (el sub-modo Mapa se eliminó 3-jul)
   }
 
   function _switchEditMode(mode) {
@@ -1748,34 +2206,34 @@
     _currentEditMode = mode;
     document.querySelectorAll('[data-edit-mode]').forEach(b => b.classList.toggle('active', b.dataset.editMode === mode));
 
-    document.getElementById('enc-mode-mapa').classList.add('hidden');
-    document.getElementById('enc-mode-zonas').classList.add('hidden');
     document.getElementById('enc-mode-barrios').classList.add('hidden');
+    document.getElementById('enc-mode-zonas2')?.classList.add('hidden');
 
     if (_drawControl) { _map.removeControl(_drawControl); _drawControl = null; }
     _drawnItems.clearLayers();
     _clearEditorLayers();
-    if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
+    _z2ClearLayers();
+    // El plano se remueve SIEMPRE al cambiar de sub-modo: cada modo que lo necesita lo
+    // re-agrega en su init (Mapa 0.5 / Zonas 0.15 / Barrios 0.25). Sin esto, un modo sin
+    // plano (Zonas V2) hereda el overlay del modo anterior — la clase de bug del 3-jul.
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
     if (_circlePreview) { _map.removeLayer(_circlePreview); _circlePreview = null; }
     _map.off('click');
 
     document.getElementById('enc-mode-' + mode).classList.remove('hidden');
 
-    if (mode === 'mapa') _initMapMode();
-    else if (mode === 'zonas') _initZonasMode();
-    else if (mode === 'barrios') _initBarriosMode();
+    if (mode === 'barrios') _initBarriosMode();
+    else if (mode === 'zonas2') _initZonas2Mode();
   }
 
-  // ─── Mode 1: MAPA (overlay adjustment) ─────────────────────
-  let _dragging = false;
-  let _dragStart = null;
-  let _boundsBeforeDrag = null;
-
-  function _initMapMode() {
-    _showPlano(0.5);
-    _renderOverlayControls();
-    _enableOverlayDrag();
-  }
+  // ─── Plano histórico de Pico (plano-gp.png) ─────────────────
+  // Decisión Nico 3-jul: el sub-modo "Mapa" (que existía SOLO para alinear el plano) se
+  // ELIMINÓ con toda su infraestructura (drag/scale/save de bounds) — capa muerta que vive
+  // en el código es la que reaparece en el próximo refactor. El plano queda ÚNICAMENTE como
+  // guía de dibujo en Barrios, con los bounds que hayan quedado guardados (o los default).
+  // Además el plano está CORRIDO respecto de los tiles reales (evidencia: dos rotondas
+  // desplazadas) → NO usarlo nunca como referencia de posición, solo como guía difusa.
+  let _mapModeCleanup = null; // usado por Zonas V2 para restaurar la base de tiles al salir
 
   function _showPlano(opacity) {
     if (_planoOverlay) { _map.removeLayer(_planoOverlay); }
@@ -1790,100 +2248,6 @@
     }
   }
 
-  function _enableOverlayDrag() {
-    // Disable map dragging in mapa mode — drag moves the overlay instead
-    _map.dragging.disable();
-
-    const container = _map.getContainer();
-    container.style.cursor = 'grab';
-
-    const onMouseDown = (e) => {
-      if (_currentEditMode !== 'mapa') return;
-      _dragging = true;
-      _dragStart = { x: e.clientX, y: e.clientY };
-      _boundsBeforeDrag = [_planoBounds[0].slice(), _planoBounds[1].slice()];
-      container.style.cursor = 'grabbing';
-      e.preventDefault();
-    };
-    const onMouseMove = (e) => {
-      if (!_dragging || !_dragStart) return;
-      const dx = e.clientX - _dragStart.x;
-      const dy = e.clientY - _dragStart.y;
-
-      // Convert pixel delta to lat/lng delta using map projection
-      const center = _map.getCenter();
-      const zoom = _map.getZoom();
-      const p1 = _map.project(center, zoom);
-      const p2 = L.point(p1.x + dx, p1.y + dy);
-      const ll2 = _map.unproject(p2, zoom);
-      const dLat = -(ll2.lat - center.lat); // inverted because y-axis
-      const dLng = ll2.lng - center.lng;
-
-      _planoBounds[0][0] = _boundsBeforeDrag[0][0] + dLat;
-      _planoBounds[0][1] = _boundsBeforeDrag[0][1] + dLng;
-      _planoBounds[1][0] = _boundsBeforeDrag[1][0] + dLat;
-      _planoBounds[1][1] = _boundsBeforeDrag[1][1] + dLng;
-      _refreshPlano();
-    };
-    const onMouseUp = () => {
-      if (!_dragging) return;
-      _dragging = false;
-      _dragStart = null;
-      _boundsBeforeDrag = null;
-      container.style.cursor = 'grab';
-    };
-
-    container.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-
-    // Store cleanup for when switching modes
-    _mapModeCleanup = () => {
-      container.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-      container.style.cursor = '';
-      _map.dragging.enable();
-      _dragging = false;
-    };
-  }
-
-  let _mapModeCleanup = null;
-
-  function _renderOverlayControls() {
-    document.getElementById('btn-plano-bigger').onclick = () => _scalePlano(SCALE);
-    document.getElementById('btn-plano-smaller').onclick = () => _scalePlano(-SCALE);
-    document.getElementById('btn-plano-reset').onclick = () => {
-      _planoBounds = [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
-      _savePlanoBounds();
-      _refreshPlano();
-    };
-    document.getElementById('btn-plano-save').onclick = () => {
-      _savePlanoBounds();
-      _showToast('Posición guardada');
-    };
-  }
-
-  function _scalePlano(delta) {
-    // Scale from center
-    const cLat = (_planoBounds[0][0] + _planoBounds[1][0]) / 2;
-    const cLng = (_planoBounds[0][1] + _planoBounds[1][1]) / 2;
-    const hLat = (_planoBounds[1][0] - _planoBounds[0][0]) / 2;
-    const hLng = (_planoBounds[1][1] - _planoBounds[0][1]) / 2;
-    const factor = delta > 0 ? 1.03 : 0.97;
-    _planoBounds[0][0] = cLat - hLat * factor;
-    _planoBounds[0][1] = cLng - hLng * factor;
-    _planoBounds[1][0] = cLat + hLat * factor;
-    _planoBounds[1][1] = cLng + hLng * factor;
-    _refreshPlano();
-  }
-
-  function _refreshPlano() {
-    if (_planoOverlay) _map.removeLayer(_planoOverlay);
-    const opacity = (document.getElementById('enc-plano-opacity')?.value || 35) / 100;
-    _planoOverlay = L.imageOverlay(PLANO_URL, _planoBounds, { opacity, interactive: false }).addTo(_map);
-  }
-
   function _loadPlanoBounds() {
     try {
       const saved = JSON.parse(localStorage.getItem(PLANO_BOUNDS_KEY));
@@ -1891,188 +2255,11 @@
     } catch(_) {}
     return [DEFAULT_BOUNDS[0].slice(), DEFAULT_BOUNDS[1].slice()];
   }
-  function _savePlanoBounds() {
-    localStorage.setItem(PLANO_BOUNDS_KEY, JSON.stringify(_planoBounds));
-  }
-
-  // ─── Mode 2: ZONAS (anillos concéntricos desde el local) ───
-  let _ringPreview = null;
-
-  function _initZonasMode() {
-    _showPlano(0.15);
-    _renderZoneRings();
-    _renderZoneList();
-
-    // Preview ring while adjusting slider
-    const slider = document.getElementById('zone-ring-radius');
-    const radiusLabel = document.getElementById('zone-ring-radius-label');
-    if (slider) {
-      slider.oninput = () => {
-        const r = parseInt(slider.value, 10);
-        radiusLabel.textContent = r + 'm';
-        if (_ringPreview) _map.removeLayer(_ringPreview);
-        _ringPreview = L.circle(LOCAL_7TRES7, {
-          radius: r, color: '#ffffff', fillColor: '#ffffff',
-          fillOpacity: 0.05, weight: 2, dashArray: '8 4'
-        }).addTo(_map);
-      };
-    }
-
-    document.getElementById('btn-add-ring').onclick = () => {
-      const form = document.getElementById('enc-zone-form');
-      form.classList.remove('hidden');
-      const radius = parseInt(slider.value, 10);
-      document.getElementById('zone-form-radius').textContent = radius + 'm';
-      document.getElementById('zone-form-name').value = '';
-      document.getElementById('zone-form-surcharge').value = '0';
-
-      // Auto-suggest name based on ring count
-      const existingRings = _zones.filter(z => z.polygon?.type === 'circle').length;
-      if (existingRings === 0) document.getElementById('zone-form-name').value = 'Centro';
-      else document.getElementById('zone-form-name').value = 'Zona ' + existingRings;
-
-      // Color picker
-      const colorIdx = Math.min(existingRings, COLOR_OPTIONS.length - 1);
-      const colorContainer = document.getElementById('zone-form-colors');
-      colorContainer.innerHTML = COLOR_OPTIONS.map((c, i) =>
-        `<button class="w-6 h-6 rounded-full border-2 ${i === colorIdx ? 'border-white' : 'border-transparent'} hover:scale-110 transition-transform" style="background:${c}" data-color="${c}"></button>`
-      ).join('');
-      let selectedColor = COLOR_OPTIONS[colorIdx];
-      if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
-      colorContainer.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
-          colorContainer.querySelectorAll('button').forEach(b => b.style.borderColor = 'transparent');
-          btn.style.borderColor = 'white';
-          selectedColor = btn.dataset.color;
-          if (_ringPreview) _ringPreview.setStyle({ color: selectedColor, fillColor: selectedColor });
-        };
-      });
-
-      document.getElementById('zone-form-save').onclick = async () => {
-        const name = document.getElementById('zone-form-name').value.trim();
-        if (!name) { _showToast('Poné un nombre'); return; }
-        const surcharge = parseInt(document.getElementById('zone-form-surcharge').value || '0', 10);
-        form.classList.add('hidden');
-        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
-        await _saveZone({
-          name, surcharge, color: selectedColor,
-          polygon: { type: 'circle', center: LOCAL_7TRES7, radius }
-        });
-      };
-      document.getElementById('zone-form-cancel').onclick = () => {
-        form.classList.add('hidden');
-        if (_ringPreview) { _map.removeLayer(_ringPreview); _ringPreview = null; }
-      };
-    };
-  }
-
-  function _renderZoneRings() {
-    // Sort by radius ascending so they stack correctly (biggest behind)
-    const rings = _zones.filter(z => z.polygon?.type === 'circle').sort((a, b) =>
-      (b.polygon.radius || 0) - (a.polygon.radius || 0)
-    );
-    rings.forEach(z => {
-      const circle = L.circle(LOCAL_7TRES7, {
-        radius: z.polygon.radius,
-        color: z.color || '#3b82f6',
-        weight: 2.5,
-        fillColor: z.color || '#3b82f6',
-        fillOpacity: 0.08,
-      }).addTo(_map);
-      circle.bindTooltip(z.name, { permanent: true, direction: 'center', className: 'barrio-label' });
-      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>Recargo: +$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: circle, zone: z });
-    });
-  }
-
-  function _renderZoneCircles() {
-    _zones.filter(z => z.polygon && z.polygon.type === 'circle').forEach(z => {
-      const circle = L.circle(z.polygon.center, {
-        radius: z.polygon.radius,
-        color: z.color || '#3b82f6',
-        weight: 2,
-        fillColor: z.color || '#3b82f6',
-        fillOpacity: 0.08,
-        dashArray: '6 4'
-      }).addTo(_map);
-      circle.bindPopup(`<b>${_esc(z.name)}</b><br>Radio: ${z.polygon.radius}m<br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: circle, zone: z });
-    });
-    // Also render polygon-type zones (legacy)
-    _zones.filter(z => z.polygon && Array.isArray(z.polygon)).forEach(z => {
-      const poly = L.polygon(z.polygon, {
-        color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.08, dashArray: '6 4'
-      }).addTo(_map);
-      poly.bindPopup(`<b>${_esc(z.name)}</b><br>+$${(z.surcharge||0).toLocaleString('es-AR')}`);
-      _zoneLayers.push({ layer: poly, zone: z });
-    });
-  }
-
-  function _renderZoneList() {
-    const el = document.getElementById('enc-zone-list');
-    if (!el) return;
-    if (!_zones.length) {
-      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — agregá la primera</div>';
-      return;
-    }
-    // Solo mostrar zonas con círculo (no barrios). Fijas: solo editar precio.
-    const circleZones = _zones.filter(z => z.polygon?.type === 'circle')
-      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
-    if (!circleZones.length) {
-      el.innerHTML = '<div class="text-xs text-slate-500 py-2 text-center">Sin zonas — usá el slider y "+ Anillo"</div>';
-      return;
-    }
-    el.innerHTML = circleZones.map(z => {
-      return `<div class="flex items-center justify-between py-1.5 px-2 rounded" style="background:${z.color}12;border-left:3px solid ${z.color}">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-3 h-3 rounded-full shrink-0" style="background:${z.color}"></div>
-          <span class="text-sm text-slate-200 truncate">${_esc(z.name)}</span>
-          <button onclick="EncargadoModule._editZoneRadius('${z.id}')" class="text-xs px-1.5 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10 shrink-0" title="Editar metros">${z.polygon.radius}m</button>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="text-sm font-semibold" style="color:${z.color}">+$${(z.surcharge||0).toLocaleString('es-AR')}</span>
-          <button onclick="EncargadoModule._editZonePrice('${z.id}')" class="text-xs px-2 py-0.5 rounded bg-white/5 text-slate-400 hover:bg-white/10">$</button>
-          <button onclick="EncargadoModule._deleteZone('${z.id}')" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Eliminar">×</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  async function _editZoneRadius(id) {
-    const z = _zones.find(z => z.id === id);
-    if (!z || !z.polygon || z.polygon.type !== 'circle') return;
-    const input = prompt(`Metros de "${z.name}" (radio desde el local):`, z.polygon.radius);
-    if (input === null) return;
-    const r = parseInt(input, 10);
-    if (!r || r < 100 || r > 20000) { alert('Ingresá un número entre 100 y 20000'); return; }
-    const newPolygon = { ...z.polygon, radius: r };
-    const { error } = await _db.from('delivery_zones').update({ polygon: newPolygon }).eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    await _loadZones();
-    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
-    _showToast(`${z.name}: ${r}m`);
-  }
-
-  async function _saveZone(data) {
-    const { error } = await _db.from('delivery_zones').insert({
-      name: data.name, surcharge: data.surcharge, color: data.color,
-      polygon: data.polygon, is_active: true, sort_order: _zones.length + 1
-    });
-    if (error) { alert('Error: ' + error.message); return; }
-    await _loadZones();
-    _switchEditMode('zonas');
-  }
-
-  async function _editZonePrice(id) {
-    const z = _zones.find(z => z.id === id);
-    if (!z) return;
-    const surcharge = prompt(`Nuevo recargo para "${z.name}" ($):`, z.surcharge);
-    if (surcharge === null) return;
-    await _db.from('delivery_zones').update({ surcharge: parseInt(surcharge, 10) || 0 }).eq('id', id);
-    await _loadZones();
-    if (_currentEditMode === 'zonas') _switchEditMode('zonas');
-    _showToast(`Precio de ${z.name} actualizado`);
-  }
+  // ─── Zonas v1: RETIRADO 3-jul (gate del primer guardado real del v2 en VERDE) ───
+  // Se eliminaron (no ocultaron): _initZonasMode, _renderZoneRings, _renderZoneList,
+  // _editZoneRadius, _editZonePrice, _saveZone, _ringPreview, y _renderZoneCircles (que ya
+  // estaba muerto sin llamadores). _editZone y _deleteZone QUEDAN: los usa Barrios.
+  // El editor de anillos es Zonas V2 (abajo).
 
   async function _editZone(id) {
     const z = _zones.find(z => z.id === id);
@@ -2090,6 +2277,431 @@
     await _db.from('delivery_zones').delete().eq('id', id);
     await _loadZones();
     if (_currentEditMode) _switchEditMode(_currentEditMode);
+  }
+
+  // ─── Mode 4: ZONAS V2 (la FÓRMULA genera los anillos) ──────
+  // Spec: docs/SPEC-EDITOR-ZONAS-V2.md · branch f0/editor-zonas-v2 (NO mergear sin dale).
+  // 4 números → 4-5 anillos en vivo. Editar un anillo suelto rompe la fórmula → manual
+  // (la config actual de 7Tres7, Zona 0 con ajuste negativo, carga tal cual en manual).
+  // Guarda sobre delivery_zones existente (update/insert; sobrantes se DESACTIVAN, no se
+  // borran). El precio por anillo = base + surcharge; la fórmula se recuerda en localStorage.
+  const Z2_LS_KEY = 'cadete_z2_formula_v1';
+  // base 4000 = fallback; la fuente real es business_config.delivery_base_fee
+  // (window.getTenantBaseFee del index, fix 30-jul $3500/$4000). Se resuelve
+  // async y pisa el default apenas llega — los usos leen Z2_DEFAULTS.base tarde.
+  const Z2_DEFAULTS = { base: 4000, reach: 1000, step: 500, inc: 500, count: 5 };
+  try { window.getTenantBaseFee && window.getTenantBaseFee().then(v => { if (v > 0) Z2_DEFAULTS.base = v; }); } catch (_) {}
+  let _z2 = null;          // { base, reach, step, inc, count, mode:'formula'|'manual', rings:[{name,radius,price,color,id?}], dirty }
+  let _z2Layers = [];      // circles + price labels propios (se limpian en cada redraw / switch)
+  let _z2ByIdx = {};       // ringIdx → {circle,label,handle} para el preview en vivo de los inputs
+
+  function _z2LoadFormulaLS() {
+    try {
+      const s = JSON.parse(localStorage.getItem(Z2_LS_KEY));
+      // Migración 30-jul: 3500 era el DEFAULT viejo horneado en localStorage antes
+      // de la suba a $4000 — se descarta para que caiga al default actual (DB).
+      // Un 3500 elegido a propósito en el editor post-30-jul se re-guarda y persiste
+      // (esta poda solo corre sobre lo ya guardado con el default viejo una vez,
+      // porque al guardar de nuevo el valor vuelve a escribirse explícito).
+      if (s && s.base === 3500) delete s.base;
+      if (s && (s.base == null || s.base > 0)) return s;
+    } catch (_) {}
+    return null;
+  }
+
+  // Fit: ¿las zonas existentes SON una fórmula? (paso de radio constante, incremento de
+  // precio constante y primer recargo 0). Si no → modo manual con los anillos tal cual.
+  function _z2FitFormula(circles) {
+    if (circles.length < 2) return null;
+    const dr = circles[1].polygon.radius - circles[0].polygon.radius;
+    const di = (circles[1].surcharge || 0) - (circles[0].surcharge || 0);
+    if ((circles[0].surcharge || 0) !== 0 || dr <= 0) return null;
+    for (let i = 1; i < circles.length; i++) {
+      if (circles[i].polygon.radius - circles[i - 1].polygon.radius !== dr) return null;
+      if (((circles[i].surcharge || 0) - (circles[i - 1].surcharge || 0)) !== di) return null;
+    }
+    return { reach: circles[0].polygon.radius, step: dr, inc: di, count: circles.length };
+  }
+
+  function _initZonas2Mode() {
+    // SIN plano-gp.png acá (decisión 3-jul): la capa histórica de Pico es decorativa (cero
+    // referencias funcionales) y ensucia la lectura de los anillos. Vive en Mapa/Zonas/Barrios.
+    // REMOCIÓN DEFENSIVA además de la del _switchEditMode: garantiza v2 100% limpio de
+    // overlays fijos por CUALQUIER camino de entrada (ej. el re-init post-guardado).
+    if (_planoOverlay) { _map.removeLayer(_planoOverlay); _planoOverlay = null; }
+    // Transición ATÓMICA (fix 15-jul): limpiar SIEMPRE las capas propias (v2) + las de otros sub-modos/tabs
+    // antes de dibujar. Reentrar al editor (o venir de Perfil/Fleet) nunca debe apilar anillos.
+    _z2ClearLayers();
+    _clearEditorLayers();
+    // Base CLARA (Voyager) mientras dure el sub-modo; al salir se restaura la anterior.
+    if (_baseLayers) {
+      const claro = _baseLayers['Claro'];
+      const prev = Object.values(_baseLayers).find(l => l !== claro && _map.hasLayer(l)) || null;
+      if (prev) _map.removeLayer(prev);
+      if (!_map.hasLayer(claro)) claro.addTo(_map);
+      _mapModeCleanup = () => {
+        if (prev && _map.hasLayer(claro)) { _map.removeLayer(claro); prev.addTo(_map); }
+      };
+    }
+    const ls = _z2LoadFormulaLS();
+    const base = ls?.base ?? Z2_DEFAULTS.base;
+    const circles = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+
+    if (!circles.length) {
+      _z2 = { ...Z2_DEFAULTS, ...(ls || {}), mode: 'formula', rings: [], dirty: false };
+      _z2GenRings();
+    } else {
+      const fit = _z2FitFormula(circles);
+      if (fit) {
+        _z2 = { base, ...fit, mode: 'formula', rings: [], dirty: false };
+        _z2GenRings(circles); // conserva nombres/colores/ids existentes por índice
+      } else {
+        // Caso 7Tres7 actual: no es fórmula → manual, carga TAL CUAL (nada se rompe)
+        _z2 = {
+          base, reach: Z2_DEFAULTS.reach, step: Z2_DEFAULTS.step, inc: Z2_DEFAULTS.inc,
+          count: circles.length, mode: 'manual', dirty: false,
+          rings: circles.map(z => ({ name: z.name, radius: z.polygon.radius, price: base + (z.surcharge || 0), color: z.color || '#3b82f6', id: z.id })),
+        };
+      }
+    }
+    _z2BindUI();
+    _z2Redraw();
+    _z2RenderList();
+    _z2SyncUI();
+
+    // Encuadre: en desktop el panel es sidebar izquierda (380px, CSS @media) → los anillos se
+    // centran en el área visible a la derecha (paddingTopLeft compensa la columna). Mobile: normal.
+    try {
+      const maxR = Math.max(..._z2.rings.map(r => r.radius), 500);
+      const dLat = maxR / 111320;
+      const dLng = maxR / (111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180));
+      const bounds = L.latLngBounds(
+        [LOCAL_7TRES7[0] - dLat, LOCAL_7TRES7[1] - dLng],
+        [LOCAL_7TRES7[0] + dLat, LOCAL_7TRES7[1] + dLng]);
+      const desktop = window.innerWidth >= 768;
+      _map.fitBounds(bounds, { paddingTopLeft: desktop ? [400, 20] : [20, 20], paddingBottomRight: [20, 20] });
+      setTimeout(() => _map && _map.invalidateSize(), 150);
+    } catch (_) {}
+  }
+
+  function _z2GenRings(existing) {
+    const ex = existing || _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    _z2.rings = [];
+    for (let i = 0; i < _z2.count; i++) {
+      _z2.rings.push({
+        name: ex[i]?.name || (i === 0 ? 'Base' : 'Zona ' + i),
+        radius: _z2.reach + i * _z2.step,
+        price: _z2.base + i * _z2.inc,
+        color: ex[i]?.color || COLOR_OPTIONS[Math.min(i, COLOR_OPTIONS.length - 1)],
+        id: ex[i]?.id,
+      });
+    }
+  }
+
+  function _z2BindUI() {
+    const bind = (id, key, min) => {
+      const el = document.getElementById(id);
+      el.value = _z2[key];
+      el.oninput = () => {
+        const v = parseInt(el.value, 10);
+        if (!Number.isFinite(v) || v < min) return;
+        _z2[key] = v;
+        if (_z2.mode === 'formula') _z2GenRings();
+        // manual: el base no toca los precios absolutos de los anillos — solo re-referencia el recargo al guardar
+        _z2SetDirty();
+        _z2Redraw(); _z2RenderList();
+      };
+    };
+    bind('z2-base', 'base', 0);
+    bind('z2-reach', 'reach', 200);
+    bind('z2-step', 'step', 100);
+    bind('z2-inc', 'inc', 0);
+
+    document.getElementById('z2-add-ring').onclick = () => {
+      if (_z2.mode === 'formula') { _z2.count++; _z2GenRings(); }
+      else {
+        const last = _z2.rings[_z2.rings.length - 1];
+        _z2.rings.push({
+          name: 'Zona ' + _z2.rings.length,
+          radius: (last?.radius || _z2.reach) + _z2.step,
+          price: (last?.price || _z2.base) + _z2.inc,
+          color: COLOR_OPTIONS[Math.min(_z2.rings.length, COLOR_OPTIONS.length - 1)],
+        });
+      }
+      _z2SetDirty(); _z2Redraw(); _z2RenderList();
+    };
+
+    document.getElementById('z2-back-to-formula').onclick = () => {
+      if (!confirm('Volver a fórmula regenera TODOS los anillos con los 4 números de arriba. ¿Seguimos?')) return;
+      _z2.mode = 'formula';
+      _z2GenRings();
+      _z2SetDirty(); _z2Redraw(); _z2RenderList(); _z2SyncUI();
+    };
+
+    document.getElementById('z2-save').onclick = _z2Save;
+  }
+
+  function _z2SyncUI() {
+    const badge = document.getElementById('z2-mode-badge');
+    const back = document.getElementById('z2-back-to-formula');
+    const formula = _z2.mode === 'formula';
+    badge.textContent = formula ? 'ƒ Fórmula' : '✋ Manual';
+    badge.className = 'text-xs px-2 py-0.5 rounded-full font-semibold ' +
+      (formula ? 'bg-blue-500/20 text-blue-300' : 'bg-amber-500/20 text-amber-300');
+    back.classList.toggle('hidden', formula);
+    // En manual los 3 campos geométricos de la fórmula quedan apagados (el base sigue vivo:
+    // es la referencia del recargo al guardar y del precio mostrado). El tooltip explica POR QUÉ
+    // están apagados — a Nico le costó descubrirlo (3-jul), al cliente futuro le costaría más.
+    ['z2-reach', 'z2-step', 'z2-inc'].forEach(id => {
+      const el = document.getElementById(id);
+      el.disabled = !formula;
+      const lbl = el.closest('label');
+      lbl.style.opacity = formula ? '' : '0.35';
+      lbl.title = formula ? '' : 'Estás en Manual — ↺ Volver a fórmula para usar estos campos';
+    });
+    document.getElementById('z2-save').disabled = !_z2.dirty;
+  }
+
+  function _z2SetDirty() {
+    _z2.dirty = true;
+    document.getElementById('z2-save').disabled = false;
+  }
+
+  // Editar un anillo suelto (número O drag del borde) pasa a manual AUTOMÁTICO con aviso
+  // visual (badge ✋ + toast) — sin confirm: "↺ Volver a fórmula" es la vuelta atrás.
+  function _z2ToManual() {
+    if (_z2.mode === 'manual') return true;
+    _z2.mode = 'manual';
+    _z2SyncUI();
+    _showToast('✋ Modo manual — la fórmula quedó rota (↺ Volver a fórmula la regenera)');
+    return true;
+  }
+
+  // REGLA DE SANIDAD: los anillos no se cruzan. Límites del anillo i contra sus vecinos
+  // por orden actual (paso mínimo 50 m entre bordes).
+  function _z2RadiusBounds(i) {
+    const prev = _z2.rings[i - 1];
+    const next = _z2.rings[i + 1];
+    return {
+      min: prev ? prev.radius + 50 : 100,
+      max: next ? next.radius - 50 : 20000,
+    };
+  }
+
+  function _z2ClearLayers() {
+    _z2Layers.forEach(l => { try { _map.removeLayer(l); } catch (_) {} });
+    _z2Layers = [];
+    _z2ByIdx = {};
+  }
+
+  function _z2Redraw() {
+    _z2ClearLayers();
+    // Grandes atrás, chicos adelante. Precio flotando en el borde norte de cada anillo.
+    // fillOpacity bajo (0.02): con 5 anillos apilados, 0.07 acumulaba en el centro y tapaba
+    // las cuadras del mapa claro. El color lo llevan el trazo, el precio y el handle.
+    const sorted = _z2.rings.slice().sort((a, b) => b.radius - a.radius);
+    sorted.forEach(r => {
+      const circle = L.circle(LOCAL_7TRES7, {
+        radius: r.radius, color: r.color, weight: 2.5, fillColor: r.color, fillOpacity: 0.02,
+      }).addTo(_map);
+      _z2Layers.push(circle);
+      const labelLat = LOCAL_7TRES7[0] + (r.radius / 111320);
+      const label = L.marker([labelLat, LOCAL_7TRES7[1]], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="transform:translate(-50%,-50%);background:${r.color}e6;color:#fff;font:700 11px/1 system-ui;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)">$${r.price.toLocaleString('es-AR')}</div>`,
+          iconSize: null,
+        }),
+      }).addTo(_map);
+      _z2Layers.push(label);
+
+      // Handle arrastrable en el borde este — AGRANDA/ACHICA el anillo (el centro queda
+      // clavado en el local, nunca se pide). Bidireccional: el drag actualiza el número de
+      // la lista EN VIVO y editar el número redibuja el círculo. Reglas: paso de 50 m ·
+      // clamp anti-cruce contra los anillos vecinos (feedback visual al tocar el tope:
+      // borde punteado + handle rojo) · soltar = edición individual → manual automático.
+      // Hit area 34px (uso con dedo desde el celular), punto visible 16px.
+      const mPerDegLng = 111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180);
+      const ringIdx = _z2.rings.indexOf(r);
+      const handle = L.marker([LOCAL_7TRES7[0], LOCAL_7TRES7[1] + r.radius / mPerDegLng], {
+        draggable: true,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="transform:translate(-50%,-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:ew-resize" title="Arrastrá para agrandar/achicar ${_esc(r.name)}"><div data-z2dot="${ringIdx}" style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid ${r.color};box-shadow:0 1px 4px rgba(0,0,0,.6)"></div></div>`,
+          iconSize: null,
+        }),
+      }).addTo(_map);
+      handle.on('drag', () => {
+        const p = handle.getLatLng();
+        const raw = Math.round(_map.distance(L.latLng(LOCAL_7TRES7[0], LOCAL_7TRES7[1]), p) / 50) * 50;
+        const b = _z2RadiusBounds(ringIdx);
+        const radius = Math.min(b.max, Math.max(b.min, raw));
+        const clamped = raw !== radius;
+        handle._z2LiveRadius = radius;
+        circle.setRadius(radius);
+        circle.setStyle({ dashArray: clamped ? '4 6' : null, weight: clamped ? 3.5 : 2.5 });
+        const dot = document.querySelector(`[data-z2dot="${ringIdx}"]`);
+        if (dot) dot.style.borderColor = clamped ? '#ef4444' : r.color;
+        label.setLatLng([LOCAL_7TRES7[0] + radius / 111320, LOCAL_7TRES7[1]]);
+        // Sync en vivo con el input numérico de la fila (bidireccional de verdad)
+        const field = document.querySelector(`input[data-z2r="${ringIdx}"]`);
+        if (field) field.value = radius;
+      });
+      handle.on('dragend', () => {
+        const radius = handle._z2LiveRadius;
+        if (!radius || radius === r.radius) { _z2Redraw(); _z2RenderList(); return; }
+        _z2ToManual(); // edición individual → manual automático (aviso visual, sin confirm)
+        r.radius = radius;
+        _z2SetDirty(); _z2Redraw(); _z2RenderList();
+      });
+      _z2Layers.push(handle);
+      _z2ByIdx[ringIdx] = { circle, label, handle };
+    });
+  }
+
+  // Filas con INPUTS NUMÉRICOS de verdad (no prompt(): el PWA/celular los bloquea — reporte
+  // de Nico 3-jul "no puedo modificar"). Tipeás y el círculo se redibuja al instante con las
+  // mismas reglas del drag: anti-cruce contra vecinos + paso de 50 m. Editar acá en modo
+  // fórmula pasa a manual automático (misma regla que el drag).
+  function _z2RenderList() {
+    const el = document.getElementById('z2-ring-list');
+    if (!el) return;
+    const inputCls = 'input-dark rounded px-1.5 py-0.5 text-sm font-semibold text-right';
+    el.innerHTML = _z2.rings.map((r, i) => `
+      <div class="flex items-center justify-between py-1 px-2 rounded gap-2" style="background:${r.color}12;border-left:3px solid ${r.color}">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-3 h-3 rounded-full shrink-0" style="background:${r.color}"></div>
+          <span class="text-sm text-slate-200 truncate">${_esc(r.name)}</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-[10px] text-slate-500">hasta</span>
+          <input type="number" inputmode="numeric" data-z2r="${i}" value="${r.radius}" min="100" max="20000" step="50"
+            oninput="EncargadoModule._z2InputPreview(${i},'radius',this)" onchange="EncargadoModule._z2InputCommit(${i},'radius',this)"
+            class="${inputCls} w-[4.5rem]" title="Metros desde el local (Enter para aplicar; pasa a manual)">
+          <span class="text-[10px] text-slate-500">m ·</span>
+          <span class="text-sm" style="color:${r.color}">$</span>
+          <input type="number" inputmode="numeric" data-z2p="${i}" value="${r.price}" min="0" step="100"
+            oninput="EncargadoModule._z2InputPreview(${i},'price',this)" onchange="EncargadoModule._z2InputCommit(${i},'price',this)"
+            class="${inputCls} w-[4.5rem]" style="color:${r.color}" title="Precio de envío en esta zona (Enter para aplicar; pasa a manual)">
+          <button onclick="EncargadoModule._z2DeleteRing(${i})" class="text-xs px-2 py-0.5 rounded text-red-400 hover:bg-red-500/10" title="Quitar anillo">×</button>
+        </div>
+      </div>`).join('');
+  }
+
+  // Preview EN VIVO mientras tipeás: mueve el círculo/etiqueta sin commitear ni re-renderizar
+  // la lista (para no perder el foco del input). Radio fuera de límites → borde rojo (anti-cruce).
+  function _z2InputPreview(i, field, el) {
+    const r = _z2.rings[i]; const ly = _z2ByIdx[i];
+    const v = parseInt(el.value, 10);
+    if (!r || !ly || !Number.isFinite(v)) return;
+    if (field === 'radius') {
+      const b = _z2RadiusBounds(i);
+      const clamped = v < b.min || v > b.max;
+      el.style.borderColor = clamped ? '#ef4444' : '';
+      el.title = clamped ? `Anti-cruce: entre ${b.min} y ${b.max} m` : '';
+      const shown = Math.min(b.max, Math.max(b.min, v));
+      ly.circle.setRadius(shown);
+      ly.circle.setStyle({ dashArray: clamped ? '4 6' : null });
+      ly.label.setLatLng([LOCAL_7TRES7[0] + shown / 111320, LOCAL_7TRES7[1]]);
+      const mPerDegLng = 111320 * Math.cos(LOCAL_7TRES7[0] * Math.PI / 180);
+      ly.handle.setLatLng([LOCAL_7TRES7[0], LOCAL_7TRES7[1] + shown / mPerDegLng]);
+    } else {
+      if (v < 0) return;
+      ly.label.setIcon(L.divIcon({
+        className: '',
+        html: `<div style="transform:translate(-50%,-50%);background:${r.color}e6;color:#fff;font:700 11px/1 system-ui;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)">$${v.toLocaleString('es-AR')}</div>`,
+        iconSize: null,
+      }));
+    }
+  }
+
+  // Commit al confirmar (Enter/blur): redondeo a 50 m + clamp anti-cruce + manual automático.
+  function _z2InputCommit(i, field, el) {
+    const r = _z2.rings[i];
+    if (!r) return;
+    let v = parseInt(el.value, 10);
+    if (field === 'radius') {
+      if (!Number.isFinite(v)) { el.value = r.radius; _z2Redraw(); return; }
+      const b = _z2RadiusBounds(i);
+      v = Math.min(b.max, Math.max(b.min, Math.round(v / 50) * 50));
+      el.value = v;
+      if (v === r.radius) { _z2Redraw(); return; }
+      _z2ToManual();
+      r.radius = v;
+    } else {
+      if (!Number.isFinite(v) || v < 0) { el.value = r.price; _z2Redraw(); return; }
+      if (v === r.price) return;
+      _z2ToManual();
+      r.price = v;
+    }
+    _z2SetDirty(); _z2Redraw(); _z2RenderList();
+  }
+
+  function _z2DeleteRing(i) {
+    const r = _z2.rings[i];
+    if (!r) return;
+    if (_z2.mode === 'formula') {
+      if (i !== _z2.rings.length - 1) { if (!_z2ToManual()) return; }
+      else if (_z2.count > 1) { _z2.count--; _z2GenRings(); _z2SetDirty(); _z2Redraw(); _z2RenderList(); return; }
+      else return; // no dejar el editor sin anillos
+    }
+    _z2.rings.splice(i, 1);
+    _z2SetDirty(); _z2Redraw(); _z2RenderList();
+  }
+
+  // F0 fix multi-tenant (16-jul): centro de los anillos = el del TENANT logueado, no 7Tres7.
+  // 1) centro de sus anillos existentes (insert_merchant siempre crea zonas centradas en el
+  //    local del alta → todo tenant onboardeado tiene esto); 2) fallback: centro actual del
+  //    mapa (tenant sin zonas, caso raro); 3) último recurso: LOCAL_7TRES7 (solo aplica si
+  //    el mapa no está — en la práctica solo el tenant 7Tres7 llega acá).
+  function _z2Center() {
+    const withCenter = _zones.find(z => z.polygon?.type === 'circle' && Array.isArray(z.polygon.center));
+    if (withCenter) return withCenter.polygon.center;
+    try { const c = _map.getCenter(); return [c.lat, c.lng]; } catch (_) { return LOCAL_7TRES7; }
+  }
+
+  async function _z2Save() {
+    if (!_z2?.dirty) return;
+    const rings = _z2.rings.slice().sort((a, b) => a.radius - b.radius);
+    if (!rings.length) { alert('No podés guardar sin anillos.'); return; }
+    const existing = _zones.filter(z => z.polygon?.type === 'circle')
+      .sort((a, b) => (a.polygon.radius || 0) - (b.polygon.radius || 0));
+    const toDeactivate = existing.length - rings.length;
+    const resumen = rings.map(r => `· ${r.name}: hasta ${r.radius}m → $${r.price.toLocaleString('es-AR')} (recargo ${r.price - _z2.base >= 0 ? '+' : ''}$${(r.price - _z2.base).toLocaleString('es-AR')})`).join('\n');
+    if (!confirm(`Guardar ${rings.length} anillos sobre delivery_zones:\n${resumen}\n${toDeactivate > 0 ? `\n⚠️ ${toDeactivate} zona(s) sobrante(s) se DESACTIVAN (no se borran).` : ''}\n¿Confirmás?`)) return;
+
+    const ops = [];
+    rings.forEach((r, i) => {
+      const surcharge = r.price - _z2.base;
+      if (existing[i]) {
+        ops.push(_db.from('delivery_zones').update({
+          name: r.name, surcharge, color: r.color,
+          polygon: { ...existing[i].polygon, radius: r.radius }, is_active: true, sort_order: i + 1,
+        }).eq('id', existing[i].id));
+      } else {
+        // F0 fix multi-tenant (16-jul): estampar business_id (sin esto la zona nueva nace
+        // NULL → invisible para el propio tenant y rechazada post-RLS-enforcing) + centro
+        // del tenant (era LOCAL_7TRES7 hardcodeado → corrompía los anillos de otro negocio).
+        ops.push(_db.from('delivery_zones').insert({
+          name: r.name, surcharge, color: r.color, business_id: _bizId,
+          polygon: { type: 'circle', center: _z2Center(), radius: r.radius }, is_active: true, sort_order: i + 1,
+        }));
+      }
+    });
+    for (let i = rings.length; i < existing.length; i++) {
+      ops.push(_db.from('delivery_zones').update({ is_active: false }).eq('id', existing[i].id));
+    }
+    const results = await Promise.all(ops);
+    const bad = results.find(r => r.error);
+    if (bad) { alert('Error guardando: ' + bad.error.message); return; }
+    try { localStorage.setItem(Z2_LS_KEY, JSON.stringify({ base: _z2.base, reach: _z2.reach, step: _z2.step, inc: _z2.inc, count: _z2.count, mode: _z2.mode })); } catch (_) {}
+    await _loadZones();
+    _showToast('✅ Zonas guardadas (' + rings.length + ' anillos)');
+    _z2ClearLayers();
+    _initZonas2Mode(); // recarga fresco desde DB → dirty=false, botón apagado
   }
 
   // ─── Mode 3: BARRIOS (polygons/rectangles) ─────────────────
@@ -2212,7 +2824,7 @@
 
   // ─── Zones DB ──────────────────────────────────────────────
   async function _loadZones() {
-    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).order('sort_order');
+    const { data } = await _db.from('delivery_zones').select('*').eq('is_active', true).eq('business_id', _bizId).order('sort_order');
     _zones = data || [];
   }
 
@@ -2225,11 +2837,11 @@
   async function _updateSidebar() {
     const { data: cadetes } = await _db.from('staff')
       .select('id, name, driver_status, total_deliveries')
-      .in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name');
+      .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId).order('name');
     const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: todayOrders } = await _db.from('orders')
       .select('id, order_number, status, total, payment_method, driver_id, assigned_to, delivered_at, delivery_address, customer_notes, customer_id, customers(name, phone), created_at')
-      .eq('delivery_type', 'delivery').gte('created_at', todayIso)
+      .eq('delivery_type', 'delivery').eq('business_id', _bizId).gte('created_at', todayIso)
       .order('created_at', { ascending: false });
     const orders = todayOrders || [];
     const active = orders.filter(o => !o.delivered_at);
@@ -2240,7 +2852,7 @@
       // Fetch GPS freshness + phone + driver_status from staff
       const { data: staffGps } = await _db.from('staff')
         .select('id, last_location_at, phone, driver_status')
-        .in('role', ['cadete', 'Cadete']).eq('is_active', true);
+        .in('role', ['cadete', 'Cadete']).eq('is_active', true).eq('business_id', _bizId);
       const gpsMap = {};
       const phoneMap = {};
       const statusMap = {};
@@ -2258,6 +2870,7 @@
       try {
         const { data: recentLocs } = await _db.from('delivery_locations')
           .select('driver_id, accuracy, created_at')
+          .eq('business_id', _bizId)
           .order('created_at', { ascending: false })
           .limit(120);
         (recentLocs || []).forEach(l => {
@@ -2266,21 +2879,67 @@
       } catch (_) {}
       const COARSE_M = 150;
 
+      // Semáforo de permisos GPS: último 'permissions_status' que reportó el wizard de cada cadete.
+      // 🛡️ = los 3 permisos OK · ⚠️ = le falta config (y cuál). Así Nico ve quién necesita el wizard
+      // SIN tocar teléfonos. (camino A)
+      const permMap = {};
+      try {
+        const { data: perms } = await _db.from('gps_debug')
+          .select('driver_id, info')
+          .eq('info->>ev', 'permissions_status')
+          .order('created_at', { ascending: false }).limit(60);
+        (perms || []).forEach(p => {
+          if (p.driver_id && permMap[p.driver_id] === undefined && p.info) {
+            permMap[p.driver_id] = { loc: !!p.info.loc, bat: !!p.info.bat, pm: !!p.info.pm, pmBlocked: !!p.info.pm_blocked,
+              pmState: p.info.pm_state || (p.info.pm_blocked ? 'na' : (p.info.pm ? 'seen' : 'pending')), model: p.info.model || null };
+          }
+        });
+      } catch (_) {}
+
+      // FASE 3: avisos de auto-entregado que NO se pudo confirmar (GPS mudo → wait, o dudoso) → Nico
+      // los VE y marca a mano. Cubre el caso Manuel (GPS muere en ruta → el pedido queda sin auto-marca).
+      let avisoHtml = '';
+      try {
+        const { data: avisos } = await _db.from('delivery_events')
+          .select('order_id, event_type')
+          .in('event_type', ['aviso_sin_confirmar', 'dudoso'])
+          .eq('business_id', _bizId)
+          .gte('created_at', todayIso);
+        const seen = new Set();
+        const avisoOrders = (avisos || [])
+          .filter(e => { if (seen.has(e.order_id)) return false; seen.add(e.order_id); return true; })
+          .map(e => active.find(o => o.id === e.order_id))   // solo los que siguen SIN entregar
+          .filter(Boolean);
+        if (avisoOrders.length) {
+          avisoHtml = `<div style="margin-bottom:8px;padding:8px;background:rgba(239,68,68,0.12);border-left:3px solid #ef4444;border-radius:6px">
+            <div style="font-size:11px;font-weight:700;color:#f87171;margin-bottom:4px">⚠️ No se pudo auto-confirmar (revisá / marcá a mano)</div>
+            ${avisoOrders.map(o => `<div style="font-size:11px;color:#e5e5e5;padding:2px 0">#${o.order_number} &middot; ${_esc((o.customers && o.customers.name) || o.assigned_to || '')}</div>`).join('')}
+          </div>`;
+        }
+      } catch (_) {}
+
       // Warning: cadetes online/busy con GPS frio >5min (probable WebView dormido)
-      const stale = cadetes.filter(c => {
+      const _gpsSecAgo = c => {
+        const at = gpsMap[c.id];
+        return at ? Math.floor((Date.now() - new Date(at).getTime()) / 1000) : 99999999;
+      };
+      const staleAll = cadetes.filter(c => {
         const st = statusMap[c.id];
         if (st !== 'online' && st !== 'busy') return false;
-        const at = gpsMap[c.id];
-        if (!at) return true;
-        const secAgo = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
-        return secAgo > 300;
+        return _gpsSecAgo(c) > 300;
       });
+      // Split honesto (v107): >24h sin señal NO es un incidente de GPS de hoy — es un
+      // "online fantasma" (driver_status pegado en localStorage; ej. Cami figuraba online
+      // desde mayo). Dejarlo en el banner ámbar todos los días = banner blindness.
+      // El fantasma va aparte, en gris, con la data honesta de hace cuánto no reporta.
+      const stale = staleAll.filter(c => _gpsSecAgo(c) <= 86400);
+      const ghosts = staleAll.filter(c => _gpsSecAgo(c) > 86400);
 
       // Warning: cadetes que SI reportan reciente pero con ubicacion imprecisa
       const coarse = cadetes.filter(c => {
         const st = statusMap[c.id];
         if (st !== 'online' && st !== 'busy') return false;
-        if (stale.includes(c)) return false; // ya cubierto por GPS frio
+        if (staleAll.includes(c)) return false; // ya cubierto por GPS frio / fantasma
         const acc = accuracyMap[c.id];
         return acc != null && acc > COARSE_M;
       });
@@ -2313,7 +2972,18 @@
           }).join('')}
         </div>` : '';
 
-      cadeteEl.innerHTML = staleHtml + coarseHtml + cadetes.map(c => {
+      // "Online fantasma": informativo gris, sin CTA urgente (no es un incidente de hoy).
+      const ghostHtml = ghosts.length ? `
+        <div style="margin-bottom:8px;padding:6px 8px;background:rgba(148,163,184,0.08);border-left:3px solid #475569;border-radius:6px">
+          <div style="font-size:10px;font-weight:700;color:#94a3b8;margin-bottom:2px">🔘 Online fantasma (estado viejo, no está repartiendo)</div>
+          ${ghosts.map(c => {
+            const d = Math.floor(_gpsSecAgo(c) / 86400);
+            const hace = _gpsSecAgo(c) >= 99999999 ? 'nunca reportó GPS' : `sin señal hace ${d} día${d === 1 ? '' : 's'}`;
+            return `<div style="font-size:10px;color:#cbd5e1;padding:1px 0">${_esc(c.name)} · ${hace} — se corrige solo cuando reabra la app</div>`;
+          }).join('')}
+        </div>` : '';
+
+      cadeteEl.innerHTML = avisoHtml + staleHtml + coarseHtml + ghostHtml + cadetes.map(c => {
         const color = _getCadeteColor(c.id);
         const mine = o => o.driver_id ? o.driver_id === c.id : o.assigned_to === c.name;
         const myActive = active.filter(mine).length;
@@ -2324,22 +2994,44 @@
         const lastAt = gpsMap[c.id];
         const secAgo = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 1000) : 99999;
         const gpsIcon = secAgo < 120 ? '\uD83D\uDFE2' : secAgo < 600 ? '\uD83D\uDFE1' : '\uD83D\uDD34';
+        // Sem\u00E1foro HONESTO tri-estado: \uD83D\uDEE1\uFE0F verde = loc+bat REALES OK \u00B7 \uD83D\uDD27 \u00E1mbar = equipo limitado
+        // (loc+bat OK pero pm 'na' = no mapeado tipo TCL, deep-sleep a mano) \u00B7 \u26A0\uFE0F rojo = falta config real (loc/bat).
+        // pm queda FUERA del verde (no verificable por API). loc/bat son getters reales del plugin.
+        const _pm = permMap[c.id];
+        let permIcon = '';
+        if (_pm) {
+          if (!_pm.loc || !_pm.bat) {
+            const t = `Falta config GPS:${_pm.loc?'':' ubicaci\u00F3n'}${_pm.bat?'':' bater\u00EDa'}`;
+            permIcon = `<span title="${t}" style="font-size:10px;cursor:help">\u26A0\uFE0F</span>`;
+          } else if (_pm.pmState === 'na') {
+            const t = `Equipo ${_pm.model || '?'}: no soporta por software el ajuste de suspensi\u00F3n \u2014 confirmar a mano (Ajustes\u2192Apps\u2192Cadete OK\u2192Bater\u00EDa). Ubicaci\u00F3n+bater\u00EDa OK.`;
+            permIcon = `<span title="${t}" style="font-size:10px;cursor:help">\uD83D\uDD27</span>`;
+          } else {
+            const t = `Permisos GPS OK (ubicaci\u00F3n+bater\u00EDa reales)` + (_pm.pmState === 'seen' ? ' \u00B7 suspensi\u00F3n: vista' : ' \u00B7 suspensi\u00F3n: pendiente');
+            permIcon = `<span title="${t}" style="font-size:10px">\uD83D\uDEE1\uFE0F</span>`;
+          }
+        }
 
         return `<div class="flex items-center gap-2 py-1.5 cursor-pointer hover:bg-white/5 rounded px-1 -mx-1" data-cadete-id="${c.id}" data-cadete-name="${_esc(c.name)}">
           <div class="w-3 h-3 rounded-full shrink-0" style="background:${color};box-shadow:0 0 8px ${color}80"></div>
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1">
               <span class="text-sm truncate" style="color:${color};font-weight:600">${_esc(c.name)}</span>
-              <span style="font-size:8px">${gpsIcon}</span>
+              <span style="font-size:8px">${gpsIcon}</span>${permIcon}
             </div>
             ${myDone.length ? `<div class="text-xs text-slate-400">${myDone.length} ent. &middot; $${myTotal.toLocaleString('es-AR')}</div>` : ''}
           </div>
           ${myActive ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${color}22;color:${color}">${myActive}</span>` : ''}
         </div>`;
       }).join('');
-      // Click handler: open cadete detail panel
+      // Click handler: abre el detalle del cadete (= dibuja su recorrido de hoy).
+      // Toggle: tocar el cadete YA seleccionado lo deselecciona y borra su recorrido.
       cadeteEl.querySelectorAll('[data-cadete-id]').forEach(el => {
-        el.addEventListener('click', () => _openCadeteDetail(el.dataset.cadeteId));
+        el.addEventListener('click', () => {
+          const id = el.dataset.cadeteId;
+          if (_selectedCadeteId === id) _deselectCadete();
+          else _openCadeteDetail(id);
+        });
       });
     }
 
@@ -2398,7 +3090,7 @@
   // Hasta el 2026-05-02 esta constante era $3000 hardcoded y la rendición
   // del encargado no reflejaba el aumento a $3500 que sí mostraba la vista
   // mobile del cadete (que sí leía staff.trip_fee). Caso real Cami 2 may.
-  const BASE_PAY_FALLBACK = 3500;
+  const BASE_PAY_FALLBACK = 4000; // 28-jul-2026: base $3.500 → $4.000 (pedido de Nico; DB trip_fee actualizado a la par)
 
   // CAD-BL-5: el filtro de turno se mantiene entre re-aperturas del panel.
   let _cadeteDetailShift = null; // null = todavía no se eligió, _openCadeteDetail usa _currentShift()
@@ -2418,7 +3110,7 @@
 
     // Fetch cadete info first (need name for order query)
     const { data: cadete } = await _db.from('staff')
-      .select('id, name, phone, driver_status, last_location_at, trip_fee')
+      .select('id, name, phone, driver_status, last_location_at, trip_fee, business_id')
       .eq('id', cadeteId).single();
     if (!cadete) return;
     const cadeteTripFee = parseFloat(cadete.trip_fee ?? BASE_PAY_FALLBACK);
@@ -2441,7 +3133,18 @@
     const delivered = orders.filter(o => o.delivered_at);
     const active = orders.filter(o => !o.delivered_at);
 
-    // Filtrar el mapa a este cadete
+    // FASE 3: marcar cuáles entregas fueron AUTO (delivery_events) — visibilidad para Nico.
+    let autoIds = new Set();
+    try {
+      const { data: ev } = await _db.from('delivery_events')
+        .select('order_id').eq('event_type', 'auto_delivered').eq('driver_id', cadeteId).gte('created_at', todayIso);
+      (ev || []).forEach(e => autoIds.add(e.order_id));
+    } catch (_) {}
+    const autoDelivered = delivered.filter(o => autoIds.has(o.id));
+
+    // Filtrar el mapa a este cadete. Si cambió el cadete, el toggle de recorrido
+    // arranca apagado (mapa limpio por defecto — 8-ago).
+    if (_selectedCadeteId !== cadeteId) _trailOn = false;
     _selectedCadeteId = cadeteId;
     _updateFleet();
 
@@ -2455,9 +3158,9 @@
     const signalCol = secAgo < 120 ? '#22c55e' : secAgo < 600 ? '#f59e0b' : '#ef4444';
     document.getElementById('enc-det-status').innerHTML = `${cadete.driver_status} &middot; <span style="color:${signalCol};font-weight:600">${signalTxt}</span>`;
 
-    // Payment categories
-    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0 };
-    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0 };
+    // Payment categories (cta_cte/otros propias — nunca dentro de efectivo, fix 18-ago)
+    const totals = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
+    const counts = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
     delivered.forEach(o => {
       const cat = _payCategory(o.payment_method);
       totals[cat] += Number(o.total) || 0;
@@ -2501,23 +3204,31 @@
       { key: 'noche', label: 'Noche' },
       { key: 'all', label: 'Todo el día' }
     ];
-    html += `<div class="flex gap-1 mb-2">${shiftPills.map(s => `
+    html += `<div class="flex gap-1 mb-2 items-center">${shiftPills.map(s => `
       <button data-shift-pill="${s.key}" class="text-xs px-2 py-1 rounded font-semibold transition ${shiftFilter === s.key ? 'bg-blue-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">${s.label}</button>
-    `).join('')}</div>`;
+    `).join('')}
+      <button data-trail-toggle title="Mostrar/ocultar el recorrido de hoy en el mapa" class="text-xs px-2 py-1 rounded font-semibold transition ml-auto ${_trailOn ? 'bg-emerald-500 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'}">🧭 Recorrido</button>
+    </div>`;
 
     // Delivered summary
     const turnoLabel = shiftFilter === 'mediodia' ? 'mediodía' : shiftFilter === 'noche' ? 'noche' : 'todo el día';
     html += `<div class="text-xs text-slate-500 uppercase tracking-wider mb-2 font-semibold">Entregas (${turnoLabel}): ${delivered.length}</div>`;
+    if (autoDelivered.length) {
+      html += `<div class="text-[11px] mb-2 px-2 py-1 rounded" style="background:rgba(16,185,129,.1);color:#6ee7b7;border:1px solid rgba(16,185,129,.25)">✅ Auto-entregados (${autoDelivered.length}): ${autoDelivered.map(o => '#' + o.order_number).join(' ')}</div>`;
+    }
 
-    // Payment breakdown
+    // Payment breakdown (cta_cte/otros solo si tienen movimiento)
     const payCats = [
       { key: 'efectivo', label: 'Efectivo', icon: '\uD83D\uDCB5', color: '#22c55e' },
       { key: 'mercadopago', label: 'MercadoPago', icon: '\uD83D\uDD35', color: '#38bdf8' },
-      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' }
+      { key: 'transferencia', label: 'Transferencia', icon: '\uD83D\uDFE3', color: '#a78bfa' },
+      { key: 'cta_cte', label: 'Cta. Corriente', icon: '\uD83D\uDCD2', color: '#f59e0b', hideIfZero: true },
+      { key: 'otros', label: 'Otros', icon: '\u2754', color: '#9ca3af', hideIfZero: true }
     ];
     html += `<div class="space-y-1 mb-3">`;
     payCats.forEach(p => {
       const t = totals[p.key], c = counts[p.key];
+      if (p.hideIfZero && !c) return;
       html += `<div class="flex justify-between text-sm" style="color:${c ? p.color : '#475569'}">
         <span>${p.icon} ${p.label} <span style="opacity:0.5">(${c})</span></span>
         <span class="font-semibold">$${t.toLocaleString('es-AR')}</span>
@@ -2571,6 +3282,15 @@
         🔒 Cerrar turno ${turnoLabel} de ${_esc(cadete.name)}
       </button>`;
     }
+    // Pieza B (dale Nico 24-jul): imprimir el cierre en la impresora del local vía
+    // print_jobs _raw_text (mismo camino que el ticket de cierre de Caja). Es LECTURA:
+    // no cierra el turno, se puede tirar cuantas veces haga falta y en cualquier turno
+    // (incluido "todo el día"). Requiere que el negocio tenga impresora configurada.
+    if (delivered.length) {
+      html += `<button data-print-cierre="1" class="w-full mt-2 py-2 rounded-lg font-bold text-sm bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/30 transition">
+        🖨️ Imprimir cierre ${turnoLabel} de ${_esc(cadete.name)}
+      </button>`;
+    }
     html += `</div>`;
 
     // Order history
@@ -2586,7 +3306,7 @@
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
-        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : '#a78bfa';
+        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
         html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
           <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
@@ -2628,9 +3348,25 @@
       el.addEventListener('click', () => _openCadeteDetail(cadeteId, el.dataset.shiftPill));
     });
 
+    // 🧭 Recorrido a demanda (8-ago): toggle del breadcrumb del cadete seleccionado.
+    body.querySelector('[data-trail-toggle]')?.addEventListener('click', (ev) => {
+      _trailOn = !_trailOn;
+      const btn = ev.currentTarget;
+      btn.classList.toggle('bg-emerald-500', _trailOn);
+      btn.classList.toggle('text-white', _trailOn);
+      btn.classList.toggle('bg-white/5', !_trailOn);
+      btn.classList.toggle('text-slate-400', !_trailOn);
+      _updateFleet();
+    });
+
     // CAD-BL-2a: cerrar turno
     body.querySelector('[data-close-shift]')?.addEventListener('click', async () => {
       await _adminCloseShift(cadete, shiftFilter, delivered, totals, basePay, zoneBonuses, balance);
+    });
+
+    // Pieza B: imprimir cierre (todos los datos de rendición ya calculados están en el closure)
+    body.querySelector('[data-print-cierre]')?.addEventListener('click', async () => {
+      await _imprimirCierre(cadete, delivered, totals, counts, cadeteTripFee, basePay, zoneBonuses, zoneDetails, balance, shiftFilter);
     });
 
     // CAD-BL-2b: editar dirección de pedido activo
@@ -2659,6 +3395,86 @@
         _openCadeteDetail(cadeteId, shiftFilter); // reload
       });
     });
+  }
+
+  // ─── Imprimir cierre (Pieza B — dale Nico 24-jul) ────────────
+  // Arma el ticket de rendición en TEXTO PLANO (32 columnas, ASCII — el print server
+  // imprime raw_data._raw_text tal cual desde v3.7.0, sin pasar por buildFullTicket) y
+  // lo encola como print_job a la impresora del negocio. Espejo del formato estándar
+  // §6-ter (por contraparte no aplica acá: el panel es del local, todo rinde al local).
+  function _cierreTicketText(c, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift) {
+    const W = 32;
+    const m = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+    const row = (l, r) => { l = String(l); r = String(r); const sp = Math.max(1, W - l.length - r.length); return l + ' '.repeat(sp) + r; };
+    const sep = '-'.repeat(W), dbl = '='.repeat(W);
+    const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const turno = shift === 'mediodia' ? 'mediodia' : shift === 'noche' ? 'noche' : 'dia completo';
+    const cobrado = (totals.efectivo || 0) + (totals.mercadopago || 0) + (totals.transferencia || 0) + (totals.cta_cte || 0) + (totals.otros || 0);
+    const ganado = basePay + zoneBonuses;
+    let t = '';
+    t += dbl + '\n';
+    t += '      CIERRE DE TURNO\n';
+    t += '         Cadete OK\n';
+    t += dbl + '\n';
+    t += 'Cadete: ' + (c.name || '-') + '\n';
+    t += 'Fecha:  ' + fecha + ' - ' + turno + '\n';
+    t += 'Entregas: ' + delivered.length + '\n';
+    t += sep + '\n';
+    t += 'COBRADO POR SUS PEDIDOS:\n';
+    if (counts.efectivo) t += row('  Efectivo (' + counts.efectivo + ')', m(totals.efectivo)) + '\n';
+    if (counts.mercadopago) t += row('  MercadoPago (' + counts.mercadopago + ')', m(totals.mercadopago)) + '\n';
+    if (counts.transferencia) t += row('  Transfer. (' + counts.transferencia + ')', m(totals.transferencia)) + '\n';
+    if (counts.cta_cte) t += row('  Cta.Corriente (' + counts.cta_cte + ')', m(totals.cta_cte)) + '\n';
+    if (counts.otros) t += row('  Otros (' + counts.otros + ')', m(totals.otros)) + '\n';
+    t += row('  TOTAL COBRADO:', m(cobrado)) + '\n';
+    t += sep + '\n';
+    t += 'RENDICION (solo efectivo):\n';
+    t += row('  Viajes ' + delivered.length + ' x ' + m(fee), m(basePay)) + '\n';
+    if (zoneDetails.length) t += row('  Extras por zona', (zoneBonuses >= 0 ? '+' : '-') + m(Math.abs(zoneBonuses))) + '\n';
+    t += row('  Total ganado', m(ganado)) + '\n';
+    t += row('  Efectivo cobrado', m(totals.efectivo)) + '\n';
+    t += dbl + '\n';
+    // REGLA (Nico 22-jul): el cadete SOLO rinde efectivo - lo suyo (MP/transf. no pasan por el).
+    if (balance > 0) { t += row('  TE RINDE AL LOCAL:', m(balance)) + '\n'; t += '  (MP/transf. no pasan por el)\n'; }
+    else if (balance < 0) { t += row('  EL LOCAL LE DEBE:', m(-balance)) + '\n'; }
+    else { t += '  CUADRADO (efectivo = lo suyo)\n'; }
+    t += dbl + '\n';
+    t += 'DETALLE ENTREGAS:\n';
+    delivered.forEach(o => {
+      const hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+      const cat = _payCategory(o.payment_method);
+      const catShort = cat === 'efectivo' ? 'Efec' : cat === 'mercadopago' ? 'MP' : cat === 'transferencia' ? 'Trans' : cat === 'cta_cte' ? 'CtaC' : 'Otro';
+      t += row('  ' + hora + ' #' + o.order_number + ' ' + catShort, m(o.total)) + '\n';
+    });
+    t += dbl + '\n';
+    t += '  Cadete OK - panel encargado\n';
+    return t;
+  }
+
+  async function _imprimirCierre(cadete, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift) {
+    if (!delivered.length) { _showToast('Sin entregas para imprimir'); return; }
+    // Impresora del negocio del cadete: la default activa (BARRA en 7Tres7). El print server
+    // corre por Realtime/polling, así que encolar desde el panel (aun del celu de Nico) dispara
+    // la impresión en el local.
+    let printerId = null;
+    try {
+      const { data: prs } = await _db.from('printers')
+        .select('id, is_default')
+        .eq('business_id', cadete.business_id).eq('is_active', true)
+        .order('is_default', { ascending: false }).limit(1);
+      printerId = prs && prs[0] ? prs[0].id : null;
+    } catch (_) {}
+    if (!printerId) { _showToast('Este negocio no tiene impresora configurada'); return; }
+    const t = _cierreTicketText(cadete, delivered, totals, counts, fee, basePay, zoneBonuses, zoneDetails, balance, shift);
+    try {
+      const { error } = await _db.from('print_jobs').insert([{
+        printer_id: printerId, order_id: null, ticket_type: 'full_ticket',
+        raw_data: { _raw_text: t, _manual_print: true, _cierre_ticket: true, order_number: 'CIERRE' },
+        status: 'pending', attempts: 0, business_id: cadete.business_id,
+      }]);
+      if (error) throw error;
+      _showToast('🖨️ Cierre enviado a imprimir');
+    } catch (e) { _showToast('Error al imprimir: ' + (e.message || e)); }
   }
 
   // ─── Admin actions (item 2 backlog 5may) ────────────────────
@@ -2738,7 +3554,8 @@
       cash_collected: Math.round(totals.efectivo || 0),
       transfer_collected: Math.round(totals.transferencia || 0),
       mp_collected: Math.round(totals.mercadopago || 0),
-      other_collected: 0,
+      // cta corriente + métodos no reconocidos: NO es efectivo, va aparte (fix 18-ago #5889)
+      other_collected: Math.round((totals.cta_cte || 0) + (totals.otros || 0)),
       base_pay: Math.round(basePay),
       zone_bonuses: Math.round(zoneBonuses),
       balance: Math.round(balance),
@@ -2921,10 +3738,16 @@
   }
 
   function _payCategory(method) {
-    if (method === 'cash' || method === 'efectivo') return 'efectivo';
+    if (method === 'cash' || method === 'efectivo' || method === 'contado') return 'efectivo';
+    // Regla histórica EXPLÍCITA (ya no fallback): plástico rinde como cash.
+    if (['debito', 'credito', 'prepaga', 'debit_card', 'credit_card', 'prepaid_card'].includes(method)) return 'efectivo';
     if (method === 'mercadopago' || method === 'qr') return 'mercadopago';
     if (method === 'transfer' || method === 'transferencia') return 'transferencia';
-    return 'efectivo'; // debito/credito/prepaga = cash
+    if (['cuenta_corriente', 'cta_cte', 'cta_corriente', 'current_account'].includes(method)) return 'cta_cte';
+    // Falla RUIDOSA (fix 18-ago, bug #5889): un método NO reconocido jamás cae a
+    // efectivo en silencio — inflaba "Efectivo cobrado" y el balance del cierre.
+    console.warn('[pay] método de pago NO reconocido:', method, '→ categoría "otros" (no suma a efectivo)');
+    return 'otros';
   }
 
   // ─── Turnos (CAD-BL-5: dividir admin cadete por turno) ──────
@@ -2948,13 +3771,16 @@
     return _shiftForDate(new Date()) || 'mediodia';
   }
 
-  // Close button: cerrar panel + limpiar filtro de mapa
-  document.getElementById('enc-det-close')?.addEventListener('click', () => {
+  // Deselección: cierra el panel y limpia el filtro + el recorrido del mapa. Reusada por el
+  // botón ✕ y por el toggle del sidebar (tocar de nuevo el cadete seleccionado → se borra).
+  function _deselectCadete() {
     document.getElementById('enc-cadete-detail')?.classList.add('hidden');
     _selectedCadeteId = null;
     _focusedOrderId = null;
+    _trailOn = false; // el recorrido muere con la selección (8-ago)
     _updateFleet();
-  });
+  }
+  document.getElementById('enc-det-close')?.addEventListener('click', _deselectCadete);
 
   // ═══════════════════════════════════════════════════════════════════════
   // VESPA TAB (Sprint 4 MVP)
@@ -2994,6 +3820,9 @@
         .order('corrected_at', { ascending: false }).limit(50),
       _db.from('vespa_questions').select('*')
         .eq('status', 'pending').order('created_at'),
+      // Item 1 (mig 102): el gating vive en el EDGE (umbral dinámico por tipo). El panel solo
+      // carga la bandeja ya filtrada (status='pending'); lo suprimido queda en la tabla
+      // (status='suppressed' + surface_threshold + suppressed_reason) para auditar y aprender.
       _db.from('vespa_suggestions').select('*, orders(order_number, delivery_address)')
         .eq('status', 'pending').order('created_at', { ascending: false }).limit(50)
     ]);
@@ -3211,24 +4040,120 @@
     }).join('');
   }
 
-  function _renderVespaQuestions() {
+  // ── BANDEJA CON EXPEDIENTE (v178, mig 136 — pieza 2 Vespa, dale 13-ago) ──
+  // Nunca más pregunta pelada: cada card lleva pedido, dirección original, qué
+  // intentó Vespa, mapita pin-actual vs pin-propuesto y estado VIVO del pedido.
+  const _vqMaps = {};   // mapitas Leaflet ya inicializados, por question id
+
+  function _vqPins(ctx, o) {
+    // pin actual (🔴) y propuesto (🟢) según skill: pin_learn trae
+    // cluster/pin_viejo estructurados; zones/geocode traen old/new del capture.
+    const num = v => (v == null || isNaN(Number(v))) ? null : Number(v);
+    let actual = null, prop = null;
+    if (ctx.pin_viejo && num(ctx.pin_viejo.lat) != null) actual = { lat: num(ctx.pin_viejo.lat), lng: num(ctx.pin_viejo.lng) };
+    if (ctx.cluster && num(ctx.cluster.lat) != null) prop = { lat: num(ctx.cluster.lat), lng: num(ctx.cluster.lng) };
+    if (!actual && num(ctx.delivery_lat_old) != null) actual = { lat: num(ctx.delivery_lat_old), lng: num(ctx.delivery_lng_old) };
+    if (!prop && num(ctx.delivery_lat_new) != null) prop = { lat: num(ctx.delivery_lat_new), lng: num(ctx.delivery_lng_new) };
+    if (!actual && o && num(o.delivery_lat) != null) actual = { lat: num(o.delivery_lat), lng: num(o.delivery_lng) };
+    return { actual, prop };
+  }
+
+  function _vqEstado(q, o) {
+    if (!o) return q.order_id ? '<span class="text-slate-500">pedido eliminado</span>' : '<span class="text-slate-600">—</span>';
+    const hora = ts => ts ? new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+    if (o.status === 'delivered') return `<span class="text-emerald-400">✅ entregado ${hora(o.delivered_at)}</span>${o.assigned_to ? ` <span class="text-slate-500">· ${_vespaEsc(o.assigned_to)}</span>` : ''}`;
+    if (o.status === 'delivering') return `<span class="text-blue-300">🛵 en camino${o.assigned_to ? ' · ' + _vespaEsc(o.assigned_to) : ''}</span>`;
+    if (o.status === 'cancelled') return '<span class="text-red-400">✕ cancelado</span>';
+    return `<span class="text-slate-300">${_vespaEsc(o.status || '?')}</span>`;
+  }
+
+  function _vqInitMap(qId) {
+    if (_vqMaps[qId]) { setTimeout(() => _vqMaps[qId].invalidateSize(), 60); return; }
+    const el = document.getElementById('vq-map-' + qId);
+    if (!el || typeof L === 'undefined') return;
+    const q = _vespaData.questions.find(x => x.id === qId);
+    if (!q) return;
+    const { actual, prop } = _vqPins(q.context || {}, q._order || null);
+    if (!actual && !prop) return;
+    const map = L.map(el, { zoomControl: false, attributionControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    const pts = [];
+    if (actual) { pts.push([actual.lat, actual.lng]); L.circleMarker([actual.lat, actual.lng], { radius: 8, color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.85 }).addTo(map).bindTooltip('pin actual'); }
+    if (prop) { pts.push([prop.lat, prop.lng]); L.circleMarker([prop.lat, prop.lng], { radius: 8, color: '#22c55e', fillColor: '#22c55e', fillOpacity: 0.85 }).addTo(map).bindTooltip('propuesto'); }
+    if (pts.length === 2) L.polyline(pts, { color: '#94a3b8', weight: 2, dashArray: '4 4' }).addTo(map);
+    if (pts.length === 1) map.setView(pts[0], 16); else map.fitBounds(pts, { padding: [30, 30] });
+    _vqMaps[qId] = map;
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+
+  async function _renderVespaQuestions() {
     const container = document.getElementById('vespa-preguntas-content');
     if (!container) return;
+    // El re-render pisa el DOM: matar mapitas viejos para no acumular instancias
+    Object.keys(_vqMaps).forEach(k => { try { _vqMaps[k].remove(); } catch (_e) {} delete _vqMaps[k]; });
     if (!_vespaData.questions.length) {
       container.innerHTML = '<div class="text-slate-400 text-sm p-4">Sin preguntas pendientes. Vespa v3 solo pregunta cuando algo no cierra: una zona que no se tomó, algo que contradice lo que aprendió, o una excepción genuina. El resto lo aprende sola (mirá la tab Correcciones).</div>';
       return;
     }
-    container.innerHTML = _vespaData.questions.map(q => `
+
+    // Estado final del pedido: se lee VIVO al render (mejor que guardarlo).
+    const qOrderIds = _vespaData.questions.map(q => q.order_id).filter(Boolean);
+    if (qOrderIds.length) {
+      try {
+        const { data: qOrders, error } = await _db.from('orders')
+          .select('id, order_number, status, delivered_at, assigned_to, delivery_address, delivery_lat, delivery_lng')
+          .in('id', qOrderIds);
+        if (error) throw error;
+        const byId = {};
+        (qOrders || []).forEach(o => { byId[o.id] = o; });
+        _vespaData.questions.forEach(q => { q._order = q.order_id ? (byId[q.order_id] || null) : null; });
+      } catch (e) { console.warn('[vespa] expediente orders:', e?.message || e); }
+    }
+
+    const SKILL_CHIP = { pin_learn: '📍 PIN', geocode: '📍 PIN', zones: '🗺 ZONA', routes: '🛵 RUTA', address_format: '✍ DIR' };
+    container.innerHTML = _vespaData.questions.map(q => {
+      const ctx = q.context || {};
+      const o = q._order || null;
+      const ordNum = ctx.order_number || o?.order_number || '';
+      const addr = ctx.delivery_address || o?.delivery_address || '';
+      const { actual, prop } = _vqPins(ctx, o);
+      const hasMap = !!(actual || prop);
+      const dist = ctx.dist_pin_m != null ? `${ctx.dist_pin_m} m entre pin y parada` : '';
+      const intento = ctx.why ? _vespaEsc(ctx.why)
+        : (ctx.fields_changed ? `cambió ${_vespaEsc([].concat(ctx.fields_changed).join(', '))}${ctx.origin ? ` (origen ${_vespaEsc(ctx.origin)})` : ''}` : '');
+      const dateStr = q.created_at ? new Date(q.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      return `
       <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 mb-3" data-q-id="${q.id}">
+        <div class="flex items-center justify-between mb-1 text-[11px]">
+          <span class="text-amber-300 font-bold">${SKILL_CHIP[q.skill_type] || _vespaEsc(q.skill_type)}${ordNum ? ` <span class="text-slate-200">· #${_vespaEsc(String(ordNum))}</span>` : ''} <span class="text-slate-500 font-normal">· ${dateStr}</span></span>
+          <span>${_vqEstado(q, o)}</span>
+        </div>
         <div class="text-sm text-slate-200 mb-2">${_vespaEsc(q.question_text)}</div>
+        <details data-q-det="${q.id}" class="mb-2">
+          <summary class="text-xs text-cyan-300 cursor-pointer select-none">📂 Expediente</summary>
+          <div class="mt-2 text-xs text-slate-400 space-y-1">
+            <div>DIRECCIÓN: <span class="text-slate-200">${_vespaEsc(addr || '—')}</span></div>
+            ${intento ? `<div>QUÉ PASÓ / QUÉ INTENTÓ VESPA: <span class="text-slate-300">${intento}</span></div>` : ''}
+            ${dist ? `<div class="text-amber-300">${_vespaEsc(dist)}</div>` : ''}
+            ${hasMap
+              ? `<div id="vq-map-${q.id}" style="height:180px;border-radius:0.5rem;overflow:hidden;background:#0d0d12" class="mt-1"></div>
+                 <div class="text-[10px] text-slate-500">🔴 pin actual · 🟢 propuesto</div>`
+              : '<div class="text-slate-600">(sin coordenadas para el mapita)</div>'}
+          </div>
+        </details>
         <textarea data-q-answer="${q.id}" rows="2" placeholder="Tu respuesta... (Enter envía)" class="input-dark w-full px-3 py-2 rounded text-sm mb-2"></textarea>
         <div class="flex gap-2 justify-end">
           <button data-q-action="dismiss" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-white/5 text-slate-400 hover:bg-white/10">Descartar</button>
           <button data-q-action="answer" data-q-id="${q.id}" class="text-xs px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-semibold">Responder</button>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     container.querySelectorAll('[data-q-action]').forEach(btn => {
       btn.addEventListener('click', () => _handleVespaQuestionAction(btn.dataset.qId, btn.dataset.qAction));
+    });
+    // Mapita lazy: recién al abrir el expediente (cero costo si no se abre)
+    container.querySelectorAll('[data-q-det]').forEach(det => {
+      det.addEventListener('toggle', () => { if (det.open) _vqInitMap(det.dataset.qDet); });
     });
     // "la tecla de responder": Enter envía (Shift+Enter hace salto de línea)
     container.querySelectorAll('[data-q-answer]').forEach(ta => {
@@ -3318,6 +4243,117 @@
     await _renderCadetesTab();
   }
 
+  // ── Roster del día + FIJOS (30-jul, migs 130-133 — tablas compartidas con Caja y
+  // el despacho SaaS): la plantilla semanal (`roster_template`, chips 📌 L-D) dice
+  // quién trabaja "siempre o casi siempre" (Manuel todos los días, Fernando los
+  // findes); el roster diario es el OVERRIDE de excepción (flags nulleables:
+  // NULL = vale la plantilla, true/false = hoy sí/no explícito, POR FLAG).
+  // La SELECCIÓN filtrada vive en Caja (modal Enviar, dropdown, batch).
+  let _rosterCache = {}; // daily: staff_id → {mediodia, noche} (null = sin override)
+  let _rosterTpl = {};   // plantilla: staff_id → { dow: {mediodia, noche} }
+  function _rosterDay() {
+    return new Date(Date.now() - 9 * 3600 * 1000).toISOString().slice(0, 10); // día operativo (ART − 6h)
+  }
+  function _rosterDow() { return new Date(_rosterDay() + 'T12:00:00Z').getUTCDay(); } // 0=dom
+  async function _loadRoster() {
+    try {
+      const [daily, tpl] = await Promise.all([
+        _db.from('daily_roster').select('staff_id, mediodia, noche')
+          .eq('business_id', _cadetesBizId).eq('roster_date', _rosterDay()),
+        _db.from('roster_template').select('staff_id, dow, mediodia, noche')
+          .eq('business_id', _cadetesBizId)
+      ]);
+      if (daily.error) throw daily.error;
+      if (tpl.error) throw tpl.error;
+      _rosterCache = {};
+      (daily.data || []).forEach(r => { _rosterCache[r.staff_id] = { mediodia: r.mediodia, noche: r.noche }; });
+      _rosterTpl = {};
+      (tpl.data || []).forEach(t => { (_rosterTpl[t.staff_id] = _rosterTpl[t.staff_id] || {})[t.dow] = { mediodia: t.mediodia, noche: t.noche }; });
+    } catch (e) { console.warn('[roster]', e); _rosterCache = {}; _rosterTpl = {}; }
+  }
+  // Efectivo POR FLAG: override del día si es true/false; NULL/sin fila → plantilla del dow.
+  function _rosterEff(staffId, shift) {
+    const d = _rosterCache[staffId];
+    const v = d ? d[shift] : null;
+    if (v === true || v === false) return v;
+    const t = _rosterTpl[staffId];
+    const day = t && t[_rosterDow()];
+    return !!(day && day[shift]);
+  }
+  function _rosterWorksToday(staffId) { return _rosterEff(staffId, 'mediodia') || _rosterEff(staffId, 'noche'); }
+  function _rosterEsFijoHoy(staffId) {
+    const t = _rosterTpl[staffId]; const day = t && t[_rosterDow()];
+    return !!(day && (day.mediodia || day.noche));
+  }
+  // Lo que dice el FIJO para hoy (sin overrides) y si hay excepción activa en un turno.
+  function _tplHoy(staffId, shift) {
+    const t = _rosterTpl[staffId]; const day = t && t[_rosterDow()];
+    return !!(day && day[shift]);
+  }
+  function _esExcepcionHoy(staffId, shift) {
+    const d = _rosterCache[staffId]; const v = d ? d[shift] : null;
+    return (v === true || v === false) && v !== _tplHoy(staffId, shift);
+  }
+  // AUTO-LIMPIEZA (fix 30-jul, 2º tropiezo de Nico): si el valor deseado COINCIDE
+  // con el fijo, se guarda NULL (sin excepción) en vez de un true/false pegajoso.
+  // Así re-tildar "vuelve a lo de siempre" y no quedan overrides viejos invisibles.
+  function _ovrValue(staffId, shift, desired) {
+    return desired === _tplHoy(staffId, shift) ? null : desired;
+  }
+  async function _rosterToggle(staffId, which, ev) {
+    if (ev) ev.stopPropagation(); // la fila abre el editor del cadete; el toggle no
+    // Upsert de SOLO los flags tocados (no-se-pisan). El valor nuevo se calcula
+    // contra lo EFECTIVO: destildar a un fijo = excepción "hoy no"; volver a
+    // tildarlo = NULL (manda el fijo de nuevo).
+    let patch;
+    if (which === 'dia') {
+      const desired = !_rosterWorksToday(staffId);
+      patch = { mediodia: _ovrValue(staffId, 'mediodia', desired), noche: _ovrValue(staffId, 'noche', desired) };
+    }
+    else if (which === 'mediodia') patch = { mediodia: _ovrValue(staffId, 'mediodia', !_rosterEff(staffId, 'mediodia')) };
+    else patch = { noche: _ovrValue(staffId, 'noche', !_rosterEff(staffId, 'noche')) };
+    // Guardar PRIMERO y re-renderizar después (el re-render re-lee de la DB, autoridad).
+    try {
+      const { error } = await _db.from('daily_roster').upsert({
+        business_id: _cadetesBizId, staff_id: staffId,
+        roster_date: _rosterDay(), ...patch
+      }, { onConflict: 'business_id,staff_id,roster_date' });
+      if (error) throw error;
+    } catch (e) {
+      console.error('[roster] save', e);
+      alert('No se pudo guardar quién trabaja hoy. Reintentá.');
+    }
+    _renderCadetesTab();
+  }
+  // Chips 📌 L-D: el fijo semanal. Tocar un día lo prende/apaga (ambos turnos).
+  // REGLA (fix 30-jul, caso Manuel): si el día tocado es HOY, el override diario de
+  // hoy se RESETEA a NULL — "tocaste el fijo → hoy manda el fijo". Sin esto, un
+  // "hoy no" viejo (de pruebas o de ayer a la tarde) bloqueaba al fijo en silencio
+  // y el usuario no tenía forma de ver por qué no aparecía.
+  async function _tplToggle(staffId, dow, ev) {
+    if (ev) ev.stopPropagation();
+    const t = _rosterTpl[staffId]; const day = t && t[dow];
+    const works = !!(day && (day.mediodia || day.noche));
+    try {
+      const { error } = await _db.from('roster_template').upsert({
+        business_id: _cadetesBizId, staff_id: staffId, dow: dow,
+        mediodia: !works, noche: !works
+      }, { onConflict: 'business_id,staff_id,dow' });
+      if (error) throw error;
+      if (dow === _rosterDow()) {
+        const r2 = await _db.from('daily_roster').upsert({
+          business_id: _cadetesBizId, staff_id: staffId,
+          roster_date: _rosterDay(), mediodia: null, noche: null
+        }, { onConflict: 'business_id,staff_id,roster_date' });
+        if (r2.error) throw r2.error;
+      }
+    } catch (e) {
+      console.error('[roster] tpl', e);
+      alert('No se pudo guardar el fijo. Reintentá.');
+    }
+    _renderCadetesTab();
+  }
+
   async function _renderCadetesTab() {
     const panel = document.getElementById('enc-cadetes-panel');
     if (!panel) return;
@@ -3330,23 +4366,196 @@
     if (_cadetesBizId) q = q.eq('business_id', _cadetesBizId);
     const { data: cadetes, error } = await q.order('name');
     if (error) { panel.innerHTML = `<div style="color:#ef4444;padding:1rem">Error: ${_esc(error.message)}</div>`; return; }
+    await _loadRoster(); // fail-soft: sin roster, todo queda como antes
     const activos = (cadetes || []).filter(c => c.is_active !== false);
     const inactivos = (cadetes || []).filter(c => c.is_active === false);
-    const row = c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
+    const hoy = activos.filter(c => _rosterWorksToday(c.id)).length;
+    const tBase = 'border-radius:.5rem;padding:2px 8px;font-size:.85rem;cursor:pointer;border:1px solid ';
+    const DOWS = [['L', 1], ['M', 2], ['X', 3], ['J', 4], ['V', 5], ['S', 6], ['D', 0]];
+    // UNA sola lista (pedido Nico 30-jul): el estado del equipo y el QR viven EN la
+    // fila de cada cadete — murió la sección Dispositivos con los nombres repetidos.
+    const dev = await _loadDeviceData();
+    const row = c => {
+      const effM = _rosterEff(c.id, 'mediodia'), effN = _rosterEff(c.id, 'noche');
+      const works = effM || effN;
+      const fijoHoy = _rosterEsFijoHoy(c.id);
+      const tplChips = DOWS.map(([lbl, dw]) => {
+        const day = (_rosterTpl[c.id] || {})[dw];
+        const on = !!(day && (day.mediodia || day.noche));
+        return `<button title="Fijo los días ${lbl}" onclick="EncargadoModule._tplToggle('${c.id}',${dw},event)" style="font-size:.6rem;line-height:1;padding:3px 6px;border-radius:.35rem;cursor:pointer;border:1px solid ${on ? '#0ea5e9;background:#0c4a6e;color:#7dd3fc' : '#2d2d3d;background:#0f0f16;color:#6b7280'}">${lbl}</button>`;
+      }).join('');
+      return `<div style="display:flex;align-items:center;gap:.6rem;padding:.6rem .75rem;border:1px solid #262633;border-radius:.6rem;margin-bottom:.5rem;cursor:pointer" onclick="EncargadoModule._cadeteEdit('${c.id}')">
         <div style="width:34px;height:34px;border-radius:50%;background:${_getCadeteColor(c.id)};display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff">${_esc((c.name || '?').charAt(0))}</div>
-        <div style="flex:1;min-width:0"><div style="font-weight:600">${_esc(c.name)}</div><div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')}</div></div>
-        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
-      </div>`;
-    panel.innerHTML = `<div style="max-width:560px;margin:0 auto">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-          <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
-          <span style="font-size:.8rem;color:#9ca3af">${activos.length} activo${activos.length === 1 ? '' : 's'}</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600">${_esc(c.name)}${works ? ` <span style="color:#4ade80;font-size:.65rem;font-weight:700">· hoy${fijoHoy ? ' 📌' : ''}</span>` : ''}</div>
+          <div style="font-size:.72rem;color:#9ca3af">${_esc(c.phone || 'sin teléfono')} ${_devChipHtml(c.id, dev)}</div>
+          <div style="display:flex;align-items:center;gap:.22rem;margin-top:4px"><span style="font-size:.58rem;color:#6b7280;margin-right:2px">📌 fijo</span>${tplChips}</div>
         </div>
+        <span style="font-size:.58rem;color:#6b7280">hoy</span>
+        <button title="${_esExcepcionHoy(c.id, 'mediodia') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'mediodia') ? ';border-color:#dc2626;opacity:1' : ''}">☀️</button>
+        <button title="${_esExcepcionHoy(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'noche') ? ';border-color:#dc2626;opacity:1' : ''}">🌙</button>
+        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
+        <button title="Editar / desactivar cadete" onclick="EncargadoModule._cadeteEdit('${c.id}');event.stopPropagation()" style="border:1px solid #2d2d3d;background:#0f0f16;border-radius:.5rem;padding:2px 7px;font-size:.8rem;cursor:pointer">✏️</button>
+        <button title="QR de alta de teléfono para ${_esc(c.name)}" onclick="EncargadoModule._deviceQr('${c.id}','${_esc(c.name)}','${_esc(c.phone || '')}');event.stopPropagation()" style="border:none;background:#1f2937;color:#e5e7eb;border-radius:.5rem;padding:3px 9px;font-size:.72rem;cursor:pointer">QR</button>
+      </div>`;
+    };
+    // UNA lista, una columna (pedido Nico 30-jul): todo lo del cadete vive en SU fila
+    // (fijo, hoy, PIN, ✏️, estado de equipo y QR). "QR de alta" general en el header;
+    // WhatsApp de soporte abajo. La sección Dispositivos aparte MURIÓ.
+    const supportHtml = await _supportWaHtml();
+    panel.innerHTML = `<div style="max-width:720px;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:.4rem">
+          <h2 style="font-size:1.1rem;font-weight:700">👥 Mis cadetes</h2>
+          <div style="display:flex;align-items:center;gap:.6rem">
+            <span style="font-size:.8rem;color:#9ca3af">${hoy ? `${hoy} hoy · ${activos.length} en el equipo` : `${activos.length} activo${activos.length === 1 ? '' : 's'}`}</span>
+            <button onclick="EncargadoModule._deviceQr(null,null,null)" style="font-size:.72rem;padding:5px 10px;border:none;border-radius:.5rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">QR de alta</button>
+          </div>
+        </div>
+        <p style="font-size:.72rem;color:#6b7280;margin:0 0 .8rem">📌 <b>Fijo</b> = los días que trabaja siempre. ☀️/🌙 = <b>hoy</b> (pisa al fijo solo por hoy; borde rojo = excepción activa). El chip del equipo muestra el último chequeo del wizard — <b>QR</b> le genera el link de alta a ese cadete.</p>
         ${activos.map(row).join('') || '<div style="color:#9ca3af">No hay cadetes activos.</div>'}
         <button onclick="EncargadoModule._cadeteAdd()" style="width:100%;margin-top:.5rem;padding:.7rem;border:none;border-radius:.7rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">+ Agregar cadete</button>
+        ${supportHtml}
         ${inactivos.length ? `<div style="margin-top:1.25rem"><div onclick="this.nextElementSibling.classList.toggle('hidden')" style="cursor:pointer;color:#9ca3af;font-size:.85rem;border-top:1px solid #262633;padding-top:.75rem">▸ Cadetes desactivados (${inactivos.length})</div>
           <div class="hidden" style="margin-top:.5rem">${inactivos.map(c => `<div style="display:flex;align-items:center;gap:.6rem;padding:.5rem .75rem;border:1px dashed #262633;border-radius:.6rem;margin-bottom:.4rem;opacity:.7"><div style="flex:1"><div>${_esc(c.name)}</div><div style="font-size:.7rem;color:#6b7280">${_esc(c.phone || '')}</div></div><button onclick="EncargadoModule._cadeteReactivate('${c.id}')" style="font-size:.72rem;padding:4px 10px;border:none;border-radius:.5rem;background:#1f2937;color:#60a5fa;cursor:pointer">Reactivar</button></div>`).join('')}</div></div>` : ''}
       </div>`;
+  }
+
+  // ─── Estado de equipo por cadete (ex sección "Dispositivos", fusionada 30-jul) ──
+  // El último chequeo del wizard (onboard.html?equipo=1) + la versión de app viva
+  // (gps_debug) se muestran como UN chip en la fila del cadete; el detalle completo
+  // (equipo, Android/WebView, fecha) va en el tooltip. Solo lectura.
+  const _WEBVIEW_MIN = 90;
+  async function _loadDeviceData() {
+    // Último device_check por cadete (tabla chica, 200 alcanza para "el último de cada uno")
+    const checkMap = {};
+    try {
+      const { data } = await _db.from('device_checks')
+        .select('staff_id, model, platform, os_version, webview_major, webview_old, is_native, gps_ok, gps_accuracy_m, gps_fixes, result, created_at')
+        .eq('business_id', _bizId)
+        .order('created_at', { ascending: false }).limit(200);
+      (data || []).forEach(c => { if (c.staff_id && !checkMap[c.staff_id]) checkMap[c.staff_id] = c; });
+    } catch (_) {}
+    // "Versión de app viva": último evento de gps_debug con info.build por cadete
+    const buildMap = {};
+    try {
+      const { data } = await _db.from('gps_debug')
+        .select('driver_id, info, created_at')
+        .order('created_at', { ascending: false }).limit(300);
+      (data || []).forEach(g => {
+        if (g.driver_id && !buildMap[g.driver_id] && g.info && g.info.build) {
+          buildMap[g.driver_id] = { build: g.info.build, at: g.created_at };
+        }
+      });
+    } catch (_) {}
+    return { checkMap, buildMap };
+  }
+  function _devChipHtml(staffId, dev) {
+    const ck = dev.checkMap[staffId];
+    const bl = dev.buildMap[staffId];
+    const fmt = iso => {
+      const d = new Date(iso);
+      return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' +
+             d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    };
+    const chip = (txt, kind, title) => {
+      const s = kind === 'ok' ? 'background:#22c55e22;color:#4ade80' :
+                kind === 'warn' ? 'background:#f59e0b22;color:#fbbf24' :
+                kind === 'bad' ? 'background:#ef444422;color:#f87171' : 'background:#33415522;color:#94a3b8';
+      return `<span title="${_esc(title || '')}" style="font-size:.62rem;padding:2px 7px;border-radius:9999px;white-space:nowrap;cursor:help;${s}">${txt}</span>`;
+    };
+    const appTag = bl ? ` · app ${bl.build}` : '';
+    if (!ck) return chip('📵 sin chequeo', 'na', 'Nunca corrió el wizard — mandale el QR de la derecha' + appTag);
+    const wvOld = ck.webview_old || (ck.webview_major != null && ck.webview_major < _WEBVIEW_MIN);
+    const so = ck.platform === 'ios' ? (ck.os_version || 'iOS') + ' (web, GPS solo en 1er plano)'
+      : `${ck.os_version || ''}${ck.webview_major ? ' · WV ' + ck.webview_major : ''}`;
+    const detail = `${ck.model || (ck.platform === 'ios' ? 'iPhone' : 'equipo ?')} · ${so}` +
+      (wvOld ? ' · ⚠️ WebView viejo' : '') + (ck.is_native ? ' · APK' : '') + appTag + ` · ${fmt(ck.created_at)}`;
+    if (ck.result === 'ok') return chip(`✅ GPS ${Math.round(ck.gps_accuracy_m)}m`, 'ok', detail);
+    if (ck.result === 'aprox') return chip(`⚠️ ~${Math.round(ck.gps_accuracy_m)}m`, 'warn', detail);
+    if (ck.result === 'fail') return chip('❌ sin GPS', 'bad', detail);
+    return chip('GPS sin probar', 'na', detail);
+  }
+  // WhatsApp de soporte del negocio (adenda 4-jul): lo ve el cadete en el wizard.
+  // Editable vía RPC set_cadete_support_whatsapp (security definer).
+  async function _supportWaHtml() {
+    if (!_cadetesBizId) return '';
+    let supportVal = '';
+    try {
+      const { data } = await _db.from('business_config').select('cadete_support_whatsapp').eq('id', _cadetesBizId).maybeSingle();
+      supportVal = (data && data.cadete_support_whatsapp) || '';
+    } catch (_) {}
+    return `<div style="margin-top:.85rem;padding:.6rem .75rem;border:1px dashed #262633;border-radius:.6rem">
+        <label style="font-size:.68rem;color:#9ca3af;display:block;margin-bottom:.3rem">WhatsApp de soporte — lo ve el cadete en el wizard si algo falla (vacío = "avisale al encargado")</label>
+        <div style="display:flex;gap:.4rem">
+          <input id="enc-support-wa" value="${_esc(supportVal)}" placeholder="+549..." inputmode="tel"
+            style="flex:1;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.45rem .6rem;color:#e5e7eb;font-size:.82rem">
+          <button onclick="EncargadoModule._saveSupportWa()" style="flex:0 0 auto;font-size:.75rem;padding:.45rem .8rem;border:none;border-radius:.5rem;background:#1f2937;color:#e5e7eb;cursor:pointer">Guardar</button>
+        </div>
+      </div>`;
+  }
+
+  async function _saveSupportWa() {
+    const inp = document.getElementById('enc-support-wa');
+    if (!inp || !_cadetesBizId) return;
+    const { data, error } = await _db.rpc('set_cadete_support_whatsapp', { p_business_id: _cadetesBizId, p_whatsapp: inp.value });
+    if (error || !data || data.ok !== true) {
+      const why = (error && error.message) || (data && data.error === 'formato_invalido' ? 'formato inválido (10-15 dígitos)' : (data && data.error)) || '?';
+      window.showToast?.('No se pudo guardar: ' + why, 'error');
+      return;
+    }
+    inp.value = data.value || '';
+    window.showToast?.(data.value ? 'WhatsApp de soporte guardado' : 'WhatsApp de soporte borrado', 'success');
+  }
+
+  // QR client-side con lib embebida (lib/qrcode.js, vendored qrcode-generator MIT — sin CDN,
+  // sin API externa). Se carga on-demand la primera vez que se pide un QR.
+  let _qrLibPromise = null;
+  function _loadQrLib() {
+    if (window.qrcode) return Promise.resolve();
+    if (!_qrLibPromise) {
+      _qrLibPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = '/lib/qrcode.js';
+        s.onload = resolve;
+        s.onerror = () => { _qrLibPromise = null; reject(new Error('lib QR no disponible')); };
+        document.head.appendChild(s);
+      });
+    }
+    return _qrLibPromise;
+  }
+
+  async function _deviceQr(staffId, name, phone) {
+    try { await _loadQrLib(); } catch (_) { window.showToast?.('No se pudo cargar el generador de QR', 'error'); return; }
+    // Sin ".html": vercel.json tiene cleanUrls → /onboard.html 308-redirige a /onboard.
+    // El QR apunta directo al destino final (cero hops para WebViews viejos).
+    // &biz= (21-jul): scope del tenant para la lista del wizard (RPC wizard_equipo_staff,
+    // mig 110) — el QR general lista SOLO los cadetes de este negocio post-flip de staff.
+    const url = location.origin + '/onboard?equipo=1' + (staffId ? '&staff_id=' + staffId : '') + (_bizId ? '&biz=' + _bizId : '');
+    let qr;
+    try {
+      qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
+    } catch (e) { window.showToast?.('Error generando el QR: ' + e.message, 'error'); return; }
+    const n = qr.getModuleCount(), quiet = 4;
+    const scale = Math.max(3, Math.floor(300 / (n + quiet * 2)));
+    const size = (n + quiet * 2) * scale;
+    const waTxt = encodeURIComponent(`Hola${name ? ' ' + name : ''}! Configurá tu teléfono para Cadete OK acá (te lleva 3 minutos): ${url}`);
+    const wa = phone ? 'https://wa.me/549' + String(phone).replace(/\D/g, '') + '?text=' + waTxt : null;
+    _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.35rem">📲 Alta de teléfono${name ? ' — ' + _esc(name) : ''}</h3>
+      <p style="font-size:.78rem;color:#9ca3af;margin-bottom:.75rem">El cadete escanea este QR con la cámara de SU teléfono y sigue el wizard (~3 min): chequeo del equipo, permisos y prueba de GPS.</p>
+      <canvas id="enc-device-qr" width="${size}" height="${size}" style="width:min(300px,100%);height:auto;background:#fff;border-radius:12px;display:block;margin:0 auto .75rem"></canvas>
+      <div style="font-size:.68rem;color:#6b7280;word-break:break-all;margin-bottom:.75rem">${_esc(url)}</div>
+      <div style="display:flex;flex-direction:column;gap:.4rem">
+        <button onclick="navigator.clipboard.writeText('${url}').then(()=>window.showToast?.('Link copiado','success'))" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">📋 Copiar link</button>
+        ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:.55rem;border-radius:.6rem;background:#25D366;color:#fff;font-weight:600;text-decoration:none">💬 Mandar por WhatsApp</a>` : ''}
+        <button onclick="EncargadoModule._cadeteCloseModal()" style="padding:.55rem;border:none;border-radius:.6rem;background:transparent;color:#9ca3af;cursor:pointer">Cerrar</button>
+      </div>`);
+    const canvas = document.getElementById('enc-device-qr');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) {
+      if (qr.isDark(r, col)) ctx.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
   }
 
   function _cadeteModal(innerHtml) {
@@ -3445,6 +4654,8 @@
     window.showToast?.('Cadete reactivado', 'success'); await _renderCadetesTab();
   }
 
-  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _editZonePrice, _editZoneRadius, _deleteZone,
-    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal };
+  global.EncargadoModule = { init, destroy, isEncargado, _editZone, _deleteZone,
+    _z2InputPreview, _z2InputCommit, _z2DeleteRing,
+    _cadeteAdd, _cadeteSaveNew, _cadeteEdit, _cadeteSaveEdit, _cadeteResetPin, _cadeteRemovePin, _cadeteDeactivate, _cadeteReactivate, _cadeteCloseModal, _rosterToggle, _tplToggle,
+    _deviceQr, _saveSupportWa };
 })(window);
