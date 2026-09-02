@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-02-push-fcm-nativo-v186">
+    <meta name="build-id" content="2026-09-02-push-atado-sesion-v187">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -6171,11 +6171,15 @@ async function _pushEnsureSubscription({ loud = false } = {}) {
             });
         }
         const j = sub.toJSON();
+        // mig 148: registrar avisos exige lo mismo que iniciar sesión (teléfono + epoch vivo) — nadie ajeno
+        // puede colgarse de los avisos de un cadete conociendo solo su id.
         const { error } = await db.rpc('push_save_subscription', {
             p_staff_id: state.session.id,
             p_endpoint: sub.endpoint,
             p_p256dh: j.keys.p256dh,
             p_auth: j.keys.auth,
+            p_phone_digits: String(state.session.phone || '').replace(/\D/g, ''),
+            p_epoch: state.session.epoch ?? null,
             p_ua: navigator.userAgent
         });
         if (error) throw error;
@@ -6210,7 +6214,8 @@ async function _pushNativeInit() {
             P.addListener('registration', async (t) => {
                 try {
                     const appv = (window.Capacitor && window.Capacitor.getPlatform) ? 'apk' : 'apk';
-                    const { error } = await db.rpc('push_save_token', { p_staff_id: state.session.id, p_token: t.value, p_platform: 'android', p_app_version: appv + ' ' + ((document.querySelector('meta[name="build-id"]') || {}).content || ''), p_model: _deviceModel ? _deviceModel() : null });
+                    // mig 148: teléfono + epoch vivo de la sesión (misma credencial que el login)
+                    const { error } = await db.rpc('push_save_token', { p_staff_id: state.session.id, p_token: t.value, p_phone_digits: String(state.session.phone || '').replace(/\D/g, ''), p_epoch: state.session.epoch ?? null, p_platform: 'android', p_app_version: appv + ' ' + ((document.querySelector('meta[name="build-id"]') || {}).content || ''), p_model: _deviceModel ? _deviceModel() : null });
                     if (error) throw error;
                     state._pushToken = t.value;
                     _gpsDebug('push_token_saved', { len: String(t.value || '').length });
