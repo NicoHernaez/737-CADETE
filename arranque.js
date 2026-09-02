@@ -243,17 +243,19 @@
       // Lista de pedidos cargados con Editar / Quitar (deshacer > confirmar)
       function pintarLista() {
         $('ar-cargados-lista').innerHTML = cargados.map(function (c, i) {
-          // Dos líneas: arriba la dirección entera (envuelve); abajo monto · pago a la izquierda y Editar / Quitar a la derecha.
-          return '<div class="ar-cargado" style="flex-direction:column;align-items:stretch;gap:6px;padding:9px 10px">'
-            + '<div style="display:flex;gap:8px;align-items:flex-start"><span class="ar-num" style="flex:0 0 22px;width:22px;height:22px;font-size:12px">' + (i + 1) + '</span><span style="font-size:14px;font-weight:700;color:#f5f5f5;line-height:1.3;word-break:break-word">📍 ' + esc(c.dir) + '</span></div>'
-            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="color:#e5e5e5;white-space:normal">' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span>'
+          // Mismo formato con el que se ARMA el pedido (laudo Nico: "dejalo como lo carga, es más claro") + Editar / Eliminar al lado.
+          return '<div class="ar-pedido in" style="transform:none;opacity:1">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="ar-lbl" style="color:#4ade80">Pedido ' + (i + 1) + '</div>'
             + '<span style="display:flex;gap:6px;flex:0 0 auto">'
             + '<button type="button" class="ar-edit" data-i="' + i + '" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit;cursor:pointer">✏️ Editar</button>'
-            + '<button type="button" class="ar-quitar" data-i="' + i + '" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit;cursor:pointer">🗑 Quitar</button></span></div></div>';
+            + '<button type="button" class="ar-quitar" data-i="' + i + '" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;padding:5px 9px;font-size:12px;font-family:inherit;cursor:pointer">🗑 Eliminar</button></span></div>'
+            + '<div class="ar-fp"><span>📍 Entregar en</span><span>' + esc(c.dir) + '</span></div>'
+            + '<div class="ar-fp"><span>💰 Cobrar</span><span>' + fmt(c.monto) + ' · ' + esc(PAY[c.pago].label) + '</span></div>'
+            + '<div class="ar-fp"><span>🛵 Viaje</span><span>' + fmt(baseFee) + ' base</span></div></div>';
         }).join('');
         $('ar-cargados-n').textContent = cargados.length; $('ar-cargados').classList.toggle('ar-oculto', cargados.length === 0);
-        $('ar-cargados-hint').textContent = cargados.length >= 2 ? 'Cuando tengas todos, la app te los ordena en un toque. Seguí cuando quieras.' : 'Si algo salió mal: ✏️ lo corregís, 🗑 lo quitás. Sumá otro: copiá el segundo mensaje y pegalo.';
-        Array.prototype.forEach.call(root.querySelectorAll('.ar-quitar'), function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-i'); cargados.splice(i, 1); pintarLista(); progreso('pedido_quitado'); globo('Quitado. Si fue sin querer, pegalo de nuevo.', false); }); });
+        $('ar-cargados-hint').textContent = cargados.length >= 2 ? 'Cuando tengas todos, la app te los ordena en un toque. Seguí cuando quieras.' : 'Si algo salió mal: Editar lo corrige, Eliminar lo saca. Sumá otro: copiá el segundo mensaje y pegalo.';
+        Array.prototype.forEach.call(root.querySelectorAll('.ar-quitar'), function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-i'); cargados.splice(i, 1); pintarLista(); progreso('pedido_quitado'); globo('Eliminado. Si fue sin querer, pegalo de nuevo.', false); }); });
         Array.prototype.forEach.call(root.querySelectorAll('.ar-edit'), function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-i'); editor(cargados[i], function (r) { cargados[i] = r; pintarLista(); globo('Corregido.', true); }, 'Corregí lo que haga falta'); }); });
       }
       function agregar(r, fuente) {
