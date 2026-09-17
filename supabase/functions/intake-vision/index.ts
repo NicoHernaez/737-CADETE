@@ -50,12 +50,14 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@0.98.0";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const MODEL = "claude-opus-4-8";
+// 2026-09-16: Opus 4.8 → Sonnet 5 CON DATOS (7Tres7-Online/test/wa-bench, 12 casos × 3 modelos: Sonnet 5 = 37/37 items
+// y 60/60 campos igual que Opus, a US$0,008/lectura vs 0,021; Haiku 4.5 36/37 e inventó un dígito de teléfono). Decisión de Nico.
+const MODEL = "claude-sonnet-5";
 const MAX_OUTPUT_TOKENS = 1024;
 const MONTHLY_CAP_USD = 10.0; // conservador, configurable (patrón vespa-ask)
 
-// Pricing Opus 4.8 per 1M tokens (input $5 / output $25) — observabilidad.
-const PRICE_INPUT = 5.00, PRICE_OUTPUT = 25.00, PRICE_CACHE_WRITE = 6.25, PRICE_CACHE_READ = 0.50;
+// Pricing Sonnet 5 per 1M tokens (input $2 / output $10) — observabilidad.
+const PRICE_INPUT = 2.00, PRICE_OUTPUT = 10.00, PRICE_CACHE_WRITE = 2.50, PRICE_CACHE_READ = 0.20; // Sonnet 5 ($2 / $10 por 1M)
 
 const MAX_B64_LEN = 7_500_000;
 const MAX_TEXT_LEN = 8_000;
