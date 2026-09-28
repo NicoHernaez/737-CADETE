@@ -680,6 +680,7 @@ var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       var headers = new Headers(options.headers || {});
       headers.set('x-app', 'despacho');
       if (BIZ) headers.set('x-business-id', BIZ);
+      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
       return fetch(url, Object.assign({}, options, { headers: headers }));
     }
   }
@@ -701,6 +702,7 @@ function dbAudit() {
           var headers = new Headers(options.headers || {});
           headers.set('x-app', 'despacho');
           if (BIZ) headers.set('x-business-id', BIZ);
+      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
           if (SESSION && SESSION.id) headers.set('x-encargado-id', SESSION.id);
           return fetch(url, Object.assign({}, options, { headers: headers }));
         }
@@ -854,7 +856,7 @@ async function confirmPin() {
     // Multi-tenant (mismo teléfono organizador en 2 negocios): preferir la cadetería
     // (operator_type courier_group) — este panel es el del grupo. Si no hay, la primera.
     var ids = ok.map(function (r) { return r.business_id; });
-    var bc = await db.from('business_config').select('id, business_name, slug, operator_type').in('id', ids);
+    var bcr = await db.rpc('comercios_publicos', { p_ids: ids }); var bc = { error: bcr.error, data: bcr.data || [] };   // hardening: sin lectura cruda de business_config antes de la sesión
     var bizRows = bc.data || [];
     var chosen = null;
     for (var i = 0; i < ok.length; i++) {
@@ -866,6 +868,7 @@ async function confirmPin() {
     var row = chosen.row;
     SESSION = {
       id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,
+      sesion_token: row.sesion_token || null, sesion_expira: row.sesion_expira || null,
       business_name: (chosen.meta && chosen.meta.business_name) || 'Mi cadetería'
     };
     BIZ = row.business_id;

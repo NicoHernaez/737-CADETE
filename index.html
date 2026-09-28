@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-08-entregados-deshacer-orden-v188">
+    <meta name="build-id" content="2026-09-28-hardening-sesion-firmada-v190">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -1511,6 +1511,12 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 function _sessionBusinessId() {
     try { return (typeof state !== 'undefined' && state?.session?.business_id) || null; } catch (_) { return null; }
 }
+// Hardening RLS (28-sep-2026): sesión FIRMADA por el servidor (login_por_telefono / cadete_claim_session_v2).
+// Viaja en x-sesion-token; el servidor resuelve el comercio desde la firma, nunca desde x-business-id.
+// x-business-id se sigue mandando SOLO mientras dure la transición (lo ignora el servidor cuando hay token).
+function _sessionToken() {
+    try { return (typeof state !== 'undefined' && state?.session?.sesion_token) || null; } catch (_) { return null; }
+}
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     global: {
         fetch: (url, options = {}) => {
@@ -1518,6 +1524,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             headers.set('x-app', 'cadete');
             const bid = _sessionBusinessId();
             if (bid) headers.set('x-business-id', bid);
+            const tok = _sessionToken();
+            if (tok) headers.set('x-sesion-token', tok);
             return fetch(url, { ...options, headers });
         }
     }
@@ -1801,7 +1809,7 @@ async function rpcPhoneLookup() {
             return;
         case 'ok': {
             // Cadete sin PIN → login directo (la RPC ya devolvió la fila completa autenticada)
-            state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null };
+            state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null, sesion_token: row.sesion_token || null, sesion_expira: row.sesion_expira || null };
             localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
             await enterHome();
             return;
@@ -1939,7 +1947,7 @@ function _pinFail() {
 }
 
 async function _finishPinLogin(row) {
-    state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null };
+    state.session = { id: row.id, name: row.name, phone: row.phone, role: row.role, trip_fee: parseFloat(row.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: row.business_id || null, sesion_token: row.sesion_token || null, sesion_expira: row.sesion_expira || null };
     // Sprint 6.1: solo persistimos sesión de CADETES. Encargados re-autentican con PIN
     // en cada apertura del browser (fix del bug "entra con cache sin pedir PIN").
     const _isEnc = ['encargado', 'encargada'].includes((row.role || '').toLowerCase());
@@ -2052,6 +2060,7 @@ async function enterHome() {
         // El encargado nunca persiste sesión → s.business_id viene fresco del login.
         const _encHeaders = { 'x-encargado-id': s.id, 'x-app': 'encargado' };
         if (s.business_id) _encHeaders['x-business-id'] = s.business_id;
+        if (s.sesion_token) _encHeaders['x-sesion-token'] = s.sesion_token;   // hardening: sesión firmada del encargado
         const dbEncargado = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             global: { headers: _encHeaders }
         });
@@ -6267,7 +6276,7 @@ async function saveZonas() {
                 location.replace('/entrar?otra_sesion=1'); return;
             }
         }
-        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true, epoch: saved.epoch ?? null };
+        state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true, epoch: saved.epoch ?? null, sesion_token: saved.sesion_token || null, sesion_expira: saved.sesion_expira || null };
         await enterHome();
     } catch (e) {
         console.warn('[session] restore failed', e);
