@@ -225,8 +225,10 @@ async function doPhone() {
     st.phone = digits;
     // Meta del negocio de cada fila → decide el sector (panel vs despacho) y etiqueta el chooser.
     var ids = rows.map(function (r) { return r.business_id; }).filter(Boolean);
-    var bc = await db.from('business_config').select('id, business_name, slug, operator_type, panel_enabled').in('id', ids);
-    if (bc.error) throw bc.error;
+    // hardening (28-sep-2026, laudo 2C): business_config ya no es legible en crudo; comercios_publicos(ids) devuelve solo nombre/slug/tipo
+    var bcr = await db.rpc('comercios_publicos', { p_ids: ids });
+    if (bcr.error) throw bcr.error;
+    var bc = { data: bcr.data || [] };
     var bizById = {}; (bc.data || []).forEach(function (b) { bizById[b.id] = b; });
     st.sombreros = rows.map(function (r) { return { row: r, biz: bizById[r.business_id] || null }; });
     // v11 (mandato Nico 13-ago): DOS ENTRADAS — 🛵 CADETE y 🏪 NEGOCIO. Tan simple

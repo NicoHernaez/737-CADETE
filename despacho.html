@@ -856,7 +856,7 @@ async function confirmPin() {
     // Multi-tenant (mismo teléfono organizador en 2 negocios): preferir la cadetería
     // (operator_type courier_group) — este panel es el del grupo. Si no hay, la primera.
     var ids = ok.map(function (r) { return r.business_id; });
-    var bc = await db.from('business_config').select('id, business_name, slug, operator_type').in('id', ids);
+    var bcr = await db.rpc('comercios_publicos', { p_ids: ids }); var bc = { error: bcr.error, data: bcr.data || [] };   // hardening: sin lectura cruda de business_config antes de la sesión
     var bizRows = bc.data || [];
     var chosen = null;
     for (var i = 0; i < ok.length; i++) {
