@@ -376,16 +376,28 @@ async function route(row, biz, dest) {
     // (?? BASE_PAY_PER_DELIVERY) aplican. Un 0 acá se propagaba como tarifa real
     // y el cadete veía $0 en su rendición (fix 30-jul, consistencia base $4000).
     trip_fee: row.trip_fee != null ? parseFloat(row.trip_fee) : null,
-    business_id: row.business_id || null
+    business_id: row.business_id || null,
+    // Hardening RLS (28-sep-2026): sesión firmada emitida por login_por_telefono (x-sesion-token)
+    sesion_token: row.sesion_token || null,
+    sesion_expira: row.sesion_expira || null
   };
   var sector = (String(row.role || '').toLowerCase() === 'cadete') ? 'app' : 'despacho';
   if (sector === 'app') {
     // §8-ter (mig 131, laudo híbrido): el CADETE reclama la sesión — bumpea el epoch
     // y las otras sesiones de esta cuenta se desloguean solas al detectarlo. Fail-soft:
     // si la RPC falla, se entra igual sin epoch (el candado nunca frena un login).
+    // Hardening RLS (28-sep-2026): cadete_claim_session_v2 sube la época Y emite la sesión firmada con la
+    // época nueva (el token del login quedaría inválido al subir la época). Fallback a v1 si v2 no existe.
     try {
-      var er = await db.rpc('cadete_claim_session', { p_staff_id: row.id, p_phone_digits: st.phone });
-      if (er && !er.error && er.data != null) session.epoch = er.data;
+      var er2 = await db.rpc('cadete_claim_session_v2', { p_staff_id: row.id, p_phone_digits: st.phone });
+      if (er2 && !er2.error && er2.data && er2.data.ok) {
+        session.epoch = er2.data.epoch;
+        session.sesion_token = er2.data.sesion_token || session.sesion_token;
+        session.sesion_expira = er2.data.sesion_expira || session.sesion_expira;
+      } else {
+        var er = await db.rpc('cadete_claim_session', { p_staff_id: row.id, p_phone_digits: st.phone });
+        if (er && !er.error && er.data != null) session.epoch = er.data;
+      }
     } catch (e) {}
     // Cadete: sesión persistida (mismo contrato que el login viejo de index.html).
     // Tabs o vista vieja lo decide la app con ui_tabs/tenant — acá no se opina.
@@ -409,6 +421,7 @@ async function route(row, biz, dest) {
   try {
     localStorage.setItem(DESPACHO_SESSION_KEY, JSON.stringify({
       id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,
+      sesion_token: row.sesion_token || null, sesion_expira: row.sesion_expira || null,
       business_name: (biz && biz.business_name) || 'Mi cadetería'
     }));
   } catch (e) {}

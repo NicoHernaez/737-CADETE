@@ -680,6 +680,7 @@ var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       var headers = new Headers(options.headers || {});
       headers.set('x-app', 'despacho');
       if (BIZ) headers.set('x-business-id', BIZ);
+      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
       return fetch(url, Object.assign({}, options, { headers: headers }));
     }
   }
@@ -701,6 +702,7 @@ function dbAudit() {
           var headers = new Headers(options.headers || {});
           headers.set('x-app', 'despacho');
           if (BIZ) headers.set('x-business-id', BIZ);
+      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
           if (SESSION && SESSION.id) headers.set('x-encargado-id', SESSION.id);
           return fetch(url, Object.assign({}, options, { headers: headers }));
         }
@@ -866,6 +868,7 @@ async function confirmPin() {
     var row = chosen.row;
     SESSION = {
       id: row.id, name: row.name, phone: row.phone, business_id: row.business_id,
+      sesion_token: row.sesion_token || null, sesion_expira: row.sesion_expira || null,
       business_name: (chosen.meta && chosen.meta.business_name) || 'Mi cadetería'
     };
     BIZ = row.business_id;
