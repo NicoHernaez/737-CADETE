@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Pedir un cadete</title>
-<meta name="build-id" content="intake-form-reclamo-pendiente-2026-07-28-v25">
+<meta name="build-id" content="intake-form-clave-rotada-2026-09-30-v26">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
@@ -958,6 +958,9 @@ function submit() {
       showDone(res.data.order_id || externalId, res.data.order_id, res.data.status);
     } else {
       var msg = (res.data && res.data.error) ? res.data.error : 'No se pudo enviar el pedido. Reintentá en un momento.';
+      // v26 (mig 00093): la clave de carga se ROTA cada vez que un dispositivo la recupera — si esta
+      // pantalla quedó con la anterior, la salida es volver a entrar (no reintentar).
+      if (msg === 'api_key_invalid' || msg === 'api_key_required') msg = 'La clave de carga de este dispositivo ya no vale (se renovó desde otro dispositivo o falta). Cerrá esto y volvé a entrar por /entrar para tomar la clave nueva.';
       showErr(msg);
     }
   }).catch(function () {
