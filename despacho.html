@@ -753,7 +753,7 @@ function alertaPushEstado(a) {
   if (!a) return null;
   var st = a.push_status || (a.push_result && a.push_result.status) || null;
   var reason = a.push_result && a.push_result.reason;
-  if (st === 'sent') return { ok: true, txt: '📲 aviso entregado al teléfono' + (a.push_at ? ' ' + alertaHora(a.push_at) : '') };
+  if (st === 'sent') return { ok: true, txt: '📲 aviso enviado (Google lo aceptó; no garantiza que sonó)' + (a.push_at ? ' ' + alertaHora(a.push_at) : '') };
   if (st === 'skipped') return { ok: true, txt: 'la vio antes del aviso' };
   if (st === 'not_delivered' || st === 'error') return { ok: false, txt: '📵 no recibido por push', why: ALERTA_PUSH_MOTIVO[reason] || reason || 'sin detalle' };
   if ((st === 'queued' || st === 'pending') && (Date.now() - new Date(a.created_at).getTime()) > 90000) return { ok: false, txt: '📵 sin confirmación de push', why: ALERTA_PUSH_MOTIVO.edge_sin_respuesta };

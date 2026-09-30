@@ -389,7 +389,7 @@ try {
   const det = await pb.evaluate((id) => document.querySelector(`[data-order-id="${id}"]`).innerText.replace(/\s+/g, ' '), ORDERS[1].id);
   ok('B6_enviar', cr && cr.body.p_order_id === ORDERS[1].id && cr.body.p_driver_id === CAD.id && cr.body.p_staff_id === ENC.id && /⏳ sin ver/.test(det) && /mandando aviso/.test(det),
     `driver_alert_create(Manuel, #7002, sesión del encargado) → detalle "⏳ sin ver · ⏳ mandando aviso…"`);
-  // el edge contesta (push sent) y el cadete lo ve → el despacho pinta "aviso entregado" y luego "visto HH:MM"
+  // el edge contesta (push sent) y el cadete lo ve → el despacho pinta "aviso enviado" y luego "visto HH:MM"
   const nueva = ALERTS.find(a => a.order_id === ORDERS[1].id);
   nueva.push_status = 'sent'; nueva.push_at = new Date().toISOString(); nueva.push_result = { status: 'sent' };
   await pb.evaluate(() => loadOrders()); await pb.waitForTimeout(400);
@@ -397,8 +397,8 @@ try {
   nueva.seen_at = new Date().toISOString(); nueva.seen_ack_at = nueva.seen_at; nueva.seen_via = 'app';
   await pb.evaluate(() => loadOrders()); await pb.waitForTimeout(400);
   const det3 = await pb.evaluate((id) => document.querySelector(`[data-order-id="${id}"]`).innerText.replace(/\s+/g, ' '), ORDERS[1].id);
-  ok('B7_ciclo_en_vivo', /📲 aviso entregado al teléfono/.test(det2) && /⏳ sin ver/.test(det2) && /👁 visto \d\d:\d\d/.test(det3) && !/sin ver/.test(det3.match(/🚨[^📦]*/)?.[0] || ''),
-    'enviado → "📲 aviso entregado al teléfono" + "sin ver" (enviado ≠ visto) → acuse → "👁 visto HH:MM"');
+  ok('B7_ciclo_en_vivo', /📲 aviso enviado/.test(det2) && /⏳ sin ver/.test(det2) && /👁 visto \d\d:\d\d/.test(det3) && !/sin ver/.test(det3.match(/🚨[^📦]*/)?.[0] || ''),
+    'enviado → "📲 aviso enviado (Google lo aceptó)" + "sin ver" (enviado ≠ visto) → acuse → "👁 visto HH:MM"');
   await pb.screenshot({ path: path.join(OUT, 'despacho-2-detalle-visto.png') });
   // mensaje sin pedido (elige cadete por número) → Fernando
   const n2 = st.rpcs.length;
