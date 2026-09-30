@@ -8,6 +8,7 @@
 //
 // Fuente versionada 3-jul-2026 (antes solo deployada): idéntica al deploy v6
 // salvo el allow-list CORS (fix headers custom).
+// 30-sep-2026: + x-sesion-token en el allow-list (sesión firmada del hardening).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -18,7 +19,7 @@ const CORS = {
   // REGLA: si un cliente suma un header custom, este allow-list se amplía en el MISMO commit.
   // (3-jul-2026: x-encargado-id/x-app/x-business-id faltaban → preflight rechazado desde
   // el panel encargado (dbEncargado) → el breadcrumb degradaba a puntos sin snapear.)
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id, x-sesion-token",
 };
 
 Deno.serve(async (req: Request) => {
