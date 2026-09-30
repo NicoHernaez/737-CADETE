@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-alerta-desde-mapa-2026-10-01-v195">
+<meta name="build-id" content="despacho-pin-hash-flag-2026-10-03-v197">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -47,6 +47,7 @@ try {
   .toast { position:fixed; left:50%; bottom:70px; transform:translateX(-50%); background:#1f1f2b; border:1px solid #3b3b46; color:#e5e7eb; padding:10px 16px; border-radius:10px; font-size:13px; z-index:9999; transition:opacity .25s; }
   .toast.err { border-color:#7f1d1d; color:#fecaca; }
   .toast.ok { border-color:#166534; color:#bbf7d0; }
+  .toast.warn { border-color:#92400e; color:#fde68a; }
   /* Tabs (obra 22-jul, cajón A): barra inferior fija, 4 tabs. */
   .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; background:#0d0d13; border-top:1px solid #26262f; padding-bottom:env(safe-area-inset-bottom); }
   .tabbar button { flex:1; background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; padding:7px 0 9px; cursor:pointer; position:relative; }
@@ -1062,6 +1063,17 @@ async function enterApp() {
   $('bizName').textContent = SESSION.business_name;
   $('dispatcherName').textContent = 'Despacho · ' + (SESSION.name || '');
   buildIntakeLink();
+  // v86 (mig 00093): /entrar acaba de ROTAR la clave de carga para este dispositivo → avisar,
+  // porque cualquier otro dispositivo con la clave anterior deja de poder cargar pedidos.
+  try {
+    if (sessionStorage.getItem('despacho_aviso_clave_rotada')) {
+      sessionStorage.removeItem('despacho_aviso_clave_rotada');
+      toast('🔑 Clave de carga renovada en este dispositivo. Si el despacho estaba abierto en otro celu/PC, ahí hay que volver a entrar.', 'warn', 7000);
+    } else if (sessionStorage.getItem('despacho_aviso_clave_error')) {
+      var _ce = sessionStorage.getItem('despacho_aviso_clave_error'); sessionStorage.removeItem('despacho_aviso_clave_error');
+      toast('⚠ No se pudo recuperar la clave de carga (' + _ce + '). "Cargar pedido" queda oculto hasta volver a entrar.', 'err', 7000);
+    }
+  } catch (e) {}
   await loadTenantMeta();
   // v79 (orden Nico 16-ago): la página ARRANCA EN MAPA (tab 1). Recién acá — después
   // de loadTenantMeta — para que el mapa nazca centrado en el tenant, no en el default.
@@ -1474,19 +1486,19 @@ function despModalClose() {
 var EQ_INPUT = 'width:100%;box-sizing:border-box;background:#0f0f16;border:1px solid #2d2d3d;border-radius:.5rem;padding:.5rem .65rem;color:#e5e7eb;font-size:.9rem;margin:.15rem 0 .5rem';
 
 async function equipoEdit(id) {
-  var res = await db.from('staff').select('id, name, phone, pin_hash, trip_fee, is_active').eq('id', id).limit(1);
+  var res = await db.from('staff').select('id, name, phone, pin_hash_configurado, trip_fee, is_active').eq('id', id).limit(1); // v86 (mig 00093): pin_hash ya no es legible; solo el flag
   var c = res.data && res.data[0];
   if (!c) { toast('No se encontró el cadete', 'err'); return; }
   despModal('<h3 class="font-bold mb-2">Editar — ' + pozoEsc(c.name) + '</h3>' +
     '<label class="text-[11px] text-gray-500">Nombre</label><input id="eq-name" style="' + EQ_INPUT + '" value="' + pozoEsc(c.name || '') + '">' +
     '<label class="text-[11px] text-gray-500">Teléfono</label><input id="eq-phone" inputmode="numeric" style="' + EQ_INPUT + '" value="' + pozoEsc(c.phone || '') + '">' +
     '<label class="text-[11px] text-gray-500">Tarifa por viaje ($) — vacío = base del negocio</label><input id="eq-fee" inputmode="numeric" style="' + EQ_INPUT + '" value="' + (c.trip_fee != null ? Number(c.trip_fee) : '') + '" placeholder="base del negocio">' +
-    '<div class="text-[12px] text-gray-400 mb-2">PIN: <b style="color:' + (c.pin_hash ? '#fbbf24' : '#4ade80') + '">' + (c.pin_hash ? 'activado 🔒' : 'sin PIN') + '</b></div>' +
+    '<div class="text-[12px] text-gray-400 mb-2">PIN: <b style="color:' + (c.pin_hash_configurado ? '#fbbf24' : '#4ade80') + '">' + (c.pin_hash_configurado ? 'activado 🔒' : 'sin PIN') + '</b></div>' +
     '<div id="eq-err" class="text-[12px] text-red-400" style="min-height:1rem"></div>' +
     '<div class="flex flex-col gap-1.5">' +
     '<button onclick="equipoSaveEdit(\'' + id + '\')" class="py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar cambios</button>' +
-    '<button onclick="equipoResetPin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">🔑 ' + (c.pin_hash ? 'Resetear' : 'Asignar') + ' PIN</button>' +
-    (c.pin_hash ? '<button onclick="equipoRemovePin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">Quitar PIN</button>' : '') +
+    '<button onclick="equipoResetPin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">🔑 ' + (c.pin_hash_configurado ? 'Resetear' : 'Asignar') + ' PIN</button>' +
+    (c.pin_hash_configurado ? '<button onclick="equipoRemovePin(\'' + id + '\')" class="py-2 rounded-lg bg-[#1f1f2b] text-gray-300 text-sm">Quitar PIN</button>' : '') +
     '<button onclick="equipoDeactivate(\'' + id + '\')" class="py-2 rounded-lg text-sm text-white" style="background:#7f1d1d">Desactivar cadete</button>' +
     '<button onclick="despModalClose()" class="py-2 rounded-lg text-gray-500 text-sm">Cerrar</button></div>');
 }
