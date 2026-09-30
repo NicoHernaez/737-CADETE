@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-alerta-urgente-2026-09-30-v87">
+<meta name="build-id" content="despacho-alerta-urgente-estados-2026-09-30-v88">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -730,7 +730,7 @@ async function loadAlerts() {
   try {
     var day = rosterDay() + 'T06:00:00-03:00';
     var res = await db.from('driver_alerts')
-      .select('id, order_id, order_number, driver_id, message, created_by_name, created_at, seen_at, seen_via, push_result')
+      .select('id, order_id, order_number, driver_id, message, created_by_name, created_at, seen_at, seen_via, seen_ack_at, push_status, push_result, push_at')
       .eq('business_id', BIZ).gte('created_at', day).order('created_at', { ascending: false }).limit(500);
     if (res.error) throw res.error;
     ALERTS_UNAVAILABLE = null;
@@ -744,15 +744,55 @@ async function loadAlerts() {
   }
 }
 function alertaHora(iso) { var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+// v88 (laudo Nico 30-sep noche): estados POR cadete/mensaje. "sin ver" / "visto HH:MM" (visto ≠ resuelto: no hay
+// "resuelto", la alerta queda en la lista del día) + estado del PUSH (app cerrada): "📵 no recibido por push: motivo"
+// cuando el edge dio not_delivered/error, o "sin confirmación de push" si quedó 'queued' más de 90 s (edge caído).
+function alertaEsc(s) { return String(s == null ? '' : s).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+var ALERTA_PUSH_MOTIVO = { no_device: 'el cadete no tiene la app con avisos activados', not_configured: 'avisos sin configurar en el servidor', failed: 'el envío falló', enqueue_failed: 'no se pudo encolar', edge_sin_respuesta: 'el servidor de avisos no respondió' };
+function alertaPushEstado(a) {
+  if (!a) return null;
+  var st = a.push_status || (a.push_result && a.push_result.status) || null;
+  var reason = a.push_result && a.push_result.reason;
+  if (st === 'sent') return { ok: true, txt: '📲 aviso entregado al teléfono' + (a.push_at ? ' ' + alertaHora(a.push_at) : '') };
+  if (st === 'skipped') return { ok: true, txt: 'la vio antes del aviso' };
+  if (st === 'not_delivered' || st === 'error') return { ok: false, txt: '📵 no recibido por push', why: ALERTA_PUSH_MOTIVO[reason] || reason || 'sin detalle' };
+  if ((st === 'queued' || st === 'pending') && (Date.now() - new Date(a.created_at).getTime()) > 90000) return { ok: false, txt: '📵 sin confirmación de push', why: ALERTA_PUSH_MOTIVO.edge_sin_respuesta };
+  return { ok: null, txt: '⏳ mandando aviso…' };
+}
+function alertaVistoTxt(a) {
+  var t = '👁 visto ' + alertaHora(a.seen_at) + (a.seen_via === 'push' ? ' (desde el aviso)' : a.seen_via === 'encargado' ? ' (encargado)' : '');
+  if (a.seen_ack_at && (new Date(a.seen_ack_at) - new Date(a.seen_at)) > 90000) t += ' · avisó ' + alertaHora(a.seen_ack_at) + ' (sin señal)';
+  return t;
+}
 function alertaChipHTML(a) {
   if (!a) return '';
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[<>&"]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]; }); };
   var visto = a.seen_at
-    ? '<span class="chip" style="color:#6ee7b7;border-color:#065f46">👁 visto ' + alertaHora(a.seen_at) + (a.seen_via === 'push' ? ' (desde el aviso)' : a.seen_via === 'encargado' ? ' (encargado)' : '') + '</span>'
-    : '<span class="chip" style="color:#fca5a5;border-color:#7f1d1d;animation:alertaPulse 1.4s ease-in-out infinite">⏳ sin ver todavía</span>';
-  return '<div class="text-[11px] text-red-300 flex flex-wrap items-center gap-1.5 alertaRow" data-alert="' + a.id + '">' +
-    '<span class="font-bold">🚨 ' + alertaHora(a.created_at) + '</span><span class="text-gray-300">"' + esc(a.message) + '"</span>' +
-    '<span class="text-gray-500">· ' + esc(a.created_by_name || 'encargado') + '</span>' + visto + '</div>';
+    ? '<span class="chip alertaVisto" style="color:#6ee7b7;border-color:#065f46">' + alertaVistoTxt(a) + '</span>'
+    : '<span class="chip alertaSinVer" style="color:#fca5a5;border-color:#7f1d1d;animation:alertaPulse 1.4s ease-in-out infinite">⏳ sin ver</span>';
+  var p = alertaPushEstado(a), push = '';
+  if (p && p.ok === false) push = '<span class="chip alertaNoPush" style="color:#fcd34d;border-color:#92400e" title="' + alertaEsc(p.why) + '">' + p.txt + ' · ' + alertaEsc(p.why) + '</span>';
+  else if (p && !a.seen_at) push = '<span class="chip" style="color:#9ca3af;border-color:#374151">' + p.txt + '</span>';
+  return '<div class="text-[11px] text-red-300 flex flex-wrap items-center gap-1.5 alertaRow" data-alert="' + alertaEsc(a.id) + '">' +
+    '<span class="font-bold">🚨 ' + alertaHora(a.created_at) + '</span><span class="text-gray-300">"' + alertaEsc(a.message) + '"</span>' +
+    '<span class="text-gray-500">· ' + alertaEsc(a.created_by_name || 'encargado') + '</span>' + visto + push + '</div>';
+}
+// Panel "Alertas de hoy" POR CADETE (incluye las que no tienen pedido): cada mensaje con su estado.
+function alertasPanelHTML() {
+  if (!ALERTS_DAY.length) return '';
+  var porCad = {};
+  ALERTS_DAY.forEach(function (a) { (porCad[a.driver_id] = porCad[a.driver_id] || []).push(a); });
+  var sinVer = ALERTS_DAY.filter(function (a) { return !a.seen_at; }).length;
+  var noPush = ALERTS_DAY.filter(function (a) { var p = alertaPushEstado(a); return !a.seen_at && p && p.ok === false; }).length;
+  var open = window._alertasPanelOpen === true || (window._alertasPanelOpen !== false && sinVer > 0);
+  var body = Object.keys(porCad).map(function (did) {
+    var lst = porCad[did];
+    var sv = lst.filter(function (a) { return !a.seen_at; }).length;
+    return '<div class="alertaCad" data-alert-cad="' + alertaEsc(did) + '" style="border-top:1px solid #27272a;padding:6px 0">' +
+      '<div class="text-xs font-bold ' + (sv ? 'text-red-300' : 'text-gray-300') + '">' + alertaEsc(cadeteName(did) || 'cadete') + ' · ' + lst.length + ' mensaje(s)' + (sv ? ' · ' + sv + ' sin ver' : ' · todos vistos') + '</div>' +
+      lst.map(function (a) { return alertaChipHTML(a) + (a.order_number ? '<div class="text-[10px] text-gray-500" style="margin:-2px 0 4px 14px">pedido #' + alertaEsc(a.order_number) + '</div>' : ''); }).join('') + '</div>';
+  }).join('');
+  return '<details id="alertasPanel" class="rounded-lg" style="border:1px solid ' + (sinVer ? '#7f1d1d' : '#27272a') + ';background:#140b0d;padding:6px 10px"' + (open ? ' open' : '') + '>' +
+    '<summary onclick="window._alertasPanelOpen=!this.parentNode.open" class="text-xs cursor-pointer" style="color:' + (sinVer ? '#fca5a5' : '#9ca3af') + '">🚨 Alertas de hoy: ' + ALERTS_DAY.length + ' · <b>' + sinVer + ' sin ver</b>' + (noPush ? ' · <span style="color:#fcd34d">' + noPush + ' no recibida(s) por push</span>' : '') + '</summary>' + body + '</details>';
 }
 // El encargado marca un pedido (o un mensaje) como URGENTE → RPC driver_alert_create (sesión del encargado) →
 // trigger → push (canal "urgente") + Realtime. El acuse del cadete llega por Realtime/poll y pinta "visto HH:MM".
@@ -764,7 +804,7 @@ async function alertaUrgente(orderId, driverIdOpt) {
   var cad = CADETES.find(function (c) { return c.id === driverId; });
   var nombre = cad ? cad.name : 'el cadete';
   if (ALERTS_UNAVAILABLE) { toast('⚠ Alertas urgentes no disponibles: ' + ALERTS_UNAVAILABLE, 'err', 7000); return; }
-  var msg = window.prompt('🚨 Mensaje URGENTE para ' + nombre + (o ? ' (pedido #' + (o.order_number || '') + ')' : '') + ':\nle suena y vibra hasta que toque VISTO.', ALERTA_DEFAULT_MSG);
+  var msg = window.prompt('🚨 Mensaje URGENTE para ' + nombre + (o ? ' (pedido #' + (o.order_number || '') + ')' : '') + ':\nle titila una tecla con sonido y vibración; acá ves cuándo lo vio.', ALERTA_DEFAULT_MSG);
   if (msg == null) return;
   msg = String(msg).trim();
   if (!msg) { toast('Escribí el mensaje de la alerta', 'err'); return; }
@@ -1794,8 +1834,7 @@ async function loadOrders() {
   }
   var html = '';
   var enCalle = CADETES.filter(function (c) { return orders.some(function (o) { return o.driver_id === c.id && o.status !== 'delivered'; }); });
-  html += '<div class="flex items-center justify-between gap-2 flex-wrap"><button class="alertaBtn" onclick="alertaUrgenteCadete()" title="Mensaje urgente a un cadete (suena y vibra hasta que toque VISTO)">🚨 Urgente a un cadete</button>' +
-    (ALERTS_DAY.length ? '<span class="text-[11px] text-gray-500">' + ALERTS_DAY.length + ' alerta(s) hoy · ' + ALERTS_DAY.filter(function (a) { return !a.seen_at; }).length + ' sin ver</span>' : '') + '</div>';
+  html += '<div class="flex items-center justify-between gap-2 flex-wrap"><button class="alertaBtn" onclick="alertaUrgenteCadete()" title="Mensaje urgente a un cadete (le titila una tecla con sonido; el local ve cuándo lo vio)">🚨 Urgente a un cadete</button></div>' + alertasPanelHTML();
   if (pendientes.length) html += secHead('🟡', TENANT_META.acceptance === 'direct' ? 'entrando (los confirma la Caja)' : 'esperando aceptación', pendientes.length, 'text-amber-300')
     + pendientes.map(function (o) { return renderOrder(o, 'pendiente'); }).join('');
   if (sinAsignar.length) html += secHead('🔴', sinAsignar.length === 1 ? 'sin asignar' : 'sin asignar', sinAsignar.length, 'text-red-400')
@@ -2117,7 +2156,7 @@ function renderOrder(o, sec) {
     if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
   }
   var _al = ALERTS_BY_ORDER[o.id];
-  if (_al) chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>'); else if (sec === 'entregado') {
+  if (_al) { var _ap = alertaPushEstado(_al); chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>' + (_ap && _ap.ok === false ? '<span class="mChip" style="color:#fcd34d" title="' + alertaEsc(_ap.why) + '">📵 no recibido por push</span>' : '')); } else if (sec === 'entregado') {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + ' · ' + horaEnt + '</span>');
     var pc = flPayCat(o.payment_method);
     chips.push('<span class="mChip">' + (pc === 'cash' ? '💵 efectivo' : pc === 'transfer' ? '🏦 transf.' : pc === 'mp' ? '📱 MP' : '⋯') + '</span>');

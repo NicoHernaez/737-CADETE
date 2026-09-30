@@ -2,6 +2,8 @@
 // v2.1: { probe: "fcm" } verifica el secret contra Google sin mandar avisos (ver abajo).
 // v3 (30-sep-2026, PROTOTIPO rama feat/alerta-urgente, NO deployado): { alert_id, driver_id } → alerta URGENTE del
 // encargado (mig 00099 driver_alerts) por FCM canal "urgente" + Web Push, data.type='urgent_alert'.
+// v3.1 (30-sep noche, laudo Nico): veredicto por destinatario en driver_alerts.push_status (sent | not_delivered |
+// skipped) + push_result.reason (no_device | not_configured | failed) + push_at. Tampoco deployado.
 //
 // Invocada por el trigger trg_orders_notify_driver_push (pg_net, fire-and-forget) con body
 // { order_id, driver_id }. verify_jwt=false como el resto de los edges del proyecto — la defensa
@@ -145,6 +147,19 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
   return { ok: false as const, gone, code, detail };
 }
 
+// v3.1: veredicto del push de una alerta, POR destinatario. Función pura (el arnés de la
+// app la extrae, le saca el ": any" y la prueba con node — test-harness-alerta-urgente.mjs, casos E*).
+// ALERT_VERDICT_START
+function alertPushVerdict(out: any) {
+  const sentTotal = (out.web.sent || 0) + (out.fcm.sent || 0);
+  const hasDevice = (out.web.subs || 0) > 0 || (out.fcm.tokens || 0) > 0;
+  if (sentTotal > 0) return { verdict: "sent", reason: null, sentTotal };
+  if (!hasDevice) return { verdict: "not_delivered", reason: "no_device", sentTotal };
+  if (out.fcm.status === "not_configured" && !(out.web.subs > 0)) return { verdict: "not_delivered", reason: "not_configured", sentTotal };
+  return { verdict: "not_delivered", reason: "failed", sentTotal };
+}
+// ALERT_VERDICT_END
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -153,14 +168,18 @@ Deno.serve(async (req: Request) => {
     // ── v3 (30-sep-2026): ALERTA URGENTE del encargado (mig 00099 driver_alerts) ──
     // Invocada por trg_driver_alerts_notify_push con { alert_id, driver_id }. Misma defensa que los pedidos: el edge
     // relee la alerta con service role y solo manda si sigue SIN ver y el destinatario coincide. Va por los dos
-    // canales con data.type='urgent_alert' → la app abre la pantalla roja hasta que el cadete toque VISTO.
+    // canales con data.type='urgent_alert' → notificación del sistema; al abrir, la tecla 🚨 titila con el detalle.
     // El resultado se guarda en driver_alerts.push_result (diagnóstico: "¿le llegó?" sin abrir logs).
     if (alert_id) {
       const { data: al, error: aErr } = await admin.from("driver_alerts")
         .select("id, driver_id, order_number, message, created_by_name, seen_at").eq("id", alert_id).maybeSingle();
       if (aErr) return json({ error: "alert_lookup: " + aErr.message }, 500);
       if (!al || (driver_id && al.driver_id !== driver_id)) return json({ skipped: "alert_not_found_or_mismatch" });
-      if (al.seen_at) return json({ skipped: "already_seen" });
+      if (al.seen_at) {
+        // Ya la vio (app abierta, Realtime ganó al push): no molestamos, pero dejamos constancia en la fila.
+        await admin.from("driver_alerts").update({ push_status: "skipped", push_at: new Date().toISOString(), push_result: { status: "skipped", reason: "already_seen", at: new Date().toISOString() } }).eq("id", al.id);
+        return json({ skipped: "already_seen" });
+      }
       const aTitle = "🚨 ALERTA URGENTE del local" + (al.order_number ? ` · #${al.order_number}` : "");
       const aBody = `${al.message}${al.created_by_name ? " — " + al.created_by_name : ""} · Abrí la app y tocá VISTO`;
       const aTag = "alerta-" + al.id;
@@ -201,9 +220,18 @@ Deno.serve(async (req: Request) => {
           } catch (e) { out.fcm.status = String(e); }
         }
       } else out.fcm.status = "no_tokens";
-      await admin.from("driver_alerts").update({ push_result: { ...out, at: new Date().toISOString() } }).eq("id", al.id);
-      console.log(`[push-notify] alerta=${al.id} driver=${al.driver_id} web=${out.web.sent}/${out.web.subs} fcm=${out.fcm.sent}/${out.fcm.tokens} (${out.fcm.status})`);
-      return json({ alert_id: al.id, ...out, sent: out.web.sent + out.fcm.sent });
+      // v3.1 (laudo 30-sep noche): VEREDICTO por destinatario en la fila → el despacho muestra "📵 no recibido por
+      // push: <motivo>" además del "sin ver". sent = al menos un canal lo aceptó (FCM 200 / Web Push 201). Motivos:
+      // no_device (sin token FCM ni suscripción web activa) · not_configured (hay token pero falta FCM_SERVICE_ACCOUNT)
+      // · failed (todos los envíos fallaron o los tokens estaban muertos). "Enviado" ≠ "visto": eso lo marca el acuse.
+      const { verdict, reason, sentTotal } = alertPushVerdict(out);
+      const nowIso = new Date().toISOString();
+      // Si el cadete la vio mientras mandábamos, no pisamos su estado de push con un "skipped": igual guardamos el veredicto.
+      const { error: upErr } = await admin.from("driver_alerts")
+        .update({ push_status: verdict, push_at: nowIso, push_result: { ...out, status: verdict, reason, at: nowIso } }).eq("id", al.id);
+      if (upErr) console.error("[push-notify] alerta: no se pudo guardar el veredicto", al.id, upErr.message);
+      console.log(`[push-notify] alerta=${al.id} driver=${al.driver_id} ${verdict}${reason ? " (" + reason + ")" : ""} web=${out.web.sent}/${out.web.subs} fcm=${out.fcm.sent}/${out.fcm.tokens} (${out.fcm.status})`);
+      return json({ alert_id: al.id, ...out, sent: sentTotal, push_status: verdict, reason });
     }
 
     // v2.1 — { probe: "fcm" }: ejercita la dependencia REAL sin mandar nada (regla: un health que no ejerce

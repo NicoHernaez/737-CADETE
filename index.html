@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-30-alerta-urgente-v192">
+    <meta name="build-id" content="2026-09-30-alerta-urgente-tecla-v193">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2080,6 +2080,8 @@ async function enterHome() {
     }
 
     await loadOrders();
+    // v193: alertas urgentes pendientes del día (la tecla aparece si hay); ?alerta=1 = vino de tocar el aviso
+    loadAlertas('boot').then(() => { if (/[?&]alerta=1/.test(location.search) && _alertasSinVer().length) openAlertSheet(true); });
     subscribeRealtime();
     startOrdersPolling(); // CAD-01: backup si Realtime se cae
     startHandoffPolling(); // mig 105: recibir ofertas de pase entrantes + desenlace de las propias
@@ -2335,9 +2337,11 @@ async function loadOrders() {
 }
 
 function subscribeRealtime() {
-    if (state.realtimeChannel) { try { state.realtimeChannel.unsubscribe(); } catch(_){} }
+    // v193: se desengancha ANTES de removerlo (el CLOSED del canal viejo no dispara la resuscripción) y se usa
+    // removeChannel para que el tópico quede libre y el canal nuevo sea realmente nuevo.
+    if (state.realtimeChannel) { const old = state.realtimeChannel; state.realtimeChannel = null; try { db.removeChannel(old); } catch(_){ try { old.unsubscribe(); } catch(__){} } }
     state.realtimeChannel = db.channel('cadete-orders-' + state.session.id)
-        // v192: alerta URGENTE del encargado → pantalla roja hasta tocar VISTO (mig 00099)
+        // v192/v193: alerta URGENTE del encargado → la tecla titila (mig 00099)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_alerts', filter: 'driver_id=eq.' + state.session.id }, () => { loadAlertas('realtime'); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
             const newRow = payload.new || null;
@@ -2392,7 +2396,23 @@ function subscribeRealtime() {
                 }
             });
         })
-        .subscribe();
+        ;
+    // v193: si el canal se cae (CHANNEL_ERROR / TIMED_OUT / CLOSED) se re-suscribe con espera creciente, y al volver
+    // a SUBSCRIBED se re-lee todo (pedidos + alertas) — lo que llegó con el canal caído aparece SIN duplicar (las
+    // alertas se funden por id). Solo reacciona el canal VIGENTE: el unsubscribe del viejo no dispara otra vuelta.
+    const ch = state.realtimeChannel;
+    ch.subscribe((status) => {
+        if (ch !== state.realtimeChannel) return;
+        state.realtimeStatus = status;
+        if (status === 'SUBSCRIBED') {
+            if (state._rtCaido) { state._rtCaido = false; state._rtBackoff = 0; loadOrders().catch(() => {}); loadAlertas('resubscribe'); }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            if (state._rtRetry || !state.session) return;
+            state._rtCaido = true;
+            state._rtBackoff = Math.min(60000, (state._rtBackoff || 2500) * 2);
+            state._rtRetry = setTimeout(() => { state._rtRetry = null; if (state.session && ch === state.realtimeChannel) subscribeRealtime(); }, state._rtBackoff);
+        }
+    });
 }
 
 // CAD-01: polling backup cada 30s. Si Realtime se cae (TIMED_OUT, websocket
@@ -2409,24 +2429,60 @@ function startOrdersPolling() {
     }, 30000);
 }
 
-// ─── v192 (30-sep): ALERTA URGENTE del encargado — pantalla roja + sonido + vibración hasta "VISTO" ───
-// Fuente: driver_alerts (mig 00099) con seen_at NULL para este cadete. Llega por Realtime, por push (FCM canal
-// "urgente" / Web Push) o por el poll de 30 s. El acuse va por RPC driver_alert_ack (sesión + epoch) y el despacho
-// ve "visto HH:MM". Sin la tabla (mig sin aplicar) no pasa nada y se loguea una vez.
-let _alertasActiva = null, _alertasBeep = null, _alertasVib = null, _alertasWarned = false, _alertasAudio = null;
+// ─── v193 (30-sep noche, LAUDO Nico): ALERTA URGENTE = TECLA QUE TITILA, NO pantalla que tape ─────────────────────
+// Capas: la tecla (z 100000) y la hoja (100001/100002) van ARRIBA de los banners de instalar/permiso (z 99999) —
+// lo urgente no puede quedar tapado por un "instalá la app" (lo cazó el arnés con el banner de iOS).
+// Diseño laudado: una tecla fija abajo ("🚨 URGENTE DEL LOCAL · N sin ver") que titila, con sonido + vibración AL
+// LLEGAR cada alerta nueva (y un recordatorio corto cada 60 s mientras haya alguna sin ver). Tocarla abre una HOJA
+// deslizable desde abajo con la lista del día; cada mensaje tiene SU botón "✓ VISTO". La hoja NO re-renderiza la
+// lista de pedidos ni cambia de pantalla: al cerrarla (×, tocar afuera, tecla atrás) todo queda exactamente como
+// estaba (scroll, card abierta, modal de Ordenar viajes, navegación en curso).
+// Estados (mig 00099 v2): seen_at NULL = "sin ver" · seen_at = "visto HH:MM". "Visto" NO es "resuelto": la tecla deja
+// de titilar pero la alerta queda en la lista del día.
+// Fuentes (sin duplicar — todo se funde por id): Realtime (driver_alerts filtrado por driver_id), push (FCM canal
+// "urgente" / Web Push → loadAlertas), poll de 30 s, vuelta al frente, evento 'online' y resuscripción de Realtime.
+// Acuse offline: si no hay red, el "visto" se guarda en una cola local con la HORA en que lo tocó y se manda al volver
+// (la RPC guarda seen_at = esa hora, acotada entre el alta y el momento del acuse, y seen_ack_at = cuando llegó).
+const ALERT_ACK_QUEUE_KEY = 'cadete_alert_ack_queue_v1';
+const _alertas = new Map();          // id → fila (del día operativo) — única fuente de la UI
+const _alertasSonadas = new Set();   // ids que ya sonaron (una alerta suena UNA vez al llegar)
+let _alertasWarned = false, _alertasAudio = null, _alertasRecordatorio = null, _alertasLoading = null;
+let _alertasSheetOpen = false, _alertasFromPush = false, _alertasScrollY = 0;
+function _alertEsc(s) { return String(s == null ? '' : s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c])); }
+function _alertHora(iso) { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+function _alertAckQueue() { try { return JSON.parse(localStorage.getItem(ALERT_ACK_QUEUE_KEY) || '[]'); } catch (_) { return []; } }
+function _alertAckQueueSet(q) { try { localStorage.setItem(ALERT_ACK_QUEUE_KEY, JSON.stringify(q)); } catch (_) {} }
+function _alertEsCadete() { return !!(state.session && state.session.id && (state.session.role || '').toLowerCase() === 'cadete'); }
+
 async function loadAlertas(via) {
-    if (!state.session || !state.session.id || (state.session.role || '').toLowerCase() !== 'cadete') return;
-    try {
-        const { data, error } = await db.from('driver_alerts')
-            .select('id, order_id, order_number, message, created_by_name, created_at, seen_at')
-            .eq('driver_id', state.session.id).is('seen_at', null).order('created_at', { ascending: true }).limit(20);
-        if (error) throw error;
-        if (data && data.length) showUrgentAlert(data[0], data.length, via);
-        else if (_alertasActiva) hideUrgentAlert();
-    } catch (e) {
-        if (!_alertasWarned) { _alertasWarned = true; console.warn('[alerta urgente] no se pudieron leer las alertas:', (e && e.message) || e); }
-    }
+    if (!_alertEsCadete()) return;
+    if (_alertasLoading) return _alertasLoading;   // Realtime + poll + online a la vez → UNA lectura
+    _alertasLoading = (async () => {
+        try {
+            await _flushAlertAcks();   // primero mandar lo visto sin red: así la lectura ya trae el seen_at bueno
+            const { data, error } = await db.from('driver_alerts')
+                .select('id, order_id, order_number, message, created_by_name, created_at, seen_at, seen_via')
+                .eq('driver_id', state.session.id).gte('created_at', startOfOperationalDayART())
+                .order('created_at', { ascending: false }).limit(50);
+            if (error) throw error;
+            const pend = new Set(_alertAckQueue().map(x => x.id));
+            const nuevas = [];
+            (data || []).forEach(a => {
+                // visto offline todavía en cola: la base aún dice "sin ver", pero para el cadete ya está vista
+                if (!a.seen_at && pend.has(a.id)) { const q = _alertAckQueue().find(x => x.id === a.id); a = { ...a, seen_at: q.seen_at, _pendingAck: true }; }
+                if (!a.seen_at && !_alertasSonadas.has(a.id)) nuevas.push(a);
+                _alertas.set(a.id, a);
+            });
+            renderAlertKey();
+            if (_alertasSheetOpen) renderAlertSheet();
+            if (nuevas.length) _alertaLlego(nuevas, via);
+        } catch (e) {
+            if (!_alertasWarned) { _alertasWarned = true; console.warn('[alerta urgente] no se pudieron leer las alertas:', (e && e.message) || e); }
+        } finally { _alertasLoading = null; }
+    })();
+    return _alertasLoading;
 }
+function _alertasSinVer() { return Array.from(_alertas.values()).filter(a => !a.seen_at); }
 function _alertaBeep() {
     try {
         if (!_alertasAudio) _alertasAudio = new (window.AudioContext || window.webkitAudioContext)();
@@ -2439,55 +2495,194 @@ function _alertaBeep() {
         });
     } catch (_) {}
 }
-function showUrgentAlert(a, total, via) {
-    if (_alertasActiva && _alertasActiva.id === a.id) { const n = document.getElementById('urgent-count'); if (n) n.textContent = total > 1 ? ('+' + (total - 1) + ' más') : ''; return; }
-    _alertasActiva = a;
-    let ov = document.getElementById('urgent-overlay');
-    if (!ov) {
-        ov = document.createElement('div'); ov.id = 'urgent-overlay';
-        ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#7f1d1d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 20px calc(28px + env(safe-area-inset-bottom));text-align:center;animation:urgentFlash 1.2s ease-in-out infinite';
-        document.body.appendChild(ov);
-        const st = document.createElement('style'); st.textContent = '@keyframes urgentFlash{0%,100%{background:#7f1d1d}50%{background:#b91c1c}}';
-        document.head.appendChild(st);
-    }
-    const esc = (s) => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-    const hora = new Date(a.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
-    ov.innerHTML = '<div style="font-size:64px;line-height:1">🚨</div>' +
-        '<div style="font-size:13px;letter-spacing:.2em;font-weight:800;opacity:.9;margin-top:8px">ALERTA URGENTE DEL LOCAL</div>' +
-        '<div style="font-size:28px;font-weight:800;line-height:1.2;margin:18px 0 10px;word-break:break-word">' + esc(a.message) + '</div>' +
-        (a.order_number ? '<div style="font-size:15px;opacity:.9">Pedido #' + esc(a.order_number) + '</div>' : '') +
-        '<div style="font-size:13px;opacity:.75;margin-top:6px">' + esc(a.created_by_name || 'Encargado') + ' · ' + hora + ' <span id="urgent-count">' + (total > 1 ? '· +' + (total - 1) + ' más' : '') + '</span></div>' +
-        '<button id="urgent-ack" style="margin-top:34px;width:100%;max-width:360px;padding:20px;border-radius:18px;border:3px solid #fff;background:#fff;color:#7f1d1d;font-size:22px;font-weight:900;letter-spacing:.05em">✓ VISTO</button>' +
-        '<div style="font-size:12px;opacity:.7;margin-top:14px">Suena y vibra hasta que toques VISTO. El local ve la hora en que lo viste.</div>';
-    document.getElementById('urgent-ack').onclick = () => ackUrgentAlert(a.id, via === 'push' ? 'push' : 'app');
-    const vib = () => { if (navigator.vibrate) { try { navigator.vibrate([400, 150, 400, 150, 600]); } catch (_) {} } };
-    vib(); _alertaBeep();
-    if (!_alertasVib) _alertasVib = setInterval(vib, 3000);
-    if (!_alertasBeep) _alertasBeep = setInterval(_alertaBeep, 2500);
+function _alertaVibrar(largo) { if (navigator.vibrate) { try { navigator.vibrate(largo ? [400, 150, 400, 150, 600] : [250, 120, 250]); } catch (_) {} } }
+function _alertaLlego(nuevas, via) {
+    nuevas.forEach(a => _alertasSonadas.add(a.id));
+    window.__alertasSonidos = (window.__alertasSonidos || 0) + 1;   // contador para el arnés (1 por tanda que llega)
+    _alertaBeep(); _alertaVibrar(true);
+    const k = document.getElementById('alert-key');
+    if (k) { k.classList.remove('ak-llega'); void k.offsetWidth; k.classList.add('ak-llega'); }
+    // Recordatorio corto cada 60 s mientras quede alguna sin ver y la app esté al frente (no es un bucle infinito
+    // de sirena: la tecla ya titila; esto es para el que tiene el teléfono en el soporte de la moto).
+    if (!_alertasRecordatorio) _alertasRecordatorio = setInterval(() => {
+        if (!_alertasSinVer().length) { clearInterval(_alertasRecordatorio); _alertasRecordatorio = null; return; }
+        if (document.visibilityState === 'visible') { _alertaBeep(); _alertaVibrar(false); }
+    }, 60000);
+    // Tocó la notificación del sistema → abrimos la hoja directo (el acuse igual es por mensaje, con su VISTO).
+    if (via === 'push-tap') openAlertSheet(true);
 }
-function hideUrgentAlert() {
-    _alertasActiva = null;
-    if (_alertasVib) { clearInterval(_alertasVib); _alertasVib = null; }
-    if (_alertasBeep) { clearInterval(_alertasBeep); _alertasBeep = null; }
-    try { if (navigator.vibrate) navigator.vibrate(0); } catch (_) {}
-    const ov = document.getElementById('urgent-overlay'); if (ov) ov.remove();
+function _ensureAlertStyles() {
+    if (document.getElementById('alert-key-css')) return;
+    const st = document.createElement('style'); st.id = 'alert-key-css';
+    st.textContent =
+        '#alert-key{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:100000;display:flex;align-items:center;gap:10px;' +
+        'min-height:56px;padding:10px 14px;border-radius:16px;border:2px solid #fecaca;background:#b91c1c;color:#fff;font-weight:900;font-size:15px;' +
+        'letter-spacing:.02em;box-shadow:0 10px 30px rgba(0,0,0,.55);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+        'body.saas-tabs-on #alert-key{bottom:calc(70px + env(safe-area-inset-bottom))}' +
+        '#alert-key.ak-titila{animation:akTitila 1s steps(1,end) infinite}' +
+        '#alert-key.ak-calma{background:#1f2937;border-color:#374151;color:#e5e7eb;font-weight:700;min-height:44px;animation:none;left:auto;width:auto}' +
+        '#alert-key.ak-llega{animation:akTitila 1s steps(1,end) infinite,akSalto .5s ease-out 1}' +
+        '#alert-key .ak-n{margin-left:auto;min-width:30px;height:30px;padding:0 8px;border-radius:15px;background:#fff;color:#b91c1c;display:flex;align-items:center;justify-content:center;font-size:16px}' +
+        '#alert-key.ak-calma .ak-n{background:#374151;color:#e5e7eb;font-size:13px;height:24px;min-width:24px}' +
+        '@keyframes akTitila{0%{background:#b91c1c;border-color:#fecaca}50%{background:#fde047;border-color:#7f1d1d;color:#7f1d1d}}' +
+        '@keyframes akSalto{0%{transform:translateY(20px) scale(.96)}60%{transform:translateY(-6px) scale(1.03)}100%{transform:none}}' +
+        'body.has-alert-key main{padding-bottom:84px}' +
+        '#alert-sheet-bg{position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45)}' +
+        '#alert-sheet{position:fixed;left:0;right:0;bottom:0;z-index:100002;max-height:72vh;display:flex;flex-direction:column;background:#111118;color:#f3f4f6;' +
+        'border-top:3px solid #dc2626;border-radius:18px 18px 0 0;padding:0 0 env(safe-area-inset-bottom);box-shadow:0 -12px 40px rgba(0,0,0,.6);' +
+        'transform:translateY(0);transition:transform .22s ease-out;overscroll-behavior:contain}' +
+        '#alert-sheet.as-cerrada{transform:translateY(105%)}' +
+        '#alert-sheet .as-head{display:flex;align-items:center;gap:8px;padding:12px 14px 10px;border-bottom:1px solid #26262f}' +
+        '#alert-sheet .as-list{overflow-y:auto;padding:10px 12px 14px;-webkit-overflow-scrolling:touch}' +
+        '#alert-sheet .as-item{border:1px solid #3f3f46;border-radius:14px;padding:12px;margin-bottom:10px;background:#18181f}' +
+        '#alert-sheet .as-item.as-sinver{border-color:#ef4444;background:#2a1215}' +
+        '#alert-sheet .as-msg{font-size:18px;font-weight:800;line-height:1.25;word-break:break-word;margin:4px 0 6px}' +
+        '#alert-sheet .as-ack{width:100%;min-height:52px;margin-top:8px;border-radius:12px;border:2px solid #fff;background:#fff;color:#7f1d1d;font-size:18px;font-weight:900}' +
+        '#alert-sheet .as-ack:disabled{opacity:.6}';
+    document.head.appendChild(st);
+}
+function renderAlertKey() {
+    const todas = Array.from(_alertas.values());
+    let k = document.getElementById('alert-key');
+    if (!todas.length) { if (k) k.remove(); document.body.classList.remove('has-alert-key'); return; }
+    _ensureAlertStyles();
+    if (!k) {
+        k = document.createElement('button'); k.id = 'alert-key'; k.type = 'button';
+        k.addEventListener('click', () => openAlertSheet(false));
+        document.body.appendChild(k);
+    }
+    document.body.classList.add('has-alert-key');
+    const sinVer = _alertasSinVer();
+    if (sinVer.length) {
+        k.className = k.classList.contains('ak-llega') ? 'ak-titila ak-llega' : 'ak-titila';
+        const ult = sinVer.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+        k.innerHTML = '<span style="font-size:24px;line-height:1">🚨</span><span style="min-width:0"><span style="display:block">URGENTE DEL LOCAL</span>' +
+            '<span style="display:block;font-size:12px;font-weight:700;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw">' + _alertEsc(ult.message) + '</span></span>' +
+            '<span class="ak-n" id="alert-key-n">' + sinVer.length + '</span>';
+        k.setAttribute('aria-label', sinVer.length + ' mensaje(s) urgente(s) sin ver. Tocá para leer.');
+    } else {
+        // Visto ≠ resuelto: deja de titilar pero sigue a mano la lista del día.
+        k.className = 'ak-calma';
+        k.innerHTML = '<span>🚨 Mensajes del local</span><span class="ak-n" id="alert-key-n">' + todas.length + '</span>';
+        k.setAttribute('aria-label', 'Mensajes del local de hoy (todos vistos)');
+    }
+}
+function openAlertSheet(fromPush) {
+    _ensureAlertStyles();
+    _alertasFromPush = !!fromPush;
+    _alertasScrollY = window.scrollY;
+    if (!_alertasSheetOpen) {
+        _alertasSheetOpen = true;
+        const bg = document.createElement('div'); bg.id = 'alert-sheet-bg'; bg.addEventListener('click', closeAlertSheet);
+        const sh = document.createElement('div'); sh.id = 'alert-sheet'; sh.className = 'as-cerrada';
+        sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', 'Mensajes urgentes del local');
+        document.body.appendChild(bg); document.body.appendChild(sh);
+        // tecla ATRÁS de Android / gesto: cierra la hoja en vez de salir de la app
+        try { history.pushState({ alertSheet: 1 }, ''); } catch (_) {}
+        requestAnimationFrame(() => sh.classList.remove('as-cerrada'));
+    }
+    renderAlertSheet();
+}
+function closeAlertSheet(fromPop) {
+    if (!_alertasSheetOpen) return;
+    _alertasSheetOpen = false;
+    const bg = document.getElementById('alert-sheet-bg'), sh = document.getElementById('alert-sheet');
+    if (bg) bg.remove();
+    if (sh) { sh.classList.add('as-cerrada'); setTimeout(() => sh.remove(), 230); }
+    if (fromPop !== true) { try { if (history.state && history.state.alertSheet) history.back(); } catch (_) {} }
+    // Nada se re-renderizó; igual devolvemos el scroll exacto por si el navegador lo movió.
+    if (Math.abs(window.scrollY - _alertasScrollY) > 2) window.scrollTo(0, _alertasScrollY);
+}
+window.addEventListener('popstate', () => { if (_alertasSheetOpen) closeAlertSheet(true); });
+function renderAlertSheet() {
+    const sh = document.getElementById('alert-sheet'); if (!sh) return;
+    const lista = Array.from(_alertas.values()).sort((a, b) => {
+        if (!a.seen_at !== !b.seen_at) return a.seen_at ? 1 : -1;          // las sin ver arriba
+        return String(b.created_at).localeCompare(String(a.created_at));   // y las más nuevas primero
+    });
+    const sinVer = lista.filter(a => !a.seen_at).length;
+    const offline = !_isOnline || !navigator.onLine;
+    sh.innerHTML = '<div class="as-head"><span style="font-size:20px">🚨</span><div style="flex:1;min-width:0"><div style="font-weight:900">Mensajes del local</div>' +
+        '<div style="font-size:12px;color:#9ca3af">' + (sinVer ? sinVer + ' sin ver · tocá VISTO en cada uno' : 'Todos vistos · el local ve la hora') + '</div></div>' +
+        '<button id="alert-sheet-close" type="button" aria-label="Cerrar" style="min-width:44px;min-height:44px;font-size:26px;line-height:1;color:#d1d5db;background:none;border:none">×</button></div>' +
+        (offline ? '<div style="margin:8px 12px 0;padding:8px 10px;border-radius:10px;background:#422006;color:#fde68a;font-size:12px">Sin señal: lo que marques como visto se le avisa al local apenas vuelva la red (con la hora en que lo tocaste).</div>' : '') +
+        '<div class="as-list">' + lista.map(a => {
+            const pedido = a.order_number ? '<span style="font-size:12px;padding:2px 8px;border-radius:999px;background:#27272a;color:#e5e7eb">Pedido #' + _alertEsc(a.order_number) + '</span>' : '';
+            const estado = a.seen_at
+                ? '<div style="font-size:12px;color:#6ee7b7;margin-top:6px">👁 Visto ' + _alertHora(a.seen_at) + (a._pendingAck ? ' · <span style="color:#fcd34d">se avisa al local al volver la red</span>' : '') + '</div>'
+                : '<button class="as-ack" type="button" data-alert-ack="' + _alertEsc(a.id) + '">✓ VISTO</button><div class="as-err" data-alert-err="' + _alertEsc(a.id) + '" style="font-size:12px;color:#fca5a5;margin-top:6px"></div>';
+            return '<div class="as-item' + (a.seen_at ? '' : ' as-sinver') + '" data-alert-id="' + _alertEsc(a.id) + '">' +
+                '<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#d1d5db"><b style="color:' + (a.seen_at ? '#9ca3af' : '#fca5a5') + '">' + _alertHora(a.created_at) + '</b> · ' + _alertEsc(a.created_by_name || 'Encargado') + ' ' + pedido + '</div>' +
+                '<div class="as-msg">' + _alertEsc(a.message) + '</div>' + estado + '</div>';
+        }).join('') + '</div>';
+    document.getElementById('alert-sheet-close').onclick = () => closeAlertSheet();
+    sh.querySelectorAll('[data-alert-ack]').forEach(b => { b.onclick = () => ackUrgentAlert(b.getAttribute('data-alert-ack'), _alertasFromPush ? 'push' : 'app'); });
+}
+function _alertEsErrorDeRed(e) {
+    const m = String((e && (e.message || e.details)) || e || '');
+    return !navigator.onLine || !_isOnline || /Failed to fetch|NetworkError|Load failed|network|TypeError/i.test(m);
+}
+async function _rpcAck(item) {
+    const s = state.session;
+    const { data, error } = await db.rpc('driver_alert_ack', { p_alert_id: item.id, p_staff_id: s.id, p_phone_digits: String(s.phone || '').replace(/\D/g, ''), p_epoch: s.epoch ?? null, p_via: item.via || 'app', p_seen_at: item.seen_at || null });
+    if (error) throw error;
+    return data;
 }
 async function ackUrgentAlert(alertId, via) {
-    const s = state.session;
-    const btn = document.getElementById('urgent-ack');
+    const a = _alertas.get(alertId); if (!a || a.seen_at) return;
+    const btn = document.querySelector('[data-alert-ack="' + alertId + '"]');
+    const errEl = document.querySelector('[data-alert-err="' + alertId + '"]');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Avisando al local…'; }
+    const item = { id: alertId, via: via || 'app', seen_at: new Date().toISOString() };
     try {
-        const { data, error } = await db.rpc('driver_alert_ack', { p_alert_id: alertId, p_staff_id: s.id, p_phone_digits: String(s.phone || '').replace(/\D/g, ''), p_epoch: s.epoch ?? null, p_via: via || 'app' });
-        if (error) throw error;
-        hideUrgentAlert();
-        showToast('✓ El local ya sabe que lo viste (' + new Date((data && data.seen_at) || Date.now()).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ')', 'success', 4000);
-        loadAlertas('ack');   // si había otra detrás, aparece
+        if (!navigator.onLine || !_isOnline) throw new TypeError('Failed to fetch (sin red)');
+        const data = await _rpcAck(item);
+        _alertas.set(alertId, { ...a, seen_at: (data && data.seen_at) || item.seen_at, seen_via: data && data.seen_via });
+        showToast('✓ El local ya sabe que lo viste (' + _alertHora((data && data.seen_at) || item.seen_at) + ')', 'success', 3500);
     } catch (e) {
-        // El acuse NO se pierde en silencio: la pantalla sigue hasta que la base lo confirme (o el encargado lo marque)
-        if (btn) { btn.disabled = false; btn.textContent = '✓ VISTO (reintentar)'; }
-        showToast('No se pudo avisar al local: ' + ((e && e.message) || e) + ' — tocá VISTO de nuevo', 'error', 6000);
+        if (_alertEsErrorDeRed(e)) {
+            // Sin red: el visto NO se pierde — queda en cola con la hora real y se manda al volver.
+            const q = _alertAckQueue().filter(x => x.id !== alertId); q.push(item); _alertAckQueueSet(q);
+            _alertas.set(alertId, { ...a, seen_at: item.seen_at, _pendingAck: true });
+            showToast('Sin señal: marcado como visto — se le avisa al local cuando vuelva la red', 'info', 4500);
+        } else {
+            // Error de la base (sesión vencida, etc.): sigue SIN VER, la tecla sigue titilando, error a la vista.
+            if (btn) { btn.disabled = false; btn.textContent = '✓ VISTO (reintentar)'; }
+            if (errEl) errEl.textContent = 'No se pudo avisar al local: ' + ((e && e.message) || e);
+            showToast('No se pudo avisar al local — tocá VISTO de nuevo', 'error', 5000);
+            return;
+        }
     }
+    renderAlertKey();
+    if (_alertasSheetOpen) renderAlertSheet();
 }
+let _alertFlushing = false;
+async function _flushAlertAcks() {
+    if (_alertFlushing || !_alertEsCadete()) return;
+    const q = _alertAckQueue(); if (!q.length) return;
+    if (!navigator.onLine) return;
+    _alertFlushing = true;
+    const quedan = [];
+    try {
+        for (const item of q) {
+            try {
+                const data = await _rpcAck(item);
+                const a = _alertas.get(item.id);
+                if (a) _alertas.set(item.id, { ...a, seen_at: (data && data.seen_at) || a.seen_at, seen_via: data && data.seen_via, _pendingAck: false });
+            } catch (e) {
+                if (_alertEsErrorDeRed(e)) quedan.push(item);
+                else console.warn('[alerta urgente] acuse descartado:', item.id, (e && e.message) || e);   // sesión vencida / alerta ajena: no reintentar para siempre
+            }
+        }
+    } finally {
+        _alertAckQueueSet(quedan);
+        _alertFlushing = false;
+    }
+    if (quedan.length < q.length) { renderAlertKey(); if (_alertasSheetOpen) renderAlertSheet(); }
+}
+// Reconexión: red que vuelve / app que vuelve al frente → mandar vistos pendientes y traer lo que llegó mientras tanto.
+window.addEventListener('online', () => { if (_alertEsCadete()) loadAlertas('online'); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && _alertEsCadete()) loadAlertas('foreground'); });
 function stopOrdersPolling() {
     if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
@@ -3345,7 +3540,10 @@ async function _initMinimap(o) {
     const map = L.map(el, {
         zoomControl: false, attributionControl: false,
         dragging: true, touchZoom: true, scrollWheelZoom: false,
-        doubleClickZoom: false, boxZoom: false
+        doubleClickZoom: false, boxZoom: false,
+        // v193: sin animaciones de zoom/fade — la lista se re-renderiza (Realtime, poll, resuscripción) y un minimapa
+        // removido a mitad de animación tiraba "_leaflet_pos" (lo cazó el arnés de la alerta urgente).
+        zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false
     }).setView(destCoords, 15);
 
     L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
@@ -3379,7 +3577,8 @@ async function _initMinimap(o) {
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
 
     _minimaps[o.id] = map;
-    setTimeout(() => map.invalidateSize(), 100);
+    // v193: si la lista se re-renderizó en esos 100 ms este mapa ya no existe → no tocarlo
+    setTimeout(() => { if (_minimaps[o.id] === map && map._container && map._container.isConnected) { try { map.invalidateSize(); } catch (_) {} } }, 100);
 }
 
 // ─── Actions ─────────────────────────────────────────────────
@@ -6548,7 +6747,7 @@ async function _pushNativeInit() {
             // Aviso recibido con la app ABIERTA: refrescar pedidos (la notificación del sistema igual se muestra por el canal)
             P.addListener('pushNotificationReceived', (n) => { try { loadOrders(); if (n && n.data && n.data.type === 'urgent_alert') loadAlertas('push'); } catch (_) {} });
             // Tocó la notificación: la app ya abre; refrescamos y limpiamos las entregadas
-            P.addListener('pushNotificationActionPerformed', (a) => { try { loadOrders(); P.removeAllDeliveredNotifications(); var d = a && a.notification && a.notification.data; if (d && d.type === 'urgent_alert') loadAlertas('push'); } catch (_) {} });
+            P.addListener('pushNotificationActionPerformed', (a) => { try { loadOrders(); P.removeAllDeliveredNotifications(); var d = a && a.notification && a.notification.data; if (d && d.type === 'urgent_alert') { loadAlertas('push-tap').then(function () { openAlertSheet(true); }); } } catch (_) {} });
         }
         try { await P.createChannel({ id: 'pedidos', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, sound: 'default', vibration: true }); } catch (_) {}
         // v192: canal aparte para las alertas URGENTES del encargado — el cadete puede darle otro sonido/vibración en
@@ -6621,6 +6820,8 @@ if ('serviceWorker' in navigator) {
             loadOrders().catch(() => {});
             if (ev.data.data && ev.data.data.type === 'urgent_alert') loadAlertas('push');
         }
+        // v193: tocó el aviso urgente del sistema (Web Push) con la app ya abierta → hoja de mensajes
+        if (ev.data && ev.data.type === 'urgent_alert_tap' && state.session) loadAlertas('push-tap').then(() => openAlertSheet(true));
     });
 }
 document.addEventListener('visibilitychange', () => {
