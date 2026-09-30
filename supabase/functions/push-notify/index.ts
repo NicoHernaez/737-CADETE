@@ -133,7 +133,7 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
           ttl: msg.ttl || "3600s", // un aviso de pedido de hace horas es ruido, no información
           // v3: canal "urgente" para las alertas del encargado (la app lo crea con importancia máxima; el cadete
           // puede darle su propio sonido en Ajustes). Sin ese canal en el teléfono, Android cae al default.
-          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: "PRIORITY_MAX", default_vibrate_timings: true, ...(msg.channel === "urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
+          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: msg.channel === "urgente" ? "PRIORITY_MAX" : "PRIORITY_HIGH", default_vibrate_timings: true, ...(msg.channel === "urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
         },
       },
     }),
