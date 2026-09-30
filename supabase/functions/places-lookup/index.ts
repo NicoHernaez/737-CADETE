@@ -15,6 +15,7 @@
 // - Fallas RUIDOSAS: error de Google → {error} explícito, sin fallback mudo.
 //   El resolutor muestra el error y ofrece el pin manual.
 // - GOOGLE_MAPS_KEY vive en secrets — nunca en el cliente.
+// 30-sep-2026: + x-sesion-token en el allow-list (sesión firmada del hardening).
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -24,7 +25,7 @@ const CORS_HEADERS = {
   // REGLA 4: espejo del allow-list de geocode — si un cliente suma un header
   // custom, se amplía acá EN EL MISMO COMMIT.
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id",
+    "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id, x-sesion-token",
 };
 
 // Sesgo por defecto: General Pico (centro ciudad), 15 km.

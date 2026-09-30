@@ -14,6 +14,8 @@
 //
 // Fuente versionada 3-jul-2026 (antes solo deployada): idéntica al deploy v6
 // salvo el allow-list CORS (fix headers custom).
+// 30-sep-2026: + x-sesion-token (sesión firmada del hardening; el cliente v192 ya no lo manda a edges,
+// pero el allow-list lo admite para que un cliente futuro no muera en el preflight).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -24,7 +26,7 @@ const CORS = {
   // REGLA: si un cliente suma un header custom, este allow-list se amplía en el MISMO commit.
   // (3-jul-2026: x-encargado-id/x-app/x-business-id faltaban → preflight rechazado desde
   // clientes con headers custom — panel encargado desde mayo, app cadete desde v99.)
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-encargado-id, x-app, x-business-id, x-sesion-token",
 };
 
 function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
