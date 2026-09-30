@@ -1,4 +1,4 @@
-const CACHE = '737-cadete-v192';
+const CACHE = '737-cadete-v193';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/entrar', '/manifest.json',
@@ -48,10 +48,10 @@ self.addEventListener('push', e => {
       wins.forEach(w => { try { w.postMessage({ type: 'push', data }); } catch (_) {} });
       return;
     }
-    // v192: alerta URGENTE del encargado — no se descarta sola (requireInteraction) y vibra más largo
+    // v192/v193: alerta URGENTE del encargado — no se descarta sola (requireInteraction) y vibra más largo; al tocarla la app abre la hoja de mensajes
     const urgente = data.type === 'urgent_alert';
     await self.registration.showNotification(data.title || (urgente ? '🚨 ALERTA URGENTE del local' : '🛵 Pedido nuevo'), {
-      body: data.body || (urgente ? 'Abrí la app y tocá VISTO' : 'Tenés un pedido asignado'),
+      body: data.body || (urgente ? 'Abrí la app: el mensaje está en la tecla 🚨' : 'Tenés un pedido asignado'),
       icon: '/assets/brand/casco-icon-192.png',
       badge: '/assets/brand/casco-icon-192.png',
       tag: data.tag || ((urgente ? 'alerta-' : 'pedido-') + (data.alert_id || data.order_id || Date.now())),
@@ -67,9 +67,11 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(wins => {
+      const urgente = e.notification.data && e.notification.data.type === 'urgent_alert';
       const w = wins.find(w => 'focus' in w);
-      if (w) return w.focus();
-      return self.clients.openWindow((e.notification.data && e.notification.data.url) || '/');
+      // v193: tocar el aviso urgente abre la hoja de mensajes (sin tapar el pedido; se cierra y vuelve donde estaba)
+      if (w) { if (urgente) { try { w.postMessage({ type: 'urgent_alert_tap' }); } catch (_) {} } return w.focus(); }
+      return self.clients.openWindow(urgente ? '/?alerta=1' : ((e.notification.data && e.notification.data.url) || '/'));
     })
   );
 });
