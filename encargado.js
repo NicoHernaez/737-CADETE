@@ -4362,7 +4362,7 @@
       const { data: me } = await _db.from('staff').select('business_id').eq('id', _session.id).maybeSingle();
       _cadetesBizId = me?.business_id || null;
     }
-    let q = _db.from('staff').select('id, name, phone, role, is_active, pin_hash, business_id').eq('role', 'cadete');
+    let q = _db.from('staff').select('id, name, phone, role, is_active, pin_hash_configurado, business_id').eq('role', 'cadete'); // v191 (mig 00093): pin_hash ya no es legible; solo el flag
     if (_cadetesBizId) q = q.eq('business_id', _cadetesBizId);
     const { data: cadetes, error } = await q.order('name');
     if (error) { panel.innerHTML = `<div style="color:#ef4444;padding:1rem">Error: ${_esc(error.message)}</div>`; return; }
@@ -4394,7 +4394,7 @@
         <span style="font-size:.58rem;color:#6b7280">hoy</span>
         <button title="${_esExcepcionHoy(c.id, 'mediodia') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY al mediodía' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','mediodia',event)" style="${tBase}${effM ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'mediodia') ? ';border-color:#dc2626;opacity:1' : ''}">☀️</button>
         <button title="${_esExcepcionHoy(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')}" onclick="EncargadoModule._rosterToggle('${c.id}','noche',event)" style="${tBase}${effN ? '#059669;background:#064e3b;opacity:1' : '#2d2d3d;background:#0f0f16;opacity:.35'}${_esExcepcionHoy(c.id, 'noche') ? ';border-color:#dc2626;opacity:1' : ''}">🌙</button>
-        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash ? '🔒 con PIN' : 'sin PIN'}</span>
+        <span style="font-size:.62rem;padding:2px 7px;border-radius:9999px;${c.pin_hash_configurado ? 'background:#f59e0b22;color:#fbbf24' : 'background:#22c55e22;color:#4ade80'}">${c.pin_hash_configurado ? '🔒 con PIN' : 'sin PIN'}</span>
         <button title="Editar / desactivar cadete" onclick="EncargadoModule._cadeteEdit('${c.id}');event.stopPropagation()" style="border:1px solid #2d2d3d;background:#0f0f16;border-radius:.5rem;padding:2px 7px;font-size:.8rem;cursor:pointer">✏️</button>
         <button title="QR de alta de teléfono para ${_esc(c.name)}" onclick="EncargadoModule._deviceQr('${c.id}','${_esc(c.name)}','${_esc(c.phone || '')}');event.stopPropagation()" style="border:none;background:#1f2937;color:#e5e7eb;border-radius:.5rem;padding:3px 9px;font-size:.72rem;cursor:pointer">QR</button>
       </div>`;
@@ -4595,17 +4595,17 @@
   }
 
   async function _cadeteEdit(id) {
-    const { data: c } = await _db.from('staff').select('id, name, phone, pin_hash, is_active').eq('id', id).maybeSingle();
+    const { data: c } = await _db.from('staff').select('id, name, phone, pin_hash_configurado, is_active').eq('id', id).maybeSingle(); // v191: flag, no el hash
     if (!c) return;
     _cadeteModal(`<h3 style="font-weight:700;margin-bottom:.75rem">Editar — ${_esc(c.name)}</h3>
       <label style="font-size:.75rem;color:#9ca3af">Nombre</label><input id="cad-ed-name" style="${_cadInputCss}" value="${_esc(c.name || '')}">
       <label style="font-size:.75rem;color:#9ca3af">Teléfono</label><input id="cad-ed-phone" inputmode="numeric" style="${_cadInputCss}" value="${_esc(c.phone || '')}">
-      <div style="font-size:.78rem;color:#9ca3af;margin:.4rem 0">PIN: <b style="color:${c.pin_hash ? '#fbbf24' : '#4ade80'}">${c.pin_hash ? 'activado 🔒' : 'sin PIN'}</b></div>
+      <div style="font-size:.78rem;color:#9ca3af;margin:.4rem 0">PIN: <b style="color:${c.pin_hash_configurado ? '#fbbf24' : '#4ade80'}">${c.pin_hash_configurado ? 'activado 🔒' : 'sin PIN'}</b></div>
       <div id="cad-ed-err" style="color:#ef4444;font-size:.78rem;min-height:1rem"></div>
       <div style="display:flex;flex-direction:column;gap:.4rem">
         <button onclick="EncargadoModule._cadeteSaveEdit('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#dc2626;color:#fff;font-weight:600;cursor:pointer">Guardar cambios</button>
-        <button onclick="EncargadoModule._cadeteResetPin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">🔑 ${c.pin_hash ? 'Resetear' : 'Asignar'} PIN</button>
-        ${c.pin_hash ? `<button onclick="EncargadoModule._cadeteRemovePin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Quitar PIN</button>` : ''}
+        <button onclick="EncargadoModule._cadeteResetPin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">🔑 ${c.pin_hash_configurado ? 'Resetear' : 'Asignar'} PIN</button>
+        ${c.pin_hash_configurado ? `<button onclick="EncargadoModule._cadeteRemovePin('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#1f1f2b;color:#cbd5e1;cursor:pointer">Quitar PIN</button>` : ''}
         <button onclick="EncargadoModule._cadeteDeactivate('${id}')" style="padding:.55rem;border:none;border-radius:.6rem;background:#7f1d1d;color:#fff;cursor:pointer">Desactivar cadete</button>
         <button onclick="EncargadoModule._cadeteCloseModal()" style="padding:.55rem;border:none;border-radius:.6rem;background:transparent;color:#9ca3af;cursor:pointer">Cerrar</button>
       </div>`);
