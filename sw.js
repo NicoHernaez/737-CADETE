@@ -48,14 +48,17 @@ self.addEventListener('push', e => {
       wins.forEach(w => { try { w.postMessage({ type: 'push', data }); } catch (_) {} });
       return;
     }
-    await self.registration.showNotification(data.title || '🛵 Pedido nuevo', {
-      body: data.body || 'Tenés un pedido asignado',
+    // v192: alerta URGENTE del encargado — no se descarta sola (requireInteraction) y vibra más largo
+    const urgente = data.type === 'urgent_alert';
+    await self.registration.showNotification(data.title || (urgente ? '🚨 ALERTA URGENTE del local' : '🛵 Pedido nuevo'), {
+      body: data.body || (urgente ? 'Abrí la app y tocá VISTO' : 'Tenés un pedido asignado'),
       icon: '/assets/brand/casco-icon-192.png',
       badge: '/assets/brand/casco-icon-192.png',
-      tag: data.tag || ('pedido-' + (data.order_id || Date.now())),
+      tag: data.tag || ((urgente ? 'alerta-' : 'pedido-') + (data.alert_id || data.order_id || Date.now())),
       renotify: true,
-      vibrate: [220, 100, 220, 100, 220],
-      data: { url: '/' }
+      requireInteraction: urgente,
+      vibrate: urgente ? [400, 150, 400, 150, 600, 200, 600] : [220, 100, 220, 100, 220],
+      data: { url: '/', type: data.type || null }
     });
   })());
 });

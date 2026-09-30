@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-30-token-no-a-edges-v192">
+    <meta name="build-id" content="2026-09-30-alerta-urgente-v192">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2337,6 +2337,8 @@ async function loadOrders() {
 function subscribeRealtime() {
     if (state.realtimeChannel) { try { state.realtimeChannel.unsubscribe(); } catch(_){} }
     state.realtimeChannel = db.channel('cadete-orders-' + state.session.id)
+        // v192: alerta URGENTE del encargado → pantalla roja hasta tocar VISTO (mig 00099)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_alerts', filter: 'driver_id=eq.' + state.session.id }, () => { loadAlertas('realtime'); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
             const newRow = payload.new || null;
             const oldRow = payload.old || null;
@@ -2403,7 +2405,88 @@ function startOrdersPolling() {
         if (!state.session || !state.session.id) return;
         if (!_isOnline) return;
         loadOrders().catch(() => {});
+        loadAlertas('poll');
     }, 30000);
+}
+
+// ─── v192 (30-sep): ALERTA URGENTE del encargado — pantalla roja + sonido + vibración hasta "VISTO" ───
+// Fuente: driver_alerts (mig 00099) con seen_at NULL para este cadete. Llega por Realtime, por push (FCM canal
+// "urgente" / Web Push) o por el poll de 30 s. El acuse va por RPC driver_alert_ack (sesión + epoch) y el despacho
+// ve "visto HH:MM". Sin la tabla (mig sin aplicar) no pasa nada y se loguea una vez.
+let _alertasActiva = null, _alertasBeep = null, _alertasVib = null, _alertasWarned = false, _alertasAudio = null;
+async function loadAlertas(via) {
+    if (!state.session || !state.session.id || (state.session.role || '').toLowerCase() !== 'cadete') return;
+    try {
+        const { data, error } = await db.from('driver_alerts')
+            .select('id, order_id, order_number, message, created_by_name, created_at, seen_at')
+            .eq('driver_id', state.session.id).is('seen_at', null).order('created_at', { ascending: true }).limit(20);
+        if (error) throw error;
+        if (data && data.length) showUrgentAlert(data[0], data.length, via);
+        else if (_alertasActiva) hideUrgentAlert();
+    } catch (e) {
+        if (!_alertasWarned) { _alertasWarned = true; console.warn('[alerta urgente] no se pudieron leer las alertas:', (e && e.message) || e); }
+    }
+}
+function _alertaBeep() {
+    try {
+        if (!_alertasAudio) _alertasAudio = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = _alertasAudio; if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        [0, 0.18, 0.36].forEach(t0 => {
+            const o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = 'square'; o.frequency.value = 1400; g.gain.value = 0.25;
+            o.connect(g); g.connect(ctx.destination);
+            o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + 0.12);
+        });
+    } catch (_) {}
+}
+function showUrgentAlert(a, total, via) {
+    if (_alertasActiva && _alertasActiva.id === a.id) { const n = document.getElementById('urgent-count'); if (n) n.textContent = total > 1 ? ('+' + (total - 1) + ' más') : ''; return; }
+    _alertasActiva = a;
+    let ov = document.getElementById('urgent-overlay');
+    if (!ov) {
+        ov = document.createElement('div'); ov.id = 'urgent-overlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#7f1d1d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 20px calc(28px + env(safe-area-inset-bottom));text-align:center;animation:urgentFlash 1.2s ease-in-out infinite';
+        document.body.appendChild(ov);
+        const st = document.createElement('style'); st.textContent = '@keyframes urgentFlash{0%,100%{background:#7f1d1d}50%{background:#b91c1c}}';
+        document.head.appendChild(st);
+    }
+    const esc = (s) => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+    const hora = new Date(a.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    ov.innerHTML = '<div style="font-size:64px;line-height:1">🚨</div>' +
+        '<div style="font-size:13px;letter-spacing:.2em;font-weight:800;opacity:.9;margin-top:8px">ALERTA URGENTE DEL LOCAL</div>' +
+        '<div style="font-size:28px;font-weight:800;line-height:1.2;margin:18px 0 10px;word-break:break-word">' + esc(a.message) + '</div>' +
+        (a.order_number ? '<div style="font-size:15px;opacity:.9">Pedido #' + esc(a.order_number) + '</div>' : '') +
+        '<div style="font-size:13px;opacity:.75;margin-top:6px">' + esc(a.created_by_name || 'Encargado') + ' · ' + hora + ' <span id="urgent-count">' + (total > 1 ? '· +' + (total - 1) + ' más' : '') + '</span></div>' +
+        '<button id="urgent-ack" style="margin-top:34px;width:100%;max-width:360px;padding:20px;border-radius:18px;border:3px solid #fff;background:#fff;color:#7f1d1d;font-size:22px;font-weight:900;letter-spacing:.05em">✓ VISTO</button>' +
+        '<div style="font-size:12px;opacity:.7;margin-top:14px">Suena y vibra hasta que toques VISTO. El local ve la hora en que lo viste.</div>';
+    document.getElementById('urgent-ack').onclick = () => ackUrgentAlert(a.id, via === 'push' ? 'push' : 'app');
+    const vib = () => { if (navigator.vibrate) { try { navigator.vibrate([400, 150, 400, 150, 600]); } catch (_) {} } };
+    vib(); _alertaBeep();
+    if (!_alertasVib) _alertasVib = setInterval(vib, 3000);
+    if (!_alertasBeep) _alertasBeep = setInterval(_alertaBeep, 2500);
+}
+function hideUrgentAlert() {
+    _alertasActiva = null;
+    if (_alertasVib) { clearInterval(_alertasVib); _alertasVib = null; }
+    if (_alertasBeep) { clearInterval(_alertasBeep); _alertasBeep = null; }
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (_) {}
+    const ov = document.getElementById('urgent-overlay'); if (ov) ov.remove();
+}
+async function ackUrgentAlert(alertId, via) {
+    const s = state.session;
+    const btn = document.getElementById('urgent-ack');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Avisando al local…'; }
+    try {
+        const { data, error } = await db.rpc('driver_alert_ack', { p_alert_id: alertId, p_staff_id: s.id, p_phone_digits: String(s.phone || '').replace(/\D/g, ''), p_epoch: s.epoch ?? null, p_via: via || 'app' });
+        if (error) throw error;
+        hideUrgentAlert();
+        showToast('✓ El local ya sabe que lo viste (' + new Date((data && data.seen_at) || Date.now()).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ')', 'success', 4000);
+        loadAlertas('ack');   // si había otra detrás, aparece
+    } catch (e) {
+        // El acuse NO se pierde en silencio: la pantalla sigue hasta que la base lo confirme (o el encargado lo marque)
+        if (btn) { btn.disabled = false; btn.textContent = '✓ VISTO (reintentar)'; }
+        showToast('No se pudo avisar al local: ' + ((e && e.message) || e) + ' — tocá VISTO de nuevo', 'error', 6000);
+    }
 }
 function stopOrdersPolling() {
     if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
@@ -6463,11 +6546,14 @@ async function _pushNativeInit() {
             });
             P.addListener('registrationError', (e) => { _gpsDebug('push_registration_err', { error: String((e && e.error) || e) }); });
             // Aviso recibido con la app ABIERTA: refrescar pedidos (la notificación del sistema igual se muestra por el canal)
-            P.addListener('pushNotificationReceived', () => { try { loadOrders(); } catch (_) {} });
+            P.addListener('pushNotificationReceived', (n) => { try { loadOrders(); if (n && n.data && n.data.type === 'urgent_alert') loadAlertas('push'); } catch (_) {} });
             // Tocó la notificación: la app ya abre; refrescamos y limpiamos las entregadas
-            P.addListener('pushNotificationActionPerformed', () => { try { loadOrders(); P.removeAllDeliveredNotifications(); } catch (_) {} });
+            P.addListener('pushNotificationActionPerformed', (a) => { try { loadOrders(); P.removeAllDeliveredNotifications(); var d = a && a.notification && a.notification.data; if (d && d.type === 'urgent_alert') loadAlertas('push'); } catch (_) {} });
         }
         try { await P.createChannel({ id: 'pedidos', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, sound: 'default', vibration: true }); } catch (_) {}
+        // v192: canal aparte para las alertas URGENTES del encargado — el cadete puede darle otro sonido/vibración en
+        // Ajustes de Android y NO se confunde con "pedido nuevo". Importancia máxima + visible en pantalla bloqueada.
+        try { await P.createChannel({ id: 'urgente', name: 'Alertas urgentes del local', description: 'El encargado necesita que mires el teléfono YA', importance: 5, visibility: 1, sound: 'default', vibration: true, lights: true, lightColor: '#ff0000' }); } catch (_) {}
         let perm = await P.checkPermissions();
         if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await P.requestPermissions();
         if (perm.receive !== 'granted') { _gpsDebug('push_permission', { receive: perm.receive }); return false; }
@@ -6531,7 +6617,10 @@ async function _activarPush() {
 // refrescamos la lista (Realtime casi siempre ya lo hizo; esto es la red).
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', ev => {
-        if (ev.data && ev.data.type === 'push' && state.session) loadOrders().catch(() => {});
+        if (ev.data && ev.data.type === 'push' && state.session) {
+            loadOrders().catch(() => {});
+            if (ev.data.data && ev.data.data.type === 'urgent_alert') loadAlertas('push');
+        }
     });
 }
 document.addEventListener('visibilitychange', () => {

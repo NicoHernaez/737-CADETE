@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-token-no-a-edges-2026-09-30-v192">
+<meta name="build-id" content="despacho-alerta-urgente-2026-09-30-v87">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -378,6 +378,10 @@ try {
     #ordersList { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; align-items:start; }
     #ordersList > :not([hidden]) ~ :not([hidden]) { margin-top:0; }
   }
+  /* v87: alerta urgente */
+  .alertaBtn { font-size: 12px; padding: 6px 10px; border-radius: 8px; background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; font-weight: 700; min-height: 36px; }
+  .alertaBtn:active { background: #991b1b; }
+  @keyframes alertaPulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 </style>
 </head>
 <body class="min-h-screen">
@@ -717,6 +721,80 @@ function dbAudit() {
 var BIZ = null;                 // business_id del despachante — el scope de TODO
 var SESSION = null;             // { id, name, phone, business_id, business_name }
 var ORDERS_BY_ID = {};          // último snapshot de loadOrders (para el aviso wa.me al aceptar/rechazar)
+// v87 (30-sep): alertas URGENTES al cadete (mig 00099 driver_alerts). ALERTS_BY_ORDER = última alerta por pedido;
+// ALERTS_DAY = todas las del día operativo (para "quién la vio y cuándo"). Sin la mig → botón avisa, nada muda.
+var ALERTS_BY_ORDER = {};
+var ALERTS_DAY = [];
+var ALERTS_UNAVAILABLE = null;   // null = no se sabe · string = motivo (tabla inexistente, RLS, etc.)
+async function loadAlerts() {
+  try {
+    var day = rosterDay() + 'T06:00:00-03:00';
+    var res = await db.from('driver_alerts')
+      .select('id, order_id, order_number, driver_id, message, created_by_name, created_at, seen_at, seen_via, push_result')
+      .eq('business_id', BIZ).gte('created_at', day).order('created_at', { ascending: false }).limit(500);
+    if (res.error) throw res.error;
+    ALERTS_UNAVAILABLE = null;
+    ALERTS_DAY = res.data || [];
+    ALERTS_BY_ORDER = {};
+    ALERTS_DAY.forEach(function (a) { if (a.order_id && !ALERTS_BY_ORDER[a.order_id]) ALERTS_BY_ORDER[a.order_id] = a; });
+  } catch (e) {
+    var msg = String((e && e.message) || e) + ' ' + String((e && e.code) || '');
+    ALERTS_UNAVAILABLE = /42P01|PGRST205|does not exist|schema cache/i.test(msg) ? 'la tabla driver_alerts todavía no está activada en la base (mig 00099)' : msg.trim();
+    if (!window._alertsWarned) { window._alertsWarned = true; console.warn('[alertas] no disponibles:', ALERTS_UNAVAILABLE); }
+  }
+}
+function alertaHora(iso) { var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+function alertaChipHTML(a) {
+  if (!a) return '';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[<>&"]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]; }); };
+  var visto = a.seen_at
+    ? '<span class="chip" style="color:#6ee7b7;border-color:#065f46">👁 visto ' + alertaHora(a.seen_at) + (a.seen_via === 'push' ? ' (desde el aviso)' : a.seen_via === 'encargado' ? ' (encargado)' : '') + '</span>'
+    : '<span class="chip" style="color:#fca5a5;border-color:#7f1d1d;animation:alertaPulse 1.4s ease-in-out infinite">⏳ sin ver todavía</span>';
+  return '<div class="text-[11px] text-red-300 flex flex-wrap items-center gap-1.5 alertaRow" data-alert="' + a.id + '">' +
+    '<span class="font-bold">🚨 ' + alertaHora(a.created_at) + '</span><span class="text-gray-300">"' + esc(a.message) + '"</span>' +
+    '<span class="text-gray-500">· ' + esc(a.created_by_name || 'encargado') + '</span>' + visto + '</div>';
+}
+// El encargado marca un pedido (o un mensaje) como URGENTE → RPC driver_alert_create (sesión del encargado) →
+// trigger → push (canal "urgente") + Realtime. El acuse del cadete llega por Realtime/poll y pinta "visto HH:MM".
+var ALERTA_DEFAULT_MSG = 'Volvé al local YA';
+async function alertaUrgente(orderId, driverIdOpt) {
+  var o = orderId ? ORDERS_BY_ID[orderId] : null;
+  var driverId = driverIdOpt || (o && o.driver_id);
+  if (!driverId) { toast('Ese pedido no tiene cadete asignado — asignalo primero', 'err'); return; }
+  var cad = CADETES.find(function (c) { return c.id === driverId; });
+  var nombre = cad ? cad.name : 'el cadete';
+  if (ALERTS_UNAVAILABLE) { toast('⚠ Alertas urgentes no disponibles: ' + ALERTS_UNAVAILABLE, 'err', 7000); return; }
+  var msg = window.prompt('🚨 Mensaje URGENTE para ' + nombre + (o ? ' (pedido #' + (o.order_number || '') + ')' : '') + ':\nle suena y vibra hasta que toque VISTO.', ALERTA_DEFAULT_MSG);
+  if (msg == null) return;
+  msg = String(msg).trim();
+  if (!msg) { toast('Escribí el mensaje de la alerta', 'err'); return; }
+  try {
+    var r = await db.rpc('driver_alert_create', { p_driver_id: driverId, p_message: msg, p_order_id: orderId || null, p_staff_id: SESSION.id, p_phone_digits: String(SESSION.phone || '').replace(/\D/g, '') });
+    if (r.error) throw r.error;
+    toast('🚨 Alerta enviada a ' + nombre + ' — acá vas a ver cuándo la vio', 'ok', 5000);
+    await loadOrders();
+  } catch (e) {
+    var m = String((e && e.message) || e);
+    var missing = (e && e.code === 'PGRST202') || /could not find the function/i.test(m);
+    toast(missing ? '⚠ Alertas urgentes: falta activar en la base (mig 00099)' : '⚠ No se pudo mandar la alerta: ' + m, 'err', 7000);
+  }
+}
+// Mensaje urgente SIN pedido (ej. "vení al local", "llamá ya"): elegís el cadete de los que están hoy.
+function alertaUrgenteCadete() {
+  if (!CADETES.length) { toast('No hay cadetes cargados', 'err'); return; }
+  var lista = CADETES.map(function (c, i) { return (i + 1) + ') ' + c.name; }).join('\n');
+  var n = parseInt(window.prompt('🚨 ¿A qué cadete?\n' + lista + '\n\nEscribí el número:', '1') || '', 10);
+  if (!n || n < 1 || n > CADETES.length) return;
+  alertaUrgente(null, CADETES[n - 1].id);
+}
+function subscribeAlertsRealtime() {
+  if (window._alertsChannel || !BIZ) return;
+  try {
+    window._alertsChannel = db.channel('despacho-alertas-' + BIZ)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_alerts', filter: 'business_id=eq.' + BIZ }, function () { loadOrders(); })
+      .subscribe();
+  } catch (e) { console.warn('[alertas] realtime', e); }
+}
 var CADETES = [];               // cadetes del tenant (cache p/ dropdown + fleet + nombres)
 var fleetMap = null, fleetMarkers = {};
 
@@ -1656,6 +1734,8 @@ async function loadOrders() {
   var orders = res.data || [];
   ORDERS_BY_ID = {};
   orders.forEach(function (o) { ORDERS_BY_ID[o.id] = o; });
+  await loadAlerts();   // v87: quién vio la alerta y cuándo (fail-soft si la tabla no existe)
+  subscribeAlertsRealtime();
   renderSemaforo(orders);  // semáforo del día (v38) — también con lista vacía (estado 😴)
   $('ordersCount').textContent = orders.length;
   var box = $('ordersList');
@@ -1713,6 +1793,9 @@ async function loadOrders() {
       n + ' ' + label + '</span></div>';
   }
   var html = '';
+  var enCalle = CADETES.filter(function (c) { return orders.some(function (o) { return o.driver_id === c.id && o.status !== 'delivered'; }); });
+  html += '<div class="flex items-center justify-between gap-2 flex-wrap"><button class="alertaBtn" onclick="alertaUrgenteCadete()" title="Mensaje urgente a un cadete (suena y vibra hasta que toque VISTO)">🚨 Urgente a un cadete</button>' +
+    (ALERTS_DAY.length ? '<span class="text-[11px] text-gray-500">' + ALERTS_DAY.length + ' alerta(s) hoy · ' + ALERTS_DAY.filter(function (a) { return !a.seen_at; }).length + ' sin ver</span>' : '') + '</div>';
   if (pendientes.length) html += secHead('🟡', TENANT_META.acceptance === 'direct' ? 'entrando (los confirma la Caja)' : 'esperando aceptación', pendientes.length, 'text-amber-300')
     + pendientes.map(function (o) { return renderOrder(o, 'pendiente'); }).join('');
   if (sinAsignar.length) html += secHead('🔴', sinAsignar.length === 1 ? 'sin asignar' : 'sin asignar', sinAsignar.length, 'text-red-400')
@@ -2032,7 +2115,9 @@ function renderOrder(o, sec) {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + '</span>');
     chips.push('<span class="mChip' + (sch ? ' ' + sch.cls : '') + '">' + (sch ? sch.txt : elapsedLabel(o.created_at)) + '</span>');
     if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
-  } else if (sec === 'entregado') {
+  }
+  var _al = ALERTS_BY_ORDER[o.id];
+  if (_al) chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>'); else if (sec === 'entregado') {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + ' · ' + horaEnt + '</span>');
     var pc = flPayCat(o.payment_method);
     chips.push('<span class="mChip">' + (pc === 'cash' ? '💵 efectivo' : pc === 'transfer' ? '🏦 transf.' : pc === 'mp' ? '📱 MP' : '⋯') + '</span>');
@@ -2103,6 +2188,9 @@ function renderOrder(o, sec) {
         (o.pickup_address ? '<div class="text-xs text-gray-300">🟢 Retiro: ' + String(o.pickup_address).replace(/</g, '&lt;') + (o.pickup_notes ? ' <span class="text-gray-500">(' + String(o.pickup_notes).replace(/</g, '&lt;') + ')</span>' : '') + '</div>' : '') +
         (o.delivery_notes ? '<div class="text-xs text-gray-300">📝 ' + String(o.delivery_notes).replace(/</g, '&lt;') + '</div>' : '') +
         (sec !== 'entregado' ? '<button class="text-[11px] px-2 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300" onclick="event.stopPropagation(); resolverOpen(\'' + o.id + '\')">📍 Corregir dirección</button>' : '') +
+        // v87: alerta URGENTE al cadete del pedido + estado de la última (sin ver / visto HH:MM)
+        (sec === 'en_curso' && o.driver_id ? '<button class="alertaBtn text-[11px]" onclick="event.stopPropagation(); alertaUrgente(\'' + o.id + '\')">🚨 Avisar URGENTE al cadete</button>' : '') +
+        alertaChipHTML(ALERTS_BY_ORDER[o.id]) +
         (cust ? '<div class="text-[11px] text-gray-500">' + cust + '</div>' : '') +
         '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
         '<div class="flex items-center justify-between gap-2">' +
