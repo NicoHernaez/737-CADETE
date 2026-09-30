@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-28-hardening-sesion-firmada-v190">
+    <meta name="build-id" content="2026-09-30-sesion-firmada-autoclaim-v191">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -6275,6 +6275,26 @@ async function saveZonas() {
                 localStorage.removeItem(SESSION_KEY);
                 location.replace('/entrar?otra_sesion=1'); return;
             }
+        }
+        // v191 (30-sep-2026): sesiones guardadas ANTES del hardening (v190) no tienen sesion_token y toda RPC
+        // endurecida (correct_delivery_pin, handoff_*, push_*, delivery_undo…) devuelve 401 "sesión requerida".
+        // El cadete no tiene PIN: se reclama la sesión firmada en silencio (cadete_claim_session_v2 sube la época
+        // y emite el token). Fail-soft: si falla, se entra igual como hasta ahora.
+        const _tokExp = saved.sesion_expira ? Date.parse(saved.sesion_expira) : 0;
+        if ((data.role || '').toLowerCase() === 'cadete' && (!saved.sesion_token || (_tokExp && _tokExp < Date.now() + 24 * 3600 * 1000))) {
+            try {
+                const digits = String(data.phone || saved.phone || '').replace(/\D/g, '');
+                const cl = await db.rpc('cadete_claim_session_v2', { p_staff_id: data.id, p_phone_digits: digits });
+                if (cl && !cl.error && cl.data && cl.data.ok && cl.data.sesion_token) {
+                    saved.sesion_token = cl.data.sesion_token;
+                    saved.sesion_expira = cl.data.sesion_expira || null;
+                    saved.epoch = cl.data.epoch ?? saved.epoch;
+                    try { localStorage.setItem(SESSION_KEY, JSON.stringify(saved)); } catch (_) {}
+                    console.log('[session] sesión firmada renovada (v191)');
+                } else {
+                    console.warn('[session] claim v2 no emitió token', cl && (cl.error || cl.data));
+                }
+            } catch (e) { console.warn('[session] claim v2 falló', e); }
         }
         state.session = { id: data.id, name: data.name, phone: data.phone, role: data.role, trip_fee: parseFloat(data.trip_fee ?? BASE_PAY_PER_DELIVERY), business_id: data.business_id || null, ui_tabs: data.ui_tabs === true, epoch: saved.epoch ?? null, sesion_token: saved.sesion_token || null, sesion_expira: saved.sesion_expira || null };
         await enterHome();

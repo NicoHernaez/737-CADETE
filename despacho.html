@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-rendicion-cadete-viva-ctacte-2026-08-19-v85">
+<meta name="build-id" content="despacho-sesion-firmada-2026-09-30-v191">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3052,7 +3052,14 @@ function flAttachPinDrag(marker, o) {
 async function flSavePin(o, lat, lng) {
   try {
     var rpc = await dbAudit().rpc('correct_delivery_pin', { p_order_id: o.id, p_lat: lat, p_lng: lng });
-    if (rpc.error) { toast('Error guardando el pin: ' + rpc.error.message, 'err'); return false; }
+    if (rpc.error) {
+      if (/sesi[oó]n requerida|comercio no coincide/i.test(rpc.error.message || '')) {
+        toast('Tu sesión es anterior a la actualización de seguridad. Volvé a entrar para poder mover el pin.', 'err');
+        setTimeout(logout, 2500);
+        return false;
+      }
+      toast('Error guardando el pin: ' + rpc.error.message, 'err'); return false;
+    }
     if (!rpc.data || rpc.data.ok !== true) {
       toast('No se pudo corregir: ' + ((rpc.data && rpc.data.reason) || 'respuesta inesperada'), 'err');
       return false;
@@ -4272,6 +4279,10 @@ $('pozoDay').onchange = function () { POZO_EXPANDED = null; POZO_ORDERS_CACHE = 
     var raw = localStorage.getItem(SESSION_KEY);
     if (raw) {
       var s = JSON.parse(raw);
+      // v191 (30-sep-2026): una sesión guardada ANTES del hardening (v190) no tiene sesion_token y las RPC
+      // endurecidas (correct_delivery_pin, pases, plus…) devuelven 401 "sesión requerida". Se pide entrar de nuevo
+      // UNA vez (el encargado re-autentica con PIN en /entrar y login_por_telefono emite el token).
+      if (s && s.business_id && s.id && !s.sesion_token) { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} s = null; }
       if (s && s.business_id && s.id) { SESSION = s; BIZ = s.business_id; ok = true; enterApp(); }
     }
   } catch (e) {}
