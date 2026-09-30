@@ -161,7 +161,7 @@ try {
   // ═══ E) VEREDICTO DE PUSH del edge push-notify v3.1 (función pura extraída del archivo) ═══
   {
     const src = fs.readFileSync(path.join(ROOT, 'supabase/functions/push-notify/index.ts'), 'utf8');
-    const m = src.match(/\/\/ ALERT_VERDICT_START\n([\s\S]*?)\/\/ ALERT_VERDICT_END/);
+    const m = src.match(/\/\/ ALERT_VERDICT_START\r?\n([\s\S]*?)\/\/ ALERT_VERDICT_END/);
     const fnSrc = m ? m[1].replace(/\(out: any\)/, '(out)') : null;
     const verdict = fnSrc ? new Function(fnSrc + '; return alertPushVerdict;')() : null;
     const V = (web, fcm) => verdict({ web: { sent: 0, subs: 0, failed: 0, ...web }, fcm: { sent: 0, tokens: 0, failed: 0, gone: 0, status: 'ok', ...fcm } });
@@ -367,7 +367,7 @@ try {
   await pb.evaluate(() => switchTab('pedidos'));
   await pb.waitForTimeout(800);
   const dBuild = await pb.evaluate(() => document.querySelector('meta[name="build-id"]').content);
-  ok('B0_carga', /v88/.test(dBuild), `despacho (Nico), build ${dBuild}`);
+  ok('B0_carga', /estados.*v193/.test(dBuild), `despacho (Nico), build ${dBuild}`);
   const panel = await pb.evaluate(() => { const p = document.getElementById('alertasPanel'); return p ? { open: p.open, sum: p.querySelector('summary').innerText.replace(/\s+/g, ' '), cads: Array.from(p.querySelectorAll('.alertaCad')).map(c => c.innerText.replace(/\s+/g, ' ')), imgs: p.querySelectorAll('img').length, xss: !!window.__xss } : null; });
   const man = panel && panel.cads.find(c => /^Manuel/.test(c)) || '', fer = panel && panel.cads.find(c => /^Fernando/.test(c)) || '';
   ok('B1_panel_por_cadete', panel && panel.open && /5 · 2 sin ver/.test(panel.sum) && /2 no recibida\(s\) por push/.test(panel.sum) && /Manuel · 3 mensaje\(s\) · 1 sin ver/.test(man) && /Fernando · 2 mensaje\(s\) · 1 sin ver/.test(fer),
@@ -416,5 +416,5 @@ console.log(`escrituras interceptadas (ninguna llegó a Supabase): ${st.writes.m
 console.log(`errores de página: ${pageErrors.length}${pageErrors.length ? ' → ' + pageErrors.join(' | ').slice(0, 400) : ''}`);
 const pass = results.filter(r => r.pass).length;
 console.log(`RESUMEN ${pass}/${results.length} OK · capturas en ${OUT}`);
-fs.writeFileSync(path.join(OUT, 'resultado.json'), JSON.stringify({ builds: 'app v193 · despacho v88 · push-notify v3.1', resultados: results, errores_pagina: pageErrors, escrituras_no_alerta: reales.length }, null, 2));
+fs.writeFileSync(path.join(OUT, 'resultado.json'), JSON.stringify({ builds: 'app v193 · despacho v193 · push-notify v3.1', resultados: results, errores_pagina: pageErrors, escrituras_no_alerta: reales.length }, null, 2));
 process.exit(pass === results.length && pageErrors.length === 0 ? 0 : 1);
