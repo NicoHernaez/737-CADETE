@@ -1,5 +1,7 @@
-// push-notify v2.1 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
+// push-notify v3 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
 // v2.1: { probe: "fcm" } verifica el secret contra Google sin mandar avisos (ver abajo).
+// v3 (30-sep-2026, PROTOTIPO rama feat/alerta-urgente, NO deployado): { alert_id, driver_id } → alerta URGENTE del
+// encargado (mig 00099 driver_alerts) por FCM canal "urgente" + Web Push, data.type='urgent_alert'.
 //
 // Invocada por el trigger trg_orders_notify_driver_push (pg_net, fire-and-forget) con body
 // { order_id, driver_id }. verify_jwt=false como el resto de los edges del proyecto — la defensa
@@ -114,7 +116,7 @@ async function getFcmAccessToken(sa: ServiceAccount): Promise<string> {
   return _fcmToken.value;
 }
 
-async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, msg: { title: string; body: string; data: Record<string, string>; tag: string }) {
+async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, msg: { title: string; body: string; data: Record<string, string>; tag: string; channel?: string; ttl?: string }) {
   const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
   const res = await fetch(url, {
     method: "POST",
@@ -126,8 +128,10 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
         data: msg.data,
         android: {
           priority: "high",
-          ttl: "3600s", // un aviso de pedido de hace horas es ruido, no información
-          notification: { channel_id: "pedidos", sound: "default", tag: msg.tag, notification_priority: "PRIORITY_HIGH", default_vibrate_timings: true },
+          ttl: msg.ttl || "3600s", // un aviso de pedido de hace horas es ruido, no información
+          // v3: canal "urgente" para las alertas del encargado (la app lo crea con importancia máxima; el cadete
+          // puede darle su propio sonido en Ajustes). Sin ese canal en el teléfono, Android cae al default.
+          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: "PRIORITY_MAX", default_vibrate_timings: true, ...(msg.channel === "urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
         },
       },
     }),
@@ -144,7 +148,63 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const { order_id, driver_id, probe } = await req.json().catch(() => ({}));
+    const { order_id, driver_id, probe, alert_id } = await req.json().catch(() => ({}));
+
+    // ── v3 (30-sep-2026): ALERTA URGENTE del encargado (mig 00099 driver_alerts) ──
+    // Invocada por trg_driver_alerts_notify_push con { alert_id, driver_id }. Misma defensa que los pedidos: el edge
+    // relee la alerta con service role y solo manda si sigue SIN ver y el destinatario coincide. Va por los dos
+    // canales con data.type='urgent_alert' → la app abre la pantalla roja hasta que el cadete toque VISTO.
+    // El resultado se guarda en driver_alerts.push_result (diagnóstico: "¿le llegó?" sin abrir logs).
+    if (alert_id) {
+      const { data: al, error: aErr } = await admin.from("driver_alerts")
+        .select("id, driver_id, order_number, message, created_by_name, seen_at").eq("id", alert_id).maybeSingle();
+      if (aErr) return json({ error: "alert_lookup: " + aErr.message }, 500);
+      if (!al || (driver_id && al.driver_id !== driver_id)) return json({ skipped: "alert_not_found_or_mismatch" });
+      if (al.seen_at) return json({ skipped: "already_seen" });
+      const aTitle = "🚨 ALERTA URGENTE del local" + (al.order_number ? ` · #${al.order_number}` : "");
+      const aBody = `${al.message}${al.created_by_name ? " — " + al.created_by_name : ""} · Abrí la app y tocá VISTO`;
+      const aTag = "alerta-" + al.id;
+      const aData = { type: "urgent_alert", alert_id: String(al.id), order_number: String(al.order_number || ""), tag: aTag };
+      const out = { web: { sent: 0, subs: 0, failed: 0, error: null as string | null }, fcm: { sent: 0, tokens: 0, failed: 0, gone: 0, status: "ok" as string } };
+      const { data: subs } = await admin.from("push_subscriptions").select("id, endpoint, p256dh, auth, error_count").eq("staff_id", al.driver_id).eq("is_active", true);
+      if (subs && subs.length) {
+        out.web.subs = subs.length;
+        try {
+          const appServer = await getAppServer();
+          await Promise.all(subs.map(async (s) => {
+            try {
+              await appServer.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } })
+                .pushTextMessage(JSON.stringify({ type: "urgent_alert", alert_id: al.id, title: aTitle, body: aBody, tag: aTag }), { ttl: 900, urgency: webpush.Urgency.High });
+              out.web.sent++;
+            } catch (err) {
+              const status = err instanceof webpush.PushMessageError ? err.response?.status : null;
+              if (status === 410 || status === 404) await admin.from("push_subscriptions").update({ is_active: false, last_error: `gone ${status}` }).eq("id", s.id);
+              else { out.web.failed++; console.error("[push-notify] alerta web sub", s.id, String(err)); }
+            }
+          }));
+        } catch (e) { out.web.error = String(e); }
+      }
+      const { data: toks } = await admin.from("push_tokens").select("id, token, error_count").eq("staff_id", al.driver_id).eq("is_active", true);
+      if (toks && toks.length) {
+        out.fcm.tokens = toks.length;
+        const sa = loadServiceAccount();
+        if (!sa) out.fcm.status = "not_configured";
+        else {
+          try {
+            const access = await getFcmAccessToken(sa);
+            await Promise.all(toks.map(async (t) => {
+              const r = await sendFcm(sa, access, t.token, { title: aTitle, body: aBody, tag: aTag, data: aData, channel: "urgente", ttl: "900s" });
+              if (r.ok) { out.fcm.sent++; await admin.from("push_tokens").update({ last_seen_at: new Date().toISOString(), error_count: 0, last_error: null }).eq("id", t.id); }
+              else if (r.gone) { out.fcm.gone++; await admin.from("push_tokens").update({ is_active: false, last_error: `gone ${r.code}` }).eq("id", t.id); }
+              else { out.fcm.failed++; console.error("[push-notify] alerta fcm", t.id, r.code, r.detail); await admin.from("push_tokens").update({ error_count: (t.error_count || 0) + 1, last_error: (r.code + " " + r.detail).slice(0, 500) }).eq("id", t.id); }
+            }));
+          } catch (e) { out.fcm.status = String(e); }
+        }
+      } else out.fcm.status = "no_tokens";
+      await admin.from("driver_alerts").update({ push_result: { ...out, at: new Date().toISOString() } }).eq("id", al.id);
+      console.log(`[push-notify] alerta=${al.id} driver=${al.driver_id} web=${out.web.sent}/${out.web.subs} fcm=${out.fcm.sent}/${out.fcm.tokens} (${out.fcm.status})`);
+      return json({ alert_id: al.id, ...out, sent: out.web.sent + out.fcm.sent });
+    }
 
     // v2.1 — { probe: "fcm" }: ejercita la dependencia REAL sin mandar nada (regla: un health que no ejerce
     // la dependencia es un tablero verde mintiendo). Lee el secret → OAuth con la clave privada → messages:send
