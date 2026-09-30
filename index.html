@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-30-sesion-firmada-autoclaim-v191">
+    <meta name="build-id" content="2026-09-30-token-no-a-edges-v192">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -1524,8 +1524,10 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             headers.set('x-app', 'cadete');
             const bid = _sessionBusinessId();
             if (bid) headers.set('x-business-id', bid);
+            // v192: el token firmado es para PostgREST/RPC. A las edge functions (/functions/v1/) NO va:
+            // no lo usan y su CORS no lo admite → el preflight moría y routes-eta caía a línea recta.
             const tok = _sessionToken();
-            if (tok) headers.set('x-sesion-token', tok);
+            if (tok && !String(url).includes('/functions/v1/')) headers.set('x-sesion-token', tok);
             return fetch(url, { ...options, headers });
         }
     }

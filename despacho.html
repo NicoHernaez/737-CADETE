@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-sesion-firmada-2026-09-30-v191">
+<meta name="build-id" content="despacho-token-no-a-edges-2026-09-30-v192">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -680,7 +680,8 @@ var db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       var headers = new Headers(options.headers || {});
       headers.set('x-app', 'despacho');
       if (BIZ) headers.set('x-business-id', BIZ);
-      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
+      // v192: el token NO va a /functions/v1/ (los edges no lo usan y su CORS no lo admite → preflight muerto)
+      if (SESSION && SESSION.sesion_token && String(url).indexOf('/functions/v1/') === -1) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
       return fetch(url, Object.assign({}, options, { headers: headers }));
     }
   }
@@ -702,7 +703,7 @@ function dbAudit() {
           var headers = new Headers(options.headers || {});
           headers.set('x-app', 'despacho');
           if (BIZ) headers.set('x-business-id', BIZ);
-      if (SESSION && SESSION.sesion_token) headers.set('x-sesion-token', SESSION.sesion_token);   // hardening: sesión firmada
+          if (SESSION && SESSION.sesion_token && String(url).indexOf('/functions/v1/') === -1) headers.set('x-sesion-token', SESSION.sesion_token);   // v192: nunca a edges
           if (SESSION && SESSION.id) headers.set('x-encargado-id', SESSION.id);
           return fetch(url, Object.assign({}, options, { headers: headers }));
         }
