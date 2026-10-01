@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-alerta-urgente-estados-2026-09-30-v193">
+<meta name="build-id" content="despacho-alerta-desde-mapa-2026-10-01-v195">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -194,6 +194,9 @@ try {
   .flCard.sel { border-color:#dc2626; box-shadow:0 0 0 1px #dc2626; }
   .flCard .nm { font-weight:700; display:flex; align-items:center; gap:6px; font-size:12.5px; }
   .flDot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; }
+  .flAlerta { display:flex; align-items:center; gap:6px; margin-top:6px; flex-wrap:wrap; }
+  .flAlertaBtn { background:#7f1d1d; color:#fff; border:1px solid #dc2626; border-radius:8px; padding:5px 9px; font-size:11.5px; font-weight:800; cursor:pointer; }
+  .flAlertaEst { font-size:10.5px; font-weight:700; }
   .flCard .st { font-size:10.5px; color:#8b8b98; margin-top:2px; }
   .flCard .nums { font-size:11.5px; margin-top:3px; }
   /* v69 (mockup Gemini): EN VIVO como chip esmeralda, SIN SEÑAL apagado */
@@ -3006,6 +3009,7 @@ async function fleetTick() {
     var err = rs[0].error || rs[1].error || rs[2].error;
     if (err) throw err;
     try { await _rsvEnsureData(); } catch (e2) { console.warn('[fleet zonas]', e2); }
+    await loadAlerts();   // v89: estado de la alerta en las tarjetas del Mapa (loadAlerts no tira)
     CADETES = rs[0].data || [];  // de paso, TODO el despacho ve GPS fresco (adiós "hace 6 hs")
     var act = (rs[1].data || []).filter(function (o) { return o.status !== 'delivered'; });
     var done = rs[2].data || [];
@@ -3485,6 +3489,19 @@ function flWarnsHtml(cads) {
   return out.join('');
 }
 
+function flAlertaHTML(c) {
+  var ult = null;
+  ALERTS_DAY.forEach(function (a) { if (a.driver_id === c.id && (!ult || String(a.created_at) > String(ult.created_at))) ult = a; });
+  var est = !ult ? '' : ult.seen_at
+    ? '<span class="flAlertaEst" style="color:#86efac">👁 visto ' + alertaHora(ult.seen_at) + '</span>'
+    : '<span class="flAlertaEst" style="color:#fca5a5">⏳ sin ver · ' + alertaHora(ult.created_at) + '</span>';
+  return '<div class="flAlerta"><button type="button" class="flAlertaBtn" data-fl-alerta="' + c.id + '" onclick="event.stopPropagation(); flAlerta(\'' + c.id + '\')" title="Mensaje urgente: le titila una tecla con sonido y vibración">🚨 Alerta</button>' + est + '</div>';
+}
+async function flAlerta(id) {
+  await alertaUrgente(null, id);
+  await loadAlerts();
+  if (FLEET.data) flRenderPanels(FLEET.data);
+}
 function flRenderPanels(d) {
   var perCad = {};
   d.cads.forEach(function (c) { perCad[c.id] = { act: 0, done: 0, cobrado: 0 }; });
@@ -3504,7 +3521,7 @@ function flRenderPanels(d) {
       return '<div class="flCard' + (FLEET.sel === c.id ? ' sel' : '') + '" onclick="flSelect(\'' + c.id + '\')">' +
         '<div class="nm"><span class="flDot" style="background:' + flColor(c.id) + '"></span>' + pozoEsc(c.name || '—') + ' ' + flLiveLabel(c) + '</div>' +
         '<div class="st">' + (p.act ? p.act + ' en curso' : 'sin pedidos') + '</div>' +
-        '<div class="nums">' + p.done + ' ent. · ' + money(p.cobrado) + '</div></div>';
+        '<div class="nums">' + p.done + ' ent. · ' + money(p.cobrado) + '</div>' + flAlertaHTML(c) + '</div>';
     }).join('') : '<div class="text-xs text-gray-500 py-2">Todavía no hay cadetes — sumá el primero desde 👥 Equipo.</div>';
   }
   // Sidebar desktop: stats + cadetes + pedidos activos CLICKEABLES (ajuste A del dale).
@@ -3520,7 +3537,7 @@ function flRenderPanels(d) {
       var p = perCad[c.id];
       return '<div class="flRow' + (FLEET.sel === c.id ? ' sel' : '') + '" onclick="flSelect(\'' + c.id + '\')">' +
         '<span class="flDot" style="background:' + flColor(c.id) + '"></span><span class="nm">' + pozoEsc(c.name || '—') + '</span>' +
-        '<span class="st">' + flLiveLabel(c) + '<br>' + p.done + ' ent. · ' + money(p.cobrado) + '</span></div>';
+        '<span class="st">' + flLiveLabel(c) + '<br>' + p.done + ' ent. · ' + money(p.cobrado) + flAlertaHTML(c) + '</span></div>';
     }).join('') : '<div class="text-xs text-gray-500 mt-2">Sin cadetes todavía.</div>';
   }
   var so = $('fleetSideOrds');

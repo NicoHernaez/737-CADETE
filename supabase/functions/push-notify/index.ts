@@ -133,7 +133,7 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
           ttl: msg.ttl || "3600s", // un aviso de pedido de hace horas es ruido, no información
           // v3: canal "urgente" para las alertas del encargado (la app lo crea con importancia máxima; el cadete
           // puede darle su propio sonido en Ajustes). Sin ese canal en el teléfono, Android cae al default.
-          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: msg.channel === "urgente" ? "PRIORITY_MAX" : "PRIORITY_HIGH", default_vibrate_timings: true, ...(msg.channel === "urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
+          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: msg.channel === "alerta_urgente" ? "PRIORITY_MAX" : "PRIORITY_HIGH", default_vibrate_timings: true, ...(msg.channel === "alerta_urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
         },
       },
     }),
@@ -163,7 +163,7 @@ function alertPushVerdict(out: any) {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const { order_id, driver_id, probe, alert_id } = await req.json().catch(() => ({}));
+    const { order_id, driver_id, probe, alert_id, repeat } = await req.json().catch(() => ({}));
 
     // ── v3 (30-sep-2026): ALERTA URGENTE del encargado (mig 00099 driver_alerts) ──
     // Invocada por trg_driver_alerts_notify_push con { alert_id, driver_id }. Misma defensa que los pedidos: el edge
@@ -177,6 +177,8 @@ Deno.serve(async (req: Request) => {
       if (!al || (driver_id && al.driver_id !== driver_id)) return json({ skipped: "alert_not_found_or_mismatch" });
       if (al.seen_at) {
         // Ya la vio (app abierta, Realtime ganó al push): no molestamos, pero dejamos constancia en la fila.
+        // v14: un REPETIDO (alarma cada 40 s, mig 00104) no pisa el veredicto del primer envío.
+        if (repeat) return json({ skipped: "already_seen", repeat: true });
         await admin.from("driver_alerts").update({ push_status: "skipped", push_at: new Date().toISOString(), push_result: { status: "skipped", reason: "already_seen", at: new Date().toISOString() } }).eq("id", al.id);
         return json({ skipped: "already_seen" });
       }
@@ -212,7 +214,7 @@ Deno.serve(async (req: Request) => {
           try {
             const access = await getFcmAccessToken(sa);
             await Promise.all(toks.map(async (t) => {
-              const r = await sendFcm(sa, access, t.token, { title: aTitle, body: aBody, tag: aTag, data: aData, channel: "urgente", ttl: "900s" });
+              const r = await sendFcm(sa, access, t.token, { title: aTitle, body: aBody, tag: aTag, data: aData, channel: "alerta_urgente", ttl: "900s" });   // v14: canal nuevo CON sonido (el 'urgente' de la app ≤v194 quedó mudo)
               if (r.ok) { out.fcm.sent++; await admin.from("push_tokens").update({ last_seen_at: new Date().toISOString(), error_count: 0, last_error: null }).eq("id", t.id); }
               else if (r.gone) { out.fcm.gone++; await admin.from("push_tokens").update({ is_active: false, last_error: `gone ${r.code}` }).eq("id", t.id); }
               else { out.fcm.failed++; console.error("[push-notify] alerta fcm", t.id, r.code, r.detail); await admin.from("push_tokens").update({ error_count: (t.error_count || 0) + 1, last_error: (r.code + " " + r.detail).slice(0, 500) }).eq("id", t.id); }
@@ -226,6 +228,11 @@ Deno.serve(async (req: Request) => {
       // · failed (todos los envíos fallaron o los tokens estaban muertos). "Enviado" ≠ "visto": eso lo marca el acuse.
       const { verdict, reason, sentTotal } = alertPushVerdict(out);
       const nowIso = new Date().toISOString();
+      if (repeat) {
+        // v14: repetido de la alarma → no toca push_status/push_at (Despacho sigue mostrando el primer envío); solo log.
+        console.log(`[push-notify] alerta=${al.id} REPETIDO ${verdict} web=${out.web.sent}/${out.web.subs} fcm=${out.fcm.sent}/${out.fcm.tokens}`);
+        return json({ alert_id: al.id, repeat: true, ...out, sent: sentTotal, push_status: verdict, reason });
+      }
       // Si el cadete la vio mientras mandábamos, no pisamos su estado de push con un "skipped": igual guardamos el veredicto.
       const { error: upErr } = await admin.from("driver_alerts")
         .update({ push_status: verdict, push_at: nowIso, push_result: { ...out, status: verdict, reason, at: nowIso } }).eq("id", al.id);

@@ -189,7 +189,7 @@ try {
   await pa.waitForTimeout(800);
   const build = await pa.evaluate(() => document.querySelector('meta[name="build-id"]').content);
   const rtOk = await pa.evaluate(() => state.realtimeStatus);
-  ok('A0_carga', /v194/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
+  ok('A0_carga', /v195/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
   const sinTecla = await pa.evaluate(() => !document.getElementById('alert-key') && !document.getElementById('urgent-overlay'));
   ok('A1_sin_alertas_sin_tecla', sinTecla, 'sin alertas del día no hay tecla ni overlay');
 
@@ -367,7 +367,7 @@ try {
   await pb.evaluate(() => switchTab('pedidos'));
   await pb.waitForTimeout(800);
   const dBuild = await pb.evaluate(() => document.querySelector('meta[name="build-id"]').content);
-  ok('B0_carga', /estados.*v193/.test(dBuild), `despacho (Nico), build ${dBuild}`);
+  ok('B0_carga', /desde-mapa.*v195/.test(dBuild), `despacho (Nico), build ${dBuild}`);
   const panel = await pb.evaluate(() => { const p = document.getElementById('alertasPanel'); return p ? { open: p.open, sum: p.querySelector('summary').innerText.replace(/\s+/g, ' '), cads: Array.from(p.querySelectorAll('.alertaCad')).map(c => c.innerText.replace(/\s+/g, ' ')), imgs: p.querySelectorAll('img').length, xss: !!window.__xss } : null; });
   const man = panel && panel.cads.find(c => /^Manuel/.test(c)) || '', fer = panel && panel.cads.find(c => /^Fernando/.test(c)) || '';
   ok('B1_panel_por_cadete', panel && panel.open && /5 · 2 sin ver/.test(panel.sum) && /2 no recibida\(s\) por push/.test(panel.sum) && /Manuel · 3 mensaje\(s\) · 1 sin ver/.test(man) && /Fernando · 2 mensaje\(s\) · 1 sin ver/.test(fer),
@@ -405,6 +405,22 @@ try {
   await pb.evaluate(() => alertaUrgenteCadete()); await pb.waitForTimeout(800);
   const cr2 = st.rpcs.slice(n2).find(r => r.name === 'driver_alert_create');
   ok('B8_sin_pedido', cr2 && !cr2.body.p_order_id && cr2.body.p_driver_id === CAD2.id, cr2 ? `driver_alert_create(Fernando, sin pedido) → entra al panel de Fernando` : 'no se llamó');
+  // v195 (laudo Nico 1-oct): la alerta se manda desde el tab MAPA, en la tarjeta de cada cadete
+  await pb.evaluate(() => switchTab('flota'));
+  await pb.waitForFunction(() => document.querySelectorAll('#fleetCarousel [data-fl-alerta], #fleetSideCads [data-fl-alerta]').length >= 2, null, { timeout: 15000 });
+  const mapa = await pb.evaluate((ids) => ids.map(id => {
+    const card = document.querySelector('#fleetCarousel [data-fl-alerta="' + id + '"]')?.closest('.flCard');
+    return card ? card.innerText.replace(/\s+/g, ' ') : null;
+  }), [CAD.id, CAD2.id]);
+  ok('M1_mapa_tarjetas', mapa[0] && mapa[1] && /🚨 Alerta/.test(mapa[0]) && /(⏳ sin ver · |👁 visto )\d\d:\d\d/.test(mapa[0]) && /🚨 Alerta/.test(mapa[1]),
+    `tab Mapa: cada cadete tiene "🚨 Alerta" + estado de su última alerta · Manuel: "${mapa[0]}" · Fernando: "${mapa[1]}"`);
+  const n3 = st.rpcs.length;
+  const vis = await pb.evaluate((id) => { const b = Array.from(document.querySelectorAll('[data-fl-alerta="' + id + '"]')).find(x => x.offsetParent); if (b) b.click(); return b ? b.closest('#fleetCarousel') ? 'carrusel' : 'lista' : null; }, CAD.id); await pb.waitForTimeout(900);
+  const cr3 = st.rpcs.slice(n3).find(r => r.name === 'driver_alert_create');
+  const tabSigue = await pb.evaluate(() => document.getElementById('pane-flota').classList.contains('on'));
+  ok('M2_mapa_manda', cr3 && cr3.body.p_driver_id === CAD.id && !cr3.body.p_order_id && tabSigue,
+    cr3 ? `tocar 🚨 en la tarjeta de Manuel → driver_alert_create(Manuel, "${cr3.body.p_message}") y el Mapa sigue abierto` : 'no llamó a driver_alert_create');
+  await pb.screenshot({ path: path.join(OUT, 'despacho-3-mapa-alerta.png') });
   await ctxB.close();
 } catch (e) {
   ok('X_excepcion', false, String(e.message || e).replace(/[[0-9;]*m/g, '').slice(0, 1500));

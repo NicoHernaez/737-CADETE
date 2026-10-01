@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-01-alerta-tecla-se-va-al-ver-v194">
+    <meta name="build-id" content="2026-10-01-alerta-canal-con-sonido-v195">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2504,12 +2504,12 @@ function _alertaLlego(nuevas, via) {
     _alertaBeep(); _alertaVibrar(true);
     const k = document.getElementById('alert-key');
     if (k) { k.classList.remove('ak-llega'); void k.offsetWidth; k.classList.add('ak-llega'); }
-    // Recordatorio corto cada 60 s mientras quede alguna sin ver y la app esté al frente (no es un bucle infinito
-    // de sirena: la tecla ya titila; esto es para el que tiene el teléfono en el soporte de la moto).
+    // v195 (laudo Nico 1-oct: "como una alarma"): recordatorio cada 40 s mientras quede alguna sin ver y la app esté al
+    // frente. Con la app en segundo plano o cerrada, el que repite es el servidor (mig 00104: reenvía el aviso cada 40 s).
     if (!_alertasRecordatorio) _alertasRecordatorio = setInterval(() => {
         if (!_alertasSinVer().length) { clearInterval(_alertasRecordatorio); _alertasRecordatorio = null; return; }
-        if (document.visibilityState === 'visible') { _alertaBeep(); _alertaVibrar(false); }
-    }, 60000);
+        if (document.visibilityState === 'visible') { _alertaBeep(); _alertaVibrar(true); }
+    }, 40000);
     // Tocó la notificación del sistema → abrimos la hoja directo (el acuse igual es por mensaje, con su VISTO).
     if (via === 'push-tap') openAlertSheet(true);
 }
@@ -6755,7 +6755,11 @@ async function _pushNativeInit() {
         try { await P.createChannel({ id: 'pedidos', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, sound: 'default', vibration: true }); } catch (_) {}
         // v192: canal aparte para las alertas URGENTES del encargado — el cadete puede darle otro sonido/vibración en
         // Ajustes de Android y NO se confunde con "pedido nuevo". Importancia máxima + visible en pantalla bloqueada.
-        try { await P.createChannel({ id: 'urgente', name: 'Alertas urgentes del local', description: 'El encargado necesita que mires el teléfono YA', importance: 5, visibility: 1, sound: 'default', vibration: true, lights: true, lightColor: '#ff0000' }); } catch (_) {}
+        // v195 (prueba real 1-oct): con sound:'default' el plugin arma android.resource://…/raw/default, que NO existe →
+        // el canal 'urgente' quedó MUDO (con la app cerrada no sonaba). Android no deja cambiar el sonido de un canal
+        // creado: canal nuevo 'alerta_urgente' SIN la opción sound (= sonido de notificación del sistema) y se borra el viejo.
+        try { await P.createChannel({ id: 'alerta_urgente', name: 'Alertas urgentes del local', description: 'El encargado necesita que mires el teléfono YA', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#ff0000' }); } catch (_) {}
+        try { await P.deleteChannel({ id: 'urgente' }); } catch (_) {}
         let perm = await P.checkPermissions();
         if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await P.requestPermissions();
         if (perm.receive !== 'granted') { _gpsDebug('push_permission', { receive: perm.receive }); return false; }
