@@ -189,7 +189,7 @@ try {
   await pa.waitForTimeout(800);
   const build = await pa.evaluate(() => document.querySelector('meta[name="build-id"]').content);
   const rtOk = await pa.evaluate(() => state.realtimeStatus);
-  ok('A0_carga', /v193/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
+  ok('A0_carga', /v194/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
   const sinTecla = await pa.evaluate(() => !document.getElementById('alert-key') && !document.getElementById('urgent-overlay'));
   ok('A1_sin_alertas_sin_tecla', sinTecla, 'sin alertas del día no hay tecla ni overlay');
 
@@ -205,7 +205,7 @@ try {
   const nPush = rtPush('driver_alerts', 'INSERT', a1);
   await pa.waitForFunction(() => document.getElementById('alert-key'), null, { timeout: 8000 });
   await pa.waitForTimeout(400);
-  const k1 = await pa.evaluate(() => { const k = document.getElementById('alert-key'); const r = k.getBoundingClientRect(); const hit = document.elementFromPoint(innerWidth / 2, Math.round(r.top) - 12); const hitMid = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return { cls: k.className, n: document.getElementById('alert-key-n').textContent, h: Math.round(r.height), top: Math.round(r.top), vh: innerHeight, sonidos: window.__alertasSonidos || 0, overlay: !!document.getElementById('urgent-overlay'), cardVisible: !!(hit && hit.closest('#screen-home') && hitMid && hitMid.closest('#screen-home')), y: Math.round(scrollY), anim: getComputedStyle(k).animationName }; });
+  const k1 = await pa.evaluate(() => { const k = document.getElementById('alert-key'); const r = k.getBoundingClientRect(); const hit = document.elementFromPoint(innerWidth / 2, Math.round(r.top) - 12); const hitMid = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return { cls: k.className, n: (document.getElementById('alert-key-n')?.textContent ?? ''), h: Math.round(r.height), top: Math.round(r.top), vh: innerHeight, sonidos: window.__alertasSonidos || 0, overlay: !!document.getElementById('urgent-overlay'), cardVisible: !!(hit && hit.closest('#screen-home') && hitMid && hitMid.closest('#screen-home')), y: Math.round(scrollY), anim: getComputedStyle(k).animationName }; });
   ok('A2_tecla_titila_no_tapa', nPush > 0 && /ak-titila/.test(k1.cls) && /akTitila/.test(k1.anim) && k1.n === '1' && k1.h < 90 && k1.top > k1.vh * 0.8 && !k1.overlay && k1.cardVisible && k1.sonidos === 1 && k1.y === antes.y,
     `Realtime INSERT → tecla fija abajo (${k1.h}px de alto, top ${k1.top}/${k1.vh}), animación ${k1.anim}, contador ${k1.n}, sonó+vibró ${k1.sonidos} vez · SIN overlay · la pantalla del pedido sigue tocable justo arriba de la tecla y en el medio · scroll intacto (${k1.y})`);
   await pa.screenshot({ path: path.join(OUT, 'app-1-tecla-titila-sobre-pedido.png') });
@@ -219,7 +219,7 @@ try {
   rtPush('driver_alerts', 'INSERT', a2); rtPush('driver_alerts', 'INSERT', a3);
   await pa.evaluate(() => Promise.all([loadAlertas('poll'), loadAlertas('push'), loadAlertas('realtime')]));
   await pa.waitForTimeout(700);
-  const k3 = await pa.evaluate(() => ({ n: document.getElementById('alert-key-n').textContent, size: _alertas.size, sonidos: window.__alertasSonidos, xss: !!window.__xss, imgs: document.querySelectorAll('#alert-key img').length }));
+  const k3 = await pa.evaluate(() => ({ n: (document.getElementById('alert-key-n')?.textContent ?? ''), size: _alertas.size, sonidos: window.__alertasSonidos, xss: !!window.__xss, imgs: document.querySelectorAll('#alert-key img').length }));
   ok('A3_repetidos_se_acumulan', k3.n === '3' && k3.size === 3 && k3.sonidos <= 3 && k3.sonidos >= 2 && !k3.xss && k3.imgs === 0,
     `3 urgentes seguidos al mismo cadete (Realtime ×2 + poll + push + realtime simultáneos) → contador ${k3.n}, ${k3.size} en memoria (sin duplicar), sonó ${k3.sonidos} veces en total (una por tanda nueva, nunca por la misma alerta)`);
   await pa.screenshot({ path: path.join(OUT, 'app-2-tres-urgentes-contador.png') });
@@ -248,21 +248,21 @@ try {
   st.ackMode = 'session';
   await pa.click(`[data-alert-ack="${a1.id}"]`);
   await pa.waitForTimeout(600);
-  const f = await pa.evaluate((id) => ({ err: document.querySelector(`[data-alert-err="${id}"]`)?.textContent || '', btn: document.querySelector(`[data-alert-ack="${id}"]`)?.textContent, cls: document.getElementById('alert-key').className, n: document.getElementById('alert-key-n').textContent, cola: localStorage.getItem('cadete_alert_ack_queue_v1') }), a1.id);
+  const f = await pa.evaluate((id) => ({ err: document.querySelector(`[data-alert-err="${id}"]`)?.textContent || '', btn: document.querySelector(`[data-alert-ack="${id}"]`)?.textContent, cls: (document.getElementById('alert-key')?.className || ''), n: (document.getElementById('alert-key-n')?.textContent ?? ''), cola: localStorage.getItem('cadete_alert_ack_queue_v1') }), a1.id);
   ok('A6_acuse_rechazado_no_se_pierde', /sesión venció/.test(f.err) && /reintentar/.test(f.btn) && /ak-titila/.test(f.cls) && f.n === '3' && (!f.cola || f.cola === '[]'),
     `RPC rechaza (sesión vencida) → sigue "sin ver", error en la hoja, botón "${f.btn}", tecla titila, NO entra a la cola offline (no es un problema de red)`);
   st.ackMode = 'ok';
   await pa.click(`[data-alert-ack="${a1.id}"]`);
   await pa.waitForTimeout(600);
   const ack1 = st.rpcs.filter(r => r.name === 'driver_alert_ack').pop();
-  const k2 = await pa.evaluate(() => ({ n: document.getElementById('alert-key-n').textContent, cls: document.getElementById('alert-key').className, vistos: Array.from(document.querySelectorAll('#alert-sheet .as-item')).filter(x => /Visto/.test(x.innerText)).length }));
+  const k2 = await pa.evaluate(() => ({ n: (document.getElementById('alert-key-n')?.textContent ?? ''), cls: (document.getElementById('alert-key')?.className || ''), vistos: Array.from(document.querySelectorAll('#alert-sheet .as-item')).filter(x => /Visto/.test(x.innerText)).length }));
   ok('A7_visto_uno', ack1 && ack1.body.p_alert_id === a1.id && ack1.body.p_staff_id === CAD.id && ack1.body.p_phone_digits === CAD.phone && ack1.body.p_epoch === CAD.session_epoch && ack1.body.p_via === 'app' && !!ack1.body.p_seen_at && k2.n === '2' && /ak-titila/.test(k2.cls) && k2.vistos === 1,
     `driver_alert_ack(sesión+epoch ${ack1?.body.p_epoch}, via app, p_seen_at) → la #1 pasa a "👁 Visto HH:MM" en la hoja, contador 2, la tecla sigue titilando por las otras`);
   await pa.click(`[data-alert-ack="${a2.id}"]`); await pa.waitForTimeout(400);
   await pa.click(`[data-alert-ack="${a3.id}"]`); await pa.waitForTimeout(600);
-  const calma = await pa.evaluate(() => ({ cls: document.getElementById('alert-key').className, txt: document.getElementById('alert-key').innerText.replace(/\s+/g, ' '), items: document.querySelectorAll('#alert-sheet .as-item').length, vistos: Array.from(document.querySelectorAll('#alert-sheet .as-item')).filter(x => /Visto/.test(x.innerText)).length }));
-  ok('A8_visto_no_es_resuelto', /ak-calma/.test(calma.cls) && !/ak-titila/.test(calma.cls) && /Mensajes del local/.test(calma.txt) && /3/.test(calma.txt) && calma.items === 3 && calma.vistos === 3,
-    `los 3 vistos → la tecla DEJA de titilar ("${calma.txt}") pero queda, y la hoja sigue listando los 3 con su "Visto HH:MM" (no hay "resuelto")`);
+  const calma = await pa.evaluate(() => ({ tecla: !!document.getElementById('alert-key'), boton: (() => { const b = document.getElementById('btn-mensajes-local'); return b && b.style.display !== 'none' ? b.innerText.replace(/\s+/g, ' ') : null; })(), items: document.querySelectorAll('#alert-sheet .as-item').length, vistos: Array.from(document.querySelectorAll('#alert-sheet .as-item')).filter(x => /Visto/.test(x.innerText)).length }));
+  ok('A8_visto_tecla_se_va', calma.tecla === false && /3/.test(calma.boton || '') && calma.items === 3 && calma.vistos === 3,
+    `v194: los 3 vistos → la tecla grande DESAPARECE (tecla=${calma.tecla}); los mensajes del día quedan en el botón del encabezado ("${calma.boton}") y la hoja sigue listando los 3 con su "Visto HH:MM" (no hay "resuelto")`);
   await pa.screenshot({ path: path.join(OUT, 'app-4-todos-vistos-hoja.png') });
   await pa.click('#alert-sheet-close'); await pa.waitForTimeout(400);
   await pa.screenshot({ path: path.join(OUT, 'app-5-tecla-calma.png') });
@@ -270,20 +270,20 @@ try {
   // ── RECONEXIÓN 1: red cortada. Llega una alerta, se ve SIN red (cola), mientras tanto llega otra; vuelve la red ──
   const a4 = nuevaAlerta(CAD, 'Pasá por la farmacia de la 15 antes de volver');
   rtPush('driver_alerts', 'INSERT', a4);
-  await pa.waitForFunction(() => /ak-titila/.test(document.getElementById('alert-key').className), null, { timeout: 5000 });
+  await pa.waitForFunction(() => /ak-titila/.test((document.getElementById('alert-key')?.className || '')), null, { timeout: 5000 });
   st.offline = true; rt.mode = 'down'; rtKillAll();
   await ctxA.setOffline(true);
   await pa.waitForTimeout(600);
   await pa.click('#alert-key'); await pa.waitForSelector('#alert-sheet:not(.as-cerrada)');
   const vistoOfflineAt = Date.now();
   await pa.click(`[data-alert-ack="${a4.id}"]`); await pa.waitForTimeout(500);
-  const off = await pa.evaluate((id) => ({ cola: JSON.parse(localStorage.getItem('cadete_alert_ack_queue_v1') || '[]'), txt: document.querySelector(`[data-alert-id="${id}"]`).innerText, banner: /Sin señal/.test(document.getElementById('alert-sheet').innerText), cls: document.getElementById('alert-key').className }), a4.id);
+  const off = await pa.evaluate((id) => ({ cola: JSON.parse(localStorage.getItem('cadete_alert_ack_queue_v1') || '[]'), txt: document.querySelector(`[data-alert-id="${id}"]`).innerText, banner: /Sin señal/.test(document.getElementById('alert-sheet').innerText), tecla: !!document.getElementById('alert-key') }), a4.id);
   await pa.screenshot({ path: path.join(OUT, 'app-6-visto-sin-senal.png') });
   await pa.click('#alert-sheet-close'); await pa.waitForTimeout(300);
   const a5 = nuevaAlerta(CAD, 'Cuando vuelvas traé cambio de $10.000');   // llega a la base con el cadete sin red
   await sleep(2500);   // tiempo "sin señal" (el visto guardado tiene que conservar su hora, no la de la reconexión)
   const rpcAntes = st.rpcs.length;
-  ok('R1_visto_offline_en_cola', off.cola.length === 1 && off.cola[0].id === a4.id && /se avisa al local al volver la red/.test(off.txt) && off.banner && /ak-calma/.test(off.cls),
+  ok('R1_visto_offline_en_cola', off.cola.length === 1 && off.cola[0].id === a4.id && /se avisa al local al volver la red/.test(off.txt) && off.banner && off.tecla === false,
     `sin red: "✓ VISTO" guarda {id, hora} en la cola local, la hoja avisa "Sin señal…", la alerta figura "Visto · se avisa al local al volver la red" y la tecla deja de titilar`);
   st.offline = false; rt.mode = 'up';
   await ctxA.setOffline(false);
@@ -291,7 +291,7 @@ try {
   await pa.waitForFunction((id) => _alertas.has(id), a5.id, { timeout: 10000 }).catch(() => {});
   await pa.waitForTimeout(800);
   const acks4 = st.rpcs.slice(rpcAntes).filter(r => r.name === 'driver_alert_ack' && r.body.p_alert_id === a4.id);
-  const on = await pa.evaluate(() => ({ cola: JSON.parse(localStorage.getItem('cadete_alert_ack_queue_v1') || '[]').length, size: _alertas.size, n: document.getElementById('alert-key-n').textContent, cls: document.getElementById('alert-key').className }));
+  const on = await pa.evaluate(() => ({ cola: JSON.parse(localStorage.getItem('cadete_alert_ack_queue_v1') || '[]').length, size: _alertas.size, n: (document.getElementById('alert-key-n')?.textContent ?? ''), cls: (document.getElementById('alert-key')?.className || '') }));
   const seenDelta = Math.abs(Date.parse(a4.seen_at) - vistoOfflineAt);
   ok('R2_vuelve_la_red', acks4.length === 1 && on.cola === 0 && seenDelta < 1500 && (Date.parse(a4.seen_ack_at) - Date.parse(a4.seen_at)) >= 2000 && on.size === 5 && on.n === '1' && /ak-titila/.test(on.cls),
     `al volver: 1 solo acuse de la #4 (seen_at = hora real del toque, desfase ${seenDelta} ms; seen_ack_at ${Math.round((Date.parse(a4.seen_ack_at) - Date.parse(a4.seen_at)) / 1000)} s después), cola vacía, la #5 que llegó sin señal aparece (5 en memoria, sin duplicar), tecla titila con 1`);
@@ -308,7 +308,7 @@ try {
   const sinVerCaido = await pa.evaluate((id) => _alertas.has(id), a6.id);
   rt.mode = 'up';
   await pa.waitForFunction((id) => state.realtimeStatus === 'SUBSCRIBED' && _alertas.has(id), a6.id, { timeout: 45000 }).catch(() => {});
-  const re = await pa.evaluate((id) => ({ st: state.realtimeStatus, has: _alertas.has(id), size: _alertas.size, n: document.getElementById('alert-key-n').textContent }), a6.id);
+  const re = await pa.evaluate((id) => ({ st: state.realtimeStatus, has: _alertas.has(id), size: _alertas.size, n: (document.getElementById('alert-key-n')?.textContent ?? '') }), a6.id);
   ok('R3_realtime_resuscribe', !sinVerCaido && re.st === 'SUBSCRIBED' && re.has && re.size === 6 && re.n === '1' && rt.joins > joinsAntes,
     `canal caído (CHANNEL_ERROR/CLOSED) → re-suscripción con espera creciente (${rt.joins - joinsAntes} join(s) nuevos) → al volver SUBSCRIBED re-lee: la #6 (entró con el canal caído) aparece, ${re.size} en memoria sin duplicar`);
   // y después de re-suscribir, un evento Realtime nuevo llega por el canal NUEVO
@@ -329,7 +329,7 @@ try {
   const sonAntes = await pa.evaluate(() => window.__alertasSonidos);
   await pa.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
   await pa.waitForFunction((id) => _alertas.has(id), a8.id, { timeout: 8000 }).catch(() => {});
-  const fr = await pa.evaluate((id) => ({ has: _alertas.has(id), n: document.getElementById('alert-key-n').textContent, cls: document.getElementById('alert-key').className, son: window.__alertasSonidos }), a8.id);
+  const fr = await pa.evaluate((id) => ({ has: _alertas.has(id), n: (document.getElementById('alert-key-n')?.textContent ?? ''), cls: (document.getElementById('alert-key')?.className || ''), son: window.__alertasSonidos }), a8.id);
   ok('F1_vuelta_al_frente', !enFondo && fr.has && fr.n === '1' && /ak-titila/.test(fr.cls) && fr.son === sonAntes + 1,
     `en segundo plano (socket cortado) entra una alerta; al volver al frente se lee sola (visibilitychange) → tecla titila con 1 y suena 1 vez`);
   // tocar el aviso del sistema (Web Push) con la app abierta → abre la hoja

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-09-30-alerta-urgente-tecla-v193">
+    <meta name="build-id" content="2026-10-01-alerta-tecla-se-va-al-ver-v194">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -655,6 +655,8 @@
                 style="width:10px;height:10px;border-radius:50%;background:#22c55e;border:none;padding:0;cursor:pointer;flex-shrink:0;box-shadow:0 0 6px #22c55e88"
                 title="GPS activo — tocá si se pone rojo"></button>
             <button id="btn-toggle-status" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" data-current="offline">Ir ONLINE</button>
+            <!-- v194 (laudo Nico 1-oct): con todo visto la tecla grande desaparece; los mensajes del día se releen desde acá. -->
+            <button id="btn-mensajes-local" class="btn-ghost px-2 py-1.5 rounded-lg text-xs font-semibold" style="display:none" onclick="openAlertSheet(false)" title="Mensajes del local de hoy">💬 <span id="btn-mensajes-local-n">0</span></button>
             <button id="btn-logout" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold" title="Cerrar sesión">Salir</button>
         </div>
     </header>
@@ -2544,7 +2546,13 @@ function _ensureAlertStyles() {
 function renderAlertKey() {
     const todas = Array.from(_alertas.values());
     let k = document.getElementById('alert-key');
-    if (!todas.length) { if (k) k.remove(); document.body.classList.remove('has-alert-key'); return; }
+    // Encabezado: acceso chico a los mensajes del día (solo si hay alguno).
+    const bm = document.getElementById('btn-mensajes-local');
+    if (bm) { bm.style.display = todas.length ? '' : 'none'; const bn = document.getElementById('btn-mensajes-local-n'); if (bn) bn.textContent = String(todas.length); }
+    // v194 (laudo Nico 1-oct): la tecla grande es un "mirá el WhatsApp / llamá al local": existe SOLO mientras haya algo
+    // sin ver. Con todo visto desaparece; vuelve titilando con la próxima alerta. Visto ≠ resuelto sigue valiendo en
+    // Despacho y en la lista del día (botón 💬 del encabezado).
+    if (!todas.length || !_alertasSinVer().length) { if (k) k.remove(); document.body.classList.remove('has-alert-key'); return; }
     _ensureAlertStyles();
     if (!k) {
         k = document.createElement('button'); k.id = 'alert-key'; k.type = 'button';
@@ -2560,11 +2568,6 @@ function renderAlertKey() {
             '<span style="display:block;font-size:12px;font-weight:700;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw">' + _alertEsc(ult.message) + '</span></span>' +
             '<span class="ak-n" id="alert-key-n">' + sinVer.length + '</span>';
         k.setAttribute('aria-label', sinVer.length + ' mensaje(s) urgente(s) sin ver. Tocá para leer.');
-    } else {
-        // Visto ≠ resuelto: deja de titilar pero sigue a mano la lista del día.
-        k.className = 'ak-calma';
-        k.innerHTML = '<span>🚨 Mensajes del local</span><span class="ak-n" id="alert-key-n">' + todas.length + '</span>';
-        k.setAttribute('aria-label', 'Mensajes del local de hoy (todos vistos)');
     }
 }
 function openAlertSheet(fromPush) {
