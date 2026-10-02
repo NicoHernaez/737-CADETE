@@ -6644,6 +6644,42 @@ if ('serviceWorker' in navigator) {
     setTimeout(_checkAppVersion, 8000);
 }
 
+// ─── BLOQUEO DE VERSIÓN VIEJA (2-oct-2026, preflight 00093) ─────────────────────────────────
+// Si la base cambia y exige una versión nueva (ej. 00093: staff deja de exponer pin_hash), una app que
+// no pudo actualizarse (sin red, WebView trabado, J7 que se cae) no debe seguir operando a medias.
+// /version-minima.json (no-store, se publica con la app) trae el build mínimo; si el cargado es menor,
+// pantalla completa "Actualizá la app" con botón que borra caché + service worker y recarga. Sin red o
+// si el archivo no existe, NO bloquea (falla abierta: el bloqueo es solo para versiones viejas confirmadas).
+const _vmNum = s => Number((String(s || '').match(/(\d+)/) || [])[1]) || 0;
+async function _checkVersionMinima() {
+    try {
+        if (!_vcLoadedBuild) return;
+        const res = await fetch('version-minima.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const min = Number((await res.json()).cadete) || 0;
+        if (min && _vmNum(_vcLoadedBuild) < min) _mostrarBloqueoVersion(_vmNum(_vcLoadedBuild), min);
+    } catch (_) {}
+}
+function _mostrarBloqueoVersion(actual, min) {
+    if (document.getElementById('bloqueo-version')) return;
+    const d = document.createElement('div'); d.id = 'bloqueo-version';
+    d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Actualizá la app');
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0a0a0f;color:#f3f4f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:system-ui,sans-serif';
+    d.innerHTML = '<div style="font-size:52px">⬆️</div><div style="font-size:22px;font-weight:900">Actualizá la app</div>' +
+        '<div style="font-size:15px;color:#cbd5e1;max-width:320px">Esta versión de Cadete OK ya no funciona con el local (tenés la ' + actual + ', se necesita la ' + min + ' o más nueva). Tocá el botón con buena señal.</div>' +
+        '<button id="bloqueo-version-btn" style="min-height:56px;padding:0 28px;border-radius:14px;border:0;background:#dc2626;color:#fff;font-size:18px;font-weight:900">Actualizar ahora</button>' +
+        '<div style="font-size:12px;color:#94a3b8;max-width:300px">Si sigue apareciendo, cerrá la app del todo y volvé a abrirla. Mientras tanto, el local te contacta por llamada o WhatsApp.</div>';
+    document.body.appendChild(d);
+    document.getElementById('bloqueo-version-btn').onclick = async () => {
+        try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (_) {}
+        try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); } catch (_) {}
+        location.reload();
+    };
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _checkVersionMinima(); });
+setInterval(_checkVersionMinima, 5 * 60 * 1000);
+setTimeout(_checkVersionMinima, 3000);
+
 // ─── Avisos push de pedidos (mig 129, 30-jul-2026) ────────────
 // El aviso llega por Web Push con la app CERRADA: Caja/despacho asigna →
 // trigger DB → edge push-notify → notificación en el celu del cadete.

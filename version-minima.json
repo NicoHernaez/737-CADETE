@@ -1,0 +1,4 @@
+{
+  "cadete": 195,
+  "motivo": "Versión mínima de la app Cadete OK. Subir este número (y publicar) cuando un cambio de la base exige la versión nueva (ej. ventana 00093 → 197). Una app con build menor muestra el bloqueo 'Actualizá la app'."
+}
