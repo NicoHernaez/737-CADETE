@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-07-reparto-esc-v203">
+    <meta name="build-id" content="2026-10-08-acceso-firmado-v207">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -1537,6 +1537,9 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 const SESSION_KEY = '737cadete_session_v1';
+// Pre-login no hay tenant: el único lugar donde Cadete usa un slug fijo es el link de soporte del login.
+// Multi-tenant: pasarlo en la URL de /entrar (?n=slug) cuando haya un 2º comercio con cadetes.
+const CADETE_SLUG_PRELOGIN = '7tres7';
 
 // ── PUERTA ÚNICA (23-jul) — sin sesión no hay login local: la entrada vive en /entrar ──
 // El GUARD corre en el <head> (inline, antes del primer paint — v143); acá queda solo la
@@ -1552,11 +1555,11 @@ const HANDOFF_KEY = 'cadeteok_handoff_v1';
 // en la práctica). Fail-soft: sin número o sin red, el link queda oculto.
 (async () => {
     try {
-        const { data } = await db.from('business_config')
-            .select('cadete_support_whatsapp')
-            .not('cadete_support_whatsapp', 'is', null)
-            .limit(1);
-        const num = ((data && data[0] && data[0].cadete_support_whatsapp) || '').replace(/\D/g, '');
+        // v198 (corte final, 2-oct): pre-login NO hay sesión → leer business_config caía en el acceso "por defecto"
+        // (seguridad.legacy tabla=business_config mecanismo=default app=cadete, 5/día). Ahora una RPC pública por
+        // slug devuelve SOLO el número de soporte (mig 00121). Sin la RPC (o sin red) el link queda oculto.
+        const { data } = await db.rpc('cadete_soporte_publico', { p_slug: CADETE_SLUG_PRELOGIN });
+        const num = String((data && data.whatsapp) || '').replace(/\D/g, '');
         const a = document.getElementById('link-soporte');
         if (!num || !a) return;
         const build = (document.querySelector('meta[name="build-id"]')?.content) || '';
@@ -6740,6 +6743,26 @@ async function saveZonas() {
         // abajo se pisa con datos frescos. Sesión pre-claim sin business_id → el read
         // vuelve vacío y se re-loguea una vez (la RPC persiste business_id desde v125).
         state.session = saved;
+        // v198 (corte final, 2-oct): si la sesión guardada no tiene token firmado (o vence en < 24 h), se reclama
+        // ANTES de leer staff, así el SELECT ya viaja con x-sesion-token y no por el header x-business-id (acceso viejo).
+        // Antes el reclamo estaba DESPUÉS del SELECT (v191). Solo cadetes: el encargado nunca restaura sesión.
+        const _tokExp0 = saved.sesion_expira ? Date.parse(saved.sesion_expira) : 0;
+        if ((saved.role || '').toLowerCase() === 'cadete' && (!saved.sesion_token || (_tokExp0 && _tokExp0 < Date.now() + 24 * 3600 * 1000))) {
+            try {
+                const digits0 = String(saved.phone || '').replace(/\D/g, '');
+                const cl0 = await db.rpc('cadete_claim_session_v2', { p_staff_id: saved.id, p_phone_digits: digits0 });
+                if (cl0 && !cl0.error && cl0.data && cl0.data.ok && cl0.data.sesion_token) {
+                    saved.sesion_token = cl0.data.sesion_token;
+                    saved.sesion_expira = cl0.data.sesion_expira || null;
+                    saved.epoch = cl0.data.epoch ?? saved.epoch;
+                    try { localStorage.setItem(SESSION_KEY, JSON.stringify(saved)); } catch (_) {}
+                    state.session = saved;
+                    console.log('[session] sesión firmada renovada antes de leer staff (v198)');
+                } else {
+                    console.warn('[session] claim v2 (pre-staff) no emitió token', cl0 && (cl0.error || cl0.data));
+                }
+            } catch (e) { console.warn('[session] claim v2 (pre-staff) falló', e); }
+        }
         const { data, error } = await db
             .from('staff').select('id, name, phone, is_active, role, trip_fee, business_id, ui_tabs, session_epoch')
             .eq('id', saved.id).single();
