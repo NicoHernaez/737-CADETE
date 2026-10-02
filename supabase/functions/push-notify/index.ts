@@ -1,4 +1,4 @@
-// push-notify v3 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
+// push-notify v15 (2-oct-2026: aviso de pedido al canal pedidos_v2 con sonido) · v3 — Aviso al cadete cuando le asignan un pedido (mig 129 Web Push + mig 147 FCM nativo, 2-sep-2026)
 // v2.1: { probe: "fcm" } verifica el secret contra Google sin mandar avisos (ver abajo).
 // v3 (30-sep-2026, PROTOTIPO rama feat/alerta-urgente, NO deployado): { alert_id, driver_id } → alerta URGENTE del
 // encargado (mig 00099 driver_alerts) por FCM canal "urgente" + Web Push, data.type='urgent_alert'.
@@ -133,7 +133,8 @@ async function sendFcm(sa: ServiceAccount, accessToken: string, token: string, m
           ttl: msg.ttl || "3600s", // un aviso de pedido de hace horas es ruido, no información
           // v3: canal "urgente" para las alertas del encargado (la app lo crea con importancia máxima; el cadete
           // puede darle su propio sonido en Ajustes). Sin ese canal en el teléfono, Android cae al default.
-          notification: { channel_id: msg.channel || "pedidos", sound: "default", tag: msg.tag, notification_priority: msg.channel === "alerta_urgente" ? "PRIORITY_MAX" : "PRIORITY_HIGH", default_vibrate_timings: true, ...(msg.channel === "alerta_urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
+          notification: { channel_id: msg.channel || "pedidos_v2",   // v15 (2-oct): canal con sonido (el 'pedidos' de la app ≤v195 quedó mudo)
+                        sound: "default", tag: msg.tag, notification_priority: msg.channel === "alerta_urgente" ? "PRIORITY_MAX" : "PRIORITY_HIGH", default_vibrate_timings: true, ...(msg.channel === "alerta_urgente" ? { sticky: true, visibility: "PUBLIC" } : {}) },
         },
       },
     }),
