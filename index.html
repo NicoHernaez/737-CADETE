@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-01-alerta-canal-con-sonido-v195">
+    <meta name="build-id" content="2026-10-02-pedidos-canal-con-sonido-v196">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -6752,7 +6752,11 @@ async function _pushNativeInit() {
             // Tocó la notificación: la app ya abre; refrescamos y limpiamos las entregadas
             P.addListener('pushNotificationActionPerformed', (a) => { try { loadOrders(); P.removeAllDeliveredNotifications(); var d = a && a.notification && a.notification.data; if (d && d.type === 'urgent_alert') { loadAlertas('push-tap').then(function () { openAlertSheet(true); }); } } catch (_) {} });
         }
-        try { await P.createChannel({ id: 'pedidos', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, sound: 'default', vibration: true }); } catch (_) {}
+        // v196 (2-oct): el canal 'pedidos' tenía el MISMO bug que 'urgente' (sound:'default' → android.resource://…/raw/default,
+        // que no existe) → con la app cerrada el aviso de pedido nuevo llegaba MUDO. Canal nuevo 'pedidos_aviso' SIN la opción
+        // sound (= sonido de notificación del sistema) y se borra el viejo (Android no deja cambiarle el sonido a un canal creado).
+        try { await P.createChannel({ id: 'pedidos_aviso', name: 'Pedidos nuevos', description: 'Te avisa cuando te asignan un pedido', importance: 5, visibility: 1, vibration: true }); } catch (_) {}
+        try { await P.deleteChannel({ id: 'pedidos' }); } catch (_) {}
         // v192: canal aparte para las alertas URGENTES del encargado — el cadete puede darle otro sonido/vibración en
         // Ajustes de Android y NO se confunde con "pedido nuevo". Importancia máxima + visible en pantalla bloqueada.
         // v195 (prueba real 1-oct): con sound:'default' el plugin arma android.resource://…/raw/default, que NO existe →
