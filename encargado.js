@@ -942,16 +942,41 @@
   // Trazado A DEMANDA (Nico 24-jul): solo se llama para el cadete seleccionado, y muestra
   // el recorrido DE HOY (día operativo 6 AM ART), no los últimos 30 min. El histórico de
   // otros días/turnos es otra cosa (replay GPS, docs/GPS-REPLAY-SPEC.md) — acá no.
+  // 2c (6-oct, rama feat/despacho-excepciones-y-trazado) — FIN DEL TOPE DE 1000: antes se leía
+  // `created_at ASC LIMIT 1000` y con ~1.600-2.200 fixes por cadete y día (Fernando 3-oct: 1.589,
+  // cortaba 19:55 ART; 4-oct: 1.876, cortaba 21:31) la cola del turno noche quedaba afuera y la clave
+  // del cache del snap se congelaba en el fix #1000. Ahora: páginas de 1000 (tope max-rows de
+  // PostgREST) por keyset sobre created_at hasta agotar + cache INCREMENTAL por cadete (cada tick del
+  // fleet pide solo los puntos nuevos, no el día entero). Tope duro 20 páginas con aviso ruidoso.
+  const _TRAIL_PAGE = 1000, _TRAIL_MAX_PAGES = 20;
+  const _trailRaw = new Map(); // cadeteId → { since, rows, lastTs }
+  function _loadTrailRows(cadeteId) {
+    // un solo fetch en vuelo por cadete: dos ticks solapados pedirían el mismo tramo y lo duplicarían
+    const since = _startOfOperationalDayART();
+    let c = _trailRaw.get(cadeteId);
+    if (!c || c.since !== since) { c = { since, rows: [], lastTs: null, inflight: null }; _trailRaw.set(cadeteId, c); }
+    if (!c.inflight) c.inflight = _fetchTrailPages(c, cadeteId).finally(() => { c.inflight = null; });
+    return c.inflight;
+  }
+  async function _fetchTrailPages(c, cadeteId) {
+    const since = c.since;
+    for (let page = 0; page < _TRAIL_MAX_PAGES; page++) {
+      let q = _db.from('delivery_locations').select('latitude, longitude, created_at').eq('driver_id', cadeteId);
+      q = c.lastTs ? q.gt('created_at', c.lastTs) : q.gte('created_at', since);
+      const { data, error } = await q.order('created_at', { ascending: true }).limit(_TRAIL_PAGE);
+      if (error) throw error;
+      const rows = data || [];
+      if (rows.length) { c.rows = c.rows.concat(rows); c.lastTs = rows[rows.length - 1].created_at; }
+      if (rows.length < _TRAIL_PAGE) return c.rows;
+    }
+    console.warn(`[breadcrumb] tope de ${_TRAIL_MAX_PAGES} páginas para ${cadeteId} — se dibuja hasta ${c.lastTs}`);
+    return c.rows;
+  }
+
   async function _updateBreadcrumb(cadete, color) {
     if (_currentTab !== 'fleet') return;
     try {
-      const since = _startOfOperationalDayART();
-      const { data: locsRaw } = await _db.from('delivery_locations')
-        .select('latitude, longitude, created_at')
-        .eq('driver_id', cadete.id)
-        .gte('created_at', since)
-        .order('created_at', { ascending: true })
-        .limit(1000);
+      const locsRaw = await _loadTrailRows(cadete.id);
       const locs = _downsampleTrail(locsRaw, 100);
 
       if (!locs || locs.length < 2) {
