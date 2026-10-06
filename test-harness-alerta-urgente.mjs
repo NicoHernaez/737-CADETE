@@ -367,7 +367,7 @@ try {
   await pb.evaluate(() => switchTab('pedidos'));
   await pb.waitForTimeout(800);
   const dBuild = await pb.evaluate(() => document.querySelector('meta[name="build-id"]').content);
-  ok('B0_carga', /desde-mapa.*v195/.test(dBuild), `despacho (Nico), build ${dBuild}`);
+  ok('B0_carga', /^despacho-.*v(19[5-9]|2\d\d)$/.test(dBuild), `despacho (Nico), build ${dBuild}`);
   const panel = await pb.evaluate(() => { const p = document.getElementById('alertasPanel'); return p ? { open: p.open, sum: p.querySelector('summary').innerText.replace(/\s+/g, ' '), cads: Array.from(p.querySelectorAll('.alertaCad')).map(c => c.innerText.replace(/\s+/g, ' ')), imgs: p.querySelectorAll('img').length, xss: !!window.__xss } : null; });
   const man = panel && panel.cads.find(c => /^Manuel/.test(c)) || '', fer = panel && panel.cads.find(c => /^Fernando/.test(c)) || '';
   ok('B1_panel_por_cadete', panel && panel.open && /5 · 2 sin ver/.test(panel.sum) && /2 no recibida\(s\) por push/.test(panel.sum) && /Manuel · 3 mensaje\(s\) · 1 sin ver/.test(man) && /Fernando · 2 mensaje\(s\) · 1 sin ver/.test(fer),
