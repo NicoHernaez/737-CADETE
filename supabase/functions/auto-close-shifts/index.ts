@@ -11,6 +11,8 @@
 //
 // Trigger: pg_cron lo invoca con { shift: 'mediodia' } o { shift: 'noche' }.
 // Dry run: { dryRun: true } en body o ?dry_run=true en query string.
+// Auth (6-oct-2026, etapa 1.1): exige header x-cron-secret válido (Vault cron_auto_close,
+// chequeado por public.fn_edge_cron_secret_ok). Sin él → 401, también en dry run.
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -66,6 +68,33 @@ function methodBucket(m: string | null) {
 }
 
 Deno.serve(async (req: Request) => {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } },
+  );
+
+  // Etapa 1.1 (Brigada 00124/00125, 6-oct-2026): solo pg_cron puede cerrar turnos.
+  // El cron manda x-cron-secret leído de Vault; el valor se compara ADENTRO de la base
+  // (fn_edge_cron_secret_ok, solo service_role) y nunca vive en este código ni en los secrets.
+  // Sin secreto válido → 401, INCLUIDO dryRun (el dry run expone la plata de todos los tenants).
+  const { data: secretOk, error: secretErr } = await supabase.rpc("fn_edge_cron_secret_ok", {
+    p_secret: req.headers.get("x-cron-secret") ?? "",
+  });
+  if (secretErr) {
+    // Falla RUIDOSA: si el chequeo no corre, no se cierra nada (el cron siguiente reintenta).
+    console.error("[auto-close] chequeo de secreto falló:", secretErr.message);
+    return new Response(JSON.stringify({ error: "secret_check_failed" }), {
+      status: 500, headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (secretOk !== true) {
+    console.warn("[auto-close] llamada sin x-cron-secret válido → 401");
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   let body: { shift?: ShiftName; dryRun?: boolean } = {};
   try { body = await req.json(); } catch (_) {}
   const url = new URL(req.url);
@@ -80,12 +109,6 @@ Deno.serve(async (req: Request) => {
       { status: 400, headers: { "Content-Type": "application/json" } },
     );
   }
-
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { persistSession: false } },
-  );
 
   const { startUtc, endUtc, settlementDate } = shiftWindow(shift);
   console.log(`[auto-close] shift=${shift} window=${startUtc}..${endUtc} settlementDate=${settlementDate} dryRun=${dryRun}`);
