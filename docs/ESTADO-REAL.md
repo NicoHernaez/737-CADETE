@@ -726,5 +726,11 @@ Contexto: primera sesión con Superdesign (plugin) y trabajo remoto (notebook/iP
 - "Resetear los 4 PIN de cadete": hoy **ningún cadete activo tiene `pin_hash`** (solo Anabella, inactiva). El riesgo de pass-the-hash queda para los encargados.
 
 ### Etapa 0 de la hoja de ruta (6-oct) — trazabilidad, sin tocar la base
-- Brigada `chore/hardening-sql-a-main`: SQL 00071–00088 + `descartadas/` + `seguridad/` + `ventas_canon/oleada0` traídos de la rama **local** `feat/hardening-rls` (nunca pusheada), con manifiesto de estado. Pendiente: merge a main con dale.
-- Cadete `chore/etapa0-trazabilidad`: cherry-pick del código desplegado de routes-eta v17 / snap-to-road v17 / places-lookup v11 + este registro. Pendiente: merge a main con dale.
+- Brigada: SQL 00071–00088 + `descartadas/` + `seguridad/` + `ventas_canon/oleada0` en **main** (`c3d1e8b`, 6-oct 17:20, dale Nico), con manifiesto `supabase/migrations/APLICADAS-HARDENING-2026-09-28.md`. Originales respaldados en `backup/hardening-rls-original` (`1bc382d`).
+- Cadete: código desplegado de routes-eta v17 / snap-to-road v17 / places-lookup v11 en **main** (`4b3fe64`, 6-oct 17:20). **Verificado por sha256**: lo desplegado = main (bajado con `supabase functions download`).
+
+### Etapa 1.1 (6-oct) — auto-close-shifts con secreto de cron
+- Diagnóstico: la edge no exigía nada (`verify_jwt=false`, sin chequeo); solo la llaman los jobs 2 y 10 de pg_cron (`pg_net`, sin `Authorization`), confirmado en logs 3→6-oct. Con `dryRun` exponía la plata de todos los tenants.
+- **A — Brigada 00124 APLICADA** (6-oct ~17:55, en servicio por decisión de Nico: sin efecto operativo): secreto `cron_auto_close` en Vault (generado adentro de la base) + `public.fn_edge_cron_secret_ok` (definer, solo service_role). Verificado: falso con valores inválidos, verdadero con el correcto, anon/authenticated sin EXECUTE.
+- **B — Brigada 00125 APLICADA** (6-oct ~17:57): jobs `auto-close-noche`/`auto-close-mediodia` mandan `x-cron-secret` leído de Vault en cada corrida (el valor no queda escrito en `cron.job`). Horario/usuario/body sin cambios. ⏳ Verificar que la corrida de las 02:00 del 7-oct dé 200 en `net._http_response`.
+- **C — PENDIENTE** (rama `feat/auto-close-cron-secret`, `4ec5268`): la edge exige el secreto; sin él → 401, incluido dryRun. Deploy 7-oct 02:10–10:00 ART, solo si la corrida de las 02:00 dio 200. Smoke: corrida 16:30 en vivo + llamada real SOLO con `dryRun:true` y sin secreto → 401 (autorizada por Nico). Rollback: redeploy del código de main (sha256 `84bda282…`).
