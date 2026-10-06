@@ -23,6 +23,13 @@
 
 ---
 
+## 🔒 Coordinación casa ↔ negocio (regla desde 6-oct-2026)
+- **Antes de trabajar:** `git fetch` + `git pull` y leer [COORDINACION.md](https://github.com/NicoHernaez/737-Gestion-Admin.BrigadaAI/blob/main/COORDINACION.md) en Brigada.
+- **Antes de publicar:** reservar el repo y la versión en COORDINACION.md (commit + push) — si la otra PC lo tiene ocupado, no se publica.
+- **Al terminar:** registrar el despliegue en "Últimas publicaciones" y liberar el repo.
+
+---
+
 ## 1. Panorama del producto
 
 **Cadete OK** es la app de delivery del ecosistema gastronómico de Nico Hernáez.
