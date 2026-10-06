@@ -152,3 +152,4 @@ Una linea por hito y por fecha ART.
 - 2026-10-04 | DISCRIMINADOR OK | primer auto order 44b0a4a6-0f3e-4c82-8eda-0f6ff093b829 at 2026-10-03T23:45:38.591253+00:00
 - 2026-10-05 | HOT-PATH OK | hist_rows=120 primer registro 2026-10-04T22:41:23.848981+00:00
 - 2026-10-05 | DISCRIMINADOR OK | primer auto order ab9bb3de-833d-4715-956b-9f8190ce2996 at 2026-10-05T00:21:21.599827+00:00
+- 2026-10-06 | HOT-PATH OK | hist_rows=3 primer registro 2026-10-06T22:09:17.060621+00:00
