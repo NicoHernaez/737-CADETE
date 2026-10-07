@@ -35,6 +35,12 @@ Informe completo con evidencia: scratchpad `hallazgos/V-modo-reparto.md` (7-oct-
 2. **Red de seguridad** (WebView viva): SELECT de `delivery_routes` + flag al arrancar, al volver al frente y cada 60 s.
 3. **Reapertura**: `ready(reset:true)` arranca directo en el modo vigente si no venció el tope.
 
+**Telemetría sin red (7-oct, recuperación):** los eventos `reparto_*` de `gps_debug` emitidos sin Internet se perdían
+(el insert fallaba y nadie reintentaba) → el despacho nunca veía un "GPS apagado" ocurrido sin señal. Ahora quedan en una
+cola local (`cadete_reparto_logq_v1`, tope 50) con su hora real (`info.at`) y suben **en orden** antes del siguiente evento
+`reparto_*`. Solo se encola el fallo de red (status 0); un rechazo de la base no traba la cola. El despacho ordena por
+`info.at`. Arnés B13. Límite honesto: mientras el teléfono está sin red, el despacho no puede saberlo en vivo (ve "0 puntos").
+
 Salida: ruta cerrada (sweep R-1 cada 2 min) · flag off · tope **90 min sin confirmación, contado SOLO con red** · logout/otra sesión.
 Sin señal nunca entra → modo de hoy. Sin Internet: el modo se mantiene, el motor sigue capturando a 5 s y encola en SQLite.
 
@@ -43,5 +49,13 @@ Sin señal nunca entra → modo de hoy. Sin Internet: el modo se mantiene, el mo
 - Rollback: sacar el id de la lista → en ≤60 s (WebView viva) o en la próxima apertura vuelve a la config de hoy. Sin flag el código no llama nunca a `setConfig`.
 - R-1 no se toca: la app solo LEE `delivery_routes` (arnés B11).
 
+## Diagnóstico etapa 1 = fase MATCHED (una sola herramienta)
+`tools/reparto-analisis.mjs` es a la vez la fase MATCHED del modo reparto y el diagnóstico de reconstrucción del recorrido.
+Regla: **primero snap-to-road existente** (edge, Google Roads). El matcher OSM local (`lib/gps-match-osm.js`) corre
+**solo con evidencia** en esa ruta: sin snap guardado, o snap con > 5 % de la línea fuera de calle. `FORZAR_OSM=1`
+para comparar a propósito. Cada ruta sale con su `veredicto`. La red OSM se usa siempre, pero solo como regla de medir.
+
 ## Pruebas
 `node test-harness-modo-reparto.mjs [fixtures osm out]` (U1-U12 controlador, B1-B12 app con Transistorsoft simulado, D1 despacho, A1-A3 rutas reales si hay fixture local — no versionado: coords de clientes). Arneses existentes: `test-harness-alerta-urgente.mjs`, `test-harness-navegar-ios.mjs`.
+Corren también en la nube: Playwright = `PW_PATH`, o la ruta de la PC de casa en Windows, o `playwright` global (con `NODE_PATH=$(npm root -g)`).
+Resultado 7-oct en la nube: modo-reparto 27/27 (A* sin fixture), alerta-urgente 33/33, navegar-ios 36/36.

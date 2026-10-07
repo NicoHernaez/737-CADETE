@@ -5329,25 +5329,42 @@ document.addEventListener('visibilitychange', () => {
 
 // DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por qué el GPS
 // nativo no arranca en el teléfono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
+// v202 Modo Reparto — RED ≠ GPS también en la telemetría: un evento reparto_* (reparto_red online:false, reparto_health
+// con gps_apagado…) emitido SIN Internet se perdía (el insert falla y nadie reintenta) → el despacho nunca veía lo que pasó
+// mientras no había señal. Ahora esos eventos se encolan en localStorage con su hora real (info.at) y se suben, en orden,
+// antes del próximo evento reparto_* que sí salga. Solo reparto_*: el resto de gps_debug no cambia.
+const _REPARTO_LOGQ_KEY = 'cadete_reparto_logq_v1', _REPARTO_LOGQ_MAX = 50;
+function _repartoLogQ() { try { return JSON.parse(localStorage.getItem(_REPARTO_LOGQ_KEY) || '[]'); } catch (_) { return []; } }
+function _repartoLogQSave(q) { try { localStorage.setItem(_REPARTO_LOGQ_KEY, JSON.stringify(q.slice(-_REPARTO_LOGQ_MAX))); } catch (_) {} }
 async function _gpsDebug(ev, extra) {
+    const isReparto = typeof ev === 'string' && ev.indexOf('reparto') === 0;
+    const cap = window.Capacitor;
+    const row = {
+        driver_id: state.session?.id || null,
+        info: Object.assign({
+            ev,
+            // build derivado del meta build-id (fuente de verdad) — la constante hardcodeada
+            // quedaba vieja en cada bump y ya causó un falso "v81 trabado" (GATE 1, 21-jun).
+            build: ((document.querySelector('meta[name="build-id"]')?.content || '').match(/v\d+/)?.[0]) || 'v?',
+            isNativeApp: _isNativeApp(),
+            hasCapacitor: !!cap,
+            platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
+            isNativePlatform: (cap && cap.isNativePlatform) ? cap.isNativePlatform() : null,
+            hasRegisterPlugin: !!(cap && cap.registerPlugin),
+            ua: (navigator.userAgent || '').slice(0, 140)
+        }, isReparto ? { at: new Date().toISOString() } : null, extra || {})
+    };
+    if (!isReparto) { try { await db.from('gps_debug').insert(row); } catch (_) {} return; }
+    // reparto_*: primero la cola (en orden), después este; si algo no sale, queda encolado.
+    const q = _repartoLogQ(); q.push(row);
     try {
-        const cap = window.Capacitor;
-        await db.from('gps_debug').insert({
-            driver_id: state.session?.id || null,
-            info: Object.assign({
-                ev,
-                // build derivado del meta build-id (fuente de verdad) — la constante hardcodeada
-                // quedaba vieja en cada bump y ya causó un falso "v81 trabado" (GATE 1, 21-jun).
-                build: ((document.querySelector('meta[name="build-id"]')?.content || '').match(/v\d+/)?.[0]) || 'v?',
-                isNativeApp: _isNativeApp(),
-                hasCapacitor: !!cap,
-                platform: (cap && cap.getPlatform) ? cap.getPlatform() : null,
-                isNativePlatform: (cap && cap.isNativePlatform) ? cap.isNativePlatform() : null,
-                hasRegisterPlugin: !!(cap && cap.registerPlugin),
-                ua: (navigator.userAgent || '').slice(0, 140)
-            }, extra || {})
-        });
+        while (q.length) {
+            const { error, status } = await db.from('gps_debug').insert(q[0]);
+            if (error && !status) break;   // sin red (status 0): queda en cola · otro error: no reintentar, no trabar
+            q.shift();
+        }
     } catch (_) {}
+    _repartoLogQSave(q);
 }
 
 // ─── WIZARD DE PERMISOS GPS (camino A) ──────────────────────────────────────────────────────

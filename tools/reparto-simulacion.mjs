@@ -110,7 +110,7 @@ ${panel(`35 s · CLEAN (recall ${res[35].clean_recall}%)`, res._ej_35.clean, '#2
 ${panel(`5 s · CLEAN (recall ${res[5].clean_recall}%)`, res._ej_5.clean, '#2563eb')}${panel(`5 s · MATCHED OSM (recall ${res[5].matched_recall}%, prec ${res[5].matched_prec}%)`, res._ej_5.matched, '#059669')}</body>`;
 fs.writeFileSync(path.join(OUT, 'reparto-simulacion.html'), html);
 try {
-  const { chromium } = require('C:/Users/Nico/6to-sentido/node_modules/playwright');
+  const { chromium } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 900, height: 900 } });
   await p.goto('file:///' + path.join(OUT, 'reparto-simulacion.html').replace(/\\/g, '/'));
   await p.screenshot({ path: path.join(OUT, 'reparto-simulacion.png'), fullPage: true }); await b.close();
