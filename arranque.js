@@ -78,6 +78,10 @@
     + '.ar-scope .ar-cargado span:last-child{color:#a3a3a3;white-space:nowrap}'
     + '.ar-scope textarea.ar-ta{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:11px 12px;color:#fff;font-size:16px;font-family:inherit;resize:none;min-height:64px;box-sizing:border-box}'
     + '.ar-scope textarea.ar-ta::placeholder{color:#737373}'
+    // editor inline (input/select con la misma clase): sin esto caían al fondo BLANCO del navegador con letra blanca heredada → ilegible
+    + '.ar-scope input.ar-ta,.ar-scope select.ar-ta{width:100%;background:#1c1c24;border:1px solid rgba(255,255,255,.14);border-radius:12px;color:#fff;font-size:16px;font-family:inherit;box-sizing:border-box}'
+    + '.ar-scope input.ar-ta::placeholder{color:#737373}'
+    + '.ar-scope select.ar-ta option{background:#1c1c24;color:#fff}'
     + '.ar-scope .ar-foto{position:relative;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:7px;overflow:hidden;cursor:pointer}'
     + '.ar-scope .ar-foto i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.14)}'
     + '.ar-scope .ar-foto .ar-scan{position:absolute;left:0;right:0;top:0;height:3px;background:#4ade80;box-shadow:0 0 12px #4ade80;opacity:0}'
@@ -319,7 +323,7 @@
             if (guardable) setTimeout(function () { agregar(r, fuente); }, reduce ? 0 : 900);
             else { hecho.pedido = true; guardarMem(); globo('Eso. Diez segundos y ya está cargado. Sin tipear nada.', true); habilitarSeguir(); }
           } else {
-            ped.innerHTML = '<div style="font-size:13px;color:#fbbf24">Falta ' + (faltan === 1 ? 'un dato' : faltan + ' datos') + ': lo completás acá abajo y listo. Nunca se traba.</div>';
+            ped.innerHTML = '<div style="font-size:13px;color:#fbbf24">' + (faltan === 1 ? 'Falta un dato' : 'Faltan ' + faltan + ' datos') + ': lo completás acá abajo y listo. Nunca se traba.</div>';
             ped.className = 'ar-pedido in';
             globo('Casi. Lo que no se entiende te lo pide, no lo inventa.', false);
             if (guardable) editor(r, function (ok) { agregar(ok, fuente + ' (completado)'); });
