@@ -156,6 +156,9 @@
 
     async _throttledSaveLocation(lat, lng, accuracy, speed, heading, fixTsMs) {
       const now = Date.now();
+      // v202 Modo Reparto: en el APK el servicio nativo YA postea cada fix; re-postearlo acá (llega por el listener
+      // nativo `location`) duplicaba ~1 de cada 3 puntos con recorded_at nulo. Solo se apaga para pilotos (skipPersist).
+      if (typeof this.skipPersist === 'function' && this.skipPersist()) return;
       if (now - this.lastSavedAt < LOCATION_SAVE_INTERVAL_MS) return;
       this.lastSavedAt = now;
       if (!this.db) return;

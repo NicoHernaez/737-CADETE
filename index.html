@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-07-pin-hash-flag-v201">
+    <meta name="build-id" content="2026-10-07-modo-reparto-v202">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -47,6 +47,7 @@
     <script src="/encargado.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
+    <script src="/modo-reparto.js"></script>
     <script src="/guias-gps.js" defer></script>
     <script src="/geocoding.js" defer></script>
     <script src="/lib/qrcode.js" defer></script>
@@ -2140,6 +2141,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
     // si entra otro cadete en este teléfono, push_save_subscription lo re-asigna.
     _pushDeactivateCurrent();
     if (state.geofence) state.geofence.stop();
+    _repartoReset('logout');
     stopBackgroundTracking();
     stopOrdersPolling(); // CAD-01
     stopHandoffPolling(); // mig 105
@@ -2711,6 +2713,7 @@ function _forceLogoutOtraSesion() {
     // NO se marca offline ni se toca la DB: el dispositivo online ahora es el NUEVO.
     if (_epochTimer) { clearInterval(_epochTimer); _epochTimer = null; }
     try { if (state.geofence) state.geofence.stop(); } catch (_) {}
+    try { _repartoReset('otra_sesion'); } catch (_) {}
     try { stopBackgroundTracking(); } catch (_) {}
     try { stopOrdersPolling(); } catch (_) {}
     try { stopHandoffPolling(); } catch (_) {}
@@ -5035,6 +5038,8 @@ function initGeofence() {
         getDriverId: () => state.session?.id || null,
         getActiveOrderIds: () => state.orders.filter(o => o.accepted_at && !o.delivered_at).map(o => o.id)
     });
+    // v202: piloto del Modo Reparto en el APK → el geofence no re-postea el fix nativo (ver geofence.js).
+    state.geofence.skipPersist = () => _isNativeApp() && !!(state.reparto && state.reparto.state().pilot);
 }
 
 // ─── Continuous background GPS tracking ─────────────────────
@@ -5116,6 +5121,7 @@ function _startNativeTracking() {
         if (typeof BgGeo.ready !== 'function') throw new Error('APK viejo sin Transistorsoft.ready → fallback web');
         state._nativeBgGeo = BgGeo;
         const driverId = state.session.id;
+        _repartoInit(BgGeo);
 
         // Config: el servicio nativo postea cada fix a PostgREST → inserta en delivery_locations.
         // Un trigger en DB propaga ese punto a staff.last_location (marcador en vivo). Headers con
@@ -5201,13 +5207,23 @@ function _startNativeTracking() {
                     if (!c) return;
                     if (!state._nativeFixLogged) { state._nativeFixLogged = true; _gpsDebug('native_first_fix', { accuracy: c.accuracy, engine: 'transistorsoft' }); }
                     state.lastKnownPosition = { lat: c.latitude, lng: c.longitude, at: Date.now() };
+                    if (state.reparto) { try { state.reparto.onLocation(); state.reparto.check('location'); } catch (_) {} }
                     const pos = { coords: { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy, speed: c.speed, heading: c.heading } };
                     if (state.geofence && state.geofence.isActive()) {   // auto-entrega instantánea con app abierta
                         try { state.geofence._onPosition(pos); } catch (_) {}
                     }
                 });
                 // Telemetría del POST nativo durante el trial: status 201 = fila insertada en Supabase.
-                BgGeo.addListener('http', (res) => { _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) }); });
+                BgGeo.addListener('http', (res) => {
+                    _gpsDebug('native_http', { status: res && res.status, success: !!(res && res.success) });
+                    // v202: la RESPUESTA de ingest-location trae {reparto:{route_open, route_id}} -> entra/sale del modo
+                    // sin push ni toque del cadete. Solo corre con la WebView viva (ver docs/MODO-REPARTO.md, Señal).
+                    if (state.reparto) { try { state.reparto.onHttp(res); } catch (_) {} }
+                });
+                // v202: RED != GPS. Sin Internet el modo NO baja: Transistorsoft sigue capturando y encola en su SQLite.
+                BgGeo.addListener('connectivitychange', (ev) => { if (state.reparto) { try { state.reparto.setOnline(!!(ev && ev.connected), 'connectivity'); } catch (_) {} } });
+                // v202: GPS apagado / permiso cambiado -> salud del teléfono (alerta de CALIDAD, distinta de la red).
+                BgGeo.addListener('providerchange', () => { _repartoHealth('providerchange'); });
                 // Heartbeat: aun detenido, forzamos un fix → autoSync lo postea a
                 // delivery_locations → el marcador no se enfría a amarillo en el panel.
                 // persist:true graba la ubicación (dispara el POST nativo + el listener 'location').
@@ -5223,8 +5239,11 @@ function _startNativeTracking() {
         // crashee el proceso con NullPointerException en BackgroundGeolocationPlugin.ready
         // (línea 132) → "la app me saca al abrir". El wrapper oficial @transistorsoft
         // (dist/index.js) hace exactamente NativeModule.ready({ options: config }).
-        BgGeo.ready({ options: cfg }).then((st) => {
+        // v202: readyConfig = cfg de hoy SIN cambios si el cadete no es piloto; piloto con ruta vigente -> arranca en REPARTO.
+        const readyCfg = state.reparto ? state.reparto.readyConfig(cfg) : cfg;
+        BgGeo.ready({ options: readyCfg }).then((st) => {
             _gpsDebug('native_ready', { enabled: !!(st && st.enabled) });
+            if (state.reparto) state.reparto.check('arranque', true);
             if (!st || !st.enabled) {
                 BgGeo.start().then(
                     () => _gpsDebug('native_started', {}),
@@ -5246,6 +5265,67 @@ function _startNativeTracking() {
         _startWebTracking();
     }
 }
+
+// ─── v202 · MODO REPARTO (rama feat/modo-reparto; diseño y pruebas en docs/MODO-REPARTO.md) ────────────
+// Con Route Session abierta (delivery_routes R-1) y SOLO para pilotos (business_config.route_shadow.modo_reparto.staff_ids)
+// el motor nativo pasa a 5 s; al cerrarse la ruta vuelve a la config de hoy. La lógica vive en modo-reparto.js.
+// En web/iPhone (sin motor nativo) solo se usa para AVISAR que ese teléfono no alcanza la calidad del reparto.
+let _repartoTimer = null;
+function _repartoInit(BgGeo) {
+    if (!window.ModoReparto || !state.session?.id) return;
+    if (state.reparto && state.reparto._sid === state.session.id) return;
+    state.reparto = window.ModoReparto.create({
+        bgGeo: BgGeo || null,
+        storage: (() => { try { return window.localStorage; } catch (_) { return null; } })(),
+        log: (ev, extra) => _gpsDebug(ev, extra),
+        fetchState: _repartoFetchState
+    });
+    state.reparto._sid = state.session.id;
+    if (!BgGeo) state.reparto.check('arranque', true);   // nativo: se chequea después de ready()
+    if (!_repartoTimer) _repartoTimer = setInterval(() => {
+        if (!state.reparto) return;
+        state.reparto.check('intervalo');
+        if (state.reparto.healthDue()) _repartoHealth('periodico');
+    }, 60000);
+}
+// Red de seguridad (WebView viva): ruta abierta del cadete + flag de piloto. null = no se pudo saber -> se mantiene el modo.
+async function _repartoFetchState() {
+    const sid = state.session?.id, bid = _sessionBusinessId();
+    if (!sid) return null;
+    const [r, c] = await Promise.all([
+        db.from('delivery_routes').select('id, started_at').eq('driver_id', sid).eq('status', 'open').limit(1),
+        bid ? db.from('business_config').select('route_shadow').eq('id', bid).limit(1) : Promise.resolve({ data: [] })
+    ]);
+    if (r.error || c.error) return null;
+    const mr = c.data && c.data[0] && c.data[0].route_shadow && c.data[0].route_shadow.modo_reparto;
+    const pilot = !!(mr && Array.isArray(mr.staff_ids) && mr.staff_ids.indexOf(sid) >= 0);
+    const row = r.data && r.data[0];
+    return { pilot, route: { open: !!row, route_id: row ? row.id : null } };
+}
+// Salud del TELÉFONO (GPS/permisos/batería/frecuencia). La falta de red NO entra acá.
+async function _repartoHealth(trigger) {
+    if (!state.reparto) return;
+    const Bg = state._nativeBgGeo, info = { model: _deviceModel(), trigger };
+    if (Bg) {
+        try { info.provider = await Bg.getProviderState(); } catch (_) {}
+        try { const b = await Bg.isIgnoringBatteryOptimizations(); info.battery = !!(b && (b.isIgnoringBatteryOptimizations ?? b)); } catch (_) {}
+        try { const ps = await Bg.isPowerSaveMode(); info.powerSave = !!(ps && (ps.isPowerSaveMode ?? ps)); } catch (_) {}
+        try { const n = await Bg.getCount(); info.queue = (n && n.count != null) ? n.count : n; } catch (_) {}
+    }
+    const issues = state.reparto.health(info);
+    if (issues.length && state.reparto.state().mode === 'reparto') {
+        try { showToast('⚠️ GPS del reparto: ' + issues.join(' · '), 'error'); } catch (_) {}
+    }
+    return issues;
+}
+function _repartoReset(motivo) {
+    try { if (state.reparto) state.reparto.reset(motivo); } catch (_) {}
+    state.reparto = null;
+    if (_repartoTimer) { clearInterval(_repartoTimer); _repartoTimer = null; }
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.reparto) state.reparto.check('frente', true);
+});
 
 // DIAGNOSTICO temporal (v70): escribe a gps_debug para entender por qué el GPS
 // nativo no arranca en el teléfono de los cadetes (Xiaomi/MIUI). Quitar al resolver.
@@ -5575,6 +5655,9 @@ function startBackgroundTracking() {
 
 function _startWebTracking() {
     if (!('geolocation' in navigator) || !state.session?.id) return;
+    // v202: en web/iPhone el Modo Reparto NO cambia nada del GPS; solo avisa (gps_debug reparto_health
+    // sin_motor_nativo) cuando este cadete tiene una ruta abierta sin motor nativo.
+    _repartoInit(null);
     // Primary: watchPosition (fires on movement)
     state.bgWatchId = navigator.geolocation.watchPosition(
         pos => _bgSavePosition(pos),

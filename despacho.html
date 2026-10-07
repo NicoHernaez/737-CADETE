@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-pin-hash-flag-2026-10-07-v201">
+<meta name="build-id" content="despacho-modo-reparto-2026-10-07-v202">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -1345,7 +1345,7 @@ function renderTeam() {
       + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>'
       // Equipo completo (v40): chip de dispositivo + ✏️ editar + QR por cadete
       + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips
-      + '<span class="flex-1"></span>' + apkChipHtml(c) + devChipHtml(c.id)
+      + '<span class="flex-1"></span>' + repartoChipHtml(c) + apkChipHtml(c) + devChipHtml(c.id)
       + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="Editar cadete (tarifa, PIN, baja)" onclick="equipoEdit(\'' + c.id + '\')">✏️</button>'
       + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="QR de alta del teléfono de ' + name + '" onclick="equipoQr(\'' + c.id + '\', \'' + name.replace(/'/g, '') + '\', \'' + (c.phone || '') + '\')">QR</button>'
       + '</div>'
@@ -1396,8 +1396,65 @@ async function loadDevData() {
   } catch (e) { console.warn('[apk semaforo]', e); }
   DESP_DEV = { checkMap: checkMap, buildMap: buildMap, apkMap: apkMap, _at: Date.now() };
   DESP_DEV_LOADING = false;
+  loadRepartoHealth();
   renderTeam();
   if (typeof FLEET !== 'undefined' && FLEET.data) flRenderAll();   // los avisos del Mapa se refrescan solos
+}
+
+
+// ═══ v202 · SALUD DEL MODO REPARTO (rama feat/modo-reparto, docs/MODO-REPARTO.md) ═══
+// Reusa lo que ya existe (sin tablas nuevas): delivery_routes (R-1) dice quién está en ruta; delivery_locations da la
+// frecuencia OBSERVADA por el servidor (no depende de que el teléfono tenga JS vivo); gps_debug trae lo que el teléfono
+// reporta (reparto_health = GPS/permiso/batería/frecuencia · reparto_red = sin Internet · reparto_mode = entra/sale).
+// RED ≠ GPS: "sin red, encolando" es ámbar informativo; GPS/permiso/background es rojo.
+var REPARTO_H = {}, REPARTO_TIMER = null;
+async function loadRepartoHealth() {
+  if (!BIZ) return;
+  try {
+    var rr = await db.from('delivery_routes').select('id, driver_id, started_at').eq('business_id', BIZ).eq('status', 'open');
+    var cf = await db.from('business_config').select('route_shadow').eq('id', BIZ).limit(1);
+    var mr = cf.data && cf.data[0] && cf.data[0].route_shadow && cf.data[0].route_shadow.modo_reparto;
+    var pilots = (mr && Array.isArray(mr.staff_ids)) ? mr.staff_ids : [];
+    var since3 = new Date(Date.now() - 3 * 60000).toISOString();
+    var since3h = new Date(Date.now() - 3 * 3600000).toISOString();
+    var out = {};
+    await Promise.all((rr.data || []).map(async function (r) {
+      var pl = await db.from('delivery_locations').select('recorded_at, created_at').eq('driver_id', r.driver_id).gte('created_at', since3).limit(200);
+      var ev = await db.from('gps_debug').select('info, created_at').eq('driver_id', r.driver_id).like('info->>ev', 'reparto%')
+        .gte('created_at', since3h).order('created_at', { ascending: false }).limit(30);
+      var evs = ev.data || [];
+      var lastH = evs.find(function (e) { return e.info.ev === 'reparto_health'; });
+      var lastN = evs.find(function (e) { return e.info.ev === 'reparto_red'; });
+      var lastM = evs.find(function (e) { return e.info.ev === 'reparto_mode'; });
+      var n = (pl.data || []).length;
+      out[r.driver_id] = {
+        route: r, pilot: pilots.indexOf(r.driver_id) >= 0, perMin: n / 3,
+        issues: (lastH && (Date.now() - new Date(lastH.created_at).getTime()) < 15 * 60000) ? (lastH.info.issues || []) : [],
+        offline: !!(lastN && lastN.info.online === false && (!lastH || new Date(lastN.created_at) > new Date(lastH.created_at))),
+        queue: lastH && lastH.info.queue != null ? lastH.info.queue : null,
+        modeOn: !!(lastM && lastM.info.on && lastM.info.route_id === r.id)
+      };
+    }));
+    REPARTO_H = out;
+  } catch (e) { console.warn('[reparto salud]', e); REPARTO_H = { _err: String((e && e.message) || e) }; }
+  if (!REPARTO_TIMER) REPARTO_TIMER = setInterval(loadRepartoHealth, 60000);
+  try { renderTeam(); } catch (_) {}
+}
+function repartoChipHtml(c) {
+  if (REPARTO_H._err) return '<span class="text-[10px] px-1.5 py-0.5 rounded-full" style="background:#ef444422;color:#f87171" title="' + pozoEsc(REPARTO_H._err) + '">salud GPS: error al leer</span>';
+  var h = REPARTO_H[c.id];
+  if (!h) return '';
+  function chip(txt, style, title) { return '<span title="' + pozoEsc(title) + '" class="text-[10px] px-1.5 py-0.5 rounded-full whitespace-nowrap cursor-help" style="' + style + '">' + txt + '</span>'; }
+  var OK = 'background:#22c55e22;color:#4ade80', WARN = 'background:#f59e0b22;color:#fbbf24', BAD = 'background:#ef444422;color:#f87171';
+  var pm = h.perMin.toFixed(1) + '/min';
+  if (h.issues.indexOf('sin_motor_nativo') >= 0) return chip('📵 en ruta sin APK', BAD, 'iPhone/navegador: el GPS se duerme con la pantalla bloqueada o en otra app. Recorrido y auto-entrega van a tener huecos.');
+  if (h.perMin === 0 && h.offline) return chip('📶 sin red · encolando' + (h.queue != null ? ' (' + h.queue + ')' : ''), WARN, 'El teléfono avisó que perdió Internet: sigue grabando y sube todo al volver la señal. NO es falla de GPS.');
+  if (h.issues.length) return chip('⚠️ GPS: ' + h.issues.join(' · '), BAD, 'El teléfono reportó un problema que impide la calidad del reparto (permiso, GPS, batería o frecuencia).');
+  if (h.perMin === 0) return chip('❌ en ruta, 0 puntos en 3 min', BAD, 'Ruta abierta y el servidor no recibe puntos: GPS apagado, app matada por el sistema, o sin red sin aviso. Pedile que abra la app.');
+  var want = (h.pilot && h.modeOn) ? 6 : 1;
+  if (h.perMin < want) return chip('⚠️ ' + pm + ' en ruta', WARN, 'Frecuencia por debajo de lo esperado (' + want + '/min) durante la ruta.');
+  if (h.pilot && h.modeOn) return chip('🛵 reparto · ' + pm, OK, 'Modo Reparto activo (5 s) con la ruta abierta.');
+  return chip('🛵 en ruta · ' + pm, OK, h.pilot ? 'Piloto: todavía no confirmó Modo Reparto en esta ruta (entra con la próxima respuesta del servidor o al abrir la app).' : 'Modo normal (no es piloto).');
 }
 
 var APK_DORMIDO_MS = 48 * 3600 * 1000;   // laudo Nico: 48 h sin motor nativo = dormido

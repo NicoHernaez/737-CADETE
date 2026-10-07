@@ -210,7 +210,7 @@ try {
     const { ctx, page } = await abrir(pf);
     const build = await page.evaluate(() => document.querySelector('meta[name="build-id"]').content);
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE = '([^']+)'/)[1];
-    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v201$/.test(build) && sw === '737-cadete-v201', `build ${build} · sw ${sw}`);
+    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v202$/.test(build) && sw === '737-cadete-v202', `build ${build} · sw ${sw}`);
     const isIOS = await page.evaluate(() => _isIOS());
     ok(`${pf.k}_0_deteccion`, isIOS === pf.ios, `_isIOS() = ${isIOS}`);
     // Fix GPS al volver al frente (iPhone web/PWA) — antes de abrir pestañas (una pestaña nueva deja a la
