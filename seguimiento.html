@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="build-id" content="seguimiento-2026-10-07-v1">
+<meta name="build-id" content="seguimiento-2026-10-07-v2">
 <meta name="robots" content="noindex, nofollow">
 <!-- El token va en la URL: que no viaje como Referer a los tiles del mapa ni a ningún enlace -->
 <meta name="referrer" content="no-referrer">
@@ -41,9 +41,14 @@
   #mapa { height:240px; border-radius:12px; overflow:hidden; margin-top:12px; display:none; }
   .ubi-at { font-size:11px; color:var(--mut); margin-top:6px; display:none; }
   .inv h2 { font-size:15px; font-weight:800; margin-bottom:10px; }
-  .inv a { display:block; text-decoration:none; color:var(--tx); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:8px; background:#16161f; }
-  .inv a b { display:block; font-size:14px; margin-bottom:2px; }
-  .inv a span { font-size:12px; color:var(--mut); }
+  .inv .itarj { border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; background:#16161f; }
+  .inv .itarj b { display:block; font-size:14px; margin-bottom:2px; }
+  .inv .itarj > span { font-size:12px; color:var(--mut); }
+  .inv .ibtns { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .inv .ibtn { flex:1 1 140px; display:block; text-align:center; text-decoration:none; font-size:14px; font-weight:800;
+               padding:12px 10px; border-radius:10px; min-height:44px; color:#fff; }
+  .inv .ibtn.prim { background:var(--acc); }
+  .inv .ibtn.wa { background:#16a34a; }
   .inv .promesa { color:#fbbf24; font-weight:700; }
   .msg { text-align:center; padding:40px 8px; }
   .msg .e { font-size:40px; margin-bottom:10px; }
@@ -77,14 +82,21 @@
 
     <div class="card inv hidden" id="invitar">
       <h2>Invitá a Cadete OK</h2>
-      <a id="inv-comercio" data-bloque="comercio" href="#">
+      <div class="itarj" data-bloque="comercio">
         <b>¿Tenés un comercio con delivery, o conocés a alguien que tenga?</b>
         <span><span id="probala">Probá Cadete OK.</span><span class="promesa" id="promesa"></span></span>
-      </a>
-      <a id="inv-cadete" data-bloque="cadete" href="#">
+        <div class="ibtns">
+          <a class="ibtn prim" id="btn-comercio-probar" data-bloque="comercio" data-boton="probar" href="#">Probarlo yo</a>
+          <a class="ibtn wa" id="btn-comercio-compartir" data-bloque="comercio" data-boton="compartir" href="#" target="_blank" rel="noopener noreferrer">Pasárselo a alguien</a>
+        </div>
+      </div>
+      <div class="itarj" data-bloque="cadete">
         <b>¿Conocés a alguien que trabaje de cadete?</b>
         <span>Cadete OK le arma los pedidos, le ordena los viajes y le cierra el día.</span>
-      </a>
+        <div class="ibtns">
+          <a class="ibtn wa" id="btn-cadete-compartir" data-bloque="cadete" data-boton="compartir" href="#" target="_blank" rel="noopener noreferrer">Pasale el link por WhatsApp</a>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -160,6 +172,8 @@
     }
   }
 
+  // Invitar: 3 botones, cada uno medido por separado (bloque × botón). "Pasar por WhatsApp" comparte el enlace del
+  // onboarding con el código de referencia (ref = comercio de origen, seg = pedido) + via=compartido para medir sus altas.
   function prepararInvitar(inv) {
     if (!inv) { $('invitar').classList.add('hidden'); return; }
     $('invitar').classList.remove('hidden');
@@ -168,13 +182,17 @@
     $('probala').classList.toggle('hidden', !!prom);
     if (invitarListo) return;
     invitarListo = true;
-    var base = '/onboard?ref=' + encodeURIComponent(inv.ref || '') + '&seg=' + encodeURIComponent(TOKEN);
-    $('inv-comercio').href = base + '&quiero=negocio';
-    $('inv-cadete').href = base + '&quiero=cadete';
-    ['inv-comercio', 'inv-cadete'].forEach(function (id) {
+    var base = location.origin + '/onboard?ref=' + encodeURIComponent(inv.ref || '') + '&seg=' + encodeURIComponent(TOKEN);
+    var linkNegocio = base + '&quiero=negocio', linkCadete = base + '&quiero=cadete';
+    $('btn-comercio-probar').href = linkNegocio;
+    $('btn-comercio-compartir').href = 'https://wa.me/?text=' + encodeURIComponent(
+      'Te paso Cadete OK, para organizar los envíos y los cadetes de un comercio.' + (prom ? ' ' + prom : '') + '\n' + linkNegocio + '&via=compartido');
+    $('btn-cadete-compartir').href = 'https://wa.me/?text=' + encodeURIComponent(
+      'Te paso Cadete OK, la app para cadetes: te arma los pedidos, te ordena los viajes y te cierra el día.\n' + linkCadete + '&via=compartido');
+    ['btn-comercio-probar', 'btn-comercio-compartir', 'btn-cadete-compartir'].forEach(function (id) {
       $(id).addEventListener('click', function () {
         // keepalive: el clic se registra aunque la navegación corte la página
-        try { rpc('seguimiento_evento', { p_token: TOKEN, p_evento: 'clic', p_bloque: this.getAttribute('data-bloque') }, true); } catch (_) {}
+        try { rpc('seguimiento_evento', { p_token: TOKEN, p_evento: 'clic', p_bloque: this.getAttribute('data-bloque'), p_boton: this.getAttribute('data-boton') }, true); } catch (_) {}
       });
     });
   }
