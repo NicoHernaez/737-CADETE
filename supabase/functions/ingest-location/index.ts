@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
   // Fail-soft: si la consulta falla, se omite el campo y el teléfono conserva el modo vigente (nunca peor que hoy).
   // Clientes viejos ignoran el body → compatible hacia atrás.
   let reparto: { route_open: boolean; route_id: string | null } | undefined;
-  if (ids.length === 1) {
+  if (ids.length === 1 && !sErr) {   // solo con cadete activo VERIFICADO (en fail-open no se informa el estado de la ruta)
     const { data: rt, error: rErr } = await sb.from('delivery_routes')
       .select('id').eq('driver_id', ids[0] as string).eq('status', 'open').limit(1);
     if (!rErr) reparto = { route_open: !!(rt && rt.length), route_id: rt && rt.length ? (rt[0] as any).id : null };

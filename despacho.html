@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-modo-reparto-2026-10-07-v202">
+<meta name="build-id" content="despacho-reparto-esc-2026-10-07-v203">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -1430,7 +1430,7 @@ async function loadRepartoHealth() {
       var n = (pl.data || []).length;
       out[r.driver_id] = {
         route: r, pilot: pilots.indexOf(r.driver_id) >= 0, perMin: n / 3,
-        issues: (lastH && (Date.now() - repartoEvAt(lastH)) < 15 * 60000) ? (lastH.info.issues || []) : [],
+        issues: (lastH && (Date.now() - repartoEvAt(lastH)) < 15 * 60000) ? (Array.isArray(lastH.info.issues) ? lastH.info.issues.map(String) : []) : [],
         offline: !!(lastN && lastN.info.online === false && (!lastH || repartoEvAt(lastN) > repartoEvAt(lastH))),
         queue: lastH && lastH.info.queue != null ? lastH.info.queue : null,
         modeOn: !!(lastM && lastM.info.on && lastM.info.route_id === r.id)
@@ -1449,8 +1449,9 @@ function repartoChipHtml(c) {
   var OK = 'background:#22c55e22;color:#4ade80', WARN = 'background:#f59e0b22;color:#fbbf24', BAD = 'background:#ef444422;color:#f87171';
   var pm = h.perMin.toFixed(1) + '/min';
   if (h.issues.indexOf('sin_motor_nativo') >= 0) return chip('📵 en ruta sin APK', BAD, 'iPhone/navegador: el GPS se duerme con la pantalla bloqueada o en otra app. Recorrido y auto-entrega van a tener huecos.');
-  if (h.perMin === 0 && h.offline) return chip('📶 sin red · encolando' + (h.queue != null ? ' (' + h.queue + ')' : ''), WARN, 'El teléfono avisó que perdió Internet: sigue grabando y sube todo al volver la señal. NO es falla de GPS.');
-  if (h.issues.length) return chip('⚠️ GPS: ' + h.issues.join(' · '), BAD, 'El teléfono reportó un problema que impide la calidad del reparto (permiso, GPS, batería o frecuencia).');
+  // v203: issues/queue vienen de gps_debug (escribible por anon) → escapados antes de ir al HTML.
+  if (h.perMin === 0 && h.offline) return chip('📶 sin red · encolando' + (h.queue != null ? ' (' + pozoEsc(h.queue) + ')' : ''), WARN, 'El teléfono avisó que perdió Internet: sigue grabando y sube todo al volver la señal. NO es falla de GPS.');
+  if (h.issues.length) return chip('⚠️ GPS: ' + pozoEsc(h.issues.join(' · ')), BAD, 'El teléfono reportó un problema que impide la calidad del reparto (permiso, GPS, batería o frecuencia).');
   if (h.perMin === 0) return chip('❌ en ruta, 0 puntos en 3 min', BAD, 'Ruta abierta y el servidor no recibe puntos: GPS apagado, app matada por el sistema, o sin red sin aviso. Pedile que abra la app.');
   var want = (h.pilot && h.modeOn) ? 6 : 1;
   if (h.perMin < want) return chip('⚠️ ' + pm + ' en ruta', WARN, 'Frecuencia por debajo de lo esperado (' + want + '/min) durante la ruta.');
