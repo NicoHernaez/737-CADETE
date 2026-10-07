@@ -35,7 +35,7 @@ const EN_CAMINO = { ok: true, comercio: 'Tienda <img src=x onerror="window.__xss
   ubicacion: { lat: -35.66123, lng: -63.75123, at: iso(1) }, vence_at: iso(-2880),
   invitar: { promesa: 'Probalo 60 días gratis, sin tarjeta.', ref: 'tienda-a' }, bloque_comercio: false };
 
-async function abrir(ctx, url, respuesta, extra = {}) {
+async function abrir(ctx, url, respuesta, extra = {}, tilesReales = false) {
   const page = await ctx.newPage();
   const calls = [], errors = [], tileReferers = [];
   page.on('pageerror', e => errors.push(String(e.message)));
@@ -52,7 +52,7 @@ async function abrir(ctx, url, respuesta, extra = {}) {
   });
   await page.route(/mt1\.google\.com|unpkg\.com\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/, async (route) => {
     const u = route.request().url();
-    if (/mt1\.google/.test(u)) { tileReferers.push(route.request().headers()['referer'] || ''); return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }); }
+    if (/mt1\.google/.test(u)) { tileReferers.push(route.request().headers()['referer'] || ''); if (tilesReales) return route.continue(); return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }); }
     return route.continue();
   });
   await page.goto(url, { waitUntil: 'load' });
@@ -78,19 +78,39 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   ok('S1_referer_no_viaja_a_tiles', tileReferers.length > 0 && tileReferers.every(r => !r), `${tileReferers.length} tiles, referer vacío=${tileReferers.every(r => !r)}`);
   const vistas = calls.filter(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'vista');
   ok('S1_vista_registrada', vistas.length === 1 && vistas[0].body.p_bloque === 'pagina', `vistas=${vistas.length}`);
-  const hrefs = await page.evaluate(() => [document.getElementById('inv-comercio').getAttribute('href'), document.getElementById('inv-cadete').getAttribute('href')]);
-  const qc = new URL(hrefs[0], 'http://x').searchParams, qk = new URL(hrefs[1], 'http://x').searchParams;
-  ok('S1_invitar_con_ref_y_pedido', qc.get('quiero') === 'negocio' && qk.get('quiero') === 'cadete' && qc.get('ref') === 'tienda-a' && qc.get('seg') === TOKEN && qk.get('seg') === TOKEN,
-    `${hrefs[0].slice(0, 60)}… · ${hrefs[1].slice(0, 60)}…`);
+  const btns = await page.evaluate(() => ['btn-comercio-probar', 'btn-comercio-compartir', 'btn-cadete-compartir'].map(id => {
+    const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, href: e.getAttribute('href'), txt: e.textContent.trim(), vis: r.width > 0 && r.height >= 44 }; }));
+  ok('S1_botones_visibles', btns.every(b => b.vis) && btns.map(b => b.txt).join('|') === 'Probarlo yo|Pasárselo a alguien|Pasale el link por WhatsApp', btns.map(b => `${b.txt}${b.vis ? '' : ' (OCULTO)'}`).join(' · '));
+  const probar = new URL(btns[0].href).searchParams;
+  ok('S1_probarlo_yo_al_onboarding_negocio', probar.get('quiero') === 'negocio' && probar.get('ref') === 'tienda-a' && probar.get('seg') === TOKEN && !probar.get('via'), btns[0].href.slice(0, 80) + '…');
+  const waTxt = (h) => decodeURIComponent(new URL(h).searchParams.get('text') || '');
+  const linkDe = (t) => new URL((t.match(/https?:\/\/\S+/) || [''])[0]).searchParams;
+  const wc = waTxt(btns[1].href), wk = waTxt(btns[2].href);
+  ok('S1_pasarselo_por_whatsapp', /^https:\/\/wa\.me\/\?text=/.test(btns[1].href) && linkDe(wc).get('quiero') === 'negocio' && linkDe(wc).get('ref') === 'tienda-a' && linkDe(wc).get('seg') === TOKEN && linkDe(wc).get('via') === 'compartido', JSON.stringify(wc.slice(0, 110)) + '…');
+  ok('S1_cadete_por_whatsapp_soy_cadete', /^https:\/\/wa\.me\/\?text=/.test(btns[2].href) && linkDe(wk).get('quiero') === 'cadete' && linkDe(wk).get('ref') === 'tienda-a' && linkDe(wk).get('seg') === TOKEN && linkDe(wk).get('via') === 'compartido', JSON.stringify(wk.slice(0, 110)) + '…');
   ok('S1_promesa_configurable', /Probalo 60 días gratis, sin tarjeta\./.test(txt) && !/Probá Cadete OK\./.test(txt), 'promesa sola, sin repetir el verbo');
   ok('S1_bloque_comercio_apagado', !/agregar|olvidaste/i.test(txt), 'sin bloque de venta');
+  ok('S1_horas_24h', !/a\.\s?m\.|p\.\s?m\.|AM|PM/.test(txt) && /salió \d{2}:\d{2}/.test(txt), (txt.match(/salió [^\n]*/) || [''])[0]);
   await page.screenshot({ path: path.join(OUT, 'seguimiento-en-camino-390.png'), fullPage: true });
-  // clic en "Soy cadete": el evento sale con bloque=cadete aunque la página navegue
-  await page.click('#inv-cadete');
+  // clics: cada botón se mide por separado (los de WhatsApp abren pestaña nueva; el de probar navega)
+  await page.context().route(/wa\.me/, r => r.fulfill({ status: 200, contentType: 'text/html', body: 'wa' }));
+  for (const id of ['btn-comercio-compartir', 'btn-cadete-compartir']) { await page.click('#' + id); await page.waitForTimeout(400); }
+  await page.click('#btn-comercio-probar');
   await page.waitForTimeout(700);
-  const clic = calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'clic');
-  ok('S1_clic_por_bloque', clic && clic.body.p_bloque === 'cadete' && clic.body.p_token === TOKEN, `clic=${JSON.stringify(clic && clic.body)}`);
+  const clics = calls.filter(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'clic').map(c => c.body.p_bloque + ':' + c.body.p_boton);
+  ok('S1_clic_por_boton', ['comercio:compartir', 'cadete:compartir', 'comercio:probar'].every(k => clics.includes(k)) && clics.length === 3, clics.join(' · '));
   ok('S1_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+
+// S1b — mapa con tiles REALES de Google (el gris de la captura anterior era el stub del arnés)
+{
+  const { page, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`, EN_CAMINO, {}, true);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('#mapa img.leaflet-tile')).filter(i => i.complete && i.naturalWidth > 0).length >= 4, null, { timeout: 15000 }).catch(() => {});
+  const tiles = await page.evaluate(() => Array.from(document.querySelectorAll('#mapa img.leaflet-tile')).filter(i => i.complete && i.naturalWidth > 0).length);
+  ok('S1b_tiles_reales_cargan', tiles >= 4, `${tiles} tiles con imagen (no-referrer activo)`);
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-tiles-reales-390.png'), fullPage: true });
+  ok('S1b_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
   await page.close();
 }
 
@@ -158,8 +178,17 @@ for (const [nombre, url, resp, re] of [
   await page.evaluate(() => segAlta('cadete'));
   await page.waitForTimeout(400);
   const alta = calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'alta');
-  ok('O1_alta_medida_con_token', alta && alta.body.p_bloque === 'cadete' && alta.body.p_token === TOKEN, JSON.stringify(alta && alta.body));
+  ok('O1_alta_directa_es_probar', alta && alta.body.p_bloque === 'cadete' && alta.body.p_token === TOKEN && alta.body.p_boton === 'probar', JSON.stringify(alta && alta.body));
   await page.close();
+  const pc = await abrir(ctx, `${BASE}/onboard?ref=tienda-a&seg=${TOKEN}&quiero=cadete&via=compartido`, { ok: true });
+  await pc.page.waitForTimeout(500);
+  await pc.page.evaluate(() => segAlta('cadete'));
+  await pc.page.waitForTimeout(400);
+  const altaC = pc.calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'alta');
+  ok('O1b_alta_compartida_es_compartir', altaC && altaC.body.p_boton === 'compartir', JSON.stringify(altaC && altaC.body));
+  await pc.page.close();
+  if (false) {
+  }
   const p2 = await abrir(ctx, `${BASE}/onboard?ref=tienda-a&seg=basura&quiero=negocio`, { ok: true });
   await p2.page.waitForTimeout(600);
   const n1 = await p2.page.evaluate(() => Array.from(document.querySelectorAll('[id^="n"]')).some(e => /^n\d$/.test(e.id) && getComputedStyle(e).display !== 'none'));
