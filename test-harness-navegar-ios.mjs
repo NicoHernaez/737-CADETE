@@ -12,7 +12,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require('C:/Users/Nico/6to-sentido/node_modules/playwright');
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const ROOT = path.resolve(HERE);
@@ -210,7 +210,7 @@ try {
     const { ctx, page } = await abrir(pf);
     const build = await page.evaluate(() => document.querySelector('meta[name="build-id"]').content);
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE = '([^']+)'/)[1];
-    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v200$/.test(build) && sw === '737-cadete-v200', `build ${build} · sw ${sw}`);
+    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v201$/.test(build) && sw === '737-cadete-v201', `build ${build} · sw ${sw}`);
     const isIOS = await page.evaluate(() => _isIOS());
     ok(`${pf.k}_0_deteccion`, isIOS === pf.ios, `_isIOS() = ${isIOS}`);
     // Fix GPS al volver al frente (iPhone web/PWA) — antes de abrir pestañas (una pestaña nueva deja a la

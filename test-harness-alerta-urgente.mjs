@@ -9,7 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require('C:/Users/Nico/6to-sentido/node_modules/playwright');
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const ROOT = path.resolve(HERE);
@@ -367,7 +367,7 @@ try {
   await pb.evaluate(() => switchTab('pedidos'));
   await pb.waitForTimeout(800);
   const dBuild = await pb.evaluate(() => document.querySelector('meta[name="build-id"]').content);
-  ok('B0_carga', /desde-mapa.*v195|pin-hash-flag.*v197/.test(dBuild), `despacho (Nico), build ${dBuild}`);
+  ok('B0_carga', /desde-mapa.*v195|pin-hash-flag.*v20[01]/.test(dBuild), `despacho (Nico), build ${dBuild}`);
   const panel = await pb.evaluate(() => { const p = document.getElementById('alertasPanel'); return p ? { open: p.open, sum: p.querySelector('summary').innerText.replace(/\s+/g, ' '), cads: Array.from(p.querySelectorAll('.alertaCad')).map(c => c.innerText.replace(/\s+/g, ' ')), imgs: p.querySelectorAll('img').length, xss: !!window.__xss } : null; });
   const man = panel && panel.cads.find(c => /^Manuel/.test(c)) || '', fer = panel && panel.cads.find(c => /^Fernando/.test(c)) || '';
   ok('B1_panel_por_cadete', panel && panel.open && /5 · 2 sin ver/.test(panel.sum) && /2 no recibida\(s\) por push/.test(panel.sum) && /Manuel · 3 mensaje\(s\) · 1 sin ver/.test(man) && /Fernando · 2 mensaje\(s\) · 1 sin ver/.test(fer),
