@@ -1,0 +1,176 @@
+// test-harness-seguimiento.mjs — página pública de seguimiento + invitación + atribución en el onboarding.
+// Uso: node test-harness-seguimiento.mjs [carpeta-capturas]
+// Playwright: PW_PATH, o la ruta de la PC de casa en Windows, o `playwright` global (NODE_PATH=$(npm root -g)).
+// Todo con la REST de Supabase INTERCEPTADA: ninguna llamada llega a la base real.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
+const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const OUT = process.argv[2] || path.join(HERE, 'capturas-seguimiento');
+fs.mkdirSync(OUT, { recursive: true });
+
+const TOKEN = 's1.EREREQAAAAAAAAAAAAAAAQ.Q3XYKkBZzkN4pOmqujkd4jx_wAvjdnBgTRi_r9SycjQ';
+const results = [];
+const ok = (name, cond, detail) => { results.push(!!cond); console.log(`${cond ? 'OK  ' : 'FALLA'} ${name} — ${detail}`); };
+
+// servidor estático que emula el rewrite de Vercel: /s/<token> sirve seguimiento.html con la URL intacta
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css' };
+const srv = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (/^\/s\/[^/]+\/?$/.test(p)) p = '/seguimiento';
+  let f = path.join(HERE, p);
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f += '.html';
+  if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+}).listen(0);
+const BASE = `http://localhost:${srv.address().port}`;
+
+const now = Date.now(), iso = (m) => new Date(now - m * 60000).toISOString();
+const EN_CAMINO = { ok: true, comercio: 'Tienda <img src=x onerror="window.__xss=1">', cadete: 'Manuel',
+  pedido: { numero: 8156, etapa: 'en_camino', tipo: 'delivery', confirmado_at: iso(30), en_camino_at: iso(5), entregado_at: null },
+  ubicacion: { lat: -35.66123, lng: -63.75123, at: iso(1) }, vence_at: iso(-2880),
+  invitar: { promesa: 'Probalo 60 días gratis, sin tarjeta.', ref: 'tienda-a' }, bloque_comercio: false };
+
+async function abrir(ctx, url, respuesta, extra = {}) {
+  const page = await ctx.newPage();
+  const calls = [], errors = [], tileReferers = [];
+  page.on('pageerror', e => errors.push(String(e.message)));
+  await page.route(/supabase\.co/, async (route) => {
+    const req = route.request(), u = new URL(req.url());
+    const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...H, 'access-control-allow-methods': '*' } });
+    const fn = (u.pathname.match(/\/rpc\/([a-z_]+)/) || [])[1];
+    let body = null; try { body = JSON.parse(req.postData() || 'null'); } catch (_) {}
+    calls.push({ fn, body, path: u.pathname });
+    if (fn === 'seguimiento_publico') return route.fulfill({ status: 200, headers: H, body: JSON.stringify(typeof respuesta === 'function' ? respuesta(calls) : respuesta) });
+    if (fn === 'seguimiento_evento') return route.fulfill({ status: 200, headers: H, body: '{"ok":true}' });
+    return route.fulfill({ status: 200, headers: H, body: extra[fn] ? JSON.stringify(extra[fn]) : '[]' });
+  });
+  await page.route(/mt1\.google\.com|unpkg\.com\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/, async (route) => {
+    const u = route.request().url();
+    if (/mt1\.google/.test(u)) { tileReferers.push(route.request().headers()['referer'] || ''); return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }); }
+    return route.continue();
+  });
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForTimeout(900);
+  return { page, calls, errors, tileReferers };
+}
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+
+// S1 — en camino, token por la RUTA (como lo ve el navegador detrás del rewrite)
+{
+  const { page, calls, errors, tileReferers } = await abrir(ctx, `${BASE}/s/${TOKEN}`, EN_CAMINO);
+  const txt = await page.evaluate(() => document.body.innerText);
+  const pub = calls.find(c => c.fn === 'seguimiento_publico');
+  ok('S1_token_desde_la_ruta', pub && pub.body.p_token === TOKEN, `p_token=${pub && pub.body.p_token.slice(0, 12)}…`);
+  ok('S1_estado_y_cadete', /Va en camino/.test(txt) && /Lo lleva Manuel/.test(txt) && /Pedido #8156/.test(txt), txt.split('\n').slice(0, 6).join(' | '));
+  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa')).display);
+  ok('S1_mapa_con_ruta_activa', mapa === 'block', `mapa display=${mapa}`);
+  const xss = await page.evaluate(() => ({ flag: !!window.__xss, imgs: document.querySelectorAll('header img').length }));
+  ok('S1_xss_como_texto', !xss.flag && xss.imgs === 1 && /onerror/.test(txt), `__xss=${xss.flag} · <img> en header=${xss.imgs}`);
+  ok('S1_sin_telefonos_en_pantalla', !/\b\d{8,}\b/.test(txt), 'sin secuencias de 8+ dígitos');
+  ok('S1_referer_no_viaja_a_tiles', tileReferers.length > 0 && tileReferers.every(r => !r), `${tileReferers.length} tiles, referer vacío=${tileReferers.every(r => !r)}`);
+  const vistas = calls.filter(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'vista');
+  ok('S1_vista_registrada', vistas.length === 1 && vistas[0].body.p_bloque === 'pagina', `vistas=${vistas.length}`);
+  const hrefs = await page.evaluate(() => [document.getElementById('inv-comercio').getAttribute('href'), document.getElementById('inv-cadete').getAttribute('href')]);
+  const qc = new URL(hrefs[0], 'http://x').searchParams, qk = new URL(hrefs[1], 'http://x').searchParams;
+  ok('S1_invitar_con_ref_y_pedido', qc.get('quiero') === 'negocio' && qk.get('quiero') === 'cadete' && qc.get('ref') === 'tienda-a' && qc.get('seg') === TOKEN && qk.get('seg') === TOKEN,
+    `${hrefs[0].slice(0, 60)}… · ${hrefs[1].slice(0, 60)}…`);
+  ok('S1_promesa_configurable', /Probalo 60 días gratis, sin tarjeta\./.test(txt) && !/Probá Cadete OK\./.test(txt), 'promesa sola, sin repetir el verbo');
+  ok('S1_bloque_comercio_apagado', !/agregar|olvidaste/i.test(txt), 'sin bloque de venta');
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-en-camino-390.png'), fullPage: true });
+  // clic en "Soy cadete": el evento sale con bloque=cadete aunque la página navegue
+  await page.click('#inv-cadete');
+  await page.waitForTimeout(700);
+  const clic = calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'clic');
+  ok('S1_clic_por_bloque', clic && clic.body.p_bloque === 'cadete' && clic.body.p_token === TOKEN, `clic=${JSON.stringify(clic && clic.body)}`);
+  ok('S1_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+
+// S2 — refresco: la vista NO se duplica y el mapa sigue al cadete
+{
+  let n = 0;
+  const resp = () => { n++; return { ...EN_CAMINO, ubicacion: { lat: -35.66 - n * 0.001, lng: -63.751, at: iso(0) } }; };
+  const { page, calls } = await abrir(ctx, `${BASE}/seguimiento?t=${TOKEN}`, resp);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(700);
+  const pubs = calls.filter(c => c.fn === 'seguimiento_publico').length, vistas = calls.filter(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'vista').length;
+  ok('S2_refresco_sin_duplicar_vista', pubs >= 2 && vistas === 1, `consultas=${pubs} · vistas=${vistas}`);
+  await page.close();
+}
+
+// S3 — entregado: sin mapa aunque el servidor mandara ubicación
+{
+  const r = { ...EN_CAMINO, pedido: { ...EN_CAMINO.pedido, etapa: 'entregado', entregado_at: iso(10) } };
+  const { page, calls } = await abrir(ctx, `${BASE}/s/${TOKEN}`, r);
+  const txt = await page.evaluate(() => document.body.innerText);
+  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa')).display);
+  await page.waitForTimeout(300);
+  ok('S3_entregado_sin_mapa', /Entregado/.test(txt) && mapa === 'none', `mapa=${mapa}`);
+  ok('S3_no_sigue_consultando', calls.filter(c => c.fn === 'seguimiento_publico').length === 1, 'una sola consulta');
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-entregado-390.png'), fullPage: true });
+  await page.close();
+}
+
+// S4/S5 — vencido, inválido, sin token
+for (const [nombre, url, resp, re] of [
+  ['S4_vencido', `${BASE}/s/${TOKEN}`, { ok: false, error: 'expirado' }, /ya cerró/],
+  ['S5_invalido', `${BASE}/s/${TOKEN}`, { ok: false, error: 'enlace_invalido' }, /no válido/],
+  ['S5_sin_token', `${BASE}/seguimiento`, { ok: false }, /incompleto/]]) {
+  const { page } = await abrir(ctx, url, resp);
+  const txt = await page.evaluate(() => document.body.innerText);
+  ok(nombre, re.test(txt) && !/Invitá/.test(txt), txt.split('\n').slice(2, 5).join(' | '));
+  await page.close();
+}
+
+// S6 — comercio con invitación apagada y promesa vacía
+{
+  const { page } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, invitar: null });
+  const vis = await page.evaluate(() => !document.getElementById('invitar').classList.contains('hidden'));
+  ok('S6_invitar_apagado', !vis, `bloque visible=${vis}`);
+  await page.close();
+  const p2 = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, invitar: { promesa: '', ref: 'x' } });
+  const prom = await p2.page.evaluate(() => document.getElementById('promesa').textContent);
+  const prob = await p2.page.evaluate(() => !document.getElementById('probala').classList.contains('hidden'));
+  ok('S6_promesa_vacia_no_se_muestra', prom === '' && prob, `promesa="${prom}" · "Probá Cadete OK." visible=${prob}`);
+  await p2.page.close();
+}
+
+// S7 — sin hardcodes de un comercio en la página
+{
+  const src = fs.readFileSync(path.join(HERE, 'seguimiento.html'), 'utf8');
+  ok('S7_sin_hardcode_de_comercio', !/7\s*tres\s*7|737|d162fbc2/i.test(src.replace(/737-cadete/g, '')), 'sin 7Tres7 / business_id fijo');
+}
+
+// O1/O2 — onboarding: ?quiero entra directo; el alta se mide con el token; un seg trucho se ignora
+{
+  const { page, calls } = await abrir(ctx, `${BASE}/onboard?ref=tienda-a&seg=${TOKEN}&quiero=cadete`, { ok: true });
+  await page.waitForTimeout(600);
+  const cs1 = await page.evaluate(() => { const e = document.getElementById('cs1'); return !!e && getComputedStyle(e).display !== 'none'; });
+  ok('O1_quiero_cadete_entra_directo', cs1, `cs1 visible=${cs1}`);
+  await page.evaluate(() => segAlta('cadete'));
+  await page.waitForTimeout(400);
+  const alta = calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'alta');
+  ok('O1_alta_medida_con_token', alta && alta.body.p_bloque === 'cadete' && alta.body.p_token === TOKEN, JSON.stringify(alta && alta.body));
+  await page.close();
+  const p2 = await abrir(ctx, `${BASE}/onboard?ref=tienda-a&seg=basura&quiero=negocio`, { ok: true });
+  await p2.page.waitForTimeout(600);
+  const n1 = await p2.page.evaluate(() => Array.from(document.querySelectorAll('[id^="n"]')).some(e => /^n\d$/.test(e.id) && getComputedStyle(e).display !== 'none'));
+  await p2.page.evaluate(() => segAlta('comercio'));
+  await p2.page.waitForTimeout(300);
+  ok('O2_quiero_negocio_entra_directo', n1, `pantalla de negocio visible=${n1}`);
+  ok('O2_seg_trucho_no_se_envia', !p2.calls.some(c => c.fn === 'seguimiento_evento'), 'sin evento');
+  await p2.page.close();
+}
+
+await browser.close(); srv.close();
+const pass = results.filter(Boolean).length;
+console.log(`\nRESUMEN ${pass}/${results.length} OK · capturas en ${OUT}`);
+process.exit(pass === results.length ? 0 : 1);

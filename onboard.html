@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Alta</title>
-<meta name="build-id" content="onboard-arranque-legible-2026-10-07-v26">
+<meta name="build-id" content="onboard-invitacion-seguimiento-2026-10-07-v27">
 <link rel="icon" href="/assets/brand/casco-icon-32.png">
 <link rel="apple-touch-icon" href="/assets/brand/casco-icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -1237,6 +1237,22 @@ function argPhoneValida(d){ return /^\d{8,10}$/.test(d) && d.charAt(0) !== '0'; 
 // 21-jul (extensión enlaces cortos): atribución de alta — si llegó desde la invitación
 // de un intake (?ref=<slug>), el alta guarda de qué tenant vino (referred_by, fail-soft).
 const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get('ref') || '').toLowerCase() || null; } catch (_) { return null; } })();
+// 7-oct (paquete Seguimiento + Invitación, docs/PAQUETE-SEGUIMIENTO-INVITACION.md): desde la página de seguimiento de un
+// pedido llegan ?ref=<slug del comercio>&seg=<token del pedido>&quiero=negocio|cadete. ref sigue alimentando referred_by;
+// seg solo sirve para medir el alta por bloque (el servidor deriva comercio y pedido del token; nada se confía al cliente).
+const SEG_TOKEN = (() => { try { const t = new URLSearchParams(location.search).get('seg') || ''; return /^s1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(t) ? t : null; } catch (_) { return null; } })();
+const QUIERO = (() => { try { const q = (new URLSearchParams(location.search).get('quiero') || '').toLowerCase(); return (q === 'negocio' || q === 'cadete') ? q : null; } catch (_) { return null; } })();
+function segAlta(bloque) {
+  if (!SEG_TOKEN) return;
+  try { db.rpc('seguimiento_evento', { p_token: SEG_TOKEN, p_evento: 'alta', p_bloque: bloque }).then(() => {}, () => {}); } catch (_) {}
+}
+// Entrada directa al camino elegido en la invitación (sin pasar por "¿Qué sos?")
+window.addEventListener('load', () => {
+  try {
+    if (QUIERO === 'negocio' && typeof nStart === 'function') nStart();
+    else if (QUIERO === 'cadete' && typeof csStart === 'function') csStart();
+  } catch (_) {}
+});
 // PUERTA ÚNICA (23-jul, corrección estructural de Nico): todo "volver al login / abrir
 // la app" del onboarding va a /entrar — la puerta del casco, que rutea por rol y resuelve
 // en AMBOS hosts (muere la lógica por host del 22-jul). Con sesión válida /entrar pasa
@@ -1408,6 +1424,7 @@ async function finish() {
     if (error) throw error;
     if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'error');
     document.getElementById('done-name').textContent = payload.business_name;
+    segAlta('comercio');
     document.getElementById('done-slug').textContent = 'cadeteok.app/' + data.slug;
     // Dale ② 28-jul (tercer hermano de la clase, cazado en el repaso): la key vive por
     // detrás y el login la recupera (mig 127). Murió el "guardá este link una sola vez".
@@ -1614,6 +1631,7 @@ async function csCreate() {
       }
       throw new Error((data && data.error) || 'error');
     }
+    segAlta('cadete');
     // CS4 (21-jul enlaces cortos): el LINK CON NOMBRE es el protagonista
     // (app.cadeteok.com/envio-para-manuel). La key larga queda de fallback si el
     // alias no se pudo generar — nunca se muestran los dos.
@@ -1934,6 +1952,7 @@ async function nCreate(){
     // Dale ② 28-jul: la intake_key NO se muestra JAMÁS — vive por detrás y el despacho
     // la recupera solo con teléfono+PIN (mig 127). Pantalla de éxito = solo la sonrisa.
     document.getElementById('n-done-name').textContent=payload.business_name;
+    segAlta('comercio');
     nShow('n-done');
   } catch(e){
     console.error('[negocio]', e);
