@@ -3586,10 +3586,8 @@ async function _initMinimap(o) {
 
 // ─── Actions ─────────────────────────────────────────────────
 // Pin corregido a mano por el encargado (flujo pin manual v99 / detector mig 91) =
-// verdad de campo → ese pedido navega a lat,lng EXACTOS en vez del texto de la
-// dirección (el texto re-geocodea en Google/Waze y puede volver a caer corrido).
-// Cualquier otra fuente (google/nominatim/cache) sigue navegando por TEXTO como
-// siempre: esos coords son justamente los que a veces están mal.
+// verdad de campo → marca 📍 en el botón. Desde v200 (decisión Nico 7-oct) ya NO decide
+// el destino de "Navegar": ver _hasNavCoords (coords siempre que existan).
 function _hasExactPin(order) {
     return order.delivery_geocode_source === 'manual_pin'
         && order.delivery_lat != null && order.delivery_lng != null;
@@ -3615,9 +3613,21 @@ function _openExternalLink(url) {
     setTimeout(() => { try { a.remove(); } catch (_) {} }, 0);
 }
 
+// v200 · DECISIÓN NICO (7-oct): "Navegar" usa lat/lng SIEMPRE que el pedido esté geocodificado
+// (delivery_lat/lng no nulos), no solo con pin manual. Motivo: la noche del 6-oct casi todos los
+// pedidos tenían coords (source null) y el texto re-geocodeado por Google es lo que más se corre;
+// la coord guardada es la misma que ve el local en el mapa y la que usa el multi-stop ("Ordenar
+// viajes", que ya iba por coords) → un solo criterio en iOS, Android y escritorio. Sin coords →
+// dirección en texto con ", General Pico, La Pampa, Argentina". _hasExactPin queda solo para el 📍.
+function _hasNavCoords(order) {
+    if (order.delivery_lat == null || order.delivery_lng == null) return false;
+    const lat = parseFloat(order.delivery_lat), lng = parseFloat(order.delivery_lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+}
+
 function openNavigation(order) {
     let geoUri, mapsUrl, dest;
-    if (_hasExactPin(order)) {
+    if (_hasNavCoords(order)) {
         const lat = parseFloat(order.delivery_lat), lng = parseFloat(order.delivery_lng);
         const label = encodeURIComponent(`Pedido #${order.order_number || ''}`);
         geoUri = `geo:${lat},${lng}?q=${lat},${lng}(${label})`;
@@ -3635,9 +3645,10 @@ function openNavigation(order) {
         // Universal link de Google Maps (Maps URLs): con la app instalada abre la app en modo
         // "cómo llegar"; sin la app abre Google Maps web con el mismo destino. Nunca un esquema
         // desconocido → nunca el cartel de "dirección no válida". Mismo destino que Android
-        // (pin exacto si lo corrigió el local; si no, la dirección completa con ciudad).
+        // (lat,lng si el pedido está geocodificado; si no, la dirección completa con ciudad).
+        // Google Maps confirmado por Nico (7-oct), NO Apple Maps.
         const iosUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving`;
-        try { _gpsDebug('navegar_ios', { order: order.order_number, pin: _hasExactPin(order) }); } catch (_) {}
+        try { _gpsDebug('navegar_ios', { order: order.order_number, pin: _hasExactPin(order), coords: _hasNavCoords(order) }); } catch (_) {}
         _openExternalLink(iosUrl);
         return;
     }
@@ -5775,6 +5786,70 @@ async function _bgSavePosition(pos) {
         console.warn('[bg-gps] save failed (offline?)', e?.message);
     }
 }
+
+// v200 · DECISIÓN NICO (7-oct) — iPhone/web: fix GPS al VOLVER AL FRENTE.
+// En iOS (Safari/PWA) la web no tiene GPS en segundo plano: mientras el cadete está en Google Maps
+// navegando, watchPosition queda congelado y el panel lo ve "frío"; al volver, el primer punto
+// puede tardar. Al volver la app al frente (visibilitychange→visible y pageshow, que cubre la
+// restauración desde bfcache) pedimos UN fix fresco (alta precisión, 10 s, sin caché) y lo
+// insertamos en delivery_locations por el MISMO camino que geofence.js (cliente `db` → PostgREST con
+// x-app / x-business-id / x-sesion-token), con recorded_at = hora real del fix. Así el motor de
+// auto-entrega y el panel reciben el punto aunque el cadete no tenga un pedido con geofence.
+// · SOLO web/PWA: en el APK (Capacitor + Transistorsoft) el servicio nativo ya postea en segundo
+//   plano → no se duplica.  · Debounce: máx. 1 cada 20 s.  · Fail-soft: si falla, console.warn +
+//   gps_debug; nunca bloquea la UI.  · No toca _bgSavePosition (sigue actualizando solo staff).
+const FG_FIX_MIN_GAP_MS = 20000;
+let _fgFixLastAt = 0;
+function _foregroundGpsFix(trigger) {
+    try {
+        if (_isNativeApp()) return;
+        if (!state.session?.id || !navigator.geolocation) return;
+        const now = Date.now();
+        if (now - _fgFixLastAt < FG_FIX_MIN_GAP_MS) return;
+        _fgFixLastAt = now;
+        navigator.geolocation.getCurrentPosition(
+            pos => { _saveForegroundFix(pos, trigger); },
+            err => {
+                console.warn('[fg-gps] fix al volver al frente falló', err?.code, err?.message);
+                _gpsDebug('fg_fix_error', { trigger, code: err?.code ?? null, msg: String(err?.message || '').slice(0, 120) });
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    } catch (e) {
+        console.warn('[fg-gps] no se pudo pedir el fix', e?.message);
+    }
+}
+async function _saveForegroundFix(pos, trigger) {
+    try {
+        const driverId = state.session?.id;
+        if (!driverId || !pos?.coords) return;
+        const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+        state.lastKnownPosition = { lat: latitude, lng: longitude, at: Date.now() };
+        const now = Date.now();
+        const ts = pos.timestamp;
+        const recordedAt = new Date((typeof ts === 'number' && ts > 0 && ts <= now + 120000) ? ts : now).toISOString();
+        const activeOrderIds = (state.orders || []).filter(o => o.accepted_at && !o.delivered_at).map(o => o.id);
+        const row = {
+            driver_id: driverId,
+            latitude, longitude,
+            accuracy: accuracy ?? null,
+            speed: speed ?? null,
+            heading: heading ?? null,
+            battery_level: null,
+            recorded_at: recordedAt,
+            active_order_ids: activeOrderIds.length ? activeOrderIds : null
+        };
+        const bid = _sessionBusinessId();
+        if (bid) row.business_id = bid;   // el trigger de mig 84 lo estampa igual desde staff si falta
+        const { error } = await db.from('delivery_locations').insert(row);
+        if (error) throw error;
+    } catch (e) {
+        console.warn('[fg-gps] insert delivery_locations falló', e?.message);
+        _gpsDebug('fg_fix_save_error', { trigger, msg: String(e?.message || '').slice(0, 160) });
+    }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _foregroundGpsFix('visible'); });
+window.addEventListener('pageshow', () => _foregroundGpsFix('pageshow'));
 
 async function startGeofenceForOrder(order) {
     if (!state.geofence || !window.geocodeAddress) return;

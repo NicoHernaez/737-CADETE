@@ -1,4 +1,7 @@
 // Harness Cadete OK · botón "Navegar" en iOS (v200, 6-oct: iPhone de Ana/Nico → "dirección no válida").
+// 7-oct (decisión Nico): Navegar usa lat/lng SIEMPRE que el pedido esté geocodificado (iOS, Android y
+// escritorio); sin coords → texto con ciudad. + fix GPS al volver al frente (web/PWA) → 1 POST a
+// delivery_locations, debounce 20 s, fail-soft, y NADA en el APK (Capacitor simulado).
 // Emula iPhone Safari, iPadOS (se reporta como Mac con touch), Android Chrome, escritorio Windows y Mac,
 // toca "Navegar" en la card de cada pedido y "Abrir ruta" del modal multi-parada, e INTERCEPTA lo que la
 // app intenta abrir (window.open / <a target=_blank>.click / location) sin salir de la página.
@@ -51,6 +54,8 @@ function applyFilters(rows, sp) {
 }
 const json = (route, body, status = 200, headers = {}) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', ...headers }, body: JSON.stringify(body) });
 const gpsDebug = [];
+const locPosts = [];          // POST a delivery_locations (cuerpo + headers) — capturados, nunca llegan a Supabase
+let locFail = false;          // true → el stub responde 500 a delivery_locations (prueba fail-soft)
 async function routeAll(page) {
   await page.route(/supabase\.co|maps\.googleapis|tile\.openstreetmap|cartocdn|mt[01]\.google|nominatim|google\.com\/maps|maps\.apple\.com/, async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -76,6 +81,10 @@ async function routeAll(page) {
     }
     const body = req.postDataJSON?.() ?? null;
     if (table === 'gps_debug') gpsDebug.push(body);
+    if (table === 'delivery_locations' && m === 'POST') {
+      locPosts.push({ body, headers: req.headers() });
+      if (locFail) return json(route, { code: 'XX000', message: 'harness: fallo forzado' }, 500);
+    }
     return json(route, Array.isArray(body) ? body : [body || {}], 201);
   });
 }
@@ -109,8 +118,23 @@ const pageErrors = [];
 const browser = await chromium.launch();
 
 const MAC_SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+const FIX_POS = { latitude: -35.6612345, longitude: -63.7591234, accuracy: 12 };
+const GEO_CTX = { permissions: ['geolocation'], geolocation: FIX_POS };
+// GPS del "teléfono": getCurrentPosition entrega FIX_POS al toque con timestamp = ahora y registra las
+// opciones pedidas. (Con un watchPosition activo, la emulación de Chromium/CDP deja colgado un
+// getCurrentPosition maximumAge 0 hasta que el override cambie — un iPhone real no hace eso.)
+const FAKE_GPS = (FIX) => {
+  window.__gcpCalls = [];
+  const real = navigator.geolocation;
+  const fake = {
+    getCurrentPosition(ok, _err, opts) { window.__gcpCalls.push(opts || null); setTimeout(() => ok({ coords: { latitude: FIX.latitude, longitude: FIX.longitude, accuracy: FIX.accuracy, speed: null, heading: null, altitude: null, altitudeAccuracy: null }, timestamp: Date.now() }), 30); },
+    watchPosition: real.watchPosition.bind(real),
+    clearWatch: real.clearWatch.bind(real),
+  };
+  Object.defineProperty(Navigator.prototype, 'geolocation', { get: () => fake, configurable: true });
+};
 const PERFILES = [
-  { k: 'iphone', ctx: { ...devices['iPhone 13'] }, ios: true },
+  { k: 'iphone', ctx: { ...devices['iPhone 13'], ...GEO_CTX }, ios: true, fakeGps: true },
   { k: 'ipados', ctx: { userAgent: MAC_SAFARI_UA, viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: false }, spy: { fakePlatform: 'MacIntel', fakeTouch: 5 }, ios: true },
   { k: 'android', ctx: { ...devices['Pixel 7'] }, ios: false, mobile: true },
   { k: 'desktop', ctx: { ...devices['Desktop Chrome'] }, ios: false, mobile: false },
@@ -123,6 +147,7 @@ async function abrir(perfil) {
   page.on('pageerror', e => { pageErrors.push(`${perfil.k}: ${e.message}`); });
   await routeAll(page);
   await page.addInitScript(SPY, { CAD, ...(perfil.spy || {}) });
+  if (perfil.fakeGps) await page.addInitScript(FAKE_GPS, FIX_POS);
   await page.goto(`http://localhost:${PORT}/index.html?cb=${Date.now()}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof state !== 'undefined' && state.session && state.session.id && document.querySelectorAll('[data-order-id]').length >= 4, null, { timeout: 25000 });
   await page.waitForTimeout(600);
@@ -137,6 +162,47 @@ async function tocarNavegar(page, order) {
   await page.waitForTimeout(900);   // > 600 ms del respaldo de Android
   return page.evaluate(() => window.__opened.slice());
 }
+// Emula "la app vuelve al frente": visibilityState hidden → visible (+ evento), como al volver de Google Maps.
+async function volverAlFrente(page, conPageshow = false) {
+  await page.evaluate((ps) => {
+    if (!window.__visPatched) { Object.defineProperty(document, 'visibilityState', { get: () => window.__vis || 'visible', configurable: true }); window.__visPatched = true; }
+    window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'));
+    window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange'));
+    if (ps) window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, conPageshow);
+  await page.waitForTimeout(1500);
+}
+async function fgCasos(page, k) {
+  // Base limpia: sin fixes previos en la ventana de debounce, sin POSTs contados.
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { _fgFixLastAt = 0; state.session.sesion_token = 'tok-harness-firmado'; });
+  locPosts.length = 0;
+  const t0 = Date.now();
+  await volverAlFrente(page, true);   // visibilitychange + pageshow juntos → debe salir UN solo POST
+  const p1 = locPosts.slice();
+  const b = p1[0]?.body || {}, h = p1[0]?.headers || {};
+  const rec = Date.parse(b.recorded_at || '');
+  const opts = await page.evaluate(() => (window.__gcpCalls || []).slice(-1)[0]);
+  ok(`${k}_F1_un_post_al_volver`, p1.length === 1 && opts && opts.enableHighAccuracy === true && opts.maximumAge === 0 && opts.timeout === 10000, `${p1.length} POST(s) a delivery_locations · opciones del fix ${JSON.stringify(opts)}`);
+  ok(`${k}_F2_fila_completa`, b.driver_id === CAD.id && b.business_id === BIZ && b.latitude === FIX_POS.latitude && b.longitude === FIX_POS.longitude && b.accuracy === FIX_POS.accuracy && Number.isFinite(rec) && Math.abs(rec - t0) < 60000,
+    JSON.stringify({ driver_id: b.driver_id, business_id: b.business_id, lat: b.latitude, lng: b.longitude, acc: b.accuracy, recorded_at: b.recorded_at }));
+  ok(`${k}_F3_mismo_camino_headers`, h['x-app'] === 'cadete' && h['x-business-id'] === BIZ && h['x-sesion-token'] === 'tok-harness-firmado' && /^Bearer /.test(h['authorization'] || '') && !!h['apikey'],
+    `x-app=${h['x-app']} x-business-id=${h['x-business-id']} x-sesion-token=${h['x-sesion-token']} apikey=${h['apikey'] ? 'sí' : 'no'}`);
+  await volverAlFrente(page);         // < 20 s después → debounce
+  ok(`${k}_F4_debounce_20s`, locPosts.length === 1, `${locPosts.length} POST(s) tras volver de nuevo a los ~2 s`);
+  await page.evaluate(() => { _fgFixLastAt = Date.now() - 21000; });
+  await volverAlFrente(page);         // pasaron "21 s" → sale otro
+  ok(`${k}_F5_pasado_el_debounce_sale_otro`, locPosts.length === 2, `${locPosts.length} POST(s)`);
+  // Fail-soft: PostgREST devuelve 500 → ni pageerror ni bloqueo; deja rastro en gps_debug.
+  locFail = true;
+  const errsAntes = pageErrors.length;
+  await page.evaluate(() => { _fgFixLastAt = 0; });
+  await volverAlFrente(page);
+  locFail = false;
+  const rastro = gpsDebug.filter(x => x && x.info && x.info.ev === 'fg_fix_save_error');
+  const uiViva = await page.evaluate(() => document.querySelectorAll('[data-order-id]').length);
+  ok(`${k}_F6_fail_soft`, locPosts.length === 3 && pageErrors.length === errsAntes && rastro.length >= 1 && uiViva >= 4, `POSTs=${locPosts.length} pageerror nuevos=${pageErrors.length - errsAntes} gps_debug fg_fix_save_error=${rastro.length} cards=${uiViva}`);
+}
 const dec = (u) => { try { return decodeURIComponent(u); } catch (_) { return u; } };
 
 try {
@@ -147,6 +213,9 @@ try {
     if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v200$/.test(build) && sw === '737-cadete-v200', `build ${build} · sw ${sw}`);
     const isIOS = await page.evaluate(() => _isIOS());
     ok(`${pf.k}_0_deteccion`, isIOS === pf.ios, `_isIOS() = ${isIOS}`);
+    // Fix GPS al volver al frente (iPhone web/PWA) — antes de abrir pestañas (una pestaña nueva deja a la
+    // página original en segundo plano y Chromium deja colgado el getCurrentPosition).
+    if (pf.k === 'iphone') await fgCasos(page, 'iphone');
 
     const pin = await tocarNavegar(page, O_PIN);
     const geo = await tocarNavegar(page, O_GEO);
@@ -156,17 +225,17 @@ try {
     if (pf.ios) {
       const unico = (arr, re) => arr.length === 1 && arr[0].via === 'a.click' && re.test(dec(arr[0].url)) && !arr.some(x => /^geo:|comgooglemaps:/.test(x.url));
       ok(`${pf.k}_1_pin_latlng`, unico(pin, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-35\.6396819,-63\.7379622&travelmode=driving$/), show(pin));
-      ok(`${pf.k}_2_coords_sin_pin_va_por_texto`, unico(geo, /destination=calle 306 1974, entre 331 y 333, General Pico, La Pampa, Argentina&travelmode=driving$/), show(geo));
+      ok(`${pf.k}_2_coords_sin_pin_va_por_latlng`, unico(geo, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-35\.6549867,-63\.7825969&travelmode=driving$/), show(geo));
       ok(`${pf.k}_3_sin_coords_texto_con_ciudad`, unico(txt, /destination=Calle 35 N°2226, General Pico, La Pampa, Argentina&travelmode=driving$/), show(txt));
     } else if (pf.mobile) {
-      // Android: comportamiento PREVIO intacto (geo: + respaldo maps/search a los 600 ms)
+      // Android: geo: + respaldo maps/search a los 600 ms; destino = coords si existen (7-oct)
       ok(`${pf.k}_1_pin_geo`, pin.length === 2 && pin[0].url.startsWith('geo:-35.6396819,-63.7379622?q=-35.6396819,-63.7379622(') && pin[1].url === 'https://www.google.com/maps/search/?api=1&query=-35.6396819%2C-63.7379622', show(pin));
-      ok(`${pf.k}_2_texto_geo`, geo.length === 2 && dec(geo[0].url) === 'geo:0,0?q=calle 306 1974, entre 331 y 333, General Pico, La Pampa, Argentina' && /maps\/search\/\?api=1&query=/.test(geo[1].url), show(geo));
+      ok(`${pf.k}_2_coords_sin_pin_geo_latlng`, geo.length === 2 && geo[0].url.startsWith('geo:-35.6549867,-63.7825969?q=-35.6549867,-63.7825969(') && geo[1].url === 'https://www.google.com/maps/search/?api=1&query=-35.6549867%2C-63.7825969', show(geo));
       ok(`${pf.k}_3_sin_coords_geo`, txt.length === 2 && dec(txt[0].url).startsWith('geo:0,0?q=Calle 35 N°2226, General Pico'), show(txt));
     } else {
       ok(`${pf.k}_1_pin_search`, pin.length === 1 && pin[0].via === 'window.open' && pin[0].url === 'https://www.google.com/maps/search/?api=1&query=-35.6396819%2C-63.7379622', show(pin));
-      ok(`${pf.k}_2_texto_search`, geo.length === 1 && dec(geo[0].url) === 'https://www.google.com/maps/search/?api=1&query=calle 306 1974, entre 331 y 333, General Pico, La Pampa, Argentina', show(geo));
-      ok(`${pf.k}_3_sin_coords_search`, txt.length === 1 && /query=Calle%2035/.test(txt[0].url), show(txt));
+      ok(`${pf.k}_2_coords_sin_pin_search_latlng`, geo.length === 1 && geo[0].via === 'window.open' && geo[0].url === 'https://www.google.com/maps/search/?api=1&query=-35.6549867%2C-63.7825969', show(geo));
+      ok(`${pf.k}_3_sin_coords_search`, txt.length === 1 && dec(txt[0].url) === 'https://www.google.com/maps/search/?api=1&query=Calle 35 N°2226, General Pico, La Pampa, Argentina', show(txt));
     }
 
     // Multi-parada: "Ordenar viajes" → modal → "Abrir ruta en Google Maps" (mismo enlace en todas las plataformas)
@@ -190,7 +259,30 @@ try {
       ok('iphone_5_popup_real', popup && /google\.com\/maps\/dir\/\?api=1&destination=-35\.6396819,-63\.7379622/.test(dec(popup.url())),`pestaña abierta: ${popup ? popup.url() : '(ninguna — bloqueada)'}`);
       const tel = gpsDebug.filter(b => b && b.info && b.info.ev === 'navegar_ios');
       ok('iphone_6_telemetria', tel.length >= 1, `${tel.length} evento(s) gps_debug navegar_ios (pin=${tel.map(t => t.info.pin).join(',')})`);
+      // Fix GPS al volver al frente (iPhone web/PWA)
     }
+    await ctx.close();
+  }
+  // APK simulado (Capacitor nativo): al volver al frente NO se inserta nada (Transistorsoft ya postea).
+  {
+    const pf = { k: 'apk', ctx: { ...devices['Pixel 7'], ...GEO_CTX } };
+    const ctx = await browser.newContext({ ...pf.ctx, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => { pageErrors.push(`apk: ${e.message}`); });
+    await routeAll(page);
+    await page.addInitScript(SPY, { CAD });
+    await page.addInitScript(FAKE_GPS, FIX_POS);
+    await page.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {} }; });
+    await page.goto(`http://localhost:${PORT}/index.html?cb=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof state !== 'undefined' && state.session && state.session.id, null, { timeout: 25000 });
+    await page.waitForTimeout(1500);
+    const nativo = await page.evaluate(() => _isNativeApp());
+    await page.evaluate(() => { _fgFixLastAt = 0; });
+    const antes = locPosts.filter(p => p.body && p.body.business_id).length;
+    await volverAlFrente(page, true);
+    const fg = locPosts.filter(p => p.body && p.body.business_id).length - antes;
+    const pedidos = await page.evaluate(() => (window.__gcpCalls || []).filter(o => o && o.maximumAge === 0 && o.timeout === 10000).length);
+    ok('apk_F7_nativo_no_duplica', nativo === true && fg === 0 && pedidos === 0, `_isNativeApp()=${nativo} · fixes pedidos al frente=${pedidos} · POSTs=${fg}`);
     await ctx.close();
   }
   ok('Z_sin_errores', pageErrors.length === 0, pageErrors.length ? pageErrors.slice(0, 5).join(' || ') : 'sin pageerror');
