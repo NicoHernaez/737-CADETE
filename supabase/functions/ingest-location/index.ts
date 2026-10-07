@@ -124,5 +124,18 @@ Deno.serve(async (req) => {
     if (error) return json({ error: error.message, rows: groupRows }, 400);
     inserted += groupRows.length;
   }
-  return json({ inserted, ...(sErr ? { staff_check: 'skipped (technical error)' } : {}) }, 201);
+  // v202 MODO REPARTO: la respuesta le dice al teléfono si tiene una Route Session ABIERTA (delivery_routes R-1,
+  // índice único parcial por driver_id → 1 lectura indexada). El APK (evento nativo `http` de Transistorsoft, con la
+  // WebView viva) entra/sale del modo con esto, sin push ni toque del cadete. Se consulta el estado ACTUAL de la ruta,
+  // no el route_id de las filas: una cola offline que sube puntos viejos (anteriores a la ruta) no debe sacarlo del modo.
+  // Fail-soft: si la consulta falla, se omite el campo y el teléfono conserva el modo vigente (nunca peor que hoy).
+  // Clientes viejos ignoran el body → compatible hacia atrás.
+  let reparto: { route_open: boolean; route_id: string | null } | undefined;
+  if (ids.length === 1) {
+    const { data: rt, error: rErr } = await sb.from('delivery_routes')
+      .select('id').eq('driver_id', ids[0] as string).eq('status', 'open').limit(1);
+    if (!rErr) reparto = { route_open: !!(rt && rt.length), route_id: rt && rt.length ? (rt[0] as any).id : null };
+    else console.warn('[ingest-location] route check failed (se omite reparto):', rErr.message);
+  }
+  return json({ inserted, ...(reparto ? { reparto } : {}), ...(sErr ? { staff_check: 'skipped (technical error)' } : {}) }, 201);
 });

@@ -1,0 +1,61 @@
+// BORRADOR — NO COMPILADO, NO INSTALADO. Pieza de APK NUEVO (opcional) del Modo Reparto v202.
+// Destino al compilar: android/app/src/main/java/com/sietetres7/cadete/BackgroundGeolocationHeadlessTask.java
+// (el plugin busca exactamente <applicationId>.BackgroundGeolocationHeadlessTask — BackgroundGeolocationPlugin.java:90/995)
+// + agregar `enableHeadless: true` a la cfg de _startNativeTracking (en caliente, por Vercel).
+//
+// Para qué: hoy (en caliente) el cambio de modo lo hace el JS de la WebView al leer la respuesta de ingest-location.
+// Si Android mató la Activity/WebView (stopOnTerminate:false deja vivo SOLO el servicio nativo), nadie lee esa respuesta:
+// el teléfono sigue en el modo que tenía. Este headless task corre en Java DENTRO del servicio nativo, recibe el mismo
+// evento HTTP y aplica el perfil sin WebView. Con esto entrar/salir de REPARTO no depende de que la app esté viva.
+//
+// ⚠ Verificar contra el javadoc del AAR tslocationmanager que trae @transistorsoft/capacitor-background-geolocation 9.1.1
+//   los nombres: HeadlessEvent#getName/getHttpEvent, HttpResponse#responseText, BackgroundGeolocation.EVENT_HTTP,
+//   TSConfig#updateWithJSONObject (este último SÍ verificado en BackgroundGeolocationPlugin.java:185/197).
+package com.sietetres7.cadete;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.transistorsoft.locationmanager.adapter.BackgroundGeolocation;
+import com.transistorsoft.locationmanager.adapter.TSConfig;
+import com.transistorsoft.locationmanager.event.HeadlessEvent;
+import com.transistorsoft.locationmanager.http.HttpResponse;
+import org.greenrobot.eventbus.Subscribe;
+import org.json.JSONObject;
+
+public class BackgroundGeolocationHeadlessTask {
+    private static final String PREFS = "cadete_modo_reparto";
+    private static final long TOPE_MS = 90L * 60 * 1000;
+
+    @Subscribe
+    public void onHeadlessTask(HeadlessEvent event) {
+        if (!BackgroundGeolocation.EVENT_HTTP.equals(event.getName())) return;
+        Context ctx = event.getContext();
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            HttpResponse res = event.getHttpEvent();
+            if (res == null || res.status < 200 || res.status >= 300) return;          // sin red / error: se mantiene el modo
+            JSONObject body = new JSONObject(res.responseText);
+            if (!body.has("reparto")) return;                                          // edge viejo: no cambia nada
+            // El flag de piloto lo resuelve el SERVIDOR: el edge solo manda `piloto:true` a los cadetes de la lista
+            // (cambio chico en ingest-location cuando se compile este APK). Sin piloto → nunca toca la config.
+            JSONObject r = body.getJSONObject("reparto");
+            if (!r.optBoolean("piloto", false)) return;
+            boolean open = r.optBoolean("route_open", false);
+            boolean enReparto = sp.getBoolean("on", false);
+            long now = System.currentTimeMillis();
+            if (open) sp.edit().putLong("confirm", now).apply();
+            boolean vencido = enReparto && now - sp.getLong("confirm", now) > TOPE_MS;   // tope medido con red (hubo respuesta 2xx)
+            boolean quiero = open && !vencido;
+            if (quiero == enReparto) return;
+            JSONObject cfg = new JSONObject();
+            cfg.put("locationUpdateInterval", quiero ? 5000 : 30000);
+            cfg.put("fastestLocationUpdateInterval", quiero ? 5000 : 10000);
+            cfg.put("batchSync", quiero);
+            cfg.put("maxRecordsToPersist", 5000);
+            TSConfig.getInstance(ctx).updateWithJSONObject(cfg);
+            sp.edit().putBoolean("on", quiero).apply();
+        } catch (Exception e) {
+            // fail-soft: jamás romper el servicio de ubicación por esto
+        }
+    }
+}
