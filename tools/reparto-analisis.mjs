@@ -21,7 +21,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(path.join(FIX, 'rutas-reales.json'), 'utf8'));
 const snapG = fs.existsSync(path.join(FIX, 'snap-google.json')) ? JSON.parse(fs.readFileSync(path.join(FIX, 'snap-google.json'), 'utf8')) : { rutas: {} };
 const g = M.buildGraph(JSON.parse(fs.readFileSync(OSM, 'utf8')));
-const UMBRAL_OFF_PCT = 5;   // % de la línea snap-to-road a > 18 m de una calle a partir del cual hay evidencia de falla
+const UMBRAL_OFF_PCT = Number(process.env.UMBRAL_OFF_PCT || 5);   // UMBRAL DE PRUEBA (Nico 7-oct), NO regla: se calibra con A1-A3 reales en la PC. % de la línea snap a > 18 m de una calle
 const FORZAR_OSM = process.env.FORZAR_OSM === '1';
 
 const parse = s => s.split(';').map(r => { const a = r.split(',').map(Number); return { t: a[0], lat: a[1], lng: a[2], acc: a[3] < 0 ? null : a[3], spd: a[4] === -9 ? null : a[4], bat: a[5] < 0 ? null : a[5], c: a[6], src: a[5] >= 0 ? 'native' : 'js' }; }).sort((x, y) => x.t - y.t);

@@ -52,7 +52,7 @@ Sin señal nunca entra → modo de hoy. Sin Internet: el modo se mantiene, el mo
 ## Diagnóstico etapa 1 = fase MATCHED (una sola herramienta)
 `tools/reparto-analisis.mjs` es a la vez la fase MATCHED del modo reparto y el diagnóstico de reconstrucción del recorrido.
 Regla: **primero snap-to-road existente** (edge, Google Roads). El matcher OSM local (`lib/gps-match-osm.js`) corre
-**solo con evidencia** en esa ruta: sin snap guardado, o snap con > 5 % de la línea fuera de calle. `FORZAR_OSM=1`
+**solo con evidencia** en esa ruta: sin snap guardado, o snap con > 5 % de la línea fuera de calle — **umbral de prueba, no regla: se calibra con A1–A3 reales en la PC** (`UMBRAL_OFF_PCT=N`). `FORZAR_OSM=1`
 para comparar a propósito. Cada ruta sale con su `veredicto`. La red OSM se usa siempre, pero solo como regla de medir.
 
 ## Pruebas
