@@ -1408,6 +1408,7 @@ async function loadDevData() {
 // reporta (reparto_health = GPS/permiso/batería/frecuencia · reparto_red = sin Internet · reparto_mode = entra/sale).
 // RED ≠ GPS: "sin red, encolando" es ámbar informativo; GPS/permiso/background es rojo.
 var REPARTO_H = {}, REPARTO_TIMER = null;
+function repartoEvAt(e) { return new Date((e.info && e.info.at) || e.created_at).getTime(); }   // info.at = hora real (eventos subidos tarde desde la cola offline)
 async function loadRepartoHealth() {
   if (!BIZ) return;
   try {
@@ -1429,8 +1430,8 @@ async function loadRepartoHealth() {
       var n = (pl.data || []).length;
       out[r.driver_id] = {
         route: r, pilot: pilots.indexOf(r.driver_id) >= 0, perMin: n / 3,
-        issues: (lastH && (Date.now() - new Date(lastH.created_at).getTime()) < 15 * 60000) ? (lastH.info.issues || []) : [],
-        offline: !!(lastN && lastN.info.online === false && (!lastH || new Date(lastN.created_at) > new Date(lastH.created_at))),
+        issues: (lastH && (Date.now() - repartoEvAt(lastH)) < 15 * 60000) ? (lastH.info.issues || []) : [],
+        offline: !!(lastN && lastN.info.online === false && (!lastH || repartoEvAt(lastN) > repartoEvAt(lastH))),
         queue: lastH && lastH.info.queue != null ? lastH.info.queue : null,
         modeOn: !!(lastM && lastM.info.on && lastM.info.route_id === r.id)
       };

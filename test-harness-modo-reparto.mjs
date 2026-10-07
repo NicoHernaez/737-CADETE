@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require('C:/Users/Nico/6to-sentido/node_modules/playwright');
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const MR = require(path.join(HERE, 'modo-reparto.js'));
 const results = [];
@@ -168,6 +168,7 @@ function applyFilters(rows, sp) {
   return out;
 }
 const jr = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
+let SIN_RED_DBG = false;
 async function routeAll(page) {
   await page.route(/supabase\.co|googleapis|openstreetmap|cartocdn|google\.com|nominatim|gstatic/, async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -177,6 +178,7 @@ async function routeAll(page) {
     const rpc = (u.pathname.match(/\/rest\/v1\/rpc\/([a-z_0-9]+)/) || [])[1];
     if (rpc) return jr(route, null);
     const table = (u.pathname.match(/\/rest\/v1\/([a-z_0-9]+)/) || [])[1];
+    if (SIN_RED_DBG && table === 'gps_debug' && m === 'POST') return route.abort('internetdisconnected');   // B13: la WebView también sin red
     reqLog.push({ table, m });
     if (m === 'GET' || m === 'HEAD') {
       const rows = applyFilters(FIX[table] || [], u.searchParams);
@@ -285,6 +287,30 @@ let keep;
   ok('B7_salud_alerta_visible_y_registrada', h && ['gps_apagado', 'permiso_no_siempre', 'ubicacion_imprecisa', 'optimizacion_bateria'].every(i => h.issues.includes(i)) && h.queue === 37 && toast,
     `issues=${h && h.issues.join(',')} · cola=${h && h.queue} · toast=${toast}`);
   await page.evaluate(() => { window.__bg.prov = { enabled: true, status: 3, gps: true, accuracyAuthorization: 0 }; window.__bg.bat = true; });
+  // B13 RED ≠ GPS en la telemetría: sin Internet de verdad (el insert a gps_debug falla) el cadete apaga el GPS →
+  // los eventos reparto_* NO se pierden: quedan en cola local con su hora real y suben EN ORDEN al volver la red.
+  {
+    SIN_RED_DBG = true;
+    const nAntes = FIX.gps_debug.length;
+    await fire(page, 'connectivitychange', { connected: false });
+    await page.evaluate(() => { window.__bg.prov = { enabled: false, status: 3, gps: false, accuracyAuthorization: 0 }; });
+    await fire(page, 'providerchange', {});
+    await page.waitForTimeout(500);
+    const enCola = await page.evaluate(() => JSON.parse(localStorage.getItem('cadete_reparto_logq_v1') || '[]').map(r => r.info.ev));
+    const nSinRed = FIX.gps_debug.length;
+    const modoSinRed = await page.evaluate(() => state.reparto.state().mode);
+    SIN_RED_DBG = false;
+    await page.evaluate(() => { window.__bg.prov = { enabled: true, status: 3, gps: true, accuracyAuthorization: 0 }; });
+    await fire(page, 'connectivitychange', { connected: true });
+    await page.waitForTimeout(600);
+    const nuevos = FIX.gps_debug.slice(nAntes).map(g => g.info);
+    const evs = nuevos.map(i => i.ev + (i.ev === 'reparto_red' ? ':' + i.online : ''));
+    const iOff = evs.indexOf('reparto_red:false'), iH = nuevos.findIndex(i => i.ev === 'reparto_health' && (i.issues || []).includes('gps_apagado')), iOn = evs.indexOf('reparto_red:true');
+    const colaVacia = await page.evaluate(() => JSON.parse(localStorage.getItem('cadete_reparto_logq_v1') || '[]').length === 0);
+    const horas = nuevos.every(i => typeof i.at === 'string') && iOff >= 0 && iOn >= 0 && nuevos[iOff].at <= nuevos[iOn].at;
+    ok('B13_eventos_sin_red_se_encolan_y_suben_en_orden', nSinRed === nAntes && enCola.length >= 2 && modoSinRed === 'reparto' && iOff >= 0 && iH > iOff && iOn > iH && colaVacia && horas,
+      `sin red: subidos=${nSinRed - nAntes}, en cola=${enCola.join(',')} · modo=${modoSinRed} · al volver: ${evs.join(' → ')} · cola vacía=${colaVacia} · info.at ok=${horas}`);
+  }
   // reapertura con la ruta abierta → ready arranca DIRECTO en REPARTO
   FIX.delivery_routes = [{ id: 'route-A', driver_id: CAD.id, status: 'open', started_at: ago(10), business_id: BIZ }];
   await page.close();
@@ -348,7 +374,8 @@ const [,, FIXD, OSMJ, OUTD] = process.argv;
 if (FIXD && fs.existsSync(path.join(FIXD || '', 'rutas-reales.json'))) {
   const out = execFileSync(process.execPath, [path.join(HERE, 'tools', 'reparto-analisis.mjs'), FIXD, OSMJ, OUTD], { encoding: 'utf8' });
   const R = JSON.parse(fs.readFileSync(path.join(OUTD, 'reparto-resultados.json'), 'utf8'));
-  R.forEach((r, i) => ok(`A${i + 1}_ruta_${r.id.slice(0, 8)}`, r.clean.dist <= r.raw.dist && r.osm.off.pct < r.clean.off.pct, `RAW ${r.raw.dist} m (${r.raw.pts} pts, fuera de calle ${r.raw.off.pct}%) → CLEAN ${r.clean.dist} m (${r.clean.pts} pts, ${r.clean.off.pct}%) · Google ${r.google ? r.google.dist + ' m, ' + r.google.off.pct + '%' : '—'} · OSM ${r.osm.dist} m, ${r.osm.off.pct}%`));
+  // MATCHED = snap-to-road si alcanza; OSM solo si la herramienta lo corrió por evidencia (ver tools/reparto-analisis.mjs).
+  R.forEach((r, i) => { const m = r.osm || r.google; ok(`A${i + 1}_ruta_${r.id.slice(0, 8)}`, r.clean.dist <= r.raw.dist && m && m.off.pct < r.clean.off.pct, `RAW ${r.raw.dist} m (${r.raw.pts} pts, fuera de calle ${r.raw.off.pct}%) → CLEAN ${r.clean.dist} m (${r.clean.pts} pts, ${r.clean.off.pct}%) · Google ${r.google ? r.google.dist + ' m, ' + r.google.off.pct + '%' : '—'} · OSM ${r.osm ? r.osm.dist + ' m, ' + r.osm.off.pct + '%' : 'no corrido'} · ${r.veredicto}`); });
 } else console.log('(A* omitido: sin fixture local de rutas reales)');
 
 const fails = results.filter(r => !r.pass);
