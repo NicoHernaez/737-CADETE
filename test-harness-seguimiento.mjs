@@ -37,7 +37,7 @@ const EN_CAMINO = { ok: true, comercio: 'Tienda <img src=x onerror="window.__xss
 
 async function abrir(ctx, url, respuesta, extra = {}, tilesReales = false) {
   const page = await ctx.newPage();
-  const calls = [], errors = [], tileReferers = [];
+  const calls = [], errors = [], tileReferers = [], tileUrls = [];
   page.on('pageerror', e => errors.push(String(e.message)));
   await page.route(/supabase\.co/, async (route) => {
     const req = route.request(), u = new URL(req.url());
@@ -52,12 +52,12 @@ async function abrir(ctx, url, respuesta, extra = {}, tilesReales = false) {
   });
   await page.route(/mt1\.google\.com|unpkg\.com\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/, async (route) => {
     const u = route.request().url();
-    if (/mt1\.google/.test(u)) { tileReferers.push(route.request().headers()['referer'] || ''); if (tilesReales) return route.continue(); return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }); }
+    if (/mt1\.google/.test(u)) { tileUrls.push(u); tileReferers.push(route.request().headers()['referer'] || ''); if (tilesReales) return route.continue(); return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) }); }
     return route.continue();
   });
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForTimeout(900);
-  return { page, calls, errors, tileReferers };
+  return { page, calls, errors, tileReferers, tileUrls };
 }
 
 const browser = await chromium.launch();
@@ -82,6 +82,9 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
     const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, href: e.getAttribute('href'), txt: e.textContent.trim(), vis: r.width > 0 && r.height >= 44 }; }));
   ok('S1_botones_visibles', btns.every(b => b.vis) && btns.map(b => b.txt).join('|') === 'Probarlo yo|Pasárselo a alguien|Pasale el link por WhatsApp', btns.map(b => `${b.txt}${b.vis ? '' : ' (OCULTO)'}`).join(' · '));
   const probar = new URL(btns[0].href).searchParams;
+  const colores = await page.evaluate(() => ['btn-comercio-probar', 'btn-comercio-compartir', 'btn-cadete-compartir'].map(id => getComputedStyle(document.getElementById(id)).backgroundColor));
+  const rgb = (c) => (c.match(/\d+/g) || []).slice(0, 3).map(Number), esRojo = ([r, g, b]) => r > 150 && g < 90 && b < 90, esVerde = ([r, g, b]) => g > 120 && r < 60 && b < 100;
+  ok('S1_probar_neutro_whatsapp_verde', !esRojo(rgb(colores[0])) && !esVerde(rgb(colores[0])) && esVerde(rgb(colores[1])) && esVerde(rgb(colores[2])), colores.join(' · '));
   ok('S1_probarlo_yo_al_onboarding_negocio', probar.get('quiero') === 'negocio' && probar.get('ref') === 'tienda-a' && probar.get('seg') === TOKEN && !probar.get('via'), btns[0].href.slice(0, 80) + '…');
   const waTxt = (h) => decodeURIComponent(new URL(h).searchParams.get('text') || '');
   const linkDe = (t) => new URL((t.match(/https?:\/\/\S+/) || [''])[0]).searchParams;
@@ -105,10 +108,12 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
 
 // S1b — mapa con tiles REALES de Google (el gris de la captura anterior era el stub del arnés)
 {
-  const { page, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`, EN_CAMINO, {}, true);
+  const { page, errors, tileUrls } = await abrir(ctx, `${BASE}/s/${TOKEN}`, EN_CAMINO, {}, true);
   await page.waitForFunction(() => Array.from(document.querySelectorAll('#mapa img.leaflet-tile')).filter(i => i.complete && i.naturalWidth > 0).length >= 4, null, { timeout: 15000 }).catch(() => {});
   const tiles = await page.evaluate(() => Array.from(document.querySelectorAll('#mapa img.leaflet-tile')).filter(i => i.complete && i.naturalWidth > 0).length);
   ok('S1b_tiles_reales_cargan', tiles >= 4, `${tiles} tiles con imagen (no-referrer activo)`);
+  const conEstilo = tileUrls.filter(u => /[&?]apistyle=([^&]*)/.test(u) && decodeURIComponent(u.match(/[&?]apistyle=([^&]*)/)[1]).includes('s.t:2|p.v:off'))   // los tiles de Google no llevan '?';
+  ok('S1b_tiles_sin_poi', tileUrls.length > 0 && conEstilo.length === tileUrls.length, `${conEstilo.length}/${tileUrls.length} tiles con estilo sin POI ni transporte`);
   await page.screenshot({ path: path.join(OUT, 'seguimiento-tiles-reales-390.png'), fullPage: true });
   ok('S1b_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
   await page.close();
