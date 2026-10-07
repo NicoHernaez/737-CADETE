@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-02-pedidos-canal-con-sonido-v196">
+    <meta name="build-id" content="2026-10-06-navegar-ios-v200">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -3595,19 +3595,51 @@ function _hasExactPin(order) {
         && order.delivery_lat != null && order.delivery_lng != null;
 }
 
+// v200 (6-oct, iPhone de Ana/Nico): iOS NO conoce el esquema geo: → Safari/PWA mostraba
+// "no se puede abrir la página porque la dirección no es válida" y el respaldo a Maps (setTimeout
+// 600 ms, fuera del gesto) lo bloqueaba el anti-popups. Detección robusta: iPhone/iPod/iPad y el
+// iPadOS 13+ que se reporta como Mac (Macintosh + pantalla táctil).
+function _isIOS() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    return /Macintosh|MacIntel/i.test(ua + ' ' + (navigator.platform || '')) && (navigator.maxTouchPoints || 0) > 1;
+}
+// Abre un enlace como si el cadete hubiera tocado un <a target=_blank>: dentro del gesto (no lo
+// bloquea el anti-popups) y en iOS dispara el universal link de Google Maps si la app está instalada.
+function _openExternalLink(url) {
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); } catch (_) {} }, 0);
+}
+
 function openNavigation(order) {
-    let geoUri, mapsUrl;
+    let geoUri, mapsUrl, dest;
     if (_hasExactPin(order)) {
         const lat = parseFloat(order.delivery_lat), lng = parseFloat(order.delivery_lng);
         const label = encodeURIComponent(`Pedido #${order.order_number || ''}`);
         geoUri = `geo:${lat},${lng}?q=${lat},${lng}(${label})`;
         mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`;
+        dest = `${lat},${lng}`;
     } else {
         const addr = (order.delivery_address || '').trim();
         if (!addr) { showToast('Este pedido no tiene dirección', 'error'); return; }
         const query = `${addr}, General Pico, La Pampa, Argentina`;
         geoUri = `geo:0,0?q=${encodeURIComponent(query)}`;
         mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+        dest = query;
+    }
+    if (_isIOS()) {
+        // Universal link de Google Maps (Maps URLs): con la app instalada abre la app en modo
+        // "cómo llegar"; sin la app abre Google Maps web con el mismo destino. Nunca un esquema
+        // desconocido → nunca el cartel de "dirección no válida". Mismo destino que Android
+        // (pin exacto si lo corrigió el local; si no, la dirección completa con ciudad).
+        const iosUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving`;
+        try { _gpsDebug('navegar_ios', { order: order.order_number, pin: _hasExactPin(order) }); } catch (_) {}
+        _openExternalLink(iosUrl);
+        return;
     }
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile) {
