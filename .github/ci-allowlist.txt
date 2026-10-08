@@ -1,0 +1,14 @@
+# Excepciones de .github/scripts/check-*.mjs. Formato: "<chequeo> <ruta> | <fragmento literal de la línea> # motivo".
+# Con fragmento: exime SOLO las líneas de ese archivo que lo contienen. Cada línea es una CITA intencional del
+# carácter roto (documentan bugs viejos de mojibake / emojis que wa.me rompe), no texto dañado.
+mojibake CLAUDE.md | mojibake en producción # cita del incidente v100 (3-jul-2026)
+mojibake CLAUDE.md | Un reemplazo de una línea reescribió # cita del incidente v100 (3-jul-2026)
+mojibake CONTEXT-PACK.md | presentación emoji ( # documenta que wa.me convierte emojis en U+FFFD
+mojibake despacho.html | los dingbats de TEXTO # comentario: wa.me convierte emojis en U+FFFD
+mojibake index.html | OJO wa.me: emojis con presentación emoji # comentario: idem
+mojibake index.html | el redirect de WhatsApp MANGLEA los emojis # comentario: idem
+mojibake android/app/src/main/assets/public/index.html | OJO wa.me: emojis con presentación emoji # copia del index.html del APK
+mojibake android/app/src/main/assets/public/index.html | el redirect de WhatsApp MANGLEA los emojis # copia del index.html del APK
+mojibake docs/ESTADO-REAL.md | wa.me pre-fix 12 # bitácora del fix de dingbats (v182)
+mojibake docs/ESTADO-REAL.md | Share del cierre de la APP del cadete # bitácora del cierre por wa.me
+mojibake docs/SPEC-ONBOARDING-NAVEGACION.md | los emojis con presentación emoji llegan como # spec: documenta el problema
