@@ -53,7 +53,7 @@ Migration: `database/19_CADETE_APP.sql`. Ver archivo para notas de verificación
 
 ### Prioridad alta
 - [ ] **Caja: escribir `driver_id` al enviar con cadete** — Hoy `enviarConCadete()` en Caja solo escribe `assigned_to` (nombre texto). La app cadete busca por ambos (`driver_id` UUID O `assigned_to` nombre) así que funciona, pero para robustez Caja debería hacer `UPDATE orders SET driver_id = staff.id, assigned_to = staff.name` al asignar. Requiere que Caja tenga el UUID del cadete (hoy solo tiene el nombre en `staffCache`).
-- [ ] **Google Maps JS API** — Demo Key `AIzaSyAeUJOTz8dy-DXRys0ew8xM14JYl0bQKb4` obtenida. Implementar para tracking real-time con Directions API, Street View, etc.
+- [ ] **Google Maps JS API** — Demo Key `[clave retirada del repo el 8-oct-2026: rotarla en Google Cloud Console, sigue en la historia de git]` obtenida. Implementar para tracking real-time con Directions API, Street View, etc.
 - [ ] **Geocodear las ~21 direcciones faltantes** — Formato raro ("guardia del hospital", "Local", "Calle 10 Bis" sin número). Corregir manualmente en CSV.
 
 ### Prioridad media
