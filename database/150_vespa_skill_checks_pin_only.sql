@@ -1,6 +1,6 @@
 -- ============================================================
 -- Migration 150 — Vespa: los CHECK de skill_type no conocían el modo pin-only
--- 8-oct-2026 · rama fix/vespa-lessons (NO aplicada — decide la sesión principal)
+-- 8-oct-2026 · APLICADA 8-oct 15:35 ART por MCP (150_vespa_skill_checks_pin_only + 150b_vespa_questions_correction_nullable)
 -- Rollback: database/150_ROLLBACK.sql
 -- ============================================================
 -- Diagnóstico (8-oct): Vespa no genera lecciones ni preguntas desde el 13-ago.
@@ -35,6 +35,12 @@ alter table public.vespa_questions add constraint vespa_questions_skill_type_che
 alter table public.vespa_corrections drop constraint if exists vespa_corrections_skill_type_check;
 alter table public.vespa_corrections add constraint vespa_corrections_skill_type_check
   check (skill_type = any (array['zones','routes','geocode','address_format','pin_ok','pin_learn']));
+
+-- 150b (aplicada 8-oct 15:35 junto con la 150): las preguntas de vespa-pin-learn
+-- no nacen de una corrección (llevan order_id + context, mig 136) y el NOT NULL
+-- las rechazaba aunque el CHECK ya las aceptara. vespa-learn ya responde
+-- 400 no_correction si le llega una pregunta sin corrección.
+alter table public.vespa_questions alter column related_correction_id drop not null;
 
 commit;
 
