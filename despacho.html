@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-excepciones-y-trazado-2026-10-08-v205">
+<meta name="build-id" content="despacho-reparto-esc-2026-10-07-v203">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3069,7 +3069,7 @@ async function fleetTick() {
         .select('id, name, phone, driver_status, trip_fee, last_location_lat, last_location_lng, last_location_at')
         .eq('business_id', BIZ).in('role', ['cadete', 'Cadete']).eq('is_active', true).order('name'),
       db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_order, driver_id, status, total, payment_method, created_at, delivering_at, scheduled_for, accepted_at, accepted_eta_minutes, customers(name)')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_order, driver_id, status, total, payment_method, created_at, customers(name)')
         .eq('business_id', BIZ).eq('delivery_type', 'delivery')
         .neq('status', 'cancelled').is('delivered_at', null).gte('created_at', startISO),
       db.from('orders')
@@ -3081,7 +3081,6 @@ async function fleetTick() {
     if (err) throw err;
     try { await _rsvEnsureData(); } catch (e2) { console.warn('[fleet zonas]', e2); }
     await loadAlerts();   // v89: estado de la alerta en las tarjetas del Mapa (loadAlerts no tira)
-    await loadRutasExc();   // v199 (2b): rutas abiertas — throttle 30 s propio, nunca tira
     CADETES = rs[0].data || [];  // de paso, TODO el despacho ve GPS fresco (adiós "hace 6 hs")
     var act = (rs[1].data || []).filter(function (o) { return o.status !== 'delivered'; });
     var done = rs[2].data || [];
@@ -3528,154 +3527,11 @@ function flRenderChips(d) {
 function flToggleDone() { FLEET.showDone = !FLEET.showDone; flRenderAll(); }
 function flToggleZones() { FLEET.showZones = !FLEET.showZones; flApplyZones(); flRenderChips(FLEET.data || { act: [], done: [] }); }
 
-// ── v199 (2b) EXCEPCIONES DE RUTA en el banner EXISTENTE del Mapa (#fleetWarnM/#fleetWarnD) ──
-// Sin pantallas nuevas (pedido Nico): cada excepción = UNA línea más en el mismo banner de avisos
-// de GPS/APK. Fuente: delivery_routes (Brigada 00127, cortada: lee el despacho con x-sesion-token,
-// audiencia staff) + delivery_locations.route_id. Tres excepciones:
-//   (1) ruta abierta y el cadete SIN GPS hace > sinGpsMin (staff.last_location_at, el mismo dato
-//       que ya trae el tick de 8 s — cero queries extra);
-//   (2) pedido EN RUTA (status delivering o dentro de una ruta abierta) que pasó su hora esperada.
-//       Hora esperada, en este orden (misma regla que el semáforo de Pedidos): hora pactada
-//       (scheduled_for) → promesa aceptada (accepted_at + accepted_eta_minutes) → si no hay ETA,
-//       delivering_at (o el started_at de su ruta) + pedidoMin (default 35). NO se usa routes-eta:
-//       el edge solo devuelve la polyline para dibujar y llamarlo por pedido sumaría costo Google.
-//   (3) ruta abierta sin NINGÚN punto con su route_id pasados rutaSinPuntoMin desde started_at.
-// Poll: NO se suma timer — corre dentro del fleetTick existente con throttle propio de 30 s, y la
-// consulta de (3) solo se hace para rutas que todavía no mostraron punto (después queda cacheado).
-// Fail RUIDOSO: si delivery_routes no responde (RLS/permiso/tabla) → console.warn + línea gris en
-// el banner; (1) y (3) quedan ciegas, (2) sigue andando con los pedidos. El resto del Mapa no se toca.
-// Config: localStorage 'despacho_exc_cfg' = {"sinGpsMin":5,"rutaSinPuntoMin":3,"pedidoMin":35}
-// o ?exc_sin_gps=N en la URL (sin UI nueva).
-var RUTA_EXC_CFG = (function () {
-  var cfg = { sinGpsMin: 5, rutaSinPuntoMin: 3, pedidoMin: 35 };
-  try {
-    var s = JSON.parse(localStorage.getItem('despacho_exc_cfg') || 'null');
-    if (s) ['sinGpsMin', 'rutaSinPuntoMin', 'pedidoMin'].forEach(function (k) { var v = Number(s[k]); if (v > 0) cfg[k] = v; });
-  } catch (e) {}
-  try { var q = Number(new URLSearchParams(location.search).get('exc_sin_gps')); if (q > 0) cfg.sinGpsMin = q; } catch (e) {}
-  return cfg;
-})();
-var RUTAS = { open: [], at: 0, err: null, errPuntos: null, conPunto: {}, warned: {} };
-function rutasWarnOnce(msg) {
-  if (RUTAS.warned[msg]) return;
-  RUTAS.warned[msg] = 1;
-  console.warn('[rutas] excepciones de ruta:', msg);
-}
-async function loadRutasExc(force) {
-  if (!BIZ) return;
-  if (!force && (Date.now() - RUTAS.at) < 30000) return;
-  RUTAS.at = Date.now();
-  try {
-    // Tabla CORTADA: sin token firmado la RLS devuelve [] callado → lo decimos nosotros.
-    if (!SESSION || !SESSION.sesion_token) throw new Error('la sesión no tiene token firmado (salí y volvé a entrar)');
-    var res = await db.from('delivery_routes')
-      .select('id, driver_id, started_at, status, order_ids')
-      .eq('business_id', BIZ).eq('status', 'open')
-      .gte('started_at', flDayStartISO())      // día operativo 6 AM (REGLA 6/7)
-      .order('started_at', { ascending: false }).limit(200);
-    if (res.error) throw res.error;
-    RUTAS.open = res.data || [];
-    RUTAS.err = null;
-  } catch (e) {
-    var msg = String((e && e.message) || e) + (e && e.code ? ' (' + e.code + ')' : '');
-    RUTAS.err = /42P01|PGRST205|does not exist|schema cache/i.test(msg) ? 'la tabla delivery_routes no está en la base (Brigada 00127)' : msg.trim();
-    RUTAS.open = [];
-    rutasWarnOnce(RUTAS.err);
-    return;
-  }
-  // (3): ¿la ruta ya registró algún punto? Solo se pregunta por las que pasaron el umbral y aún
-  // no mostraron punto (una vez visto, queda cacheado → no vuelve a consultar).
-  var vivas = {};
-  RUTAS.open.forEach(function (r) { vivas[r.id] = 1; });
-  Object.keys(RUTAS.conPunto).forEach(function (id) { if (!vivas[id]) delete RUTAS.conPunto[id]; });
-  var umbral = RUTA_EXC_CFG.rutaSinPuntoMin * 60000;
-  var pend = RUTAS.open.filter(function (r) { return !RUTAS.conPunto[r.id] && (Date.now() - new Date(r.started_at).getTime()) > umbral; });
-  if (!pend.length) { RUTAS.errPuntos = null; return; }
-  try {
-    var rs = await Promise.all(pend.map(function (r) {
-      return db.from('delivery_locations').select('route_id')
-        .eq('route_id', r.id).eq('driver_id', r.driver_id)
-        .gte('created_at', r.started_at).limit(1);
-    }));
-    rs.forEach(function (x, i) {
-      if (x.error) throw x.error;
-      if (x.data && x.data.length) RUTAS.conPunto[pend[i].id] = true;
-    });
-    RUTAS.errPuntos = null;
-  } catch (e2) {
-    RUTAS.errPuntos = String((e2 && e2.message) || e2);
-    rutasWarnOnce('puntos por ruta: ' + RUTAS.errPuntos);
-  }
-}
-function rutaHora(iso) { var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
-function rutaMin(ms) { var m = Math.floor(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
-// Hora esperada de un pedido en ruta (ver regla arriba). Devuelve { due, ref } o null.
-function rutaPedidoDue(o, ruta) {
-  var sd = schedDate(o.scheduled_for);
-  if (sd) return { due: sd.getTime(), ref: 'hora pactada ' + o.scheduled_for };
-  if (o.accepted_at && Number(o.accepted_eta_minutes) > 0) return { due: new Date(o.accepted_at).getTime() + Number(o.accepted_eta_minutes) * 60000, ref: 'prometido en ' + Number(o.accepted_eta_minutes) + ' min' };
-  var start = o.delivering_at || (ruta && ruta.started_at);
-  if (!start) return null;
-  return { due: new Date(start).getTime() + RUTA_EXC_CFG.pedidoMin * 60000, ref: 'salió ' + rutaHora(start) + ', esperado ' + RUTA_EXC_CFG.pedidoMin + ' min' };
-}
-// Pura (testeable): datos del tick + RUTAS → líneas del banner. Devuelve { html: [], cadsCubiertos: {} }.
-function rutaExcepciones(d, now) {
-  now = now || Date.now();
-  var out = [], cubiertos = {};
-  var cadById = {};
-  (d.cads || []).forEach(function (c) { cadById[c.id] = c; });
-  var rutaDe = {}, rutaPorOrden = {};
-  RUTAS.open.forEach(function (r) {
-    rutaDe[r.driver_id] = r;
-    (r.order_ids || []).forEach(function (oid) { rutaPorOrden[oid] = r; });
-  });
-  if (RUTAS.err) out.push('<div class="flWarn gry" data-exc="rutas_err">⚠ Excepciones de ruta no disponibles: ' + pozoEsc(RUTAS.err) + ' — avisos de GPS por ruta apagados</div>');
-  // (1) y (3) — por ruta abierta. Orden del banner: rojas (sin GPS) primero, después ámbar (sin punto).
-  var sinPuntoLines = [];
-  RUTAS.open.forEach(function (r) {
-    var c = cadById[r.driver_id];
-    var nm = pozoEsc((c && c.name) || cadeteName(r.driver_id) || 'cadete');
-    var nPed = (r.order_ids || []).length;
-    var startMs = new Date(r.started_at).getTime();
-    var lastMs = c && c.last_location_at ? new Date(c.last_location_at).getTime() : null;
-    var sinGps = lastMs == null ? true : (now - lastMs) > RUTA_EXC_CFG.sinGpsMin * 60000;
-    var sinPunto = !RUTAS.conPunto[r.id] && !RUTAS.errPuntos && (now - startMs) > RUTA_EXC_CFG.rutaSinPuntoMin * 60000;
-    var wa = c && c.phone ? ' · <a href="https://wa.me/549' + argPhoneD(c.phone) + '?text=' + encodeURIComponent('Hola ' + ((c && c.name) || '') + ', ¿me abrís la app de Cadete OK? No me llega tu ubicación y estás con pedidos 🙏') + '" target="_blank" rel="noopener">avisar por WhatsApp</a>' : '';
-    if (sinGps) {
-      cubiertos[r.driver_id] = 1;
-      out.push('<div class="flWarn red apkPulse" data-exc="sin_gps" data-driver="' + pozoEsc(r.driver_id) + '">📡 <b>' + nm + ' en ruta (' + nPed + ' pedido' + (nPed === 1 ? '' : 's') + ') SIN GPS ' +
-        (lastMs == null ? '— nunca mandó ubicación' : 'hace ' + rutaMin(now - lastMs)) + '</b>' +
-        (sinPunto ? ' · la ruta no registró ningún punto desde ' + rutaHora(r.started_at) : '') + wa + '</div>');
-    } else if (sinPunto) {
-      sinPuntoLines.push('<div class="flWarn amb apkPulse" data-exc="ruta_sin_punto" data-driver="' + pozoEsc(r.driver_id) + '">🛰 <b>' + nm + ': ruta abierta desde ' + rutaHora(r.started_at) + ' sin ningún punto GPS de la ruta</b> (' + nPed + ' pedido' + (nPed === 1 ? '' : 's') + ')' + wa + '</div>');
-    }
-  });
-  // (2) — pedidos en ruta pasados de su hora esperada (van entre las rojas de GPS y las ámbar)
-  var tarde = [];
-  (d.act || []).forEach(function (o) {
-    if (!o.driver_id) return;
-    var ruta = rutaPorOrden[o.id] || null;
-    if (o.status !== 'delivering' && !ruta) return;
-    var due = rutaPedidoDue(o, ruta || rutaDe[o.driver_id]);
-    if (!due || now <= due.due) return;
-    tarde.push({ o: o, ms: now - due.due, ref: due.ref });
-  });
-  tarde.sort(function (a, b) { return b.ms - a.ms; });
-  tarde.forEach(function (t) {
-    var o = t.o;
-    out.push('<div class="flWarn red" data-exc="pedido_demorado" data-order="' + pozoEsc(o.id) + '">⏱ <b>Pedido #' + pozoEsc(o.order_number || '?') + ' (' + pozoEsc(cadeteName(o.driver_id) || 'cadete') + ') en ruta, pasado ' + rutaMin(t.ms) + '</b> · ' + pozoEsc(t.ref) +
-      ' · <a href="javascript:void 0" onclick="flFocusOrder(\'' + pozoEsc(o.id) + '\')">ver en el mapa</a></div>');
-  });
-  return { html: out.concat(sinPuntoLines), cadsCubiertos: cubiertos };
-}
-
-function flWarnsHtml(cads, d) {
-  var exc = rutaExcepciones(d || { cads: cads, act: [] });
-  var out = exc.html.slice();
+function flWarnsHtml(cads) {
+  var out = [];
   cads.forEach(function (c) {
     var isOn = c.driver_status === 'online' || c.driver_status === 'busy';
     if (!isOn) return;
-    if (exc.cadsCubiertos[c.id]) return;   // v199: ya tiene la línea de ruta (más fuerte) — no duplicar
     var age = flAge(c);
     if (age > 24 * 3600000) {
       out.push('<div class="flWarn gry">🔘 ' + pozoEsc(c.name) + ' figura online pero sin señal hace más de un día</div>');
@@ -3724,7 +3580,7 @@ function flRenderPanels(d) {
   d.done.forEach(function (o) {
     if (o.driver_id && perCad[o.driver_id]) { perCad[o.driver_id].done++; perCad[o.driver_id].cobrado += Number(o.total) || 0; }
   });
-  var warns = flWarnsHtml(d.cads, d);
+  var warns = flWarnsHtml(d.cads);
   var wm = $('fleetWarnM'), wd = $('fleetWarnD');
   if (wm) wm.innerHTML = warns;
   if (wd) wd.innerHTML = warns;
@@ -3908,42 +3764,19 @@ function flClearTrail() {
   if (FLEET.trailLayer) { try { fleetMap.removeLayer(FLEET.trailLayer); } catch (e) {} FLEET.trailLayer = null; }
   var b = $('flApproxBadge'); if (b) b.classList.add('hidden');
 }
-// v199 (2c) — FIN DEL TOPE DE 1000: el trazado leía `created_at ASC LIMIT 1000` y con ~1.600-2.200
-// fixes por cadete y día (Fernando 3-oct: 1.589, cortaba a las 19:55 ART; 4-oct: 1.876, cortaba a las
-// 21:31) la cola del turno noche quedaba AFUERA y la clave del cache del snap se congelaba en el fix
-// #1000 (el recorrido "no avanzaba"). Ahora: páginas de 1000 (= tope max-rows de PostgREST) por
-// keyset sobre created_at hasta agotar, y cache INCREMENTAL por cadete: la 2ª vez solo se piden los
-// puntos nuevos (> último created_at). Tope duro de 20 páginas (20.000 fixes) con aviso ruidoso.
-var FL_TRAIL_PAGE = 1000, FL_TRAIL_MAX_PAGES = 20;
-var FL_TRAIL_RAW = {};   // driverId → { since, rows: [{latitude, longitude, created_at}], lastTs }
-async function flLoadTrailRows(id) {
-  var since = flDayStartISO();
-  var c = FL_TRAIL_RAW[id];
-  if (!c || c.since !== since) c = FL_TRAIL_RAW[id] = { since: since, rows: [], lastTs: null };
-  for (var page = 0; page < FL_TRAIL_MAX_PAGES; page++) {
-    var q = db.from('delivery_locations').select('latitude, longitude, created_at').eq('driver_id', id);
-    q = c.lastTs ? q.gt('created_at', c.lastTs) : q.gte('created_at', since);
-    var res = await q.order('created_at', { ascending: true }).limit(FL_TRAIL_PAGE);
-    if (res.error) throw res.error;
-    var rows = res.data || [];
-    if (rows.length) { c.rows = c.rows.concat(rows); c.lastTs = rows[rows.length - 1].created_at; }
-    if (rows.length < FL_TRAIL_PAGE) return c.rows;
-  }
-  console.warn('[recorrido] tope de ' + FL_TRAIL_MAX_PAGES + ' páginas alcanzado para ' + id + ' — se dibuja hasta ' + c.lastTs);
-  toast('⚠ Recorrido muy largo: se dibuja hasta las ' + rutaHora(c.lastTs), 'err', 5000);
-  return c.rows;
-}
 async function flDrawTrail(id) {
   if (FLEET.trailBusy) return;
   FLEET.trailBusy = true;
   try {
-    var rowsAll = await flLoadTrailRows(id);
-    var raw = rowsAll.map(function (r) { return [Number(r.latitude), Number(r.longitude)]; })
+    var res = await db.from('delivery_locations').select('latitude, longitude, created_at')
+      .eq('driver_id', id).gte('created_at', flDayStartISO())
+      .order('created_at', { ascending: true }).limit(1000);
+    if (res.error) throw res.error;
+    var raw = (res.data || []).map(function (r) { return [Number(r.latitude), Number(r.longitude)]; })
       .filter(function (p) { return isFinite(p[0]) && isFinite(p[1]); });
     if (raw.length < 2) { toast('Sin recorrido registrado hoy para ese cadete', 'err'); FLEET.trailOn = false; return; }
-    var pts = flDownsample(raw, 100);   // snap-to-road: máx 100 por llamada; conserva primero y ÚLTIMO
-    // clave = último fix REAL del día + total → cambia con cada punto nuevo (antes se congelaba en el #1000)
-    var key = id + '|' + rowsAll[rowsAll.length - 1].created_at + '|' + raw.length;
+    var pts = flDownsample(raw, 100);
+    var key = id + '|' + res.data[res.data.length - 1].created_at + '|' + pts.length;
     var entry = FLEET.snapCache[key];
     if (!entry) {
       var snapped = pts, approx = false;
