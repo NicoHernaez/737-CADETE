@@ -821,7 +821,6 @@
                 <div class="flex justify-between"><span class="text-slate-400">Efectivo cobrado</span><span class="font-semibold text-emerald-400" id="calc-cash">$0</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Pago entregas (<span id="calc-count">0</span> × $<span id="calc-base">4.000</span>)</span><span class="font-semibold text-red-400" id="calc-base-total">-$0</span></div>
                 <div class="flex justify-between" id="calc-zones-row"><span class="text-slate-400">Bonus zonas</span><span class="font-semibold text-red-400" id="calc-zones">-$0</span></div>
-                <div class="hidden text-[11px] text-emerald-300" id="calc-envio-gratis-row">🎁 <span id="calc-envio-gratis"></span></div>
                 <div class="flex justify-between border-t border-white/10 pt-2">
                     <span class="font-bold" id="calc-balance-label">Cuadrado</span>
                     <span class="font-bold text-lg" id="calc-balance">$0</span>
@@ -2286,26 +2285,6 @@ async function _tenantAcceptanceRequired() {
     return _accModeCache === 'required';
 }
 
-// ─── ENVÍO GRATIS POR MONTO (mig Brigada 00138) ─────────────────────────────
-// orders.envio_bonificado / envio_bonificado_monto = snapshot que escribe Caja: el envío lo paga el local y el
-// cadete NO lo cobra en la puerta (el total del pedido ya viene sin envío). Sin la mig, PostgREST rechaza las
-// columnas → se reintenta UNA vez sin ellas y se avisa en consola (el reparto nunca se frena por esto).
-const ENVIO_COLS = ', envio_bonificado, envio_bonificado_monto';
-let _envioColsOk = true;
-async function _selectConEnvio(build) {
-    if (_envioColsOk) {
-        const r = await build(ENVIO_COLS);
-        if (!r.error || !/envios?_bonificado/.test(r.error.message || '')) return r;
-        _envioColsOk = false;
-        console.warn('[envio-gratis] la base todavía no tiene las columnas de 00138 — sigo sin "envío pagado por el local":', r.error.message);
-    }
-    return build('');
-}
-function _envioBonifHtml(o) {
-    if (!o || !o.envio_bonificado) return '';
-    return `<div class="text-[11px] font-bold text-emerald-300 mt-0.5" data-envio-bonificado="1">🎁 Envío pagado por el local · no cobrar envío</div>`;
-}
-
 async function loadOrders() {
     const { id, name } = state.session;
     // Red de seguridad: si quedó alguna entrega encolada (se marcó entregado
@@ -2315,14 +2294,14 @@ async function loadOrders() {
     // confiable en el WebView de Android). No bloqueante.
     _flushSyncQueue().catch(() => {});
     try {
-        const { data, error } = await _selectConEnvio(cols => db
+        const { data, error } = await db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at, scheduled_for' + cols)
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at, scheduled_for')
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
             .or(`driver_id.eq.${id},assigned_to.eq.${encodeURIComponent(name)}`)
-            .order('created_at', { ascending: false }));
+            .order('created_at', { ascending: false });
         if (error) throw error;
         state.orders = data || [];
         _cacheOrders(state.orders);
@@ -3504,7 +3483,6 @@ function renderDeliveryCard(o) {
             <div class="text-right">
                 <div class="text-lg font-bold">${total}</div>
                 <div class="text-xs font-medium" style="color:${payStyle.color}">${payStyle.icon} ${payStyle.label}</div>
-                ${_envioBonifHtml(o)}
             </div>
         </div>
         ${_saasTabsMode()
@@ -4510,14 +4488,6 @@ function renderSettlement(deliveredOrders) {
         ? (zoneBonuses > 0 ? '-' : '+') + zonaAbsText
         : '$0';
     document.getElementById('calc-zones-row').classList.toggle('hidden', zoneBonuses === 0);
-    // 00138: envíos que pagó el local. NO es otra resta: no los cobraste en la puerta, por eso el efectivo ya viene
-    // sin ellos y lo que te debe el local sube solo. Tu pago por viaje es el mismo.
-    const envBonif = delivered.filter(o => o.envio_bonificado);
-    const envBonifCash = envBonif.filter(o => getPayCategory(o.payment_method) === 'efectivo').reduce((s, o) => s + (Number(o.envio_bonificado_monto) || 0), 0);
-    document.getElementById('calc-envio-gratis-row').classList.toggle('hidden', envBonif.length === 0);
-    document.getElementById('calc-envio-gratis').textContent = envBonif.length
-        ? `${envBonif.length} envío${envBonif.length === 1 ? '' : 's'} pagado${envBonif.length === 1 ? '' : 's'} por el local (no los cobraste${envBonifCash ? ': ' + formatMoney(envBonifCash) + ' menos de efectivo' : ''}; tu viaje se paga igual)`
-        : '';
 
     // Sprint 2.3: copy condicional + monto absoluto, signo en el label
     const balanceEl = document.getElementById('calc-balance');
@@ -4698,23 +4668,19 @@ async function loadMisCierres() {
     const summaryEl = document.getElementById('mis-cierres-summary');
     body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Cargando…</div>';
     if (summaryEl) summaryEl.innerHTML = '';
-    const _mcQuery = (extra) => {
-        let q = db.from('delivery_settlements')
-            .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses, plus_total' + extra)
-            .eq('driver_id', state.session.id)
-            .order('date', { ascending: false })
-            .order('created_at', { ascending: false });
-        if (_misCierresRange !== 'all') {
-            const days = parseInt(_misCierresRange, 10);
-            const desde = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-            q = q.gte('date', desde);
-        }
-        if (_misCierresShift === 'mediodia') q = q.eq('shift', 'mediodia');
-        else if (_misCierresShift === 'noche') q = q.eq('shift', 'noche');
-        return q;
-    };
-    // 00138: + envíos pagados por el local (columnas de la mig; sin ella se reintenta sin)
-    const { data, error } = await _selectConEnvio(cols => _mcQuery(cols ? ', envios_bonificados, envio_bonificado_total' : ''));
+    let q = db.from('delivery_settlements')
+        .select('id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, balance, base_pay, zone_bonuses, plus_total')
+        .eq('driver_id', state.session.id)
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false });
+    if (_misCierresRange !== 'all') {
+        const days = parseInt(_misCierresRange, 10);
+        const desde = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        q = q.gte('date', desde);
+    }
+    if (_misCierresShift === 'mediodia') q = q.eq('shift', 'mediodia');
+    else if (_misCierresShift === 'noche') q = q.eq('shift', 'noche');
+    const { data, error } = await q;
     if (error) { body.innerHTML = `<div class="text-red-400 text-sm">${error.message}</div>`; return; }
     if (!data?.length) { body.innerHTML = '<div class="text-center text-slate-500 py-8 text-sm">Sin cierres en este filtro.</div>'; return; }
     _mcData = data; // Pieza A: compartir un cierre guardado (📤 por fila)
@@ -4751,7 +4717,6 @@ async function loadMisCierres() {
           </div>
           <div class="text-[11px] text-slate-500">viajes ${_mcMoney(base)} · extras ${_mcMoney(extras)}${plusLine}</div>
           <div class="text-[10px] text-slate-500">cobrado 💵${_mcMoney(s.cash_collected)} · 💳${_mcMoney(s.transfer_collected)} · 📱${_mcMoney(s.mp_collected)}${Number(s.other_collected) ? ' · 📒' + _mcMoney(s.other_collected) : ''}</div>
-          ${Number(s.envios_bonificados) ? `<div class="text-[10px] text-emerald-300" data-envio-cierre="1">🎁 ${s.envios_bonificados} envío${Number(s.envios_bonificados) === 1 ? '' : 's'} pagado${Number(s.envios_bonificados) === 1 ? '' : 's'} por el local (${_mcMoney(s.envio_bonificado_total)}; ya descontados de lo cobrado)</div>` : ''}
           <div class="flex justify-between items-center pt-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
             <span class="text-xs ${balColor}">${balLabel}</span>
             <span class="flex items-center gap-2"><button onclick="shareCierreHistorial(${data.indexOf(s)})" class="text-xs px-2 py-1 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-500/30">📤</button>

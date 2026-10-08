@@ -614,23 +614,6 @@ try {
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
         <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
       </section>
-      <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138 · rama feat/envio-gratis-por-monto). Config por comercio vía RPC
-           auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
-      <section id="envioGratisSec" class="card p-3 space-y-2">
-        <h2 class="font-semibold text-sm">🎁 Envío gratis por monto</h2>
-        <p class="text-[11px] text-gray-500">Si el pedido llega al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual.</p>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
-        <div class="flex items-center gap-2">
-          <span class="text-[12px] text-gray-400">Desde $</span>
-          <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
-          <span class="text-[11px] text-gray-500">de productos</span>
-        </div>
-        <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
-        <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
-        <div id="egZonas" class="flex flex-wrap gap-2"></div>
-        <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
-        <p id="egMsg" class="text-[11px] text-gray-500"></p>
-      </section>
 
       <div class="pcol" id="pcolDer">
       <!-- ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, SIN horarios:
@@ -2404,7 +2387,6 @@ async function initPrecios() {
     toast('⚠ No se pudo cargar la config del negocio: ' + ((e && e.message) || e), 'err');
   }
   aliasRender();
-  envioGratisCargar(row);
   var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
   var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
     .sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
@@ -2447,59 +2429,6 @@ function _prRenderList() {
       '<span class="text-[12px] text-gray-500">$</span>' +
       '<input type="number" value="' + r.surcharge + '" onchange="PRECIOS_RINGS[' + i + '].surcharge=parseInt(this.value)||0" class="text-right text-[13px] px-2 py-1 rounded-lg" style="width:76px;background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb"></div>';
   }).join('');
-}
-// ── 🎁 ENVÍO GRATIS POR MONTO (mig 00138) ──
-// Lee business_config.envio_gratis (consulta aparte: sin la mig la columna no existe y la card lo dice, sin romper
-// el resto de la pestaña). Guarda SOLO por la RPC auditada set_envio_gratis (valida monto y que las zonas sean de
-// este comercio; errores por campo).
-var ENVIO_GRATIS_COLS_OK = true;
-var EG_ZONAS = [];
-async function envioGratisCargar(bizRow) {
-  var msg = $('egMsg');
-  var paid = bizRow && bizRow.zone_surcharge_paid_by === 'customer' ? 'customer' : 'business';
-  $('egRecargoNota').textContent = paid === 'business'
-    ? '(en tu negocio el recargo ya lo pone el local: el cliente no lo paga, no cambia nada)'
-    : '(si no, el cliente sigue pagando el recargo de su zona)';
-  var zq = await db.from('delivery_zones').select('id, name, surcharge, sort_order').eq('business_id', BIZ).eq('is_active', true).order('sort_order');
-  EG_ZONAS = zq.data || [];
-  var r = await db.from('business_config').select('envio_gratis').eq('id', BIZ).limit(1);
-  if (r.error) {
-    ENVIO_GRATIS_COLS_OK = !/envios?_(gratis|bonificado)/.test(r.error.message || '');
-    $('envioGratisSec').querySelectorAll('input,button').forEach(function (el) { el.disabled = true; });
-    msg.textContent = /envio_gratis/.test(r.error.message || '') ? '⚠ Falta activar la función en la base (migración 00138).' : '⚠ No se pudo leer: ' + r.error.message;
-    msg.className = 'text-[11px] text-red-400';
-    return;
-  }
-  var cfg = (r.data && r.data[0] && r.data[0].envio_gratis) || {};
-  var sel = (cfg.zonas || []).map(function (z) { return String(z).toLowerCase(); });
-  $('egActivo').checked = cfg.activo === true;
-  $('egUmbral').value = cfg.umbral != null ? Number(cfg.umbral) : '';
-  $('egRecargo').checked = cfg.incluye_recargo === true;
-  $('egZonas').innerHTML = EG_ZONAS.map(function (z) {
-    return '<label class="flex items-center gap-1 text-[12px] px-2 py-1 rounded-lg" style="background:#0f0f16;border:1px solid #2d2d3d">' +
-      '<input type="checkbox" data-eg-zona="' + z.id + '"' + (sel.indexOf(String(z.id).toLowerCase()) >= 0 ? ' checked' : '') + '> ' + pozoEsc(z.name) + '</label>';
-  }).join('');
-  msg.textContent = cfg.activo === true ? '✓ Activo desde ' + money(cfg.umbral) + (sel.length ? ' en ' + sel.length + ' zona(s)' : ' en todas las zonas') : 'Apagado.';
-  msg.className = 'text-[11px] ' + (cfg.activo === true ? 'text-emerald-400' : 'text-gray-500');
-}
-async function envioGratisGuardar() {
-  var msg = $('egMsg');
-  var raw = ($('egUmbral').value || '').replace(/\./g, '').replace(',', '.').trim();
-  var umbral = raw === '' ? null : Number(raw);
-  var zonas = Array.prototype.map.call(document.querySelectorAll('[data-eg-zona]:checked'), function (el) { return el.getAttribute('data-eg-zona'); });
-  var cfg = { activo: $('egActivo').checked, umbral: umbral, incluye_recargo: $('egRecargo').checked, zonas: zonas };
-  if (umbral !== null && !(umbral > 0)) { msg.textContent = '⚠ El monto tiene que ser un número mayor a 0.'; msg.className = 'text-[11px] text-red-400'; return; }
-  msg.textContent = 'Guardando…'; msg.className = 'text-[11px] text-gray-400';
-  var res = await db.rpc('set_envio_gratis', { p_business_id: BIZ, p_config: cfg });
-  if (res.error || !res.data || res.data.ok !== true) {
-    var errs = (res.data && res.data.errors) || {};
-    msg.textContent = '⚠ No se guardó: ' + ((res.error && res.error.message) || Object.keys(errs).map(function (k) { return k + ': ' + errs[k]; }).join(' · ') || '?');
-    msg.className = 'text-[11px] text-red-400';
-    return;
-  }
-  var c = res.data.config || cfg;
-  msg.textContent = c.activo ? '✓ Guardado: envío gratis desde ' + money(c.umbral) + ' — vale para los pedidos nuevos.' : '✓ Guardado: envío gratis apagado.';
-  msg.className = 'text-[11px] text-emerald-400';
 }
 async function precioBaseGuardar() {
   var msg = $('precioBaseMsg');
@@ -4462,22 +4391,13 @@ async function loadPozo() {
   renderPozoCadChips();
   loadPozoLive(win);  // en paralelo — el en-vivo no espera a los cierres
   loadKpis();
-  // 00138: + envíos pagados por el local. Sin la mig la columna no existe → reintento sin ella (aviso en consola).
-  function pozoQ(extra) {
-    var q = db.from('delivery_settlements')
-      .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total, order_ids' + extra)
-      .eq('business_id', BIZ);
-    if (win.period === 'hoy') q = q.eq('date', win.dateFrom);
-    else if (win.period === 'dia') q = q.eq('date', win.dateFrom);
-    else q = q.gte('date', win.dateFrom);
-    return q.order('date', { ascending: false });
-  }
-  var res = await pozoQ(ENVIO_GRATIS_COLS_OK ? ', envios_bonificados, envio_bonificado_total' : '');
-  if (res.error && /envios?_bonificado/.test(res.error.message || '')) {
-    ENVIO_GRATIS_COLS_OK = false;
-    console.warn('[envio-gratis] la base no tiene las columnas de 00138 — rendición sin la línea de envíos pagados por el local');
-    res = await pozoQ('');
-  }
+  var q = db.from('delivery_settlements')
+    .select('id, driver_id, date, shift, total_deliveries, cash_collected, transfer_collected, mp_collected, other_collected, base_pay, zone_bonuses, balance, plus_total, order_ids')
+    .eq('business_id', BIZ);
+  if (win.period === 'hoy') q = q.eq('date', win.dateFrom);
+  else if (win.period === 'dia') q = q.eq('date', win.dateFrom);
+  else q = q.gte('date', win.dateFrom);
+  var res = await q.order('date', { ascending: false });
   if ($('pozoTitle')) $('pozoTitle').textContent = win.isHoy ? 'Rendición de hoy' : 'Historial';
   var rows = res.data || [];
   if (POZO_SHIFT !== 'todo') rows = rows.filter(function (r) { return r.shift === POZO_SHIFT; });
@@ -4586,9 +4506,6 @@ function pozoCierreDescHtml(r) {
   if (r.plus_total) h += ln('Plus', '+' + money(r.plus_total));
   h += ln('Total ganado', money(ganado));
   h += ln('Efectivo cobrado', money(r.cash_collected || 0));
-  // 00138: informativo — el cadete no cobró esos envíos en la puerta (ya están fuera del efectivo); no se restan de nuevo
-  if (Number(r.envios_bonificados)) h += '<div class="flex justify-between text-emerald-300" data-envio-cierre="1"><span>🎁 Envíos pagados por el local (' + r.envios_bonificados + ')</span><span>' + money(r.envio_bonificado_total || 0) + '</span></div>' +
-    '<div class="text-[10px] text-gray-500">No los cobró en la puerta: ya están fuera del efectivo y dentro de lo que el local le debe.</div>';
   var balLn = bal > 0 ? ln('Te rinde al local', money(bal), 'text-emerald-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
     : bal < 0 ? ln('El local le debe', money(-bal), 'text-red-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
     : ln('Cuadrado', '✓', 'text-gray-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5');
