@@ -189,7 +189,7 @@ try {
   await pa.waitForTimeout(800);
   const build = await pa.evaluate(() => document.querySelector('meta[name="build-id"]').content);
   const rtOk = await pa.evaluate(() => state.realtimeStatus);
-  ok('A0_carga', /v2\d\d$/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
+  ok('A0_carga', /v20[23]/.test(build), `app del cadete (Manuel, 3 pedidos en curso), build ${build}, Realtime falso ${rtOk}`);
   const sinTecla = await pa.evaluate(() => !document.getElementById('alert-key') && !document.getElementById('urgent-overlay'));
   ok('A1_sin_alertas_sin_tecla', sinTecla, 'sin alertas del día no hay tecla ni overlay');
 

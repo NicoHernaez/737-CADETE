@@ -124,7 +124,7 @@ try {
   const b1 = await banner(pg);
   const has = (exc, drv) => b1.find(x => x.exc === exc && (!drv || x.drv === drv || x.ord === drv));
   const rg = st.gets.filter(g => g.table === 'delivery_routes');
-  ok('R1_query_scope', rg.length >= 1 && rg.every(g => /business_id=eq\.d162fbc2/.test(g.q) && /status=eq\.open/.test(g.q) && g.tok === 'fake-sesion') && rg.some(g => /started_at=gte\./.test(g.q)),
+  ok('R1_query_scope', rg.length >= 1 && rg.every(g => /business_id=eq\.d162fbc2/.test(g.q) && /status=eq\.open/.test(g.q) && /started_at=gte\./.test(g.q) && g.tok === 'fake-sesion'),
     `delivery_routes con business_id + status=open + started_at>=día operativo + header x-sesion-token (${rg.length} GET)`);
   ok('E1_sin_gps_aparece', has('sin_gps', MANUEL.id) && /Manuel en ruta \(1 pedido\) SIN GPS hace 9 min/.test(has('sin_gps', MANUEL.id).t), `línea: "${has('sin_gps', MANUEL.id)?.t}"`);
   ok('E1b_sin_gps_no_aparece', !has('sin_gps', LUCAS.id) && !has('sin_gps', FERNANDO.id) && !has('sin_gps', ANA.id), 'Lucas/Fernando/Ana con GPS fresco → sin línea de GPS');
