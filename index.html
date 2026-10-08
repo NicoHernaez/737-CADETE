@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-08-excepciones-trazado-v205">
+    <meta name="build-id" content="2026-10-08-manifiesto-version-v206">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -48,6 +48,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/geofence.js" defer></script>
     <script src="/modo-reparto.js"></script>
+    <script src="/version-check.js"></script>
     <script src="/guias-gps.js" defer></script>
     <script src="/geocoding.js" defer></script>
     <script src="/lib/qrcode.js" defer></script>
@@ -5336,6 +5337,11 @@ document.addEventListener('visibilitychange', () => {
 const _REPARTO_LOGQ_KEY = 'cadete_reparto_logq_v1', _REPARTO_LOGQ_MAX = 50;
 function _repartoLogQ() { try { return JSON.parse(localStorage.getItem(_REPARTO_LOGQ_KEY) || '[]'); } catch (_) { return []; } }
 function _repartoLogQSave(q) { try { localStorage.setItem(_REPARTO_LOGQ_KEY, JSON.stringify(q.slice(-_REPARTO_LOGQ_MAX))); } catch (_) {} }
+// v206 · manifiesto de versión: versión del shell APK (UA del próximo APK o huella de plugins) → el despacho avisa
+// al comercio si está por debajo del mínimo de /version.json. Solo informa: nunca bloquea al cadete.
+function _apkReport() {
+    try { const a = window.CadeteVersion && window.CadeteVersion.detectApk(window); return a ? { apk: a.v, apk_det: a.det } : null; } catch (_) { return null; }
+}
 async function _gpsDebug(ev, extra) {
     const isReparto = typeof ev === 'string' && ev.indexOf('reparto') === 0;
     const cap = window.Capacitor;
@@ -5352,7 +5358,7 @@ async function _gpsDebug(ev, extra) {
             isNativePlatform: (cap && cap.isNativePlatform) ? cap.isNativePlatform() : null,
             hasRegisterPlugin: !!(cap && cap.registerPlugin),
             ua: (navigator.userAgent || '').slice(0, 140)
-        }, isReparto ? { at: new Date().toISOString() } : null, extra || {})
+        }, _apkReport(), isReparto ? { at: new Date().toISOString() } : null, extra || {})
     };
     if (!isReparto) { try { await db.from('gps_debug').insert(row); } catch (_) {} return; }
     // reparto_*: primero la cola (en orden), después este; si algo no sale, queda encolado.
