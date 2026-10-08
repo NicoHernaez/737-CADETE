@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-manifiesto-version-2026-10-08-v206">
+<meta name="build-id" content="despacho-envio-gratis-2026-10-08-v208">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -613,23 +613,24 @@ try {
         <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
         <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
-      </section>
-      <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138 · rama feat/envio-gratis-por-monto). Config por comercio vía RPC
-           auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
-      <section id="envioGratisSec" class="card p-3 space-y-2">
-        <h2 class="font-semibold text-sm">🎁 Envío gratis por monto</h2>
-        <p class="text-[11px] text-gray-500">Si el pedido llega al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual.</p>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
-        <div class="flex items-center gap-2">
-          <span class="text-[12px] text-gray-400">Desde $</span>
-          <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
-          <span class="text-[11px] text-gray-500">de productos</span>
+        <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138, laudo Nico 8-oct): opción POR COMERCIO, en el mismo bloque que
+             "quién paga el recargo de zona". La regla la aplica la base (trigger en orders) a todos los canales; esto solo
+             la configura por la RPC auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
+        <div id="envioGratisSec" class="space-y-2 pt-2 mt-1" style="border-top:1px solid #26262f">
+          <h3 class="font-semibold text-sm">🎁 Envío gratis por monto</h3>
+          <p class="text-[11px] text-gray-500">Opcional. Si los productos del pedido (con descuentos, sin envío) llegan al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual. Se aplica a todos los pedidos (Caja, carga manual, enlaces) hasta que salen con el cadete.</p>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] text-gray-400">Desde $</span>
+            <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
+            <span class="text-[11px] text-gray-500">de productos</span>
+          </div>
+          <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
+          <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
+          <div id="egZonas" class="flex flex-wrap gap-2"></div>
+          <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
+          <p id="egMsg" class="text-[11px] text-gray-500"></p>
         </div>
-        <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
-        <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
-        <div id="egZonas" class="flex flex-wrap gap-2"></div>
-        <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
-        <p id="egMsg" class="text-[11px] text-gray-500"></p>
       </section>
 
       <div class="pcol" id="pcolDer">
