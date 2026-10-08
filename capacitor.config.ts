@@ -1,10 +1,4 @@
 import type { CapacitorConfig } from '@capacitor/cli';
-import { readFileSync } from 'fs';
-import { join } from 'path';
-
-// v206: la versión del shell sale del MANIFIESTO (version.json → apk.actual, = versionName de build.gradle; lo verifica
-// test-harness-manifiesto.mjs). Viaja en el User-Agent → la web sabe qué APK corre (version-check.js) sin plugin nuevo.
-const MANIFIESTO = JSON.parse(readFileSync(join(__dirname, 'version.json'), 'utf8'));
 
 const config: CapacitorConfig = {
   // 2-sep-2026 (laudo Nico): UNA sola marca, "Cadete OK"; 7Tres7 es el negocio adentro. El appId NO cambia
@@ -37,7 +31,6 @@ const config: CapacitorConfig = {
   },
   android: {
     backgroundColor: '#0a0a0f',
-    appendUserAgent: 'CadeteOKAPK/' + MANIFIESTO.apk.actual,
     allowMixedContent: true,
     // Keep screen awake while app is open (helps GPS)
     keepScreenOn: true

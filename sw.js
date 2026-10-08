@@ -1,8 +1,8 @@
-const CACHE = '737-cadete-v206';
+const CACHE = '737-cadete-v205';
 const TILE_CACHE = '737-cadete-tiles';
 const CORE = [
   '/', '/index.html', '/entrar', '/manifest.json',
-  '/encargado.js', '/geofence.js', '/modo-reparto.js', '/version-check.js', '/geocoding.js', '/guias-gps.js', '/barrios.js', '/heatmap.js',
+  '/encargado.js', '/geofence.js', '/modo-reparto.js', '/geocoding.js', '/guias-gps.js', '/barrios.js', '/heatmap.js',
   '/lib/qrcode.js',
   '/assets/brand/logo-wordmark-80.png',
   '/assets/brand/casco-icon-192.png',

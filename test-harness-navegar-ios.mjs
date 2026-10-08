@@ -15,7 +15,6 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-const MAN = JSON.parse(fs.readFileSync(path.join(HERE, 'version.json'), 'utf8'));   // v206: versiones desde el manifiesto único
 const ROOT = path.resolve(HERE);
 const BIZ = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';
 const PORT = 8772;
@@ -211,7 +210,7 @@ try {
     const { ctx, page } = await abrir(pf);
     const build = await page.evaluate(() => document.querySelector('meta[name="build-id"]').content);
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE = '([^']+)'/)[1];
-    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', build.endsWith('-' + MAN.web) && sw === MAN.sw_cache, `build ${build} · sw ${sw}`);
+    if (pf.k === 'iphone') ok('V0_build_y_sw_juntos', /v2\d\d$/.test(build) && sw === '737-cadete-' + build.match(/v\d+$/)[0], `build ${build} · sw ${sw}`);
     const isIOS = await page.evaluate(() => _isIOS());
     ok(`${pf.k}_0_deteccion`, isIOS === pf.ios, `_isIOS() = ${isIOS}`);
     // Fix GPS al volver al frente (iPhone web/PWA) — antes de abrir pestañas (una pestaña nueva deja a la
