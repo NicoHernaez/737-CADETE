@@ -11,9 +11,9 @@
     "minimo": "1.3"
   },
   "esquema": {
-    "ultima_migracion": "150",
-    "archivo": "database/150_vespa_skill_checks_pin_only.sql",
-    "nombre_en_db": "150b_vespa_questions_correction_nullable",
-    "version_en_db": "20261008182658"
+    "ultima_migracion": "149",
+    "archivo": "database/149_delivery_undo_atado_a_sesion.sql",
+    "nombre_en_db": "c149_delivery_undo_atado_a_sesion",
+    "version_en_db": "20260908163215"
   }
 }
