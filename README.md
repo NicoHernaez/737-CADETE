@@ -4,7 +4,7 @@ App de reparto del ecosistema 7Tres7 / Brigada AI: app del cadete (PWA + APK And
 alta/onboarding y formularios de carga de pedidos. HTML/JS sin build + Supabase `yfdustfjfmifvgybwinr`.
 
 - **Producción:** https://737-cadete.vercel.app (Vercel, auto-deploy de `main`; el APK carga esta web en vivo).
-- **Versión servida:** `index.html` build-id `2026-10-08-excepciones-trazado-v205` · `despacho.html` `despacho-excepciones-y-trazado-2026-10-08-v205` (curl externo 8-oct 11:47).
+- **Versión servida:** v208 — app/despacho/sw `v208` (envío gratis por monto), manifiesto único `/version.json` desde v206 (mínimos web v203 / APK 1.3), esquema hasta mig 150 (Vespa). Curl externo 8-oct 15:50.
   _Versión verificada con curl externo el 2026-10-08 08:36 ART._
   Verificar: `curl -s https://737-cadete.vercel.app/ | grep build-id`.
 
