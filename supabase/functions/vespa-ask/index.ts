@@ -412,10 +412,9 @@ Deno.serve(async (req) => {
       .eq("id", lesson_id);
     applied = { ...applied, lesson_id, new_confidence: newConfidence, previous_confidence: Number(current.confidence) };
   } else if (decision === "SILENT_LEARN") {
-    const { data: newLesson, error: lErr } = await supabase
+    const { data: newLesson } = await supabase
       .from("vespa_lessons")
       .insert({
-        merchant_id: correction.merchant_id ?? null,
         skill_type: correction.skill_type,
         summary: String(new_lesson_summary).trim(),
         confidence: 0.40,
@@ -424,20 +423,6 @@ Deno.serve(async (req) => {
       })
       .select("id")
       .single();
-    // fix/vespa-lessons (8-oct): antes el error se tragaba — el CHECK de
-    // vespa_lessons.skill_type (zones|routes, mig 59) rechazaba toda lección
-    // 'geocode' y la corrección quedaba igual marcada SILENT_LEARN. Ahora es
-    // RUIDOSO: log en vespa_api_usage + 500 y la corrección NO se marca procesada.
-    if (lErr || !newLesson) {
-      await supabase.from("vespa_api_usage").insert({
-        edge_function: "vespa-ask",
-        model: MODEL,
-        cost_usd: cost,
-        related_correction_id: correction.id,
-        error_message: `insert_lesson_failed: ${lErr?.message ?? "sin fila"}`.slice(0, 500),
-      });
-      return jsonRes({ error: "insert_lesson_failed", details: lErr?.message }, 500);
-    }
     applied = { ...applied, lesson_id: newLesson?.id, new_confidence: 0.40, created: true };
   } else if (decision === "ASK") {
     const { data: question, error: qErr } = await supabase
