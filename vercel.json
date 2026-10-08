@@ -15,10 +15,6 @@
   ],
   "rewrites": [
     {
-      "source": "/s/:token",
-      "destination": "/seguimiento?t=:token"
-    },
-    {
       "source": "/app",
       "has": [{ "type": "host", "value": "app.cadeteok.com" }],
       "destination": "/index"
