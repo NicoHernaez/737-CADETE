@@ -1,0 +1,65 @@
+name: CI
+# Arneses existentes + chequeo de secretos + chequeo de mojibake. Corre en cualquier rama y en PRs.
+# Sin secretos de GitHub: nada de esto toca Supabase, Vercel ni APIs pagas.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  higiene:
+    name: Secretos y mojibake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Allowlist documentada dentro del script: anon key de Supabase (JWT role=anon), sb_publishable_ y
+      # public key de Mercado Pago son públicas por diseño. Excepciones puntuales: .github/ci-allowlist.txt
+      - name: Secretos (archivos versionados; nunca imprime el valor)
+        run: node .github/scripts/check-secrets.mjs
+      - name: Mojibake (archivos de texto versionados)
+        if: always()
+        run: node .github/scripts/check-mojibake.mjs
+
+  arneses:
+    name: Arneses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parser de direcciones GP (Node puro)
+        run: node lib/gp-address-parser.test.js
+      # Los arneses de navegador piden Playwright desde la PC de Nico (C:/Users/Nico/6to-sentido/node_modules/playwright).
+      # En Actions se instala la MISMA versión (1.58.2) aparte, sin tocar el package.json del repo.
+      - name: Playwright 1.58.2 + Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null
+          npm i --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      # Los tres arneses levantan la app en un server local con REST/Realtime de Supabase STUBEADOS (cero red a Supabase).
+      # Aceptan PW_PATH para ubicar Playwright fuera de Windows.
+      - name: Arnés alerta urgente
+        if: always()
+        env:
+          PW_PATH: ${{ runner.temp }}/pw/node_modules/playwright
+        run: node test-harness-alerta-urgente.mjs "$RUNNER_TEMP/capturas-alerta"
+      # Los casos A* (3 rutas reales) necesitan un fixture local NO versionado (coords de clientes): el arnés los omite solo.
+      - name: Arnés modo reparto
+        if: always()
+        env:
+          PW_PATH: ${{ runner.temp }}/pw/node_modules/playwright
+        run: node test-harness-modo-reparto.mjs
+      - name: Arnés navegar iOS
+        if: always()
+        env:
+          PW_PATH: ${{ runner.temp }}/pw/node_modules/playwright
+        run: node test-harness-navegar-ios.mjs
