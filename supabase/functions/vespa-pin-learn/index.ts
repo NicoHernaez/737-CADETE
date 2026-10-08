@@ -219,7 +219,7 @@ Deno.serve(async (req: Request) => {
           humanPin ? "esa dirección tiene un pin puesto A MANO y no lo piso solo" :
           `la distancia (${Math.round(distPin)}m) es mucha para moverlo solo`;
         if (!dryRun) {
-          await supabase.from("vespa_questions").insert({
+          const { error: qErr } = await supabase.from("vespa_questions").insert({
             merchant_id: o.business_id, skill_type: "pin_learn",
             // Expediente (mig 136): pin propuesto/viejo/dist ESTRUCTURADOS en
             // context (antes iban horneados solo en el texto) + order_id.
@@ -228,6 +228,13 @@ Deno.serve(async (req: Request) => {
             question_text: `📍 #${o.order_number} "${addr}": el cadete paró a ${Math.round(distPin)}m del pin y el auto-entregado no disparó. No lo corregí solo porque ${why}. ¿Muevo el pin a donde paró? (${detail.cluster.lat}, ${detail.cluster.lng})`,
             status: "pending",
           });
+          // fix/vespa-lessons (8-oct): el CHECK de vespa_questions.skill_type
+          // (zones|routes) rechazaba 'pin_learn' y el summary igual contaba la
+          // pregunta → 0 preguntas reales desde el 13-ago. Ahora RUIDOSO.
+          if (qErr) {
+            out.errors.push(`#${o.order_number} pregunta NO guardada: ${qErr.message}`);
+            continue;
+          }
         }
         out.questions++;
         out.skipped.push({ n: o.order_number, why: "pregunta", dist_m: Math.round(distPin) });
@@ -242,7 +249,7 @@ Deno.serve(async (req: Request) => {
           out.errors.push(`#${o.order_number} set_manual falló: ${res.status} ${JSON.stringify(gj)}`);
           continue; // RUIDOSO: queda en errors del summary + logs del cron
         }
-        await supabase.from("vespa_corrections").insert({
+        const { error: cErr } = await supabase.from("vespa_corrections").insert({
           merchant_id: o.business_id, skill_type: "pin_learn",
           entity_type: "order", entity_id: o.id, field_name: "delivery_pin",
           old_value: detail.pin_viejo,
@@ -250,6 +257,11 @@ Deno.serve(async (req: Request) => {
           corrected_by: null, // 🤖 Automático en el panel
           context: detail,
         });
+        // fix/vespa-lessons (8-oct): 'pin_learn' no estaba en el CHECK de
+        // vespa_corrections → la auditoría fallaba callada (0 filas pin_learn vs
+        // 15 eventos pin_aprendido) y el guard humanPin nunca reconocía los pines
+        // de Vespa. El pin ya se movió: se registra el error, sigue el evento.
+        if (cErr) out.errors.push(`#${o.order_number} auditoría vespa_corrections falló: ${cErr.message}`);
         await supabase.from("delivery_events").insert({
           order_id: o.id, driver_id: o.driver_id, business_id: o.business_id,
           event_type: "pin_aprendido", decided_by: "vespa",
