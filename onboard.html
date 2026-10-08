@@ -62,6 +62,11 @@
   .paso-num { flex:0 0 26px; width:26px; height:26px; border-radius:50%; background:rgba(220,38,38,.18); color:#f87171; font-size:13px; font-weight:800; display:flex; align-items:center; justify-content:center; }
   @keyframes eq-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
   .eq-pulse { animation: eq-pulse 1.2s ease-in-out infinite; }
+  .places-dd { position:absolute; left:0; right:0; top:100%; z-index:10000; background:#1a1a1a; border:1px solid #333; border-radius:10px; margin-top:4px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.45); } /* sugerencias de Places por encima del mapa Leaflet */
+  .places-dd button { display:block; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid #262626; color:#e5e5e5; font-size:14px; padding:11px 12px; min-height:44px; cursor:pointer; }
+  .places-dd button:last-child { border-bottom:0; }
+  .places-dd button:hover, .places-dd button:active { background:#262626; }
+  .places-warn { display:none; font-size:12px; line-height:1.4; color:#fbbf24; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.35); border-radius:10px; padding:8px 10px; margin:0 0 10px; }
 </style>
 <script>
 // ES5 PURO a propósito — corre hasta en WebViews viejísimos (clase J7): decide el modo
@@ -255,6 +260,7 @@
       <div style="margin-bottom:12px"><div class="lbl">CUIT (opcional)</div><input id="f-cuit" class="inp" inputmode="numeric" placeholder="30-12345678-9" autocomplete="off"></div>
       <div style="margin-bottom:8px"><div class="lbl">Dirección del local *</div><input id="f-addr" class="inp" placeholder="Escribí la dirección..." autocomplete="off"></div>
       <button class="btn-ghost" style="margin-bottom:10px" onclick="useMyLocation(this)">📍 Usar mi ubicación actual</button>
+      <div id="p2-places-warn" class="places-warn" role="alert"></div>
       <div id="addr-hint" style="font-size:12px; color:#737373; margin-bottom:10px"></div>
       <div id="map2" style="margin-bottom:14px"></div>
       <div style="display:flex; gap:10px">
@@ -481,6 +487,7 @@
       <div id="n2-addr-block">
         <p style="color:#a3a3a3; font-size:13px; margin:0 0 12px">Escribí la dirección, usá tu ubicación o tocá el mapa.</p>
         <div style="margin-bottom:8px"><input id="n-addr" class="inp" placeholder="Dirección del negocio..." autocomplete="off"></div>
+        <div id="n2-places-warn" class="places-warn" role="alert"></div>
         <button class="btn-ghost" style="margin-bottom:10px" onclick="nUseGps(this)">📍 Usar mi ubicación actual</button>
       </div>
       <div id="n2-addr-done" style="display:none; font-size:13px; color:#34d399; margin:0 0 8px"></div>
@@ -1212,8 +1219,10 @@
 /* ── MODO LOCAL: registro de comercios (SB2). Bloque original, solo gated por modo. ── */
 const SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
-// ── Google Places (browser key restringida a 737-cadete.vercel.app + localhost). VACÍO = fallback. ──
-const PLACES_KEY = '';
+// ── Google Places: la clave de NAVEGADOR (restringida por referrer) llega de /api/places-config
+// (env PLACES_BROWSER_KEY en Vercel). NUNCA la llave del servidor (vive solo en
+// secrets de Supabase para las edges). Sin clave = aviso VISIBLE + carga manual (ver initPlaces). ──
+const PLACES_CONFIG_URL = '/api/places-config';
 const db = window.supabase ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const GP_CENTER = [-35.6606, -63.7539];
@@ -1706,7 +1715,7 @@ function nInitMap(){
   // 22-jul: geocodificar al salir del input (blur/Enter) → el dueño VE el pin moverse
   // ANTES de confirmar, en vez de confirmar a ciegas.
   const addrInp=document.getElementById('n-addr');
-  if(addrInp && !addrInp._geoWired){ addrInp._geoWired=true; addrInp.addEventListener('change',()=>{ const a=val('n-addr'); if(a && a.length>=6) nGeocode(a); }); }
+  if(addrInp && !addrInp._geoWired){ addrInp._geoWired=true; addrInp.addEventListener('change',()=>{ const a=val('n-addr'); if(a && a.length>=6 && a!==nState._geoAddr) nGeocode(a); }); } // _geoAddr: si vino de Places, no re-geocodificar encima
   if(nState.addrOk) nDrawRings();
   setTimeout(()=>nMap.invalidateSize(),80);
 }
@@ -1943,20 +1952,100 @@ async function nCreate(){
   }
 }
 
-// ── Google Places opcional (browser key) ──
-function initPlaces() {
-  if (!PLACES_KEY) { document.getElementById('addr-hint').textContent='Escribí la dirección y usá 📍, o tocá el mapa para marcar el local.'; return; }
-  const s = document.createElement('script');
-  s.src = `https://maps.googleapis.com/maps/api/js?key=${PLACES_KEY}&libraries=places&language=es&region=AR`;
-  s.async = true;
-  s.onload = () => {
-    const ac = new google.maps.places.Autocomplete(document.getElementById('f-addr'),
-      { componentRestrictions:{ country:'ar' }, fields:['geometry','formatted_address'] });
-    ac.addListener('place_changed', () => {
-      const pl = ac.getPlace();
-      if (pl.geometry) setLocation(pl.geometry.location.lat(), pl.geometry.location.lng(), pl.formatted_address);
-    });
+// ── Google Places (clave de navegador, Places API NEW) — falla RUIDOSA, nunca silenciosa ──
+// Usa AutocompleteSuggestion + Place.fetchFields (Places API New): el widget legacy
+// `places.Autocomplete` no se puede habilitar en proyectos de Google nuevos.
+// Sin clave / clave rechazada (referrer no permitido, API no habilitada) / script caído →
+// aviso visible en el paso de dirección + la carga manual (escribir + Confirmar, 📍, tocar
+// el mapa) sigue funcionando por la edge `geocode`. La causa queda en console.error.
+const PLACES_MSG = '⚠ El autocompletado de direcciones no está disponible ahora. Escribí la dirección completa (calle, número y ciudad) y tocá Confirmar, usá 📍 o tocá el mapa para marcar el punto.';
+let placesFallo = false;
+function placesUnavailable(motivo) {
+  if (placesFallo) return; placesFallo = true;
+  console.error('[onboard] Google Places NO disponible:', motivo);
+  document.querySelectorAll('.places-dd').forEach(dd => { dd.style.display = 'none'; });
+  ['n2-places-warn', 'p2-places-warn'].forEach(id => { const el = document.getElementById(id); if (el) { el.textContent = PLACES_MSG; el.style.display = 'block'; } });
+}
+// Google llama a esto cuando RECHAZA la clave (p. ej. RefererNotAllowedMapError).
+window.gm_authFailure = () => placesUnavailable('clave rechazada por Google (gm_authFailure: referrer no permitido o API no habilitada)');
+async function fetchPlacesKey() {
+  const ctl = ('AbortController' in window) ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), 6000) : null;
+  try {
+    const r = await fetch(PLACES_CONFIG_URL, { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return (j && typeof j.key === 'string') ? j.key.trim() : '';
+  } finally { if (t) clearTimeout(t); }
+}
+function wirePlacesInput(lib, inputId, onPick) {
+  const inp = document.getElementById(inputId);
+  if (!inp || inp._placesWired) return; inp._placesWired = true;
+  const host = inp.parentElement; host.style.position = 'relative';
+  const dd = document.createElement('div'); dd.className = 'places-dd'; dd.style.display = 'none'; host.appendChild(dd);
+  let token = new lib.AutocompleteSessionToken(), timer = null, seq = 0;
+  const hide = () => { dd.style.display = 'none'; dd.innerHTML = ''; };
+  inp.addEventListener('blur', () => setTimeout(hide, 150));
+  inp.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = inp.value.trim();
+    if (placesFallo || q.length < 3) { hide(); return; }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      let res;
+      try {
+        res = await lib.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input: q, sessionToken: token, language: 'es', region: 'ar', includedRegionCodes: ['ar'],
+          locationBias: { center: { lat: GP_CENTER[0], lng: GP_CENTER[1] }, radius: 50000 }
+        });
+      } catch (e) { placesUnavailable('fetchAutocompleteSuggestions: ' + ((e && e.message) || e)); return; }
+      if (my !== seq) return; // respuesta vieja: ya hay otra búsqueda en curso
+      const preds = ((res && res.suggestions) || []).map(x => x.placePrediction).filter(Boolean).slice(0, 5);
+      dd.innerHTML = '';
+      if (!preds.length) { hide(); return; }
+      preds.forEach(pr => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = pr.text.toString();
+        b.addEventListener('mousedown', ev => ev.preventDefault()); // que el input no pierda foco antes del pick
+        b.addEventListener('click', async () => {
+          hide();
+          try {
+            const place = pr.toPlace();
+            await place.fetchFields({ fields: ['location', 'formattedAddress'] });
+            token = new lib.AutocompleteSessionToken();
+            if (!place.location) throw new Error('lugar sin coordenadas');
+            onPick(place.location.lat(), place.location.lng(), place.formattedAddress || pr.text.toString());
+          } catch (e) { placesUnavailable('fetchFields: ' + ((e && e.message) || e)); }
+        });
+        dd.appendChild(b);
+      });
+      dd.style.display = 'block';
+    }, 250);
+  });
+}
+async function initPlaces() {
+  let key = '';
+  try { key = await fetchPlacesKey(); }
+  catch (e) { placesUnavailable('no se pudo leer ' + PLACES_CONFIG_URL + ' (' + ((e && e.message) || e) + ')'); return; }
+  if (!key) { placesUnavailable('PLACES_BROWSER_KEY vacía en Vercel (ver /api/places-config)'); return; }
+  window.__placesReady = async () => {
+    try {
+      const lib = await google.maps.importLibrary('places');
+      if (!lib || !lib.AutocompleteSuggestion) throw new Error('AutocompleteSuggestion ausente');
+      // Alta de NEGOCIO (n2, el flujo vivo)
+      wirePlacesInput(lib, 'n-addr', (lat, lng, addr) => {
+        nState.lat = lat; nState.lng = lng; nState.address = addr; nState._geoAddr = addr;
+        document.getElementById('n-addr').value = addr;
+        if (nMarker) nMarker.setLatLng([lat, lng]);
+        if (nMap) nMap.setView([lat, lng], 16);
+      });
+      // Flujo viejo p2 (dormido; queda coherente)
+      wirePlacesInput(lib, 'f-addr', (lat, lng, addr) => setLocation(lat, lng, addr));
+    } catch (e) { placesUnavailable('init Places: ' + ((e && e.message) || e)); }
   };
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&loading=async&language=es&region=AR&callback=__placesReady';
+  s.async = true;
+  s.onerror = () => placesUnavailable('no cargó el script de Google Maps (red o bloqueo)');
   document.head.appendChild(s);
 }
 if (document.documentElement.className.indexOf('modo-equipo') === -1) {
