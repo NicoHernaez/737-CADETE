@@ -1,8 +1,8 @@
 {
   "_doc": "MANIFIESTO ÚNICO DE VERSIÓN de Cadete OK (v206). Es la fuente: se edita ACÁ y se propaga con `node tools/bump-version.mjs` (meta build-id de index.html y despacho.html + CACHE de sw.js). `node test-harness-manifiesto.mjs` falla si algo diverge (incluye build.gradle, vercel.json /apk, archivo del APK y la migración). Se sirve en /version.json: el despacho lee los mínimos de acá para avisarle al COMERCIO (nunca bloquea al cadete).",
-  "web": "v208",
-  "sw_cache": "737-cadete-v208",
-  "despacho": "v208",
+  "web": "v206",
+  "sw_cache": "737-cadete-v206",
+  "despacho": "v206",
   "web_minimo": "v203",
   "apk": {
     "actual": "1.3",
