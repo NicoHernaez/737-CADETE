@@ -187,6 +187,55 @@ const estadoMapa = (page) => page.evaluate(() => {
   await page.close();
 }
 
+// M5–M9 — v5 (9-oct): ETA de Vespa, entregas previas sin datos, GPS cortado, enlace corto
+const PARADA = { lat: -35.665, lng: -63.766 };
+const ETA_GPS = { min: 14, max: 19, antes: 1, fuente: 'gps', modelo: 'aprendido', llegando: false };
+{ // M5/M6 — ETA visible + entrega previa como punto gris sin datos + ruta que pasa por ella
+  const { page, calls, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`,
+    { ...EN_CAMINO, destino: DESTINO, paradas_antes: [PARADA], eta: ETA_GPS, gps: { vivo: true, ultima_at: iso(0) }, ubicacion: { ...EN_CAMINO.ubicacion, vivo: true } },
+    { 'routes-eta': ROUTES_OK });
+  await page.waitForTimeout(500);
+  const eta = await page.evaluate(() => document.getElementById('eta').innerText.replace(/\s+/g, ' ').trim());
+  ok('M5_eta_rango_y_antes', /Llega en 14–19 min/.test(eta) && /Antes entrega 1 pedido/.test(eta) && !/estimado/.test(eta), eta);
+  const info = await page.evaluate(() => {
+    const ics = Array.from(document.querySelectorAll('#mapa .leaflet-marker-icon'));
+    const grises = ics.filter(e => /background:#6b7280/.test(e.innerHTML.replace(/\s/g, '')) && e.innerText.trim() === '');
+    return { total: ics.length, grises: grises.length, interact: grises.map(e => e.classList.contains('leaflet-interactive')) };
+  });
+  ok('M6_parada_punto_gris_sin_datos', info.total === 3 && info.grises === 1 && info.interact.every(x => !x), JSON.stringify(info));
+  const rq = calls.filter(c => c.fn === 'routes-eta');
+  ok('M6_ruta_pasa_por_la_parada', rq.length === 1 && JSON.stringify(rq[0].body.destinations) === JSON.stringify([[PARADA.lat, PARADA.lng], [DESTINO.lat, DESTINO.lng]]), JSON.stringify(rq[0] && rq[0].body.destinations));
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-v5-eta-parada-390.png'), fullPage: true });
+  ok('M5_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+{ // M7 — GPS cortado con posición (≤ 30 min): cadete gris sin pulso + aviso, ETA "estimado"
+  const { page, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`,
+    { ...EN_CAMINO, destino: DESTINO, eta: { ...ETA_GPS, antes: 0, fuente: 'ultima_senal' }, gps: { vivo: false, ultima_at: iso(7) },
+      ubicacion: { ...EN_CAMINO.ubicacion, at: iso(7), vivo: false } }, { 'routes-eta': ROUTES_OK });
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(() => ({ aviso: document.getElementById('ubi-at').innerText, clase: document.getElementById('ubi-at').className,
+    pulso: Array.from(document.querySelectorAll('#mapa .leaflet-marker-icon')).some(e => e.innerHTML.includes('segPulse')),
+    box: getComputedStyle(document.getElementById('mapa-box')).display, eta: document.getElementById('eta').innerText }));
+  ok('M7_aviso_sin_senal_con_mapa', /Sin señal del cadete desde las \d{2}:\d{2} · sigue en camino/.test(r.aviso) && /aviso/.test(r.clase) && r.box === 'block' && !r.pulso, JSON.stringify(r));
+  ok('M7_eta_marcado_estimado', /estimado/.test(r.eta), r.eta.replace(/\s+/g, ' '));
+  ok('M7_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+{ // M8 — GPS cortado sin posición (> 30 min): sin mapa pero con aviso (nunca desaparece todo sin explicación)
+  const { page } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, ubicacion: null, destino: DESTINO, gps: { vivo: false, ultima_at: iso(40) } });
+  const r = await page.evaluate(() => ({ aviso: document.getElementById('ubi-at').innerText, vis: getComputedStyle(document.getElementById('ubi-at')).display,
+    box: getComputedStyle(document.getElementById('mapa-box')).display }));
+  ok('M8_aviso_sin_mapa', r.box === 'none' && r.vis === 'block' && /Sin señal del cadete/.test(r.aviso), JSON.stringify(r));
+  await page.close();
+}
+{ // M9 — enlace corto <pedido>-<6 letras> desde la ruta
+  const { page, calls } = await abrir(ctx, `${BASE}/s/8258-4dwyw8`, EN_CAMINO);
+  const pub = calls.find(c => c.fn === 'seguimiento_publico');
+  ok('M9_enlace_corto', pub && pub.body.p_token === '8258-4dwyw8', JSON.stringify(pub && pub.body));
+  await page.close();
+}
+
 // S2 — refresco: la vista NO se duplica y el mapa sigue al cadete
 {
   let n = 0;
@@ -270,6 +319,13 @@ for (const [nombre, url, resp, re] of [
   ok('O2_quiero_negocio_entra_directo', n1, `pantalla de negocio visible=${n1}`);
   ok('O2_seg_trucho_no_se_envia', !p2.calls.some(c => c.fn === 'seguimiento_evento'), 'sin evento');
   await p2.page.close();
+  const p3 = await abrir(ctx, `${BASE}/onboard?ref=tienda-a&seg=8258-4dwyw8&quiero=cadete`, { ok: true });
+  await p3.page.waitForTimeout(500);
+  await p3.page.evaluate(() => segAlta('cadete'));
+  await p3.page.waitForTimeout(400);
+  const altaCorta = p3.calls.find(c => c.fn === 'seguimiento_evento' && c.body.p_evento === 'alta');
+  ok('O3_seg_corto_mide_el_alta', altaCorta && altaCorta.body.p_token === '8258-4dwyw8', JSON.stringify(altaCorta && altaCorta.body));
+  await p3.page.close();
 }
 
 await browser.close(); srv.close();

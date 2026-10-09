@@ -1240,7 +1240,7 @@ const REF_SLUG = (() => { try { return (new URLSearchParams(location.search).get
 // 7-oct (paquete Seguimiento + Invitación, docs/PAQUETE-SEGUIMIENTO-INVITACION.md): desde la página de seguimiento de un
 // pedido llegan ?ref=<slug del comercio>&seg=<token del pedido>&quiero=negocio|cadete. ref sigue alimentando referred_by;
 // seg solo sirve para medir el alta por bloque (el servidor deriva comercio y pedido del token; nada se confía al cliente).
-const SEG_TOKEN = (() => { try { const t = new URLSearchParams(location.search).get('seg') || ''; return /^s1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(t) ? t : null; } catch (_) { return null; } })();
+const SEG_TOKEN = (() => { try { const t = new URLSearchParams(location.search).get('seg') || ''; return (/^s1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(t) || /^[0-9]{1,9}-[a-hj-km-np-z2-9]{6}$/.test(t)) ? t : null; } catch (_) { return null; } })();   // largo (00137) o corto <pedido>-<6 letras> (00143)
 const QUIERO = (() => { try { const q = (new URLSearchParams(location.search).get('quiero') || '').toLowerCase(); return (q === 'negocio' || q === 'cadete') ? q : null; } catch (_) { return null; } })();
 function segAlta(bloque) {
   if (!SEG_TOKEN) return;

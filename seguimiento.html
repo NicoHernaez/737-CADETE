@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="build-id" content="seguimiento-2026-10-09-v4">
+<meta name="build-id" content="seguimiento-2026-10-09-v5">
 <meta name="robots" content="noindex, nofollow">
 <!-- El token va en la URL: que no viaje como Referer a los tiles del mapa ni a ningún enlace -->
 <meta name="referrer" content="no-referrer">
@@ -43,6 +43,9 @@
   #centrar { position:absolute; right:8px; bottom:8px; z-index:500; display:none; background:#12121a; color:var(--tx);
              border:1px solid var(--line); border-radius:10px; font-size:12px; font-weight:700; padding:8px 10px; min-height:36px; }
   .ubi-at { font-size:11px; color:var(--mut); margin-top:6px; display:none; }
+  .ubi-at.aviso { color:#fbbf24; font-size:12px; font-weight:700; }
+  .eta { margin-top:8px; font-size:17px; font-weight:800; color:var(--cam); }
+  .eta small { display:block; margin-top:2px; font-size:12px; font-weight:600; color:var(--mut); }
   /* Mismo lenguaje que el tab MAPA del despacho (encargado.js): pulso del cadete en vivo */
   @keyframes segPulse { 0% { transform:scale(1); opacity:.7; } 50% { transform:scale(1.6); opacity:0; } 100% { transform:scale(1.6); opacity:0; } }
   .inv h2 { font-size:15px; font-weight:800; margin-bottom:10px; }
@@ -75,6 +78,7 @@
       <div class="num" id="numero"></div>
       <div class="estado" id="estado"></div>
       <div class="sub" id="detalle"></div>
+      <div class="eta hidden" id="eta"></div>
       <div class="pasos" id="pasos">
         <div class="paso" data-p="recibido"><i></i>Recibido</div>
         <div class="paso" data-p="preparando"><i></i>Preparando</div>
@@ -169,7 +173,8 @@
   // como en el MAPA: pasados 60 s o si el cadete se movió más de 120 m (no en cada refresco de 20 s).
   var COLOR = '#38bdf8';                       // el celeste de "En camino" de esta misma página
   var RUTA_TTL_MS = 60000, RUTA_MOVER_M = 120;
-  var mCadete = null, mDestino = null, linea = null, ruta = null, rutaEnVuelo = false;
+  var mCadete = null, mDestino = null, mParadas = [], linea = null, ruta = null, rutaEnVuelo = false;
+  var GRIS = '#6b7280';                        // cadete sin señal y entregas de otros pedidos
   var previo = null, rumbo = null, usuarioMovio = false;
 
   function metros(aLat, aLng, bLat, bLng) {
@@ -194,15 +199,16 @@
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function puntoValido(p) { return !!p && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng); }
 
-  function iconoCadete(inicial) {
-    var pico = rumbo == null ? '' :
+  function iconoCadete(inicial, vivo) {
+    var col = vivo ? COLOR : GRIS;
+    var pico = (rumbo == null || !vivo) ? '' :
       '<div style="position:absolute;inset:0;transform:rotate(' + Math.round(rumbo) + 'deg);z-index:1">' +
         '<div style="position:absolute;top:-3px;left:50%;margin-left:-7px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid ' + COLOR + ';filter:drop-shadow(0 0 3px rgba(0,0,0,0.6))"></div></div>';
     return L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html:
       '<div style="position:relative;width:44px;height:44px">' +
-        '<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ' + COLOR + ';opacity:0;animation:segPulse 2s infinite"></div>' +
+        (vivo ? '<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ' + col + ';opacity:0;animation:segPulse 2s infinite"></div>' : '') +
         pico +
-        '<div style="position:absolute;inset:5px;background:' + COLOR + ';border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:#fff;border:2.5px solid #fff;filter:drop-shadow(0 0 7px ' + COLOR + ') drop-shadow(0 2px 5px rgba(0,0,0,0.55));z-index:2">' + esc(inicial) + '</div>' +
+        '<div style="position:absolute;inset:5px;background:' + col + ';border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:#fff;border:2.5px solid #fff;filter:drop-shadow(0 0 7px ' + col + ') drop-shadow(0 2px 5px rgba(0,0,0,0.55));z-index:2;opacity:' + (vivo ? 1 : 0.7) + '">' + esc(inicial) + '</div>' +
       '</div>' });
   }
   function iconoDestino() {
@@ -213,11 +219,19 @@
       '</div>' });
   }
 
+  // Entregas de otros clientes antes que la tuya: punto gris, sin número, dirección ni popup (decisión Nico 9-oct).
+  // El servidor las manda redondeadas a ~100 m.
+  function iconoParada() {
+    return L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html:
+      '<div style="width:16px;height:16px;border-radius:50%;background:' + GRIS + ';border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.45)"></div>' });
+  }
+
   function encuadrar(forzar) {
     if (!mapa || (usuarioMovio && !forzar)) return;
     var pts = [];
     if (mCadete) pts.push(mCadete.getLatLng());
     if (mDestino) pts.push(mDestino.getLatLng());
+    mParadas.forEach(function (m) { pts.push(m.getLatLng()); });
     if (!pts.length) return;
     if (pts.length === 1) mapa.setView(pts[0], 16);
     else mapa.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 17 });
@@ -231,39 +245,61 @@
     }).addTo(mapa);
   }
 
-  // Ruta cadete → destino. Sin destino no hay línea. Con la ruta vigente solo se corre el arranque de la recta gris.
-  function trazarRuta(u, d) {
+  // Ruta cadete → (entregas previas) → destino. Sin destino no hay línea. Con la ruta vigente solo se corre el arranque
+  // de la recta gris. Si cambia el juego de paradas (se entregó alguna) se recalcula.
+  function trazarRuta(u, d, paradas) {
     if (!d) { if (linea) { mapa.removeLayer(linea); linea = null; } ruta = null; return; }
-    var vigente = ruta && ruta.dLat === d.lat && ruta.dLng === d.lng && (Date.now() - ruta.at) <= RUTA_TTL_MS &&
+    var puntos = paradas.map(function (p) { return [p.lat, p.lng]; }).concat([[d.lat, d.lng]]);
+    var clave = JSON.stringify(puntos);
+    var recta = function () { return [[u.lat, u.lng]].concat(puntos); };
+    var vigente = ruta && ruta.clave === clave && (Date.now() - ruta.at) <= RUTA_TTL_MS &&
                   metros(u.lat, u.lng, ruta.oLat, ruta.oLng) <= RUTA_MOVER_M;
     if (vigente) {
-      if (ruta.aproximada) dibujarLinea([[u.lat, u.lng], [d.lat, d.lng]], true);
+      if (ruta.aproximada) dibujarLinea(recta(), true);
       return;
     }
-    if (!linea) dibujarLinea([[u.lat, u.lng], [d.lat, d.lng]], true);   // provisoria mientras responde Google
+    if (!linea) dibujarLinea(recta(), true);   // provisoria mientras responde Google
     if (rutaEnVuelo) return;
     rutaEnVuelo = true;
     var o = { lat: u.lat, lng: u.lng };
     fetch(SUPABASE_URL + '/functions/v1/routes-eta', {
       method: 'POST',
       headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json', 'x-app': 'seguimiento' },
-      body: JSON.stringify({ origin: [o.lat, o.lng], destinations: [[d.lat, d.lng]], optimize: false })
+      body: JSON.stringify({ origin: [o.lat, o.lng], destinations: puntos, optimize: false })
     }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (data) {
       rutaEnVuelo = false;
       if (!mapa || !mDestino) return;
       var coords = data && data.polyline ? decodificar(data.polyline) : null;
       var aproximada = !coords || coords.length < 2;
-      ruta = { at: Date.now(), oLat: o.lat, oLng: o.lng, dLat: d.lat, dLng: d.lng, aproximada: aproximada };
-      dibujarLinea(aproximada ? [[mCadete.getLatLng().lat, mCadete.getLatLng().lng], [d.lat, d.lng]] : coords, aproximada);
+      ruta = { at: Date.now(), oLat: o.lat, oLng: o.lng, clave: clave, aproximada: aproximada };
+      dibujarLinea(aproximada ? [[mCadete.getLatLng().lat, mCadete.getLatLng().lng]].concat(puntos) : coords, aproximada);
     });
   }
 
-  function pintarMapa(u, d, cadete) {
-    var box = $('mapa-box'), at = $('ubi-at');
-    if (!puntoValido(u) || !window.L) { box.style.display = 'none'; at.style.display = 'none'; return; }
+  // Aviso de señal (punto 2, 9-oct): si el GPS del cadete se corta, el mapa queda con su última posición en gris y un
+  // aviso; si no hay posición que mostrar, queda solo el aviso. Nunca desaparece todo sin explicación.
+  function avisoSenal(gps, u) {
+    var at = $('ubi-at');
+    var sinSenal = (u && u.vivo === false) || (!u && gps && gps.vivo === false);
+    var ultima = (u && u.at) || (gps && gps.ultima_at);
+    if (sinSenal) {
+      at.className = 'ubi-at aviso'; at.style.display = 'block';
+      at.textContent = ultima ? 'Sin señal del cadete desde las ' + hora(ultima) + ' · sigue en camino'
+                              : 'Sin señal del cadete por un momento · sigue en camino';
+    } else if (u) {
+      at.className = 'ubi-at'; at.style.display = 'block';
+      at.textContent = 'Ubicación del cadete · actualizada ' + hora(u.at);
+    } else { at.style.display = 'none'; }
+  }
+
+  function pintarMapa(u, d, cadete, paradas, gps) {
+    var box = $('mapa-box');
+    avisoSenal(gps, puntoValido(u) ? u : null);
+    if (!puntoValido(u) || !window.L) { box.style.display = 'none'; return; }
     if (!puntoValido(d)) d = null;
-    box.style.display = 'block'; at.style.display = 'block';
-    at.textContent = 'Ubicación del cadete · actualizada ' + hora(u.at);
+    paradas = (Array.isArray(paradas) ? paradas : []).filter(puntoValido);
+    box.style.display = 'block';
+    var vivo = u.vivo !== false;
     var nuevo = !mapa;
     if (nuevo) {
       mapa = L.map($('mapa'), { zoomControl: false, attributionControl: false }).setView([u.lat, u.lng], 15);
@@ -287,12 +323,14 @@
     }
     if (!previo || metros(previo.lat, previo.lng, u.lat, u.lng) >= 15) previo = { lat: u.lat, lng: u.lng };
     var inicial = (cadete || '').trim().charAt(0).toUpperCase() || '🛵';
-    if (!mCadete) mCadete = L.marker([u.lat, u.lng], { icon: iconoCadete(inicial), zIndexOffset: 1000 }).addTo(mapa);
-    else { mCadete.setLatLng([u.lat, u.lng]); mCadete.setIcon(iconoCadete(inicial)); }
+    if (!mCadete) mCadete = L.marker([u.lat, u.lng], { icon: iconoCadete(inicial, vivo), zIndexOffset: 1000 }).addTo(mapa);
+    else { mCadete.setLatLng([u.lat, u.lng]); mCadete.setIcon(iconoCadete(inicial, vivo)); }
+    mParadas.forEach(function (m) { mapa.removeLayer(m); });
+    mParadas = d ? paradas.map(function (p) { return L.marker([p.lat, p.lng], { icon: iconoParada(), interactive: false, keyboard: false }).addTo(mapa); }) : [];
     if (d && !mDestino) mDestino = L.marker([d.lat, d.lng], { icon: iconoDestino() }).addTo(mapa);
     else if (d) mDestino.setLatLng([d.lat, d.lng]);
     else if (mDestino) { mapa.removeLayer(mDestino); mDestino = null; }
-    trazarRuta(u, d);
+    trazarRuta(u, d, d ? paradas : []);
     encuadrar(false);
   }
 
@@ -321,6 +359,19 @@
     });
   }
 
+  // ETA (Vespa, aprendido de los viajes reales): el rango lo da el servidor. "Antes entrega N" sin ningún dato de esos pedidos.
+  function pintarEta(e) {
+    var el = $('eta');
+    if (!e || typeof e.min !== 'number' || typeof e.max !== 'number') { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.classList.remove('hidden');
+    el.textContent = e.llegando ? 'Está llegando' : 'Llega en ' + e.min + '–' + e.max + ' min';
+    var notas = [];
+    if (e.antes === 1) notas.push('Antes entrega 1 pedido');
+    else if (e.antes > 1) notas.push('Antes entrega ' + e.antes + ' pedidos');
+    if (e.fuente && e.fuente !== 'gps') notas.push('estimado');
+    if (notas.length) { var sm = document.createElement('small'); sm.textContent = notas.join(' · '); el.appendChild(sm); }
+  }
+
   function pintar(d) {
     $('vista-msg').classList.add('hidden');
     $('vista-pedido').classList.remove('hidden');
@@ -339,7 +390,8 @@
       el.classList.toggle('on', idx >= 0 && ORDEN.indexOf(el.getAttribute('data-p')) <= idx);
     });
     $('pasos').classList.toggle('hidden', p.etapa === 'cancelado');
-    pintarMapa(p.etapa === 'en_camino' ? d.ubicacion : null, d.destino, d.cadete);
+    pintarMapa(p.etapa === 'en_camino' ? d.ubicacion : null, d.destino, d.cadete, d.paradas_antes, p.etapa === 'en_camino' ? d.gps : null);
+    pintarEta(p.etapa === 'en_camino' ? d.eta : null);
     prepararInvitar(d.invitar);
     // d.bloque_comercio: interruptor por comercio para la etapa de escalar (vender / agregar algo). Hoy no se muestra nada.
     if (!vistaEnviada) { vistaEnviada = true; try { rpc('seguimiento_evento', { p_token: TOKEN, p_evento: 'vista', p_bloque: 'pagina' }); } catch (_) {} }
