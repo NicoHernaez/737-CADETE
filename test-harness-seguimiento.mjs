@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));   // decodifica %20 (la PC del local tiene "HIVE Contenidos")
 const OUT = process.argv[2] || path.join(HERE, 'capturas-seguimiento');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -43,11 +44,12 @@ async function abrir(ctx, url, respuesta, extra = {}, tilesReales = false) {
     const req = route.request(), u = new URL(req.url());
     const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...H, 'access-control-allow-methods': '*' } });
-    const fn = (u.pathname.match(/\/rpc\/([a-z_]+)/) || [])[1];
+    const fn = (u.pathname.match(/\/rpc\/([a-z_]+)/) || u.pathname.match(/\/functions\/v1\/([a-z-]+)/) || [])[1];
     let body = null; try { body = JSON.parse(req.postData() || 'null'); } catch (_) {}
     calls.push({ fn, body, path: u.pathname });
     if (fn === 'seguimiento_publico') return route.fulfill({ status: 200, headers: H, body: JSON.stringify(typeof respuesta === 'function' ? respuesta(calls) : respuesta) });
     if (fn === 'seguimiento_evento') return route.fulfill({ status: 200, headers: H, body: '{"ok":true}' });
+    if (fn === 'routes-eta' && extra[fn] === 'caida') return route.fulfill({ status: 500, headers: H, body: '{}' });
     return route.fulfill({ status: 200, headers: H, body: extra[fn] ? JSON.stringify(extra[fn]) : '[]' });
   });
   await page.route(/mt1\.google\.com|unpkg\.com\/leaflet@1\.9\.4\/dist\/leaflet\.(js|css)$/, async (route) => {
@@ -70,7 +72,7 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const pub = calls.find(c => c.fn === 'seguimiento_publico');
   ok('S1_token_desde_la_ruta', pub && pub.body.p_token === TOKEN, `p_token=${pub && pub.body.p_token.slice(0, 12)}…`);
   ok('S1_estado_y_cadete', /Va en camino/.test(txt) && /Lo lleva Manuel/.test(txt) && /Pedido #8156/.test(txt), txt.split('\n').slice(0, 6).join(' | '));
-  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa')).display);
+  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa-box')).display);
   ok('S1_mapa_con_ruta_activa', mapa === 'block', `mapa display=${mapa}`);
   const xss = await page.evaluate(() => ({ flag: !!window.__xss, imgs: document.querySelectorAll('header img').length }));
   ok('S1_xss_como_texto', !xss.flag && xss.imgs === 1 && /onerror/.test(txt), `__xss=${xss.flag} · <img> en header=${xss.imgs}`);
@@ -119,6 +121,72 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   await page.close();
 }
 
+// M1–M4 — mapa con el estilo del tab MAPA (9-oct): pin 🏠 en destino + ruta cadete → destino (routes-eta, como el MAPA)
+function codificar(pts) {   // encoder del polyline de Google (para simular la respuesta de routes-eta)
+  let out = '', pl = 0, pg = 0;
+  const enc = (v) => { v = v < 0 ? ~(v << 1) : (v << 1); let r = ''; while (v >= 0x20) { r += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return r + String.fromCharCode(v + 63); };
+  for (const [la, ln] of pts) { const a = Math.round(la * 1e5), b = Math.round(ln * 1e5); out += enc(a - pl) + enc(b - pg); pl = a; pg = b; }
+  return out;
+}
+const DESTINO = { lat: -35.65020, lng: -63.75456 };
+const RUTA_CALLES = [[-35.66123, -63.75123], [-35.65800, -63.75123], [-35.65800, -63.75456], [-35.65020, -63.75456]];
+const ROUTES_OK = { totalDurationSec: 300, totalDistanceMeters: 1400, legs: [], optimizedOrder: null, polyline: codificar(RUTA_CALLES), source: 'google' };
+const estadoMapa = (page) => page.evaluate(() => {
+  const html = Array.from(document.querySelectorAll('#mapa .leaflet-marker-icon')).map(e => e.innerHTML);
+  const lineas = Array.from(document.querySelectorAll('#mapa path.leaflet-interactive')).map(p => ({ stroke: p.getAttribute('stroke'), dash: p.getAttribute('stroke-dasharray'), d: (p.getAttribute('d') || '').split(/[ML]/).filter(Boolean).length }));
+  return { marcadores: html.length, destino: html.some(h => h.includes('🏠')), cadeteInicial: html.some(h => />M</.test(h)), pulso: html.some(h => h.includes('segPulse')), lineas,
+           box: getComputedStyle(document.getElementById('mapa-box')).display };
+});
+{
+  const { page, calls, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, destino: DESTINO }, { 'routes-eta': ROUTES_OK });
+  await page.waitForTimeout(500);
+  const m = await estadoMapa(page);
+  const rq = calls.filter(c => c.fn === 'routes-eta');
+  ok('M1_pin_destino', m.destino && m.marcadores === 2, `marcadores=${m.marcadores} · 🏠=${m.destino}`);
+  ok('M1_cadete_estilo_mapa', m.cadeteInicial && m.pulso, `inicial M=${m.cadeteInicial} · pulso=${m.pulso}`);
+  ok('M1_routes_eta_cadete_a_destino', rq.length === 1 && JSON.stringify(rq[0].body) === JSON.stringify({ origin: [-35.66123, -63.75123], destinations: [[DESTINO.lat, DESTINO.lng]], optimize: false }), JSON.stringify(rq[0] && rq[0].body));
+  ok('M1_ruta_por_calles', m.lineas.length === 1 && m.lineas[0].stroke === '#38bdf8' && m.lineas[0].dash === '10,10' && m.lineas[0].d >= 4, JSON.stringify(m.lineas));
+  const enCuadro = await page.evaluate(() => { const r = document.getElementById('mapa').getBoundingClientRect();
+    return Array.from(document.querySelectorAll('#mapa .leaflet-marker-icon')).every(e => { const b = e.getBoundingClientRect(); return b.left >= r.left - 2 && b.right <= r.right + 2 && b.top >= r.top - 2 && b.bottom <= r.bottom + 2; }); });
+  ok('M1_encuadra_cadete_y_destino', enCuadro, `ambos dentro del mapa=${enCuadro}`);
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-ruta-destino-390.png'), fullPage: true });
+  ok('M1_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+{ // M1b — captura con tiles REALES de Google, para mirar el resultado
+  const { page } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, destino: DESTINO }, { 'routes-eta': ROUTES_OK }, true);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('#mapa img.leaflet-tile')).filter(i => i.complete && i.naturalWidth > 0).length >= 4, null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(OUT, 'seguimiento-ruta-destino-tiles-reales-390.png') });
+  await page.close();
+}
+{ // M2 — Google no responde: recta gris punteada fina (la "ruta aproximada" del MAPA), el pin igual aparece
+  const { page, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, destino: DESTINO }, { 'routes-eta': 'caida' });
+  await page.waitForTimeout(500);
+  const m = await estadoMapa(page);
+  ok('M2_fallback_recta_gris', m.destino && m.lineas.length === 1 && m.lineas[0].stroke === '#9ca3af' && m.lineas[0].dash === '3,9' && m.lineas[0].d === 2, JSON.stringify(m.lineas));
+  ok('M2_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+{ // M3 — refrescos seguidos con el cadete casi quieto: routes-eta NO se vuelve a pedir (caché 60 s / 120 m como el MAPA)
+  let n = 0;
+  const resp = () => { n++; return { ...EN_CAMINO, destino: DESTINO, ubicacion: { lat: -35.66123 + n * 0.0002, lng: -63.75123, at: iso(0) } }; };
+  const { page, calls } = await abrir(ctx, `${BASE}/s/${TOKEN}`, resp, { 'routes-eta': ROUTES_OK });
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(400); }
+  const pubs = calls.filter(c => c.fn === 'seguimiento_publico').length, rutas = calls.filter(c => c.fn === 'routes-eta').length;
+  ok('M3_cache_de_ruta', pubs >= 4 && rutas === 1, `refrescos=${pubs} · routes-eta=${rutas}`);
+  const pico = await page.evaluate(() => Array.from(document.querySelectorAll('#mapa .leaflet-marker-icon')).some(e => /rotate\(\d+deg\)/.test(e.innerHTML)));
+  ok('M3_pico_de_rumbo_al_moverse', pico, `pico con rumbo=${pico}`);
+  await page.close();
+}
+{ // M4 — sin destino (pedido sin coordenadas): mapa con el cadete, sin pin ni línea ni consulta de ruta
+  const { page, calls, errors } = await abrir(ctx, `${BASE}/s/${TOKEN}`, { ...EN_CAMINO, destino: null }, { 'routes-eta': ROUTES_OK });
+  const m = await estadoMapa(page);
+  ok('M4_sin_destino_sin_ruta', m.box === 'block' && !m.destino && m.lineas.length === 0 && !calls.some(c => c.fn === 'routes-eta'), JSON.stringify(m));
+  ok('M4_sin_errores_js', errors.length === 0, errors.join(' | ') || '0');
+  await page.close();
+}
+
 // S2 — refresco: la vista NO se duplica y el mapa sigue al cadete
 {
   let n = 0;
@@ -136,7 +204,7 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const r = { ...EN_CAMINO, pedido: { ...EN_CAMINO.pedido, etapa: 'entregado', entregado_at: iso(10) } };
   const { page, calls } = await abrir(ctx, `${BASE}/s/${TOKEN}`, r);
   const txt = await page.evaluate(() => document.body.innerText);
-  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa')).display);
+  const mapa = await page.evaluate(() => getComputedStyle(document.getElementById('mapa-box')).display);
   await page.waitForTimeout(300);
   ok('S3_entregado_sin_mapa', /Entregado/.test(txt) && mapa === 'none', `mapa=${mapa}`);
   ok('S3_no_sigue_consultando', calls.filter(c => c.fn === 'seguimiento_publico').length === 1, 'una sola consulta');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="build-id" content="seguimiento-2026-10-07-v3">
+<meta name="build-id" content="seguimiento-2026-10-09-v4">
 <meta name="robots" content="noindex, nofollow">
 <!-- El token va en la URL: que no viaje como Referer a los tiles del mapa ni a ningún enlace -->
 <meta name="referrer" content="no-referrer">
@@ -38,8 +38,13 @@
   .paso i { display:block; height:6px; border-radius:3px; background:#26262f; margin-bottom:6px; }
   .paso.on { color:var(--tx); } .paso.on i { background:var(--ok); }
   .paso.cam.on i { background:var(--cam); }
-  #mapa { height:240px; border-radius:12px; overflow:hidden; margin-top:12px; display:none; }
+  .mapa-box { position:relative; margin-top:12px; display:none; }
+  #mapa { height:280px; border-radius:12px; overflow:hidden; }
+  #centrar { position:absolute; right:8px; bottom:8px; z-index:500; display:none; background:#12121a; color:var(--tx);
+             border:1px solid var(--line); border-radius:10px; font-size:12px; font-weight:700; padding:8px 10px; min-height:36px; }
   .ubi-at { font-size:11px; color:var(--mut); margin-top:6px; display:none; }
+  /* Mismo lenguaje que el tab MAPA del despacho (encargado.js): pulso del cadete en vivo */
+  @keyframes segPulse { 0% { transform:scale(1); opacity:.7; } 50% { transform:scale(1.6); opacity:0; } 100% { transform:scale(1.6); opacity:0; } }
   .inv h2 { font-size:15px; font-weight:800; margin-bottom:10px; }
   .inv .itarj { border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; background:#16161f; }
   .inv .itarj b { display:block; font-size:14px; margin-bottom:2px; }
@@ -76,7 +81,7 @@
         <div class="paso cam" data-p="en_camino"><i></i>En camino</div>
         <div class="paso" data-p="entregado"><i></i>Entregado</div>
       </div>
-      <div id="mapa"></div>
+      <div class="mapa-box" id="mapa-box"><div id="mapa"></div><button type="button" id="centrar">Centrar</button></div>
       <div class="ubi-at" id="ubi-at"></div>
     </div>
 
@@ -155,24 +160,140 @@
   };
   var ORDEN = ['recibido', 'preparando', 'en_camino', 'entregado'];
 
-  var mapa = null, marcador = null, timer = null, vistaEnviada = false, invitarListo = false;
+  var mapa = null, timer = null, vistaEnviada = false, invitarListo = false;
 
-  function pintarMapa(u) {
-    var el = $('mapa'), at = $('ubi-at');
-    if (!u || typeof u.lat !== 'number' || typeof u.lng !== 'number' || !window.L) {
-      el.style.display = 'none'; at.style.display = 'none'; return;
+  // ── Mapa (9-oct, pedido de Nico: "mismo estilo del tab MAPA" + pin en destino + ruta hasta el destino) ──────────
+  // Marcadores y ruta copian el lenguaje de encargado.js: cadete = disco con su inicial, borde blanco, brillo, pulso
+  // y "pico" que apunta al rumbo cuando se mueve; destino = gota con 🏠; ruta = punteada por calles (edge routes-eta,
+  // la misma del MAPA) y, si Google no responde, recta gris punteada fina ("ruta aproximada"). La ruta se recalcula
+  // como en el MAPA: pasados 60 s o si el cadete se movió más de 120 m (no en cada refresco de 20 s).
+  var COLOR = '#38bdf8';                       // el celeste de "En camino" de esta misma página
+  var RUTA_TTL_MS = 60000, RUTA_MOVER_M = 120;
+  var mCadete = null, mDestino = null, linea = null, ruta = null, rutaEnVuelo = false;
+  var previo = null, rumbo = null, usuarioMovio = false;
+
+  function metros(aLat, aLng, bLat, bLng) {
+    var R = 6371000, r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  // Decoder estándar del encoded polyline de Google (igual al de encargado.js)
+  function decodificar(str) {
+    var i = 0, lat = 0, lng = 0, out = [];
+    while (i < str.length) {
+      var b, s = 0, res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << s; s += 5; } while (b >= 0x20);
+      lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+      s = 0; res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << s; s += 5; } while (b >= 0x20);
+      lng += (res & 1) ? ~(res >> 1) : (res >> 1);
+      out.push([lat / 1e5, lng / 1e5]);
     }
-    el.style.display = 'block'; at.style.display = 'block';
+    return out;
+  }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function puntoValido(p) { return !!p && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng); }
+
+  function iconoCadete(inicial) {
+    var pico = rumbo == null ? '' :
+      '<div style="position:absolute;inset:0;transform:rotate(' + Math.round(rumbo) + 'deg);z-index:1">' +
+        '<div style="position:absolute;top:-3px;left:50%;margin-left:-7px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid ' + COLOR + ';filter:drop-shadow(0 0 3px rgba(0,0,0,0.6))"></div></div>';
+    return L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html:
+      '<div style="position:relative;width:44px;height:44px">' +
+        '<div style="position:absolute;inset:-8px;border-radius:50%;border:3px solid ' + COLOR + ';opacity:0;animation:segPulse 2s infinite"></div>' +
+        pico +
+        '<div style="position:absolute;inset:5px;background:' + COLOR + ';border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;color:#fff;border:2.5px solid #fff;filter:drop-shadow(0 0 7px ' + COLOR + ') drop-shadow(0 2px 5px rgba(0,0,0,0.55));z-index:2">' + esc(inicial) + '</div>' +
+      '</div>' });
+  }
+  function iconoDestino() {
+    return L.divIcon({ className: '', iconSize: [34, 44], iconAnchor: [17, 44], html:
+      '<div style="display:flex;flex-direction:column;align-items:center">' +
+        '<div style="background:' + COLOR + ';width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;border:2px solid #fff;box-shadow:0 0 14px ' + COLOR + '80,0 2px 6px rgba(0,0,0,0.4)">🏠</div>' +
+        '<div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid ' + COLOR + ';margin-top:-2px"></div>' +
+      '</div>' });
+  }
+
+  function encuadrar(forzar) {
+    if (!mapa || (usuarioMovio && !forzar)) return;
+    var pts = [];
+    if (mCadete) pts.push(mCadete.getLatLng());
+    if (mDestino) pts.push(mDestino.getLatLng());
+    if (!pts.length) return;
+    if (pts.length === 1) mapa.setView(pts[0], 16);
+    else mapa.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 17 });
+  }
+
+  function dibujarLinea(coords, aproximada) {
+    if (linea) { mapa.removeLayer(linea); linea = null; }
+    linea = L.polyline(coords, {
+      color: aproximada ? '#9ca3af' : COLOR, weight: aproximada ? 2.5 : 4,
+      opacity: aproximada ? 0.7 : 0.85, dashArray: aproximada ? '3,9' : '10,10', smoothFactor: 1.3
+    }).addTo(mapa);
+  }
+
+  // Ruta cadete → destino. Sin destino no hay línea. Con la ruta vigente solo se corre el arranque de la recta gris.
+  function trazarRuta(u, d) {
+    if (!d) { if (linea) { mapa.removeLayer(linea); linea = null; } ruta = null; return; }
+    var vigente = ruta && ruta.dLat === d.lat && ruta.dLng === d.lng && (Date.now() - ruta.at) <= RUTA_TTL_MS &&
+                  metros(u.lat, u.lng, ruta.oLat, ruta.oLng) <= RUTA_MOVER_M;
+    if (vigente) {
+      if (ruta.aproximada) dibujarLinea([[u.lat, u.lng], [d.lat, d.lng]], true);
+      return;
+    }
+    if (!linea) dibujarLinea([[u.lat, u.lng], [d.lat, d.lng]], true);   // provisoria mientras responde Google
+    if (rutaEnVuelo) return;
+    rutaEnVuelo = true;
+    var o = { lat: u.lat, lng: u.lng };
+    fetch(SUPABASE_URL + '/functions/v1/routes-eta', {
+      method: 'POST',
+      headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json', 'x-app': 'seguimiento' },
+      body: JSON.stringify({ origin: [o.lat, o.lng], destinations: [[d.lat, d.lng]], optimize: false })
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (data) {
+      rutaEnVuelo = false;
+      if (!mapa || !mDestino) return;
+      var coords = data && data.polyline ? decodificar(data.polyline) : null;
+      var aproximada = !coords || coords.length < 2;
+      ruta = { at: Date.now(), oLat: o.lat, oLng: o.lng, dLat: d.lat, dLng: d.lng, aproximada: aproximada };
+      dibujarLinea(aproximada ? [[mCadete.getLatLng().lat, mCadete.getLatLng().lng], [d.lat, d.lng]] : coords, aproximada);
+    });
+  }
+
+  function pintarMapa(u, d, cadete) {
+    var box = $('mapa-box'), at = $('ubi-at');
+    if (!puntoValido(u) || !window.L) { box.style.display = 'none'; at.style.display = 'none'; return; }
+    if (!puntoValido(d)) d = null;
+    box.style.display = 'block'; at.style.display = 'block';
     at.textContent = 'Ubicación del cadete · actualizada ' + hora(u.at);
-    if (!mapa) {
-      mapa = L.map(el, { zoomControl: false, attributionControl: false }).setView([u.lat, u.lng], 15);
+    var nuevo = !mapa;
+    if (nuevo) {
+      mapa = L.map($('mapa'), { zoomControl: false, attributionControl: false }).setView([u.lat, u.lng], 15);
       // Estilo de Google Maps: sin POI (comercios, restaurantes, hoteles, escuelas…) ni transporte — solo calles y sus
       // nombres. La página es de un comercio: no se le muestra la competencia al cliente.
       L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&apistyle=' + TILE_ESTILO, { maxZoom: 19 }).addTo(mapa);
-      marcador = L.marker([u.lat, u.lng], { icon: L.divIcon({ className: '', html: '<div style="font-size:28px;line-height:28px">🛵</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(mapa);
-    } else {
-      marcador.setLatLng([u.lat, u.lng]); mapa.panTo([u.lat, u.lng]);
+      // Si el cliente mueve o acerca el mapa, deja de re-encuadrarse solo hasta que toque "Centrar"
+      // (solo gestos reales: el zoomstart de un fitBounds animado llega un frame después y no se distingue)
+      var tocoElUsuario = function () { usuarioMovio = true; $('centrar').style.display = 'block'; };
+      mapa.on('dragstart', tocoElUsuario);
+      mapa.getContainer().addEventListener('wheel', tocoElUsuario, { passive: true });
+      mapa.getContainer().addEventListener('dblclick', tocoElUsuario);
+      mapa.getContainer().addEventListener('touchstart', function (e) { if (e.touches && e.touches.length > 1) tocoElUsuario(); }, { passive: true });
+      $('centrar').addEventListener('click', function () { usuarioMovio = false; this.style.display = 'none'; encuadrar(true); });
     }
+    // Rumbo: del desplazamiento entre refrescos; con menos de 15 m (semáforo, ruido del GPS) se conserva el anterior
+    if (previo && metros(previo.lat, previo.lng, u.lat, u.lng) >= 15) {
+      var r = Math.PI / 180, y = Math.sin((u.lng - previo.lng) * r) * Math.cos(u.lat * r);
+      var x = Math.cos(previo.lat * r) * Math.sin(u.lat * r) - Math.sin(previo.lat * r) * Math.cos(u.lat * r) * Math.cos((u.lng - previo.lng) * r);
+      rumbo = (Math.atan2(y, x) / r + 360) % 360;
+    }
+    if (!previo || metros(previo.lat, previo.lng, u.lat, u.lng) >= 15) previo = { lat: u.lat, lng: u.lng };
+    var inicial = (cadete || '').trim().charAt(0).toUpperCase() || '🛵';
+    if (!mCadete) mCadete = L.marker([u.lat, u.lng], { icon: iconoCadete(inicial), zIndexOffset: 1000 }).addTo(mapa);
+    else { mCadete.setLatLng([u.lat, u.lng]); mCadete.setIcon(iconoCadete(inicial)); }
+    if (d && !mDestino) mDestino = L.marker([d.lat, d.lng], { icon: iconoDestino() }).addTo(mapa);
+    else if (d) mDestino.setLatLng([d.lat, d.lng]);
+    else if (mDestino) { mapa.removeLayer(mDestino); mDestino = null; }
+    trazarRuta(u, d);
+    encuadrar(false);
   }
 
   // Invitar: 3 botones, cada uno medido por separado (bloque × botón). "Pasar por WhatsApp" comparte el enlace del
@@ -218,7 +339,7 @@
       el.classList.toggle('on', idx >= 0 && ORDEN.indexOf(el.getAttribute('data-p')) <= idx);
     });
     $('pasos').classList.toggle('hidden', p.etapa === 'cancelado');
-    pintarMapa(p.etapa === 'en_camino' ? d.ubicacion : null);
+    pintarMapa(p.etapa === 'en_camino' ? d.ubicacion : null, d.destino, d.cadete);
     prepararInvitar(d.invitar);
     // d.bloque_comercio: interruptor por comercio para la etapa de escalar (vender / agregar algo). Hoy no se muestra nada.
     if (!vistaEnviada) { vistaEnviada = true; try { rpc('seguimiento_evento', { p_token: TOKEN, p_evento: 'vista', p_bloque: 'pagina' }); } catch (_) {} }
