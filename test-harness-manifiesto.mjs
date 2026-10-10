@@ -109,7 +109,7 @@ const NOWU = Date.parse('2026-10-08T15:00:00Z'), hace = (h) => new Date(NOWU - h
 }
 
 // ───────────────────────── A/D: navegador ─────────────────────────
-const { chromium } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
+const { chromium } = require(process.env.PW_PATH || (process.platform === 'win32' ? (['C:/Users/Nico/6to-sentido/node_modules/playwright', 'C:/Users/HIVE Contenidos/pw-tools/node_modules/playwright'].find(p => require('node:fs').existsSync(p)) || 'playwright') : 'playwright'));
 const PORT = 8774;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const ROOTW = path.resolve(HERE);

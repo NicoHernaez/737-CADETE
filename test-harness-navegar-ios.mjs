@@ -13,7 +13,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? (['C:/Users/Nico/6to-sentido/node_modules/playwright', 'C:/Users/HIVE Contenidos/pw-tools/node_modules/playwright'].find(p => require('node:fs').existsSync(p)) || 'playwright') : 'playwright'));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAN = JSON.parse(fs.readFileSync(path.join(HERE, 'version.json'), 'utf8'));   // v206: versiones desde el manifiesto único

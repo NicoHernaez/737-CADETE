@@ -18,7 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
-const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
+const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? (['C:/Users/Nico/6to-sentido/node_modules/playwright', 'C:/Users/HIVE Contenidos/pw-tools/node_modules/playwright'].find(p => require('node:fs').existsSync(p)) || 'playwright') : 'playwright'));
 const ts = require(process.env.TS_PATH || (fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'node_modules/typescript')) ? './node_modules/typescript' : 'C:/Users/Nico/737-CADETE/node_modules/typescript'));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
