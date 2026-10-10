@@ -4,6 +4,7 @@
 // se puede "tirar" y "levantar" y empujar eventos postgres_changes), sesiones fake en localStorage. Cero escrituras
 // reales, cero conexiones a Supabase.
 // Uso: node test-harness-alerta-urgente.mjs <carpeta-capturas>   (Playwright: C:/Users/Nico/6to-sentido/node_modules/playwright)
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAN = JSON.parse(fs.readFileSync(path.join(HERE, 'version.json'), 'utf8'));   // v206: versiones desde el manifiesto único
 const ROOT = path.resolve(HERE);
 const OUT = path.resolve(process.argv[2] || path.join(HERE, 'capturas-alerta'));

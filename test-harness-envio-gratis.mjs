@@ -11,6 +11,7 @@
 //   #5 cta cte 25.000 bajo umbral · #6 transferencia 31.000 zona 2. Umbral $30.000.
 // Uso: node test-harness-envio-gratis.mjs [carpeta-capturas]   (Playwright: C:/Users/Nico/6to-sentido/node_modules/playwright ·
 //      TypeScript: C:/Users/Nico/737-CADETE/node_modules/typescript o TS_PATH)
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -18,9 +19,9 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
-const ts = require(process.env.TS_PATH || (fs.existsSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'node_modules/typescript')) ? './node_modules/typescript' : 'C:/Users/Nico/737-CADETE/node_modules/typescript'));
+const ts = require(process.env.TS_PATH || (fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'node_modules/typescript')) ? './node_modules/typescript' : 'C:/Users/Nico/737-CADETE/node_modules/typescript'));
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE);
 const OUT = path.resolve(process.argv[2] || path.join(HERE, 'capturas-envio-gratis'));
 fs.mkdirSync(OUT, { recursive: true });

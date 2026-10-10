@@ -6,13 +6,14 @@
 //  D* = despacho (Chromium): cadete bajo mínimo → chip en Equipo + aviso en el Mapa; cadete OK → nada; valor hostil escapado;
 //       sin /version.json → aviso gris, nada se rompe. NUNCA se bloquea al cadete (solo lectura en el despacho).
 // Uso: node test-harness-manifiesto.mjs [out_dir]
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'capturas-manifiesto'));
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];

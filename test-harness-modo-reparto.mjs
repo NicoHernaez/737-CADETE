@@ -7,6 +7,7 @@
 //  D* = chip de salud del despacho (RED ≠ GPS).
 //  A* = CLEAN/MATCHED sobre 3 rutas reales si existe el fixture local (NO versionado: coords de clientes).
 // Uso: node test-harness-modo-reparto.mjs [fixtures_dir osm_json out_dir]
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MR = require(path.join(HERE, 'modo-reparto.js'));
 const results = [];
 const ok = (k, pass, det) => { results.push({ k, pass: !!pass, det }); console.log(`${pass ? 'OK  ' : 'FALLA'} ${k} — ${det}`); };

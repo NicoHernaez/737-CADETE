@@ -7,6 +7,7 @@
 // app intenta abrir (window.open / <a target=_blank>.click / location) sin salir de la página.
 // REST de Supabase stubeado (fixtures), edge routes-eta stubeado, cero pedidos reales, cero escrituras reales.
 // Uso: node test-harness-navegar-ios.mjs   (Playwright: C:/Users/Nico/6to-sentido/node_modules/playwright)
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require(process.env.PW_PATH || (process.platform === 'win32' ? 'C:/Users/Nico/6to-sentido/node_modules/playwright' : 'playwright'));
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAN = JSON.parse(fs.readFileSync(path.join(HERE, 'version.json'), 'utf8'));   // v206: versiones desde el manifiesto único
 const ROOT = path.resolve(HERE);
 const BIZ = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5';

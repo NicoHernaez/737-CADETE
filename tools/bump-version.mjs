@@ -5,9 +5,10 @@
 // Uso: node tools/bump-version.mjs            (propaga lo que dice version.json)
 //      node tools/bump-version.mjs v207       (sube web/despacho/sw_cache a v207 en version.json y propaga)
 // Después: node test-harness-manifiesto.mjs (falla si algo quedó distinto).
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const P = (f) => path.join(ROOT, f);
 const man = JSON.parse(fs.readFileSync(P('version.json'), 'utf8'));
 const to = process.argv[2];

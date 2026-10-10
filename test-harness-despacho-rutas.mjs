@@ -2,6 +2,7 @@
 // supabase-js real, **/rest/v1/** stubeado con fixtures (incluye el tope max-rows=1000 de PostgREST), snap-to-road
 // stubeado en eco, Realtime colgado, sesión fake en localStorage. Cero conexiones a Supabase, cero escrituras reales.
 // Uso: node test-harness-despacho-rutas.mjs <carpeta-capturas>   (Playwright: C:/Users/Nico/6to-sentido/node_modules/playwright)
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('C:/Users/Nico/6to-sentido/node_modules/playwright');
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE);
 const OUT = path.resolve(process.argv[2] || path.join(HERE, 'capturas-rutas'));
 fs.mkdirSync(OUT, { recursive: true });

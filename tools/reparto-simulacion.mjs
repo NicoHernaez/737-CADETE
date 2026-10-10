@@ -9,11 +9,12 @@
 //     ≤ 15 m del verdadero (precisión); + "fuera de calle".
 // Es SIMULACIÓN: cuantifica el techo de la reconstrucción por frecuencia. La prueba de verdad es la de campo.
 // Uso: node tools/reparto-simulacion.mjs <fixtures_dir> <osm_json> <out_dir>
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = require(path.join(HERE, '..', 'lib', 'gps-track.js'));
 const M = require(path.join(HERE, '..', 'lib', 'gps-match-osm.js'));
 const [,, FIX, OSM, OUT] = process.argv;

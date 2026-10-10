@@ -8,11 +8,12 @@
 // Regla (Nico, 7-oct): PRIMERO snap-to-road existente (edge, Google Roads). El matcher OSM local SOLO corre con evidencia
 // de que el snap falla en ESA ruta: sin snap guardado, o snap con más de UMBRAL_OFF_PCT % de la línea fuera de calle.
 // FORZAR_OSM=1 lo corre igual (solo para comparar). La red OSM se usa siempre, pero como REGLA DE MEDIR (fondo + "fuera de calle").
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const T = require(path.join(HERE, '..', 'lib', 'gps-track.js'));
 const M = require(path.join(HERE, '..', 'lib', 'gps-match-osm.js'));
 const [,, FIX, OSM, OUT] = process.argv;
