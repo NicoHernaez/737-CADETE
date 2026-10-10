@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-envio-gratis-2026-10-08-v208">
+<meta name="build-id" content="despacho-envio-gratis-2026-10-08-v209">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -3180,7 +3180,7 @@ async function fleetTick() {
         .eq('business_id', BIZ).eq('delivery_type', 'delivery')
         .neq('status', 'cancelled').is('delivered_at', null).gte('created_at', startISO),
       db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, driver_id, total, payment_method, delivered_at')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, driver_id, total, payment_method, delivered_at, customers(name)')
         .eq('business_id', BIZ).eq('delivery_type', 'delivery')
         .eq('status', 'delivered').gte('delivered_at', startISO)
     ]);
@@ -3466,9 +3466,11 @@ function flRenderDoneMarkers(d) {
     flAttachPinDrag(m, o);
     var z = d.zonesById[o.delivery_zone_id];
     var hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
-    m.bindPopup('<b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) +
+    var clienteDone = (o.customers && o.customers.name) ? '<div class="text-xs">👤 ' + pozoEsc(o.customers.name) + '</div>' : '';
+    m.bindPopup('<div style="min-width:150px"><b>#' + (o.order_number || '?') + '</b> · ' + money(o.total) + clienteDone +
+      '<div class="text-xs">' + pozoEsc(o.delivery_address || 'sin dirección') + '</div>' +
       '<div class="text-xs">' + hora + ' · ' + pozoEsc((z && z.name) || 'sin zona') + ' · ' + pozoEsc(cadeteName(o.driver_id) || '—') + '</div>' +
-      '<div class="text-[10px]" style="color:#6b7280">📌 arrastrá para corregir el pin</div>');
+      '<div class="text-[10px]" style="color:#6b7280">📌 arrastrá para corregir el pin</div></div>');
     FLEET.doneMarkers.push(m);
   });
 }
