@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-08-envio-gratis-v210">
+    <meta name="build-id" content="2026-10-08-envio-gratis-v211">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2317,7 +2317,7 @@ async function loadOrders() {
     try {
         const { data, error } = await _selectConEnvio(cols => db
             .from('orders')
-            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at, scheduled_for' + cols)
+            .select('id, order_number, status, delivery_type, delivery_address, delivery_lat, delivery_lng, delivery_geocode_source, delivery_notes, customer_notes, customer_id, customers(name, phone, address_notes), items, subtotal, delivery_fee, total, payment_method, payment_details, payment_status, driver_id, assigned_to, delivery_order, delivering_at, accepted_at, picked_up_at, arrived_at, delivered_at, delivery_problem_type, delivery_zone_id, origin_label, created_at, scheduled_for' + cols)
             .eq('delivery_type', 'delivery')
             .neq('status', 'cancelled')
             .gte('created_at', startOfOperationalDayART())
@@ -4433,6 +4433,18 @@ function getPayCategory(method) {
 }
 function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
 function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.otros; }
+// Pago mixto (Caja guarda payment_details = {mixed:true, breakdown:[{method,amount}]} y payment_method = el 1º).
+// Devuelve [{cat, amount}] por categoría. Si lo cobrado supera el total (vuelto), se descuenta del efectivo.
+function payParts(o) {
+    const total = Number(o.total) || 0;
+    const bd = o.payment_details && o.payment_details.mixed && Array.isArray(o.payment_details.breakdown) ? o.payment_details.breakdown : null;
+    if (!bd || !bd.length) return [{ cat: getPayCategory(o.payment_method), amount: total }];
+    const parts = bd.map(b => ({ cat: getPayCategory(b.method), amount: Number(b.amount) || 0 }));
+    let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
+    if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
+    return parts;
+}
+function payAmount(o, cat) { return payParts(o).filter(p => p.cat === cat).reduce((s, p) => s + p.amount, 0); }
 
 function renderSettlement(deliveredOrders) {
     const allDelivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
@@ -4465,10 +4477,7 @@ function renderSettlement(deliveredOrders) {
     const totals = {};
     Object.keys(PAY_CATEGORIES).forEach(k => { totals[k] = { count: 0, total: 0 }; });
     delivered.forEach(o => {
-        const cat = getPayCategory(o.payment_method);
-        const total = Number(o.total) || 0;
-        totals[cat].count++;
-        totals[cat].total += total;
+        payParts(o).forEach(p => { totals[p.cat].count++; totals[p.cat].total += p.amount; });
     });
 
     document.getElementById('stat-deliveries').textContent = count;
@@ -4513,7 +4522,7 @@ function renderSettlement(deliveredOrders) {
     // 00138: envíos que pagó el local. NO es otra resta: no los cobraste en la puerta, por eso el efectivo ya viene
     // sin ellos y lo que te debe el local sube solo. Tu pago por viaje es el mismo.
     const envBonif = delivered.filter(o => o.envio_bonificado);
-    const envBonifCash = envBonif.filter(o => getPayCategory(o.payment_method) === 'efectivo').reduce((s, o) => s + (Number(o.envio_bonificado_monto) || 0), 0);
+    const envBonifCash = envBonif.filter(o => payAmount(o, 'efectivo') > 0).reduce((s, o) => s + (Number(o.envio_bonificado_monto) || 0), 0);
     document.getElementById('calc-envio-gratis-row').classList.toggle('hidden', envBonif.length === 0);
     document.getElementById('calc-envio-gratis').textContent = envBonif.length
         ? `${envBonif.length} envío${envBonif.length === 1 ? '' : 's'} pagado${envBonif.length === 1 ? '' : 's'} por el local (no los cobraste${envBonifCash ? ': ' + formatMoney(envBonifCash) + ' menos de efectivo' : ''}; tu viaje se paga igual)`
@@ -4620,10 +4629,11 @@ document.getElementById('btn-close-settlement').addEventListener('click', async 
 
     // cash SOLO lo que getPayCategory clasifica 'efectivo' — cuenta_corriente y métodos
     // desconocidos van a other_collected (fix 18-ago: #5889 cta cte entraba como efectivo).
-    const cashTotal = delivered.filter(o => isCashMethod(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const transferTotal = delivered.filter(o => o.payment_method === 'transfer' || o.payment_method === 'transferencia').reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const mpTotal = delivered.filter(o => o.payment_method === 'mercadopago' || o.payment_method === 'qr').reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const otherTotal = delivered.filter(o => !isCashMethod(o.payment_method) && !['transfer','transferencia','mercadopago','qr'].includes(o.payment_method)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const sumCat = c => delivered.reduce((s, o) => s + payAmount(o, c), 0);
+    const cashTotal = sumCat('efectivo');
+    const transferTotal = sumCat('transferencia');
+    const mpTotal = sumCat('mercadopago');
+    const otherTotal = sumCat('cta_cte') + sumCat('otros');
 
     const myTripFee = state.session?.trip_fee ?? BASE_PAY_PER_DELIVERY;
     const basePay = delivered.length * myTripFee;
@@ -4812,7 +4822,7 @@ async function loadAllCadetes() {
 
     // Todos los pedidos delivery de hoy
     const { data: allOrders } = await db.from('orders')
-        .select('id, order_number, status, delivery_type, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
+        .select('id, order_number, status, delivery_type, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
         .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul)
         .eq('delivery_type', 'delivery')
         .gte('created_at', startOfOperationalDayART())
@@ -4827,7 +4837,7 @@ async function loadAllCadetes() {
         // Categorías de pago (cta_cte/otros incluidas — nunca infladas dentro de efectivo)
         const totC = {};
         Object.keys(PAY_CATEGORIES).forEach(k => { totC[k] = 0; });
-        delivered.forEach(o => { totC[getPayCategory(o.payment_method)] += Number(o.total) || 0; });
+        delivered.forEach(o => { payParts(o).forEach(p => { totC[p.cat] += p.amount; }); });
         const cashTotal = totC.efectivo;
         const cTripFee = parseFloat(c.trip_fee ?? BASE_PAY_PER_DELIVERY);
         const basePay = delivered.length * cTripFee;
@@ -6303,7 +6313,7 @@ function _pmCierre(orders) {
     // Todas las categorías de PAY_CATEGORIES (cta_cte/otros incluidas) — solo se listan las que tienen movimiento.
     const cats = {};
     Object.entries(PAY_CATEGORIES).forEach(([k, c]) => { cats[k] = { icon: '·', label: c.label, n: 0, t: 0 }; });
-    orders.forEach(o => { const c = cats[getPayCategory(o.payment_method)]; c.n++; c.t += Number(o.total) || 0; });
+    orders.forEach(o => { payParts(o).forEach(p => { const c = cats[p.cat]; c.n++; c.t += p.amount; }); });
     const lines = []; let cobrado = 0;
     Object.values(cats).forEach(c => { if (c.n) { lines.push(c.icon + ' ' + c.label + ' (' + c.n + '): ' + _fmtM0(c.t)); cobrado += c.t; } });
     return { lines, cobrado, efectivo: cats.efectivo.t };

@@ -3143,7 +3143,7 @@
     // Then fetch orders using cadete name
     const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: allOrders } = await _db.from('orders')
-      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
       .gte('created_at', todayIso)
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
@@ -3187,9 +3187,7 @@
     const totals = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
     const counts = { efectivo: 0, mercadopago: 0, transferencia: 0, cta_cte: 0, otros: 0 };
     delivered.forEach(o => {
-      const cat = _payCategory(o.payment_method);
-      totals[cat] += Number(o.total) || 0;
-      counts[cat]++;
+      _payParts(o).forEach(p => { totals[p.cat] += p.amount; counts[p.cat]++; });
     });
 
     // Zone bonuses/penalties (incluye surcharges negativos como Zona 0 = -$500)
@@ -3331,7 +3329,7 @@
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
-        const pColor = pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
+        const pColor = _isMixed(o) ? '#e5e7eb' : pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
         html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
           <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
@@ -3340,7 +3338,7 @@
           <div class="flex items-center gap-2 shrink-0">
             <button data-vespa-zone="${o.id}" title="Vespa sugiere zona" class="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">🐝</button>
             ${zBadge}
-            <span class="font-semibold" style="color:${pColor}">$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
+            <span class="font-semibold" style="color:${pColor}">${_isMixed(o) ? '<span class="text-xs opacity-70">' + _payParts(o).map(p => (p.cat === 'efectivo' ? 'Efec' : p.cat === 'mercadopago' ? 'MP' : p.cat === 'transferencia' ? 'Trans' : p.cat === 'cta_cte' ? 'CtaC' : 'Otro') + ' $' + p.amount.toLocaleString('es-AR')).join(' + ') + '</span> ' : ''}$${(Number(o.total)||0).toLocaleString('es-AR')}</span>
           </div>
         </div>`;
       });
@@ -3467,8 +3465,8 @@
     t += 'DETALLE ENTREGAS:\n';
     delivered.forEach(o => {
       const hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
-      const cat = _payCategory(o.payment_method);
-      const catShort = cat === 'efectivo' ? 'Efec' : cat === 'mercadopago' ? 'MP' : cat === 'transferencia' ? 'Trans' : cat === 'cta_cte' ? 'CtaC' : 'Otro';
+      const short = c => c === 'efectivo' ? 'Efec' : c === 'mercadopago' ? 'MP' : c === 'transferencia' ? 'Trans' : c === 'cta_cte' ? 'CtaC' : 'Otro';
+      const catShort = _isMixed(o) ? _payParts(o).map(p => short(p.cat) + ' ' + m(p.amount)).join('+') : short(_payCategory(o.payment_method));
       t += row('  ' + hora + ' #' + o.order_number + ' ' + catShort, m(o.total)) + '\n';
     });
     t += dbl + '\n';
@@ -3774,6 +3772,19 @@
     console.warn('[pay] método de pago NO reconocido:', method, '→ categoría "otros" (no suma a efectivo)');
     return 'otros';
   }
+
+  // Pago mixto: Caja guarda payment_details = {mixed:true, breakdown:[{method,amount}]}. Devuelve [{cat, amount}];
+  // si lo cobrado supera el total (vuelto) se descuenta del efectivo.
+  function _payParts(o) {
+    const total = Number(o.total) || 0;
+    const bd = o.payment_details && o.payment_details.mixed && Array.isArray(o.payment_details.breakdown) ? o.payment_details.breakdown : null;
+    if (!bd || !bd.length) return [{ cat: _payCategory(o.payment_method), amount: total }];
+    const parts = bd.map(b => ({ cat: _payCategory(b.method), amount: Number(b.amount) || 0 }));
+    let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
+    if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
+    return parts;
+  }
+  function _isMixed(o) { return _payParts(o).length > 1; }
 
   // ─── Turnos (CAD-BL-5: dividir admin cadete por turno) ──────
   // Misma lógica que index.html del cadete:
