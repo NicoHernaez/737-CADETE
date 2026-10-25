@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-25-wakelock-ios-v212">
+    <meta name="build-id" content="2026-10-25-mapa-grande-v213">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2796,11 +2796,7 @@ function renderOrders() {
     //   2) delivery_order dentro de la tanda (el recorrido que fijó Caja)
     //   3) created_at como último desempate
     // → cola CONTINUA: la tanda despachada primero arriba, cada tanda en su orden de reparto.
-    const undelivered = state.orders.filter(o => !o.delivered_at)
-        .sort((a, b) =>
-            (_dispatchBatchKey(a) - _dispatchBatchKey(b))
-            || ((a.delivery_order ?? 9999) - (b.delivery_order ?? 9999))
-            || (new Date(a.created_at) - new Date(b.created_at)));
+    const undelivered = _pendingQueue();   // v213: misma cola que el mapa grande
     const delivered = state.orders.filter(o => o.delivered_at);
 
     // Avisos push (mig 129): el badge del ícono refleja los pedidos SIN entregar.
@@ -2859,6 +2855,9 @@ function renderOrders() {
     // v188: sección "✅ Entregados hoy" (auto Y a mano) SIEMPRE visible debajo de las cards en
     // curso — funde la tira de auto-entregados (FASE 3) y suma Deshacer 15 min (mig 149).
     _renderDeliveredToday(delivered);
+
+    // v213: el mapa grande abierto sigue a la lista (entrega, reorden, pedido nuevo)
+    if (_mg) _mgSync();
 
     // Geofence: arrancar para el primer pedido no entregado
     const first = undelivered[0];
@@ -3259,6 +3258,393 @@ window.openRouteOrderModal = openRouteOrderModal;
 window._rtRestore = _rtRestore;
 window._rtRegister = _rtRegister;
 
+// ─── v213: MAPA GRANDE del reparto (dale Nico 25-oct sobre la maqueta) ───────────────
+// Ver la ruta por calles SIN salir a Google Maps. Motivo (investigación 25-oct): en iPhone la
+// app es web → con Maps adelante manda 0 GPS → 0 auto-entregas. Con Cadete OK adelante la
+// pantalla queda prendida (wake lock v212) y el GPS sigue llegando al motor de auto-entrega.
+// · Paradas en el MISMO orden que la lista de Envíos (_pendingQueue).
+// · Ruta = routes-eta (optimize:false) desde tu posición; se recalcula si cambian las paradas o
+//   si te moviste >150 m y pasaron 60 s (costo Google acotado, mismo criterio que /s/).
+// · A ≤50 m de la próxima parada (radio de entrada del motor) → modo "Llegando".
+const MG_ENTER_M = 50, MG_REROUTE_M = 150, MG_REROUTE_MS = 60000;
+let _mg = null;
+
+function _pendingQueue() {
+    return state.orders.filter(o => !o.delivered_at)
+        .sort((a, b) =>
+            (_dispatchBatchKey(a) - _dispatchBatchKey(b))
+            || ((a.delivery_order ?? 9999) - (b.delivery_order ?? 9999))
+            || (new Date(a.created_at) - new Date(b.created_at)));
+}
+
+function _mgDist(a, b) {
+    if (window.__geofenceHaversine) return window.__geofenceHaversine(a[0], a[1], b[0], b[1]);
+    const R = 6371000, r = Math.PI / 180;
+    const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function _mgDecode(str) {
+    let index = 0, lat = 0, lng = 0;
+    const coords = [];
+    while (index < str.length) {
+        let b, shift = 0, result = 0;
+        do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+        shift = 0; result = 0;
+        do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+        coords.push([lat / 1e5, lng / 1e5]);
+    }
+    return coords;
+}
+
+function _mgPos() {
+    const p = state.lastKnownPosition;
+    return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null;
+}
+
+function _mgInjectCss() {
+    if (document.getElementById('mg-css')) return;
+    const st = document.createElement('style');
+    st.id = 'mg-css';
+    st.textContent =
+        '#mg-overlay{position:fixed;inset:0;z-index:950;background:#0d1117;color:#e5e7eb;font-family:Inter,system-ui,-apple-system,sans-serif}' +
+        '#mg-map{position:absolute;inset:0;background:#111827}' +
+        '.mg-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}' +
+        '.mg-top{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;z-index:500}' +
+        '.mg-round{width:44px;height:44px;border-radius:22px;border:1px solid #374151;background:rgba(17,24,39,.92);color:#f9fafb;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}' +
+        '.mg-title{flex:1;min-width:0;height:44px;border-radius:22px;background:rgba(17,24,39,.92);border:1px solid #374151;display:flex;align-items:center;padding:0 14px;gap:8px;white-space:nowrap;overflow:hidden}' +
+        '.mg-title b{font-size:15px;color:#f9fafb}.mg-title span{font-size:13px;color:#9ca3af;overflow:hidden;text-overflow:ellipsis}' +
+        '.mg-gps{height:30px;border-radius:15px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:600;flex-shrink:0;white-space:nowrap}' +
+        '.mg-gps i{width:8px;height:8px;border-radius:4px;display:block}' +
+        '.mg-side{position:absolute;right:12px;bottom:260px;display:flex;flex-direction:column;gap:10px;z-index:500}' +
+        '.mg-side button{width:48px;height:48px;border-radius:24px;border:1px solid #374151;background:rgba(17,24,39,.92);color:#e5e7eb;display:flex;align-items:center;justify-content:center;padding:0}' +
+        '.mg-side button.on{border:2px solid #3b82f6;background:#1e3a8a;color:#fff}' +
+        '.mg-banner{position:absolute;left:12px;right:12px;top:calc(68px + env(safe-area-inset-top));border-radius:14px;background:#422006;border:1px solid #d97706;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:500}' +
+        '.mg-banner b{display:block;font-size:15px;color:#fde68a}.mg-banner span{font-size:13px;color:#fcd34d}' +
+        '.mg-sheet{position:absolute;left:0;right:0;bottom:0;background:#0b0f17;border-top:1px solid #1f2937;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;z-index:500}' +
+        '.mg-grab{width:40px;height:4px;border-radius:2px;background:#374151;align-self:center}' +
+        '.mg-next{display:flex;align-items:center;gap:12px}' +
+        '.mg-num{width:40px;height:40px;border-radius:20px;background:#dc2626;color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0}' +
+        '.mg-addr{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}' +
+        '.mg-addr b{font-size:17px;color:#f9fafb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mg-addr span{font-size:13px;color:#9ca3af}' +
+        '.mg-eta{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0}' +
+        '.mg-eta b{font-size:22px;font-weight:800;color:#93c5fd}.mg-eta span{font-size:12px;color:#9ca3af}' +
+        '.mg-chips{display:flex;gap:8px;font-size:12px;color:#9ca3af;flex-wrap:wrap}' +
+        '.mg-chips span{padding:4px 10px;border-radius:12px;background:#111827;border:1px solid #1f2937}' +
+        '.mg-acts{display:flex;gap:10px}' +
+        '.mg-ok{flex:1;height:52px;border-radius:14px;border:none;background:#16a34a;color:#fff;font-size:16px;font-weight:700}' +
+        '.mg-ico{width:52px;height:52px;border-radius:14px;border:1px solid #374151;background:#111827;color:#e5e7eb;display:flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none}' +
+        '.mg-maps{font-size:13px;text-align:center;color:#93c5fd;text-decoration:underline;background:none;border:none;padding:4px}' +
+        '.mg-you{width:20px;height:20px;border-radius:10px;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 10px rgba(59,130,246,.2)}' +
+        '.mg-pin{width:38px;height:38px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.45)}' +
+        '.mg-pin span{transform:rotate(45deg);font-weight:800}';
+    document.head.appendChild(st);
+}
+
+const _MG_SVG = {
+    back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+    follow: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>',
+    all: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    phone: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+    wa: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/></svg>',
+    pin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11z"/></svg>'
+};
+
+function openMapaGrande() {
+    if (_mg || !window.L) return;
+    _mgInjectCss();
+    const ov = document.createElement('div');
+    ov.id = 'mg-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-label', 'Mapa de tu recorrido');
+    ov.innerHTML = `
+        <div id="mg-map"></div>
+        <div class="mg-top">
+            <button class="mg-round" data-mg="close" aria-label="Volver a mis envíos">${_MG_SVG.back}</button>
+            <div class="mg-title"><b>Tu recorrido</b><span id="mg-sub">…</span></div>
+            <div class="mg-gps" id="mg-gps"><i></i><span>GPS</span></div>
+        </div>
+        <div class="mg-banner" id="mg-banner" style="display:none">${_MG_SVG.pin}<div><b id="mg-banner-t"></b><span>Se marca sola cuando te vayas. Si preferís, tocá Entregado.</span></div></div>
+        <div class="mg-side">
+            <button data-mg="follow" class="on" aria-label="Seguirme">${_MG_SVG.follow}</button>
+            <button data-mg="all" aria-label="Ver todo el recorrido">${_MG_SVG.all}</button>
+        </div>
+        <div class="mg-sheet" id="mg-sheet"></div>`;
+    document.body.appendChild(ov);
+
+    const map = L.map('mg-map', { zoomControl: false, attributionControl: false, fadeAnimation: false })
+        .setView(_mgPos() ? [_mgPos().lat, _mgPos().lng] : [_LOCAL_LAT_RT, _LOCAL_LNG_RT], 15);
+    // Mosaicos de Google (los del minimapa) oscurecidos por CSS: CARTO pide API key desde oct-2026.
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19, className: 'mg-tiles' }).addTo(map);
+    _mg = {
+        map, ov, follow: true, key: '', stops: [], skipped: 0,
+        layers: { route: L.layerGroup().addTo(map), pins: L.layerGroup().addTo(map), you: null, circle: null },
+        route: null, routing: false, arrivedId: null, timer: null
+    };
+    // Mover el mapa con el dedo apaga "Seguirme" (si no, el próximo punto GPS te lo devuelve).
+    map.on('dragstart', () => _mgSetFollow(false));
+    ov.querySelector('[data-mg="close"]').addEventListener('click', () => closeMapaGrande());
+    ov.querySelector('[data-mg="follow"]').addEventListener('click', () => {
+        _mgSetFollow(true);
+        const p = _mgPos();
+        if (p) _mgCenter([p.lat, p.lng], Math.max(_mg.map.getZoom(), 16));
+    });
+    ov.querySelector('[data-mg="all"]').addEventListener('click', () => { _mgSetFollow(false); _mgFitAll(); });
+    // tecla ATRÁS de Android / gesto: cierra el mapa en vez de salir de la app (como la hoja de alertas)
+    try { history.pushState({ mapaGrande: 1 }, ''); } catch (_) {}
+
+    _mgSync();
+    _mgTick();
+    _mg.timer = setInterval(_mgTick, 2000);
+    setTimeout(() => { if (_mg && _mg.map === map) { try { map.invalidateSize(); } catch (_) {} } }, 120);
+    _gpsDebug('mapa_grande', { accion: 'abrir', paradas: _mg.stops.length, ios: _isIOS(), nativo: _isNativeApp() });
+}
+
+function closeMapaGrande(fromPop) {
+    if (!_mg) return;
+    clearInterval(_mg.timer);
+    try { _mg.map.remove(); } catch (_) {}
+    _mg.ov.remove();
+    _mg = null;
+    if (fromPop !== true) { try { if (history.state && history.state.mapaGrande) history.back(); } catch (_) {} }
+}
+window.addEventListener('popstate', () => { if (_mg) closeMapaGrande(true); });
+
+function _mgSetFollow(on) {
+    if (!_mg) return;
+    _mg.follow = on;
+    _mg.ov.querySelector('[data-mg="follow"]').classList.toggle('on', on);
+}
+
+// Centrar en la parte VISIBLE del mapa (entre la barra/aviso de arriba y la hoja de abajo), no en el
+// centro de la pantalla: en el iPhone SE la hoja tapa casi la mitad y la casa quedaba debajo.
+function _mgCenter(ll, zoom) {
+    const map = _mg.map;
+    const z = zoom ?? map.getZoom();
+    const sheetH = document.getElementById('mg-sheet')?.offsetHeight || 0;
+    const banner = document.getElementById('mg-banner');
+    const topH = banner && banner.style.display !== 'none' ? banner.getBoundingClientRect().bottom : 70;
+    const c = map.unproject(map.project(L.latLng(ll), z).add([0, (sheetH - topH) / 2]), z);
+    if (zoom != null) map.setView(c, z); else map.panTo(c, { animate: true });
+}
+
+function _mgFitAll() {
+    if (!_mg) return;
+    const pts = _mg.stops.map(s => s.c);
+    const p = _mgPos();
+    if (p) pts.push([p.lat, p.lng]);
+    if (!pts.length) return;
+    const sheetH = document.getElementById('mg-sheet')?.offsetHeight || 220;
+    _mg.map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 90], paddingBottomRight: [70, sheetH + 24], maxZoom: 16 });
+}
+
+// Paradas desde state.orders (lo llama renderOrders en cada cambio: entrega, reorden, pedido nuevo).
+function _mgSync() {
+    if (!_mg) return;
+    const queue = _pendingQueue();
+    const stops = [];
+    queue.forEach(o => {
+        if (_hasNavCoords(o)) stops.push({ o, c: [parseFloat(o.delivery_lat), parseFloat(o.delivery_lng)] });
+    });
+    _mg.skipped = queue.length - stops.length;
+    const key = stops.map(s => s.o.id + '@' + s.c.join(',')).join('|');
+    if (key === _mg.key) { _mgRenderSheet(); return; }
+    _mg.key = key;
+    _mg.stops = stops;
+    _mg.route = null;
+    _mg.layers.pins.clearLayers();
+    stops.forEach((s, i) => {
+        const next = i === 0;
+        const icon = L.divIcon({
+            className: '',
+            html: `<div class="mg-pin" style="background:${next ? '#dc2626' : '#7f1d1d'};border:${next ? '3px solid #fff' : '2px solid #fca5a5'}"><span style="color:${next ? '#fff' : '#fecaca'};font-size:${next ? 17 : 15}px">${i + 1}</span></div>`,
+            iconSize: [38, 38], iconAnchor: [19, 40]
+        });
+        L.marker(s.c, { icon, zIndexOffset: next ? 200 : 100 }).addTo(_mg.layers.pins);
+    });
+    if (_mg.layers.circle) { _mg.layers.circle.remove(); _mg.layers.circle = null; }
+    if (stops[0]) {
+        _mg.layers.circle = L.circle(stops[0].c, { radius: MG_ENTER_M, color: '#f87171', weight: 2, dashArray: '6 6', fillColor: '#dc2626', fillOpacity: 0.1 }).addTo(_mg.map);
+    }
+    _mg.arrivedId = null;
+    _mgRoute(true);
+    _mgRenderSheet();
+    if (!_mg.follow || !_mgPos()) _mgFitAll();
+}
+
+// Ruta por calles (routes-eta). Sin respuesta de Google → rectas punteadas + "(estimado)", nunca mudo.
+async function _mgRoute(force) {
+    if (!_mg || _mg.routing || !_mg.stops.length) {
+        if (_mg && !_mg.stops.length) _mg.layers.route.clearLayers();
+        return;
+    }
+    const p = _mgPos();
+    const origin = p ? [p.lat, p.lng] : await _tenantCenter();
+    if (!_mg) return;
+    if (!force && _mg.route) {
+        const moved = _mgDist(_mg.route.origin, origin);
+        if (moved < MG_REROUTE_M || Date.now() - _mg.route.at < MG_REROUTE_MS) return;
+    }
+    const key = _mg.key;
+    _mg.routing = true;
+    let legs = null, coords = null, approx = false;
+    try {
+        const resp = await db.functions.invoke('routes-eta', {
+            body: { origin, destinations: _mg.stops.map(s => s.c), optimize: false }
+        });
+        const d = (resp && resp.data) || {};
+        if (resp.error || !Array.isArray(d.legs)) throw (resp.error || new Error('sin legs'));
+        legs = d.legs;
+        if (d.polyline) coords = _mgDecode(d.polyline);
+        approx = d.source === 'fallback' || !coords;
+    } catch (e) {
+        console.warn('[mapa-grande] ruta', e?.message || e);
+        approx = true;
+    }
+    if (!_mg) return;
+    _mg.routing = false;
+    if (_mg.key !== key) { _mgRoute(true); return; }   // las paradas cambiaron mientras respondía
+    if (!coords) coords = [origin, ..._mg.stops.map(s => s.c)];
+    _mg.route = { origin, at: Date.now(), legs, approx };
+    // Tramo a la próxima parada = línea llena; lo que sigue = punteado. Se corta en el vértice
+    // de la polyline más cercano a la parada 1.
+    const first = _mg.stops[0].c;
+    let k = 0, best = Infinity;
+    coords.forEach((c, i) => { const d = _mgDist(c, first); if (d < best) { best = d; k = i; } });
+    const g = _mg.layers.route;
+    g.clearLayers();
+    L.polyline(coords.slice(0, k + 1), { color: '#3b82f6', weight: 7, opacity: 0.95, lineCap: 'round', lineJoin: 'round', dashArray: approx ? '10 10' : null }).addTo(g);
+    if (k < coords.length - 1) L.polyline(coords.slice(k), { color: '#60a5fa', weight: 4, opacity: 0.7, dashArray: '2 9', lineCap: 'round' }).addTo(g);
+    _mgRenderSheet();
+}
+
+// Cada 2 s: tu punto, chip de GPS, seguirme, "Llegando" y si toca re-rutear.
+function _mgTick() {
+    if (!_mg) return;
+    if (!state.session?.id) { closeMapaGrande(); return; }
+    const p = _mgPos();
+    const age = p ? (Date.now() - (p.at || 0)) / 1000 : Infinity;
+    const gps = document.getElementById('mg-gps');
+    if (gps) {
+        const [bg, bd, fg, dot, txt] = age < 30 ? ['#052e16', '#16a34a', '#86efac', '#22c55e', 'GPS']
+            : age < 120 ? ['#422006', '#d97706', '#fcd34d', '#f59e0b', `GPS ${Math.round(age / 60) || 1} min`]
+            : ['#450a0a', '#dc2626', '#fca5a5', '#ef4444', 'Sin GPS'];
+        gps.style.cssText = `background:${bg};border:1px solid ${bd};color:${fg}`;
+        gps.querySelector('i').style.background = dot;
+        gps.querySelector('span').textContent = txt;
+    }
+    if (!p) return;
+    const ll = [p.lat, p.lng];
+    if (!_mg.layers.you) {
+        _mg.layers.you = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mg-you"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), zIndexOffset: 300, interactive: false }).addTo(_mg.map);
+    } else {
+        _mg.layers.you.setLatLng(ll);
+    }
+    const next = _mg.stops[0];
+    const dist = next ? _mgDist(ll, next.c) : Infinity;
+    const arrived = dist <= MG_ENTER_M;
+    let justArrived = false;
+    if (arrived && _mg.arrivedId !== next.o.id) {
+        _mg.arrivedId = next.o.id;
+        justArrived = true;
+        _gpsDebug('mapa_grande', { accion: 'llegando', order: next.o.order_number, dist: Math.round(dist) });
+    } else if (!arrived && _mg.arrivedId && dist > MG_ENTER_M * 3) {
+        _mg.arrivedId = null;   // se fue sin marcar (o la marcó el motor y todavía no llegó el realtime)
+    }
+    if (_mg.follow && !arrived) _mgCenter(ll);
+    const banner = document.getElementById('mg-banner');
+    if (banner) {
+        banner.style.display = _mg.arrivedId ? 'flex' : 'none';
+        if (_mg.arrivedId) document.getElementById('mg-banner-t').textContent = 'Llegaste a la parada 1';
+    }
+    _mgRenderSheet(dist);
+    // Acercar recién con el aviso y la hoja ya pintados (el centro visible depende de su alto).
+    if (justArrived && _mg.follow) _mgCenter(next.c, 18);
+    _mgRoute(false);
+}
+
+// Seguirme / Ver todo SIEMPRE arriba de la hoja: en el iPhone SE (667 px) con 3 paradas la hoja
+// llega a la mitad de la pantalla y los tapaba (lo cazó el arnés).
+function _mgPlaceSide() {
+    const side = _mg?.ov.querySelector('.mg-side'), sheet = document.getElementById('mg-sheet');
+    if (!side || !sheet) return;
+    side.style.top = 'auto';
+    side.style.bottom = (sheet.offsetHeight + 14) + 'px';
+}
+
+function _mgRenderSheet(liveDist) {
+    if (!_mg) return;
+    const sheet = document.getElementById('mg-sheet');
+    const sub = document.getElementById('mg-sub');
+    if (!sheet) return;
+    const stops = _mg.stops;
+    const r = _mg.route;
+    const totalM = r?.legs ? r.legs.reduce((a, l) => a + (l?.distanceMeters || 0), 0) : 0;
+    if (sub) {
+        sub.textContent = !stops.length ? 'sin paradas'
+            : _mg.arrivedId ? `parada 1 de ${stops.length}`
+            : `${stops.length} ${stops.length === 1 ? 'parada' : 'paradas'}${totalM ? ' · ' + (totalM / 1000).toFixed(1).replace('.', ',') + ' km' : ''}${r?.approx ? ' (estimado)' : ''}`;
+    }
+    if (!stops.length) {
+        sheet.innerHTML = `<div class="mg-grab"></div>
+            <div style="font-size:17px;font-weight:700;color:#f9fafb;text-align:center">${_mg.skipped ? 'Tus pedidos no tienen ubicación en el mapa' : '¡Todo entregado! 💪'}</div>
+            ${_mg.skipped ? '<div style="font-size:13px;color:#9ca3af;text-align:center">Usá Navegar desde la tarjeta del pedido.</div>' : ''}
+            <button class="mg-ok" data-mg="back">Volver a mis envíos</button>`;
+        sheet.querySelector('[data-mg="back"]').addEventListener('click', () => closeMapaGrande());
+        sheet._html = null;
+        _mgPlaceSide();
+        return;
+    }
+    const o = stops[0].o;
+    const pay = getPayStyle(o.payment_method);
+    const phone = getCustomerPhone(o);
+    const leg0 = r?.legs?.[0];
+    const dist = Number.isFinite(liveDist) ? liveDist : (_mgPos() ? _mgDist([_mgPos().lat, _mgPos().lng], stops[0].c) : null);
+    const etaHtml = _mg.arrivedId
+        ? `<div class="mg-eta"><b style="font-size:15px;color:#fbbf24">a ${Math.round(dist)} m</b></div>`
+        : leg0
+            ? `<div class="mg-eta"><b>${Math.max(1, Math.ceil((leg0.durationSec || 0) / 60))} min</b><span>${((leg0.distanceMeters || 0) / 1000).toFixed(1).replace('.', ',')} km</span></div>`
+            : (dist != null ? `<div class="mg-eta"><b style="font-size:16px">${dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1).replace('.', ',') + ' km'}</b><span>en línea recta</span></div>` : '');
+    const chips = stops.slice(1).map((s, j) => {
+        const i = j + 1;
+        const cum = r?.legs ? r.legs.slice(0, i + 1).reduce((a, l) => a + (l?.durationSec || 0), 0) : 0;
+        return `<span>${i === 1 ? 'Después: ' : ''}${i + 1} · ${escHtml(s.o.delivery_address || '—')}${cum ? ` (${Math.ceil(cum / 60)} min)` : ''}</span>`;
+    }).join('');
+    const waMsg = encodeURIComponent(`¡Hola! Soy el cadete de 7Tres7 🛵 Te llevo tu pedido #${o.order_number || ''}.`);
+    const mapsTxt = (_isNativeApp() ? 'Abrir en Google Maps' : 'Abrir en Google Maps (la app deja de ver tu GPS)');
+    const html = `<div class="mg-grab"></div>
+        <div class="mg-next">
+            <div class="mg-num">1</div>
+            <div class="mg-addr"><b>${escHtml(o.delivery_address || 'Sin dirección')}</b><span>#${escHtml(o.order_number || '—')} · ${escHtml(getCustomerName(o))} · ${escHtml(pay.label)} ${escHtml(formatMoney(o.total))}</span></div>
+            ${etaHtml}
+        </div>
+        ${chips ? `<div class="mg-chips">${chips}</div>` : ''}
+        ${_mg.skipped ? `<div style="font-size:12px;color:#fbbf24">⚠ ${_mg.skipped} ${_mg.skipped === 1 ? 'pedido' : 'pedidos'} sin ubicación — no ${_mg.skipped === 1 ? 'aparece' : 'aparecen'} en el mapa</div>` : ''}
+        <div class="mg-acts">
+            <button class="mg-ok" data-mg="ok">Entregado</button>
+            ${phone ? `<a class="mg-ico" href="tel:${encodeURIComponent(phone)}" aria-label="Llamar al cliente">${_MG_SVG.phone}</a>` : ''}
+            ${phone && _mg.arrivedId ? `<a class="mg-ico" href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" aria-label="Mandar WhatsApp al cliente">${_MG_SVG.wa}</a>` : ''}
+        </div>
+        <button class="mg-maps" data-mg="maps">${mapsTxt}</button>`;
+    // Sin re-pintar si no cambió nada (cada 2 s): no robarle el toque al dedo.
+    if (sheet._html === html) return;
+    sheet._html = html;
+    sheet.innerHTML = html;
+    _mgPlaceSide();
+    sheet.querySelector('[data-mg="ok"]').addEventListener('click', () => {
+        _gpsDebug('mapa_grande', { accion: 'entregado', order: o.order_number, dist: dist != null ? Math.round(dist) : null });
+        triggerDelivery(o.id);
+    });
+    sheet.querySelector('[data-mg="maps"]').addEventListener('click', () => {
+        _gpsDebug('mapa_grande', { accion: 'abrir_maps', order: o.order_number });
+        openNavigation(o);
+    });
+}
+window.openMapaGrande = openMapaGrande;
+
 function renderItemsList(items) {
     if (!items || !Array.isArray(items) || !items.length) return '';
     const lines = items.slice(0, 12).map(it => {
@@ -3512,6 +3898,7 @@ function renderDeliveryCard(o) {
             : `<div class="text-sm text-slate-200 mb-1">📍 ${addr}</div>`}
         ${dirWarningHtml}${hintHtml}
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
+        <button data-act="bigmap" class="w-full mb-2 py-2.5 rounded-lg text-sm font-semibold text-blue-200 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30">🗺️ Ver la ruta en el mapa grande</button>
         ${renderItemsList(items)}
         ${phoneBtns}
         <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
@@ -3541,6 +3928,7 @@ function wireDeliveryCard(o) {
         renderOrders();
     });
     card.querySelector('[data-act="navigate"]')?.addEventListener('click', () => openNavigation(o));
+    card.querySelector('[data-act="bigmap"]')?.addEventListener('click', () => openMapaGrande());
     card.querySelector('[data-act="delivered"]')?.addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]')?.addEventListener('click', () => openProblemModal(o));
     card.querySelector('[data-act="edit"]')?.addEventListener('click', () => openEditOrderModal(o.id));
