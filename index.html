@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-08-envio-gratis-v211">
+    <meta name="build-id" content="2026-10-25-wakelock-ios-v212">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -5099,21 +5099,38 @@ let _bgKeepaliveId = null;
 let _wakeLock = null;
 const BG_SAVE_INTERVAL = 12000; // 12s
 
+let _wakeLockFailLogged = false;
 async function _requestWakeLock() {
     if (_wakeLock && _wakeLock.released === false) return; // ya activo
     if (!('wakeLock' in navigator)) return;
+    // Con la página oculta (Maps adelante, pantalla bloqueada) el pedido SIEMPRE falla:
+    // se re-pide al volver a primer plano (visibilitychange/pageshow/toque, abajo).
+    if (document.visibilityState !== 'visible') return;
     try {
         _wakeLock = await navigator.wakeLock.request('screen');
         _wakeLock.addEventListener('release', () => {
-            // Auto-reactivar si sigue logueado (el sistema puede liberar el lock)
+            // Auto-reactivar si sigue logueado y visible (el sistema puede liberar el lock)
             if (state.session?.id) setTimeout(_requestWakeLock, 3000);
         });
         console.info('[wake-lock] pantalla activa — GPS no se throttlea');
         _updateGpsIndicator();
     } catch (e) {
         console.warn('[wake-lock] no disponible:', e.message);
+        if (!_wakeLockFailLogged) {
+            _wakeLockFailLogged = true;
+            try { _gpsDebug('wakelock_fail', { name: e?.name, msg: String(e?.message || '').slice(0, 160) }); } catch (_) {}
+        }
     }
 }
+// 25-oct (iPhone de Nico): iOS suelta el wake lock cada vez que la página se oculta (Navegar → Google
+// Maps, bloqueo) y el reintento de 3 s cae con la página oculta → la pantalla se apagaba para siempre.
+// Se re-pide al volver a primer plano; el toque cubre los navegadores que exigen gesto del usuario.
+function _rearmWakeLock() {
+    if (state.session?.id && _bgKeepaliveId !== null) _requestWakeLock();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _rearmWakeLock(); });
+window.addEventListener('pageshow', _rearmWakeLock);
+document.addEventListener('pointerdown', () => { if (!_wakeLock || _wakeLock.released) _rearmWakeLock(); }, { passive: true });
 
 function _releaseWakeLock() {
     if (_wakeLock && !_wakeLock.released) {
