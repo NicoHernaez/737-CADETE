@@ -3143,7 +3143,7 @@
     // Then fetch orders using cadete name
     const todayIso = _startOfOperationalDayART(); // día operativo ART (6 AM), no medianoche
     const { data: allOrders } = await _db.from('orders')
-      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivery_zone_id, delivery_problem_type, created_at')
+      .select('id, order_number, delivery_address, customer_notes, items, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivering_at, delivery_zone_id, delivery_problem_type, created_at')
       .eq('delivery_type', 'delivery').neq('status', 'cancelled')
       .gte('created_at', todayIso)
       .or(`driver_id.eq.${cadeteId},assigned_to.eq.${encodeURIComponent(cadete.name)}`)
@@ -3775,14 +3775,36 @@
 
   // Pago mixto: Caja guarda payment_details = {mixed:true, breakdown:[{method,amount}]}. Devuelve [{cat, amount}];
   // si lo cobrado supera el total (vuelto) se descuenta del efectivo.
+  // v214 (12-dic-2026, dale Nico — caso #11183): un AGREGADO cobrado aparte queda en
+  // payment_details.extra_charges [{amount, method, at}] (Caja «Cobrar diferencia»). Antes no se leía:
+  // el pedido rendía todo por el método original (#11183: MP $17.600, cuando MP fue $15.200 y los
+  // $2.400 en efectivo los traía Manuel). Regla: el extra cobrado DESPUÉS de salir (at ≥ delivering_at)
+  // lo tiene el cadete y entra en sus partes; el cobrado ANTES quedó en la caja y no es del cadete.
+  function _payExtras(o) {
+    const pd = o.payment_details && typeof o.payment_details === 'object' ? o.payment_details : {};
+    return Array.isArray(pd.extra_charges) ? pd.extra_charges.filter(e => e && Number(e.amount) > 0) : [];
+  }
   function _payParts(o) {
-    const total = Number(o.total) || 0;
+    const extras = _payExtras(o);
+    const extrasSum = extras.reduce((s, e) => s + Number(e.amount), 0);
+    const total = Math.max(0, (Number(o.total) || 0) - extrasSum);
     const bd = o.payment_details && o.payment_details.mixed && Array.isArray(o.payment_details.breakdown) ? o.payment_details.breakdown : null;
-    if (!bd || !bd.length) return [{ cat: _payCategory(o.payment_method), amount: total }];
-    const parts = bd.map(b => ({ cat: _payCategory(b.method), amount: Number(b.amount) || 0 }));
-    let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
-    if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
-    return parts;
+    let parts;
+    if (!bd || !bd.length) parts = [{ cat: _payCategory(o.payment_method), amount: total }];
+    else {
+      parts = bd.map(b => ({ cat: _payCategory(b.method), amount: Number(b.amount) || 0 }));
+      let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
+      if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
+    }
+    if (extras.length) {
+      const salio = o.delivering_at ? Date.parse(o.delivering_at) : NaN;
+      extras.forEach(e => {
+        const at = e.at ? Date.parse(e.at) : NaN;
+        if (!(at >= salio)) { console.info('[pay] #' + o.order_number + ': agregado $' + e.amount + ' (' + e.method + ') cobrado en el local antes de salir — no es del cadete'); return; }
+        parts.push({ cat: _payCategory(e.method || 'cash'), amount: Number(e.amount) });
+      });
+    }
+    return parts.filter(p => p.amount > 0 || parts.length === 1);
   }
   function _isMixed(o) { return _payParts(o).length > 1; }
 

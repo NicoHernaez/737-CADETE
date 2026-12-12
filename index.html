@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-10-25-wakelock-ios-v212">
+    <meta name="build-id" content="2026-12-12-rendicion-cobros-extra-v214">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -4435,14 +4435,27 @@ function isCashMethod(m) { return getPayCategory(m) === 'efectivo'; }
 function getPayStyle(method) { return PAY_CATEGORIES[getPayCategory(method)] || PAY_CATEGORIES.otros; }
 // Pago mixto (Caja guarda payment_details = {mixed:true, breakdown:[{method,amount}]} y payment_method = el 1º).
 // Devuelve [{cat, amount}] por categoría. Si lo cobrado supera el total (vuelto), se descuenta del efectivo.
+// v214 (12-dic-2026, caso #11183): el AGREGADO cobrado aparte (payment_details.extra_charges, Caja
+// «Cobrar diferencia») se suma con su método. Si se cobró DESPUÉS de salir (at ≥ delivering_at) lo
+// tiene el cadete; si fue antes, quedó en la caja y no se le cuenta. Misma regla que encargado.js.
 function payParts(o) {
-    const total = Number(o.total) || 0;
-    const bd = o.payment_details && o.payment_details.mixed && Array.isArray(o.payment_details.breakdown) ? o.payment_details.breakdown : null;
-    if (!bd || !bd.length) return [{ cat: getPayCategory(o.payment_method), amount: total }];
-    const parts = bd.map(b => ({ cat: getPayCategory(b.method), amount: Number(b.amount) || 0 }));
-    let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
-    if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
-    return parts;
+    const pd = o.payment_details && typeof o.payment_details === 'object' ? o.payment_details : {};
+    const extras = Array.isArray(pd.extra_charges) ? pd.extra_charges.filter(e => e && Number(e.amount) > 0) : [];
+    const total = Math.max(0, (Number(o.total) || 0) - extras.reduce((s, e) => s + Number(e.amount), 0));
+    const bd = pd.mixed && Array.isArray(pd.breakdown) ? pd.breakdown : null;
+    let parts;
+    if (!bd || !bd.length) parts = [{ cat: getPayCategory(o.payment_method), amount: total }];
+    else {
+        parts = bd.map(b => ({ cat: getPayCategory(b.method), amount: Number(b.amount) || 0 }));
+        let excess = parts.reduce((s, p) => s + p.amount, 0) - total;
+        if (excess > 0) parts.filter(p => p.cat === 'efectivo').forEach(p => { const d = Math.min(p.amount, excess); p.amount -= d; excess -= d; });
+    }
+    const salio = o.delivering_at ? Date.parse(o.delivering_at) : NaN;
+    extras.forEach(e => {
+        const at = e.at ? Date.parse(e.at) : NaN;
+        if (at >= salio) parts.push({ cat: getPayCategory(e.method || 'cash'), amount: Number(e.amount) });
+    });
+    return parts.filter(p => p.amount > 0 || parts.length === 1);
 }
 function payAmount(o, cat) { return payParts(o).filter(p => p.cat === cat).reduce((s, p) => s + p.amount, 0); }
 
@@ -4822,7 +4835,7 @@ async function loadAllCadetes() {
 
     // Todos los pedidos delivery de hoy
     const { data: allOrders } = await db.from('orders')
-        .select('id, order_number, status, delivery_type, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivery_zone_id, created_at')
+        .select('id, order_number, status, delivery_type, total, payment_method, payment_details, driver_id, assigned_to, delivered_at, delivering_at, delivery_zone_id, created_at')
         .eq('business_id', _sessionBusinessId())   // SCOPE F0 (auditoría 15-jul)
         .eq('delivery_type', 'delivery')
         .gte('created_at', startOfOperationalDayART())
