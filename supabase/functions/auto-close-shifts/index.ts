@@ -59,6 +59,28 @@ function shiftWindow(shift: ShiftName) {
   return { startUtc, endUtc, settlementDate };
 }
 
+// v214 (12-dic-2026, caso #11183): partes reales del cobro. Mixto (payment_details.mixed/breakdown) y agregado
+// cobrado aparte (payment_details.extra_charges [{amount, method, at}]) van cada uno a su método. El agregado
+// cobrado ANTES de salir (at < delivering_at) quedó en la caja: no es del cadete. Misma regla que la app/panel.
+function payParts(o: any): { m: string | null; a: number }[] {
+  const total = Number(o.total) || 0;
+  const pd = (o.payment_details && typeof o.payment_details === "object") ? o.payment_details : {};
+  const ex = Array.isArray(pd.extra_charges) ? pd.extra_charges.filter((e: any) => e && Number(e.amount) > 0) : [];
+  const exSum = ex.reduce((a: number, e: any) => a + Number(e.amount), 0);
+  let parts: { m: string | null; a: number }[];
+  if (pd.mixed && Array.isArray(pd.breakdown) && pd.breakdown.length) {
+    parts = pd.breakdown.map((b: any) => ({ m: b.method ?? null, a: Number(b.amount) || 0 }));
+    let excess = parts.reduce((s, p) => s + p.a, 0) - Math.max(0, total - exSum);
+    if (excess > 0) for (const p of parts) { if (methodBucket(p.m) !== "cash") continue; const d = Math.min(p.a, excess); p.a -= d; excess -= d; }
+  } else parts = [{ m: o.payment_method ?? null, a: Math.max(0, total - exSum) }];
+  const salio = o.delivering_at ? Date.parse(o.delivering_at) : NaN;
+  for (const e of ex) {
+    const at = e.at ? Date.parse(e.at) : NaN;
+    if (at >= salio) parts.push({ m: e.method || "cash", a: Number(e.amount) });
+  }
+  return parts;
+}
+
 function methodBucket(m: string | null) {
   const k = (m || "").toLowerCase();
   if (CASH_METHODS.has(k)) return "cash";
@@ -140,7 +162,7 @@ Deno.serve(async (req: Request) => {
   //    ventana del shift. No agarra "todo el dia del cadete".
   const { data: orders, error: ordersErr } = await supabase
     .from("orders")
-    .select("id, driver_id, business_id, total, payment_method, delivery_zone_id, delivered_at")
+    .select("id, driver_id, business_id, total, payment_method, payment_details, delivering_at, delivery_zone_id, delivered_at")
     .eq("delivery_type", "delivery")
     .eq("status", "delivered")
     .gte("delivered_at", startUtc)
@@ -214,12 +236,13 @@ Deno.serve(async (req: Request) => {
     const orderIds: string[] = [];
 
     for (const o of cadeteOrders) {
-      const total = Number(o.total) || 0;
-      const bucket = methodBucket(o.payment_method);
-      if (bucket === "cash") cash += total;
-      else if (bucket === "transfer") transfer += total;
-      else if (bucket === "mp") mp += total;
-      else other += total;
+      for (const p of payParts(o)) {
+        const bucket = methodBucket(p.m);
+        if (bucket === "cash") cash += p.a;
+        else if (bucket === "transfer") transfer += p.a;
+        else if (bucket === "mp") mp += p.a;
+        else other += p.a;
+      }
       if (o.delivery_zone_id && zoneMap.has(o.delivery_zone_id)) {
         zoneBonuses += zoneMap.get(o.delivery_zone_id)!;
       }

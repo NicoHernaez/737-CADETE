@@ -4216,7 +4216,7 @@ async function loadPozoLive(win) {
   if (!box) return;
   try {
     var qd = db.from('orders')
-      .select('driver_id, total, payment_method, delivered_at, delivery_zone_id')
+      .select('order_number, delivery_address, driver_id, total, payment_method, payment_details, delivering_at, delivered_at, delivery_zone_id')
       .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
       .gte('delivered_at', win.startISO);
     if (win.endISO) qd = qd.lt('delivered_at', win.endISO);
@@ -4235,6 +4235,26 @@ async function loadPozoLive(win) {
     var perCad = {};
     done.forEach(function (o) {
       var t = Number(o.total) || 0; tot += t;
+      // v214 (caso #11183): mixto (breakdown) + agregado cobrado aparte (extra_charges): cada parte en su método.
+      // El agregado cobrado ANTES de salir (at < delivering_at) quedó en la caja: no se le cuenta al cadete.
+      var pd = (o.payment_details && typeof o.payment_details === 'object') ? o.payment_details : {};
+      var ex = Array.isArray(pd.extra_charges) ? pd.extra_charges.filter(function (e) { return e && Number(e.amount) > 0; }) : [];
+      if (ex.length || (pd.mixed && Array.isArray(pd.breakdown) && pd.breakdown.length)) {
+        var exSum = ex.reduce(function (a, e) { return a + Number(e.amount); }, 0);
+        var partes = (pd.mixed && Array.isArray(pd.breakdown) && pd.breakdown.length)
+          ? pd.breakdown.map(function (b) { return { m: b.method, a: Number(b.amount) || 0 }; })
+          : [{ m: o.payment_method, a: Math.max(0, t - exSum) }];
+        var salio = o.delivering_at ? Date.parse(o.delivering_at) : NaN;
+        ex.forEach(function (e) { var at = e.at ? Date.parse(e.at) : NaN; if (at >= salio) partes.push({ m: e.method || 'cash', a: Number(e.amount) }); });
+        partes.forEach(function (p, i) {
+          var c2 = flPayCat(p.m);
+          if (c2 === 'cash') { cash += p.a; if (!i) nCash++; } else if (c2 === 'transfer') { transfer += p.a; if (!i) nTransfer++; } else if (c2 === 'mp') { mp += p.a; if (!i) nMp++; } else if (c2 === 'cta') { cta += p.a; if (!i) nCta++; } else { other += p.a; if (!i) nOther++; }
+        });
+        var k0 = o.driver_id || '_sin';
+        perCad[k0] = perCad[k0] || { n: 0, s: 0, act: 0, actS: 0 };
+        perCad[k0].n++; perCad[k0].s += t;
+        return;
+      }
       var cat = flPayCat(o.payment_method);
       if (cat === 'cash') { cash += t; nCash++; } else if (cat === 'transfer') { transfer += t; nTransfer++; } else if (cat === 'mp') { mp += t; nMp++; } else if (cat === 'cta') { cta += t; nCta++; } else { other += t; nOther++; }
       var k = o.driver_id || '_sin';
@@ -4391,11 +4411,11 @@ async function pozoLiveResumenHtml(done, cash) {
     var fee = (tf > 0) ? tf : await pozoBaseFee();
     var zonesById = {};
     (DESP_ZONES || []).forEach(function (z) { zonesById[z.id] = z; });
-    var zoneBonus = 0, sinZona = 0;
+    var zoneBonus = 0, sinZona = 0, sinZonaList = [];
     done.forEach(function (o) {
       var z = o.delivery_zone_id && zonesById[o.delivery_zone_id];
       if (z) zoneBonus += Number(z.surcharge) || 0;
-      else if (o.delivery_zone_id == null) sinZona++;
+      else if (o.delivery_zone_id == null) { sinZona++; sinZonaList.push(o); }
     });
     var base = done.length * fee;
     var ganado = base + zoneBonus;
@@ -4407,7 +4427,9 @@ async function pozoLiveResumenHtml(done, cash) {
         '<span class="text-[9px] font-bold uppercase tracking-wide ml-auto" style="color:#fbbf24;border:1px solid rgba(251,191,36,.4);border-radius:5px;padding:0 5px">⏳ en vivo · sin cerrar</span></div>' +
       ln('Viajes ' + done.length + ' × ' + money(fee), money(base)) +
       (zoneBonus ? ln('Extras por zona', (zoneBonus >= 0 ? '+' : '−') + money(Math.abs(zoneBonus))) : '') +
-      (sinZona ? '<div class="text-[10px]" style="color:#fbbf24">⚠ ' + sinZona + ' pedido' + (sinZona === 1 ? '' : 's') + ' sin zona asignada — extras incompletos</div>' : '') +
+      // v214 (pedido Nico, rendición de Manuel): decir CUÁLES pedidos no tienen zona (número + dirección)
+      (sinZona ? '<div class="text-[10px]" style="color:#fbbf24">⚠ ' + sinZona + ' pedido' + (sinZona === 1 ? '' : 's') + ' sin zona asignada — extras incompletos: ' +
+        sinZonaList.map(function (o) { return "#" + alertaEsc(o.order_number || "?") + (o.delivery_address ? " (" + alertaEsc(String(o.delivery_address).slice(0, 40)) + ")" : ""); }).join(' · ') + '</div>' : '') +
       ln('Total ganado', money(ganado)) +
       ln('Efectivo cobrado', money(cash)) +
       (bal > 0 ? ln('Te rendiría al local', money(bal), 'text-emerald-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')

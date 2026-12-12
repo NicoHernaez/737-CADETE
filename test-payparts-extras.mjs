@@ -21,4 +21,18 @@ for (const f of [['index.html payParts', payParts], ['encargado.js _payParts', _
   const pass = got === esperado[o.order_number]; if (pass) ok++;
   console.log((pass ? 'OK  ' : 'FAIL') + ' ' + f[0] + ' #' + o.order_number + ' → ' + got);
 }
+// edge auto-close-shifts (cierre automático del turno): misma regla, en buckets cash/transfer/mp/other
+{
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const ts = req(fs.existsSync(W + 'node_modules/typescript') ? W + 'node_modules/typescript' : 'C:/Users/Nico/737-CADETE/node_modules/typescript');
+  const edge = fs.readFileSync(W + 'supabase/functions/auto-close-shifts/index.ts', 'utf8');
+  const i = edge.indexOf('const CASH_METHODS'), j = edge.indexOf('type ShiftName');
+  const k = edge.indexOf('function payParts('), l = edge.indexOf('Deno.serve(');
+  const js = ts.transpileModule(edge.slice(i, j) + edge.slice(k, l), { compilerOptions: { target: 99 } }).outputText;
+  const [pp, mb] = new Function(js + '; return [payParts, methodBucket];')();
+  const bk = o => { const t = {}; for (const p of pp(o)) { const b = mb(p.m); t[b] = (t[b] || 0) + p.a; } return Object.entries(t).map(([k, v]) => k + ' ' + v).join('|'); };
+  const espEdge = { 10948: 'mp 11000|transfer 7000', 11066: 'mp 32800|cash 4400', 11183: 'mp 15200|cash 2400', 1: 'mp 8000', 2: 'cash 9000', 3: 'cash 12000|mp 8000' };
+  for (const o of casos) { n++; const got = bk(o); const pass = got === espEdge[o.order_number]; if (pass) ok++; console.log((pass ? 'OK  ' : 'FAIL') + ' edge auto-close-shifts #' + o.order_number + ' → ' + got); }
+}
 console.log(ok + '/' + n); if (ok !== n) process.exit(1);
