@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-envio-gratis-2026-10-08-v214">
+<meta name="build-id" content="despacho-sin-zona-mapa-2026-12-12-v215">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -2963,8 +2963,10 @@ async function resolverConfirmD() {
       if (al.error) toast('No se pudo guardar el lugar: ' + al.error.message, 'err');
       else { toast('💾 Lugar guardado', 'ok'); DESP_ALIASES = null; }
     }
+    var _fromPozo = !!RSV.fromPozo;
     resolverCloseD();
     await loadOrders();
+    if (_fromPozo) { try { await loadPozo(); } catch (pe) { toast('Zona guardada, pero no pude recargar la rendición: ' + ((pe && pe.message) || pe), 'err'); } }
   } catch (e) {
     toast('Error guardando: ' + ((e && e.message) || e), 'err');
     if (ok) { ok.disabled = false; ok.textContent = '✓ Confirmar'; }
@@ -4216,7 +4218,7 @@ async function loadPozoLive(win) {
   if (!box) return;
   try {
     var qd = db.from('orders')
-      .select('order_number, delivery_address, driver_id, total, payment_method, payment_details, delivering_at, delivered_at, delivery_zone_id')
+      .select('id, order_number, delivery_address, delivery_lat, delivery_lng, driver_id, total, payment_method, payment_details, delivering_at, delivered_at, delivery_zone_id')
       .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
       .gte('delivered_at', win.startISO);
     if (win.endISO) qd = qd.lt('delivered_at', win.endISO);
@@ -4401,6 +4403,16 @@ async function pozoBaseFee() {
 // viajes × tarifa (trip_fee del cadete → base del negocio) + extras por zona, y el
 // balance contra el EFECTIVO cobrado. `done` ya viene filtrado por cadete y turno.
 // Falla RUIDOSA: sin tarifa/zonas el bloque lo dice en rojo — nunca números mudos.
+var POZO_SINZONA = {};
+// v215: abre el resolutor del despacho para un pedido YA ENTREGADO sin zona (no está en ORDERS_BY_ID,
+// que solo tiene los activos). Al confirmar, resolverConfirmD recarga también la rendición.
+async function pozoUbicarSinZona(orderId) {
+  var o = POZO_SINZONA[orderId];
+  if (!o) { toast('⚠ No encontré ese pedido en la rendición — recargá la pantalla.', 'err'); return; }
+  ORDERS_BY_ID[orderId] = ORDERS_BY_ID[orderId] || o;
+  await resolverOpen(orderId);
+  if (RSV) RSV.fromPozo = true;
+}
 async function pozoLiveResumenHtml(done, cash) {
   var nm = cadeteName(POZO_CADETE) || '¿?';
   try {
@@ -4429,7 +4441,12 @@ async function pozoLiveResumenHtml(done, cash) {
       (zoneBonus ? ln('Extras por zona', (zoneBonus >= 0 ? '+' : '−') + money(Math.abs(zoneBonus))) : '') +
       // v214 (pedido Nico, rendición de Manuel): decir CUÁLES pedidos no tienen zona (número + dirección)
       (sinZona ? '<div class="text-[10px]" style="color:#fbbf24">⚠ ' + sinZona + ' pedido' + (sinZona === 1 ? '' : 's') + ' sin zona asignada — extras incompletos: ' +
-        sinZonaList.map(function (o) { return "#" + alertaEsc(o.order_number || "?") + (o.delivery_address ? " (" + alertaEsc(String(o.delivery_address).slice(0, 40)) + ")" : ""); }).join(' · ') + '</div>' : '') +
+        sinZonaList.map(function (o) {
+          // v215 (pedido Nico): cada pedido sin zona se toca y abre el mismo «Corregir dirección» del despacho
+          // (buscar o pin a mano → zona por anillos). Al guardar se recalcula esta rendición.
+          if (o.id) POZO_SINZONA[o.id] = o;
+          return '<button type="button" onclick="pozoUbicarSinZona(\'' + alertaEsc(o.id || '') + '\')" class="underline decoration-dotted" style="color:#fde68a">📍 #' + alertaEsc(o.order_number || "?") + (o.delivery_address ? " (" + alertaEsc(String(o.delivery_address).slice(0, 40)) + ")" : "") + '</button>';
+        }).join(' · ') + ' <span class="text-gray-500">— tocá uno para ubicarlo en el mapa</span></div>' : '') +
       ln('Total ganado', money(ganado)) +
       ln('Efectivo cobrado', money(cash)) +
       (bal > 0 ? ln('Te rendiría al local', money(bal), 'text-emerald-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
