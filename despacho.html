@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-sin-zona-mapa-2026-12-12-v216">
+<meta name="build-id" content="despacho-ajustes-2026-12-13-v217">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -61,6 +61,17 @@ try {
      apila con gap (reemplaza al space-y-4 que tenía el div). */
   #pane-precios.on { display:flex; flex-direction:column; gap:16px; }
   .pcol { display:contents; }
+  /* v217 Ajustes */
+  #pane-ajustes.on { display:flex; flex-direction:column; gap:16px; }
+  .ajGrid { display:flex; flex-direction:column; gap:16px; }
+  @media (min-width:1024px) { .ajGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
+  .ajOpt { min-height:44px; padding:8px 14px; border-radius:10px; border:1px solid #2d2d3d; background:#1c1c28; color:#e5e7eb; font-size:13px; font-weight:600; cursor:pointer; text-align:left; }
+  .ajOpt.on { border-color:#fbbf24; background:#2a2410; color:#fbbf24; }
+  .ajOptL { display:flex; flex-direction:column; gap:2px; }
+  .ajOptL span { font-size:12px; font-weight:400; color:#9ca3af; }
+  .ajAntes { font-size:11px; color:#8b8b98; }
+  .ajBar { position:sticky; bottom:64px; z-index:5; }
+  @media (min-width:1024px) { .ajBar { bottom:12px; } }
   /* ═══ DESKTOP ≥1024 (dale 28-jul, patrón §9): tabs arriba + columnas — coherencia, no rediseño ═══ */
   @media (min-width:1024px) {
     #app { max-width:1180px; }
@@ -612,25 +623,7 @@ try {
         <div id="preciosZonas" class="space-y-1"></div>
         <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
-        <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b>. Cambiarlo se habilita con la obra 6.7 (hoy el cobro no cambia por este switch).</p>
-        <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138, laudo Nico 8-oct): opción POR COMERCIO, en el mismo bloque que
-             "quién paga el recargo de zona". La regla la aplica la base (trigger en orders) a todos los canales; esto solo
-             la configura por la RPC auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
-        <div id="envioGratisSec" class="space-y-2 pt-2 mt-1" style="border-top:1px solid #26262f">
-          <h3 class="font-semibold text-sm">🎁 Envío gratis por monto</h3>
-          <p class="text-[11px] text-gray-500">Opcional. Si los productos del pedido (con descuentos, sin envío) llegan al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual. Se aplica a todos los pedidos (Caja, carga manual, enlaces) hasta que salen con el cadete.</p>
-          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
-          <div class="flex items-center gap-2">
-            <span class="text-[12px] text-gray-400">Desde $</span>
-            <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
-            <span class="text-[11px] text-gray-500">de productos</span>
-          </div>
-          <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
-          <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
-          <div id="egZonas" class="flex flex-wrap gap-2"></div>
-          <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
-          <p id="egMsg" class="text-[11px] text-gray-500"></p>
-        </div>
+        <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b> · el envío gratis y quién paga el recargo se cambian en <a href="#" onclick="switchTab('ajustes');return false" class="underline">🔧 Ajustes</a>.</p>
       </section>
 
       <div class="pcol" id="pcolDer">
@@ -671,6 +664,97 @@ try {
       </div>
     </div>
 
+    <!-- ═══ TAB AJUSTES (v217 — mockup tablero 6 del canvas Vespa, dale Nico 13-dic): las reglas del negocio
+         que antes estaban solo en Panel avanzado › Perfil, en un solo lugar y sin PIN. Mismo dato, misma RPC
+         auditada (set_business_profile); envío gratis se mudó desde Negocio con su RPC set_envio_gratis. ═══ -->
+    <div id="pane-ajustes" class="pane">
+      <section class="card p-4 space-y-1">
+        <h2 class="font-bold text-base">🔧 Ajustes</h2>
+        <p class="text-[12px] text-gray-400">Las reglas del negocio en un solo lugar. Cada ajuste dice dónde estaba antes; el dato es el mismo, así que cambiarlo acá o allá da igual. Cada cambio queda registrado con quién y cuándo.</p>
+      </section>
+      <div class="ajGrid">
+      <section class="card p-4 space-y-3">
+        <h2 class="font-semibold text-sm">💰 Cobro del envío</h2>
+        <div class="space-y-2">
+          <div class="text-[13px] font-semibold">¿Quién paga el recargo de zona?</div>
+          <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Quién paga el recargo de zona">
+            <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="business" role="radio">Lo absorbe el local</button>
+            <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="customer" role="radio">Lo paga el cliente</button>
+          </div>
+          <p class="text-[12px]" style="color:#fdba74">⚠ Hoy este ajuste se guarda pero todavía no cambia el cobro: eso es la obra 6.7.</p>
+          <p class="ajAntes">Antes: Panel avanzado › Perfil</p>
+        </div>
+        <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138, laudo Nico 8-oct): opción POR COMERCIO, en el mismo bloque que
+             "quién paga el recargo de zona". La regla la aplica la base (trigger en orders) a todos los canales; esto solo
+             la configura por la RPC auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
+        <div id="envioGratisSec" class="space-y-2 pt-3 mt-1" style="border-top:1px solid #26262f">
+          <h3 class="font-semibold text-sm">🎁 Envío gratis por monto</h3>
+          <p class="text-[11px] text-gray-500">Opcional. Si los productos del pedido (con descuentos, sin envío) llegan al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual. Se aplica a todos los pedidos (Caja, carga manual, enlaces) hasta que salen con el cadete.</p>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] text-gray-400">Desde $</span>
+            <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
+            <span class="text-[11px] text-gray-500">de productos</span>
+          </div>
+          <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
+          <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
+          <div id="egZonas" class="flex flex-wrap gap-2"></div>
+          <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
+          <p id="egMsg" class="text-[11px] text-gray-500"></p>
+        </div>
+      </section>
+      <section class="card p-4 space-y-3">
+        <h2 class="font-semibold text-sm">🛵 Extras del cadete</h2>
+        <div class="space-y-2">
+          <div class="text-[13px] font-semibold">¿Cómo se aprueban los extras (plus)?</div>
+          <div class="flex flex-col gap-2" role="radiogroup" aria-label="Aprobación de extras">
+            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="manual" role="radio"><b>Manual</b><span>El encargado aprueba cada extra</span></button>
+            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="auto" role="radio"><b>Automática</b><span>Se aprueban solos</span></button>
+            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio"><b>Cobro directo</b><span>El cadete lo cobra directo al cliente</span></button>
+          </div>
+        </div>
+        <div class="space-y-1 pt-2" style="border-top:1px solid #26262f">
+          <label for="ajSoporte" class="text-[13px] font-semibold">WhatsApp de soporte al cadete</label>
+          <input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn" placeholder="ej: 2302123456">
+        </div>
+        <p class="ajAntes">Antes: solo en Panel avanzado › Perfil</p>
+      </section>
+      <section class="card p-4 space-y-3">
+        <h2 class="font-semibold text-sm">📦 Pedidos</h2>
+        <div class="grid grid-cols-1 gap-2">
+          <div><label for="ajMin" class="text-[12px] font-semibold">Pedido mínimo ($)</label><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn" placeholder="0 = sin mínimo"></div>
+          <div><label for="ajTiempo" class="text-[12px] font-semibold">Tiempo de entrega que se le dice al cliente (minutos)</label><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+        </div>
+        <p class="ajAntes">Antes: solo en Panel avanzado › Perfil</p>
+      </section>
+      <section class="card p-4 space-y-3">
+        <h2 class="font-semibold text-sm">🧾 Datos del negocio</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="col-span-2"><label for="ajEmail" class="text-[12px] font-semibold">Email</label><input id="ajEmail" data-aj="email" inputmode="email" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label for="ajCuit" class="text-[12px] font-semibold">CUIT</label><input id="ajCuit" data-aj="cuit" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+          <div><label for="ajProv" class="text-[12px] font-semibold">Provincia</label><input id="ajProv" data-aj="province" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+        </div>
+        <p class="ajAntes">Nombre, WhatsApp, teléfono y dirección siguen en ⚙️ Negocio › Mi negocio. Email, CUIT y provincia estaban solo en Panel avanzado › Perfil.</p>
+      </section>
+      <section class="card p-4 space-y-2">
+        <h2 class="font-semibold text-sm">🍳 Tiempos de cocina</h2>
+        <p class="text-[12px] text-gray-400">Vespa los usa para saber cuándo está listo un pedido: la marcha más el plato más lento; con hora pactada, 15 min antes de la hora. Se ven y se cambian en Admin › Tiempos de cocina.</p>
+      </section>
+      <section class="card p-4 space-y-2" style="border-style:dashed">
+        <h2 class="font-semibold text-sm text-gray-300">Sigue en otro lado (por ahora)</h2>
+        <ul class="text-[12px] text-gray-400 space-y-1" style="list-style:disc;padding-left:18px">
+          <li><b class="text-gray-300">Horarios del local:</b> en Admin.</li>
+          <li><b class="text-gray-300">Auto-entregado y detector de pin:</b> umbrales delicados, hoy solo por base de datos.</li>
+          <li><b class="text-gray-300">Inteligencia e histórico completo:</b> Panel avanzado (son reportes, no ajustes).</li>
+        </ul>
+      </section>
+      </div>
+      <section class="card p-3 flex flex-wrap items-center justify-between gap-2 ajBar">
+        <span id="ajEstado" class="text-[13px] text-gray-400">Cargando…</span>
+        <button id="ajGuardar" onclick="ajustesGuardar()" class="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-bold" disabled>💾 Guardar cambios</button>
+      </section>
+    </div>
+
     <p class="text-[11px] text-gray-600 pb-20 text-center">Cadete OK · Despacho · vista scopeada a tu cadetería</p>
   </div>
 
@@ -684,6 +768,7 @@ try {
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Rendición</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
+    <button id="tabbtn-ajustes" onclick="switchTab('ajustes')"><span class="tic">🔧</span>Ajustes</button>
   </nav>
 
 <script>
@@ -1033,7 +1118,7 @@ function logout() {
 }
 
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
-var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios'];
+var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'ajustes'];
 function switchTab(name) {
   for (var i = 0; i < TAB_NAMES.length; i++) {
     var t = TAB_NAMES[i];
@@ -1045,6 +1130,7 @@ function switchTab(name) {
   // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
   if (name === 'flota') { fleetStart(); } else { fleetStop(); }
   if (name === 'precios') { initPrecios(); }  // v42 (pieza 3): tarifa base + anillos
+  if (name === 'ajustes') { initAjustes(); }  // v217: reglas del negocio en un solo lugar
   // v84 (rendición congelada 16-ago): entrar a Rendición RE-CONSULTA siempre — el
   // render del boot quedaba clavado horas ("Todos" mostraba la tarde a la madrugada
   // mientras los chips por cadete, que sí re-consultan al click, daban números vivos).
@@ -2405,7 +2491,6 @@ async function initPrecios() {
     toast('⚠ No se pudo cargar la config del negocio: ' + ((e && e.message) || e), 'err');
   }
   aliasRender();
-  envioGratisCargar(row);
   var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
   var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
     .sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
@@ -2529,6 +2614,76 @@ async function preciosZonasGuardar() {
   DESP_ZONES = null;  // el resolutor (v41) relee los anillos frescos
   if (errs) { msg.textContent = '⚠ ' + errs + ' zona(s) no se guardaron — reintentá.'; msg.className = 'text-[11px] text-red-400'; }
   else { msg.textContent = '✓ Zonas guardadas — valen para los próximos pedidos.'; msg.className = 'text-[11px] text-emerald-400'; }
+}
+
+// ═══ TAB AJUSTES (v217) — mismo dato que Panel avanzado › Perfil, por la RPC auditada set_business_profile.
+// Manda SOLO los campos que cambiaron; errores por campo a la vista (nada falla callado).
+var AJ_CAMPOS = ['zone_surcharge_paid_by', 'plus_approval_mode', 'cadete_support_whatsapp', 'delivery_min_order', 'delivery_time_minutes', 'email', 'cuit', 'province'];
+var AJ_ORIG = null, AJ_VAL = {}, AJ_WIRED = false;
+function _ajNorm(v) { return v == null ? '' : String(v).trim(); }
+async function initAjustes() {
+  var est = $('ajEstado');
+  est.textContent = 'Cargando…'; est.style.color = '#9ca3af';
+  var r = await db.from('business_config').select(AJ_CAMPOS.join(', ')).eq('id', BIZ).limit(1);
+  if (r.error || !r.data || !r.data[0]) {
+    est.textContent = '⚠ No se pudo leer la configuración: ' + ((r.error && r.error.message) || 'sin fila del negocio');
+    est.style.color = '#f87171';
+    return;
+  }
+  var row = r.data[0];
+  AJ_ORIG = {};
+  AJ_CAMPOS.forEach(function (k) { AJ_ORIG[k] = _ajNorm(row[k]); });
+  if (!AJ_ORIG.zone_surcharge_paid_by) AJ_ORIG.zone_surcharge_paid_by = 'business';
+  if (!AJ_ORIG.plus_approval_mode) AJ_ORIG.plus_approval_mode = 'manual';
+  AJ_VAL = Object.assign({}, AJ_ORIG);
+  document.querySelectorAll('#pane-ajustes input[data-aj]').forEach(function (el) { el.value = AJ_VAL[el.getAttribute('data-aj')]; });
+  if (!AJ_WIRED) {
+    AJ_WIRED = true;
+    document.querySelectorAll('#pane-ajustes .ajOpt').forEach(function (b) {
+      b.addEventListener('click', function () { AJ_VAL[b.getAttribute('data-aj')] = b.getAttribute('data-val'); _ajPintar(); });
+    });
+    document.querySelectorAll('#pane-ajustes input[data-aj]').forEach(function (el) {
+      el.addEventListener('input', function () { AJ_VAL[el.getAttribute('data-aj')] = _ajNorm(el.value); _ajPintar(); });
+    });
+  }
+  _ajPintar();
+  envioGratisCargar(row);
+}
+function _ajCambios() {
+  var c = {};
+  if (!AJ_ORIG) return c;
+  AJ_CAMPOS.forEach(function (k) { if (AJ_VAL[k] !== AJ_ORIG[k]) c[k] = AJ_VAL[k]; });
+  return c;
+}
+function _ajPintar(msgOk) {
+  document.querySelectorAll('#pane-ajustes .ajOpt').forEach(function (b) {
+    var on = AJ_VAL[b.getAttribute('data-aj')] === b.getAttribute('data-val');
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  var n = Object.keys(_ajCambios()).length, est = $('ajEstado'), btn = $('ajGuardar');
+  btn.disabled = n === 0; btn.style.opacity = n === 0 ? '.45' : '1';
+  if (msgOk) { est.textContent = msgOk; est.style.color = '#6ee7b7'; }
+  else if (n) { est.textContent = '● Tenés ' + n + ' cambio' + (n === 1 ? '' : 's') + ' sin guardar'; est.style.color = '#fbbf24'; }
+  else { est.textContent = 'Sin cambios'; est.style.color = '#9ca3af'; }
+}
+var AJ_NOMBRES = { zone_surcharge_paid_by: 'quién paga el recargo', plus_approval_mode: 'aprobación de extras', cadete_support_whatsapp: 'WhatsApp de soporte', delivery_min_order: 'pedido mínimo', delivery_time_minutes: 'tiempo de entrega', email: 'email', cuit: 'CUIT', province: 'provincia' };
+async function ajustesGuardar() {
+  var cambios = _ajCambios(), est = $('ajEstado');
+  if (!Object.keys(cambios).length) return;
+  if ('delivery_min_order' in cambios && cambios.delivery_min_order === '') cambios.delivery_min_order = 0;
+  est.textContent = 'Guardando…'; est.style.color = '#9ca3af'; $('ajGuardar').disabled = true;
+  var res = await db.rpc('set_business_profile', { p_business_id: BIZ, p_changes: cambios });
+  if (res.error || !res.data || res.data.ok !== true) {
+    var errs = (res.data && res.data.errors) || {}, partes = [];
+    for (var k in errs) partes.push((AJ_NOMBRES[k] || k) + ': ' + errs[k]);
+    est.textContent = '⚠ No se guardó: ' + (partes.length ? partes.join(' · ') : ((res.error && res.error.message) || 'error desconocido'));
+    est.style.color = '#f87171'; $('ajGuardar').disabled = false;
+    return;
+  }
+  Object.keys(cambios).forEach(function (k) { AJ_ORIG[k] = AJ_VAL[k]; });
+  var hh = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  _ajPintar('✓ Guardado a las ' + hh + ' (' + Object.keys(cambios).length + ' cambio' + (Object.keys(cambios).length === 1 ? '' : 's') + ', queda registrado)');
+  if ('zone_surcharge_paid_by' in cambios) envioGratisCargar({ zone_surcharge_paid_by: AJ_VAL.zone_surcharge_paid_by });
 }
 
 // ── PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, sin horarios) ──
