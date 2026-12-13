@@ -200,14 +200,16 @@
     const ov = document.createElement('div');
     ov.id = 'replay-overlay';
     const shiftLabel = shift === 'mediodia' ? 'mediodía' : shift === 'noche' ? 'noche' : 'todo el día';
-    const cadeteLabel = cadeteId === 'all' ? 'todos los cadetes' : nameFor(cadeteId);
+    // seguridad (13-dic): el nombre del cadete lo escribe un humano → se escapa antes de ir al innerHTML
+    const escHtml = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const cadeteLabel = cadeteId === 'all' ? 'todos los cadetes' : escHtml(nameFor(cadeteId));
     ov.innerHTML = `
       <div id="replay-map"></div>
       <div class="replay-top">
         <div class="replay-wordmark">Cadete OK<span class="dot"> ●</span></div>
         <div class="replay-sub">Turno ${shiftLabel} · ${cadeteLabel}</div>
       </div>
-      <div class="replay-clock"><div class="hh" id="replay-hh">--:--</div><div class="dd" id="replay-dd">${artDayLabel(day)}</div></div>
+      <div class="replay-clock"><div class="hh" id="replay-hh">--:--</div><div class="dd" id="replay-dd">${escHtml(artDayLabel(day))}</div></div>
       <div class="replay-count">Entregas <b id="replay-count">0</b></div>
       <button class="replay-close" id="replay-close2" title="Cerrar">✕</button>
       <div class="replay-loading" id="replay-loading"><div class="replay-spin"></div><div>Cargando el turno…</div></div>

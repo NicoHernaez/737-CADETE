@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-equipo-rendicion-2026-12-13-v222">
+<meta name="build-id" content="despacho-seguridad-csv-replay-2026-12-13-v223">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -4811,7 +4811,8 @@ async function pozoExportCSV() {
   if (!POZO_ROWS.length) return;
   var btn = $('pozoCsvBtn'); btn.disabled = true; btn.textContent = 'Armando…';
   try {
-    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    // seguridad (13-dic): celda que empieza con = + - @ tab o CR = fórmula en Excel → se antepone '
+    var q = function (v) { var t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     var out = [['tipo', 'fecha', 'turno', 'cadete', 'pedido', 'direccion', 'zona', 'metodo', 'total', 'entregas', 'base', 'extras_zona', 'plus', 'efectivo', 'transferencia', 'mp', 'otros', 'balance'].join(',')];
     var allIds = [];
     POZO_ROWS.forEach(function (r) { (r.order_ids || []).forEach(function (x) { if (x) allIds.push(x); }); });
@@ -4845,7 +4846,7 @@ async function pozoReplay(id) {
   if (!r || !r.date) { toast('Este cierre no tiene fecha — no se puede reproducir', 'err'); return; }
   if (!window.CadeteReplay) {
     POZO_REPLAY_P = POZO_REPLAY_P || new Promise(function (ok, ko) {
-      var sc = document.createElement('script'); sc.src = '/replay.js?v=222'; sc.async = true;
+      var sc = document.createElement('script'); sc.src = '/replay.js?v=223'; sc.async = true;
       sc.onload = ok; sc.onerror = function () { POZO_REPLAY_P = null; ko(new Error('no cargó replay.js')); };
       document.head.appendChild(sc);
     });
