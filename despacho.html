@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-ajustes-2026-12-13-v217">
+<meta name="build-id" content="despacho-ajustes-compacta-2026-12-13-v218">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -61,17 +61,22 @@ try {
      apila con gap (reemplaza al space-y-4 que tenía el div). */
   #pane-precios.on { display:flex; flex-direction:column; gap:16px; }
   .pcol { display:contents; }
-  /* v217 Ajustes */
-  #pane-ajustes.on { display:flex; flex-direction:column; gap:16px; }
-  .ajGrid { display:flex; flex-direction:column; gap:16px; }
-  @media (min-width:1024px) { .ajGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
-  .ajOpt { min-height:44px; padding:8px 14px; border-radius:10px; border:1px solid #2d2d3d; background:#1c1c28; color:#e5e7eb; font-size:13px; font-weight:600; cursor:pointer; text-align:left; }
-  .ajOpt.on { border-color:#fbbf24; background:#2a2410; color:#fbbf24; }
-  .ajOptL { display:flex; flex-direction:column; gap:2px; }
-  .ajOptL span { font-size:12px; font-weight:400; color:#9ca3af; }
-  .ajAntes { font-size:11px; color:#8b8b98; }
-  .ajBar { position:sticky; bottom:64px; z-index:5; }
-  @media (min-width:1024px) { .ajBar { bottom:12px; } }
+  /* v218 Ajustes compacta */
+  #pane-ajustes.on { display:flex; flex-direction:column; gap:12px; }
+  .ajGrid { display:flex; flex-direction:column; gap:12px; }
+  @media (min-width:1024px) { .ajGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; } }
+  .ajCard { padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .ajH { font-size:13px; font-weight:700; margin:0 0 2px; }
+  .ajRow { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:34px; }
+  .ajL { font-size:12.5px; color:#d1d5db; }
+  .ajNota { font-size:11px; color:#8b8b98; margin:0; }
+  .ajSub { border-top:1px solid #26262f; padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:6px; }
+  .ajIn { background:#0f0f16; border:1px solid #2d2d3d; color:#e5e7eb; border-radius:8px; padding:5px 9px; font-size:13px; max-width:58vw; }
+  .ajSeg { display:inline-flex; border:1px solid #2d2d3d; border-radius:9px; overflow:hidden; flex:0 0 auto; }
+  .ajOpt { padding:6px 10px; min-height:34px; background:#16161f; color:#c3c7cf; font-size:12px; font-weight:600; border:0; border-left:1px solid #2d2d3d; cursor:pointer; }
+  .ajOpt:first-child { border-left:0; }
+  .ajOpt.on { background:#2a2410; color:#fbbf24; box-shadow:inset 0 0 0 1px #fbbf24; }
+  #egZonas label { padding:2px 8px !important; font-size:11px !important; }
   /* ═══ DESKTOP ≥1024 (dale 28-jul, patrón §9): tabs arriba + columnas — coherencia, no rediseño ═══ */
   @media (min-width:1024px) {
     #app { max-width:1180px; }
@@ -664,95 +669,83 @@ try {
       </div>
     </div>
 
-    <!-- ═══ TAB AJUSTES (v217 — mockup tablero 6 del canvas Vespa, dale Nico 13-dic): las reglas del negocio
-         que antes estaban solo en Panel avanzado › Perfil, en un solo lugar y sin PIN. Mismo dato, misma RPC
-         auditada (set_business_profile); envío gratis se mudó desde Negocio con su RPC set_envio_gratis. ═══ -->
+    <!-- ═══ TAB AJUSTES (v217 → v218 compacta: pedido de Nico 13-dic «que todo aparezca en una sola hoja»).
+         Filas angostas etiqueta–control, 3 columnas en compu; el «antes estaba en…» queda en el tooltip (title).
+         Mismo dato y misma RPC auditada (set_business_profile); envío gratis con su RPC set_envio_gratis. ═══ -->
     <div id="pane-ajustes" class="pane">
-      <section class="card p-4 space-y-1">
-        <h2 class="font-bold text-base">🔧 Ajustes</h2>
-        <p class="text-[12px] text-gray-400">Las reglas del negocio en un solo lugar. Cada ajuste dice dónde estaba antes; el dato es el mismo, así que cambiarlo acá o allá da igual. Cada cambio queda registrado con quién y cuándo.</p>
+      <section class="card px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h2 class="font-bold text-sm flex-1 sm:flex-none">🔧 Ajustes</h2>
+        <span class="hidden sm:inline text-[11px] text-gray-500 flex-1 min-w-0">Las reglas del negocio en un solo lugar · cada cambio queda registrado con quién y cuándo</span>
+        <span id="ajEstado" class="text-[12px] text-gray-400">Cargando…</span>
+        <button id="ajGuardar" onclick="ajustesGuardar()" class="px-4 py-1.5 rounded-lg bg-red-600 text-white text-[13px] font-bold" disabled>💾 Guardar cambios</button>
       </section>
       <div class="ajGrid">
-      <section class="card p-4 space-y-3">
-        <h2 class="font-semibold text-sm">💰 Cobro del envío</h2>
-        <div class="space-y-2">
-          <div class="text-[13px] font-semibold">¿Quién paga el recargo de zona?</div>
-          <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Quién paga el recargo de zona">
-            <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="business" role="radio">Lo absorbe el local</button>
-            <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="customer" role="radio">Lo paga el cliente</button>
-          </div>
-          <p class="text-[12px]" style="color:#fdba74">⚠ Hoy este ajuste se guarda pero todavía no cambia el cobro: eso es la obra 6.7.</p>
-          <p class="ajAntes">Antes: Panel avanzado › Perfil</p>
+      <section class="card ajCard">
+        <h3 class="ajH">💰 Cobro del envío</h3>
+        <div class="ajRow" title="Antes: Panel avanzado › Perfil">
+          <span class="ajL">Recargo de zona</span>
+          <span class="ajSeg" role="radiogroup" aria-label="Quién paga el recargo de zona">
+            <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="business" role="radio">Local</button><button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="customer" role="radio">Cliente</button>
+          </span>
         </div>
-        <!-- 🎁 ENVÍO GRATIS POR MONTO (mig Brigada 00138, laudo Nico 8-oct): opción POR COMERCIO, en el mismo bloque que
-             "quién paga el recargo de zona". La regla la aplica la base (trigger en orders) a todos los canales; esto solo
-             la configura por la RPC auditada set_envio_gratis. El cadete cobra igual su viaje: el envío lo absorbe el local. -->
-        <div id="envioGratisSec" class="space-y-2 pt-3 mt-1" style="border-top:1px solid #26262f">
-          <h3 class="font-semibold text-sm">🎁 Envío gratis por monto</h3>
-          <p class="text-[11px] text-gray-500">Opcional. Si los productos del pedido (con descuentos, sin envío) llegan al monto, el cliente no paga el envío y lo paga el local. El cadete cobra su viaje igual. Se aplica a todos los pedidos (Caja, carga manual, enlaces) hasta que salen con el cadete.</p>
-          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="egActivo"> Activado</label>
-          <div class="flex items-center gap-2">
-            <span class="text-[12px] text-gray-400">Desde $</span>
-            <input id="egUmbral" inputmode="numeric" class="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm" style="background:#0f0f16;border:1px solid #2d2d3d;color:#e5e7eb" placeholder="ej: 30000">
-            <span class="text-[11px] text-gray-500">de productos</span>
+        <p class="ajNota" style="color:#fdba74">⚠ Se guarda, pero todavía no cambia el cobro (obra 6.7).</p>
+        <div id="envioGratisSec" class="ajSub">
+          <div class="ajRow">
+            <label class="ajL flex items-center gap-2"><input type="checkbox" id="egActivo"> 🎁 Envío gratis desde</label>
+            <span class="flex items-center gap-1"><span class="text-[12px] text-gray-500">$</span><input id="egUmbral" inputmode="numeric" class="ajIn" style="width:96px" placeholder="30000"></span>
           </div>
-          <label class="flex items-start gap-2 text-[12px]"><input type="checkbox" id="egRecargo" class="mt-0.5"> <span>Incluye el recargo de zona <span id="egRecargoNota" class="text-gray-500"></span></span></label>
-          <div class="text-[11px] text-gray-500">Zonas donde aplica (ninguna marcada = todas):</div>
-          <div id="egZonas" class="flex flex-wrap gap-2"></div>
-          <button onclick="envioGratisGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar envío gratis</button>
-          <p id="egMsg" class="text-[11px] text-gray-500"></p>
-        </div>
-      </section>
-      <section class="card p-4 space-y-3">
-        <h2 class="font-semibold text-sm">🛵 Extras del cadete</h2>
-        <div class="space-y-2">
-          <div class="text-[13px] font-semibold">¿Cómo se aprueban los extras (plus)?</div>
-          <div class="flex flex-col gap-2" role="radiogroup" aria-label="Aprobación de extras">
-            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="manual" role="radio"><b>Manual</b><span>El encargado aprueba cada extra</span></button>
-            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="auto" role="radio"><b>Automática</b><span>Se aprueban solos</span></button>
-            <button type="button" class="ajOpt ajOptL" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio"><b>Cobro directo</b><span>El cadete lo cobra directo al cliente</span></button>
+          <label class="ajRow ajL" title="Si está tildado, el envío gratis también cubre el recargo de zona"><span class="flex items-center gap-2"><input type="checkbox" id="egRecargo"> Incluye el recargo de zona</span></label>
+          <p id="egRecargoNota" class="ajNota"></p>
+          <div class="ajNota">Zonas (ninguna = todas):</div>
+          <div id="egZonas" class="flex flex-wrap gap-1"></div>
+          <div class="flex items-center gap-2 pt-1">
+            <button onclick="envioGratisGuardar()" class="px-3 py-1.5 rounded-lg text-[12px] font-bold" style="background:#1c1c28;border:1px solid #3a3a4a;color:#e5e7eb">Guardar envío gratis</button>
+            <span id="egMsg" class="text-[11px] text-gray-500"></span>
           </div>
         </div>
-        <div class="space-y-1 pt-2" style="border-top:1px solid #26262f">
-          <label for="ajSoporte" class="text-[13px] font-semibold">WhatsApp de soporte al cadete</label>
-          <input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn" placeholder="ej: 2302123456">
+      </section>
+      <section class="card ajCard">
+        <h3 class="ajH">🛵 Cadetes y pedidos</h3>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <span class="ajL">Extras (plus)</span>
+          <span class="ajSeg" role="radiogroup" aria-label="Aprobación de extras">
+            <button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="manual" role="radio">Manual</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="auto" role="radio">Automática</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio">Cobro directo</button>
+          </span>
         </div>
-        <p class="ajAntes">Antes: solo en Panel avanzado › Perfil</p>
-      </section>
-      <section class="card p-4 space-y-3">
-        <h2 class="font-semibold text-sm">📦 Pedidos</h2>
-        <div class="grid grid-cols-1 gap-2">
-          <div><label for="ajMin" class="text-[12px] font-semibold">Pedido mínimo ($)</label><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn" placeholder="0 = sin mínimo"></div>
-          <div><label for="ajTiempo" class="text-[12px] font-semibold">Tiempo de entrega que se le dice al cliente (minutos)</label><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+        <p id="ajPlusDesc" class="ajNota"></p>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajSoporte" class="ajL">WhatsApp de soporte</label>
+          <input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="ajIn" style="width:150px">
         </div>
-        <p class="ajAntes">Antes: solo en Panel avanzado › Perfil</p>
-      </section>
-      <section class="card p-4 space-y-3">
-        <h2 class="font-semibold text-sm">🧾 Datos del negocio</h2>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="col-span-2"><label for="ajEmail" class="text-[12px] font-semibold">Email</label><input id="ajEmail" data-aj="email" inputmode="email" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label for="ajCuit" class="text-[12px] font-semibold">CUIT</label><input id="ajCuit" data-aj="cuit" inputmode="numeric" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label for="ajProv" class="text-[12px] font-semibold">Provincia</label><input id="ajProv" data-aj="province" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajMin" class="ajL">Pedido mínimo <span class="text-gray-500">(0 = sin mínimo)</span></label>
+          <span class="flex items-center gap-1"><span class="text-[12px] text-gray-500">$</span><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="ajIn" style="width:96px"></span>
         </div>
-        <p class="ajAntes">Nombre, WhatsApp, teléfono y dirección siguen en ⚙️ Negocio › Mi negocio. Email, CUIT y provincia estaban solo en Panel avanzado › Perfil.</p>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajTiempo" class="ajL">Tiempo de entrega al cliente</label>
+          <span class="flex items-center gap-1"><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span>
+        </div>
       </section>
-      <section class="card p-4 space-y-2">
-        <h2 class="font-semibold text-sm">🍳 Tiempos de cocina</h2>
-        <p class="text-[12px] text-gray-400">Vespa los usa para saber cuándo está listo un pedido: la marcha más el plato más lento; con hora pactada, 15 min antes de la hora. Se ven y se cambian en Admin › Tiempos de cocina.</p>
-      </section>
-      <section class="card p-4 space-y-2" style="border-style:dashed">
-        <h2 class="font-semibold text-sm text-gray-300">Sigue en otro lado (por ahora)</h2>
-        <ul class="text-[12px] text-gray-400 space-y-1" style="list-style:disc;padding-left:18px">
-          <li><b class="text-gray-300">Horarios del local:</b> en Admin.</li>
-          <li><b class="text-gray-300">Auto-entregado y detector de pin:</b> umbrales delicados, hoy solo por base de datos.</li>
-          <li><b class="text-gray-300">Inteligencia e histórico completo:</b> Panel avanzado (son reportes, no ajustes).</li>
-        </ul>
+      <section class="card ajCard">
+        <h3 class="ajH">🧾 Datos del negocio</h3>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajEmail" class="ajL">Email</label>
+          <input id="ajEmail" data-aj="email" inputmode="email" class="ajIn" style="width:200px">
+        </div>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajCuit" class="ajL">CUIT</label>
+          <input id="ajCuit" data-aj="cuit" inputmode="numeric" class="ajIn" style="width:140px">
+        </div>
+        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+          <label for="ajProv" class="ajL">Provincia</label>
+          <input id="ajProv" data-aj="province" class="ajIn" style="width:140px">
+        </div>
+        <p class="ajNota">Nombre, WhatsApp, teléfono y dirección: ⚙️ Negocio.</p>
+        <div class="ajSub">
+          <div class="ajNota"><b class="text-gray-300">En otro lado:</b> tiempos de cocina y horarios → Admin · auto-entregado y detector de pin → solo base de datos · inteligencia e histórico → Panel avanzado.</div>
+        </div>
       </section>
       </div>
-      <section class="card p-3 flex flex-wrap items-center justify-between gap-2 ajBar">
-        <span id="ajEstado" class="text-[13px] text-gray-400">Cargando…</span>
-        <button id="ajGuardar" onclick="ajustesGuardar()" class="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-bold" disabled>💾 Guardar cambios</button>
-      </section>
     </div>
 
     <p class="text-[11px] text-gray-600 pb-20 text-center">Cadete OK · Despacho · vista scopeada a tu cadetería</p>
@@ -2660,6 +2653,8 @@ function _ajPintar(msgOk) {
     var on = AJ_VAL[b.getAttribute('data-aj')] === b.getAttribute('data-val');
     b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
   });
+  var pd = { manual: 'El encargado aprueba cada extra.', auto: 'Los extras se aprueban solos.', cobro_directo: 'El cadete cobra el extra directo al cliente.' };
+  $('ajPlusDesc').textContent = pd[AJ_VAL.plus_approval_mode] || '';
   var n = Object.keys(_ajCambios()).length, est = $('ajEstado'), btn = $('ajGuardar');
   btn.disabled = n === 0; btn.style.opacity = n === 0 ? '.45' : '1';
   if (msgOk) { est.textContent = msgOk; est.style.color = '#6ee7b7'; }
