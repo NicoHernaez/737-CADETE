@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-ajustes-unificada-2026-12-13-v221">
+<meta name="build-id" content="despacho-equipo-rendicion-2026-12-13-v222">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -26,7 +26,7 @@ try {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/version-check.js"></script>
-<script src="/despacho-vespa.js?v=221" defer></script>
+<script src="/despacho-vespa.js?v=222" defer></script>
 <style>
   /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
      Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
@@ -351,7 +351,7 @@ try {
     #pozoCtrlSec { position:sticky; top:12px; }
     #pane-equipo.on { display:grid; grid-template-columns:340px minmax(0,1fr); gap:16px; align-items:start; }
     #pane-equipo.on > * { margin-top:0; }
-    #equipoAltaSec { position:sticky; top:12px; }
+    #equipoIzq { position:sticky; top:12px; }
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -543,6 +543,7 @@ try {
       <!-- Paso 3 (16-jul): EQUIPO — el organizador suma cadetes por teléfono, sin tocar la base a mano.
            v53 (frente 5): dos secciones — controles (alta+QR+leyenda) / lista — para que el
            desktop las ponga en columnas. En celu se apilan igual que siempre. -->
+      <div id="equipoIzq" class="space-y-4">
       <section id="equipoAltaSec" class="card p-4 space-y-3">
         <div class="flex gap-2">
           <input id="newCadName" placeholder="Nombre" class="flex-1 min-w-0 px-2 py-2 rounded-lg text-sm">
@@ -558,6 +559,25 @@ try {
         <p class="text-[11px] text-gray-500">📌 <b>Fijo</b> = los días que trabaja siempre (chips L a D). ☀️/🌙 = <b>hoy</b>: pisa al fijo solo por hoy (la excepción). Los chips de asignar muestran solo los de hoy — sin nadie marcado, todo el equipo.</p>
         <button id="rosterRepeat" class="hidden text-[11px] text-sky-300 border border-[#2b2b36] rounded-lg px-3 py-1.5" onclick="repeatYesterdayRoster()">⟳ Repetir los de ayer</button>
       </section>
+      <!-- v222 (repaso de pestañas, dale Nico 13-dic): las reglas de los cadetes viven acá, no en Ajustes.
+           Mismo dato y misma RPC auditada (set_business_profile) que el resto de Ajustes. -->
+      <section id="equipoReglasSec" class="card ajCard">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="ajH">📏 Reglas del equipo</h3>
+          <span class="flex items-center gap-2"><span id="eqAjEstado" class="text-[11px] text-gray-500"></span>
+          <button id="eqAjGuardar" onclick="ajustesGuardar()" class="px-3 py-1 rounded-lg bg-red-600 text-white text-[12px] font-bold" disabled>Guardar</button></span>
+        </div>
+        <div class="ajRow">
+          <span class="ajL">Extras (plus)</span>
+          <span class="ajSeg" role="radiogroup" aria-label="Aprobación de extras">
+            <button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="manual" role="radio">Manual</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="auto" role="radio">Automática</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio">Cobro directo</button>
+          </span>
+        </div>
+        <p id="ajPlusDesc" class="ajNota"></p>
+        <div class="ajRow"><label for="ajSoporte" class="ajL">WhatsApp de soporte</label><input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="ajIn" style="width:160px"></div>
+      </section>
+      </div>
+      <div id="equipoDer" class="space-y-4">
       <section id="equipoListaSec" class="card p-4 space-y-2">
         <div class="flex items-center justify-between">
           <h2 class="font-semibold text-sm">Equipo</h2>
@@ -565,6 +585,18 @@ try {
         </div>
         <div id="teamList" class="space-y-1 text-sm"></div>
       </section>
+      <!-- v222: rendimiento por cadete (antes solo en Panel avanzado › Inteligencia › Cadetes) -->
+      <section id="equipoRendSec" class="card p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h2 class="font-semibold text-sm">📈 Rendimiento por cadete</h2>
+          <span class="ajSeg" role="radiogroup" aria-label="Período">
+            <button type="button" class="ajOpt eqRendP" data-dias="7" onclick="eqRendLoad(7)">7 días</button><button type="button" class="ajOpt eqRendP" data-dias="30" onclick="eqRendLoad(30)">30 días</button><button type="button" class="ajOpt eqRendP" data-dias="90" onclick="eqRendLoad(90)">90 días</button>
+          </span>
+        </div>
+        <div id="eqRend" class="text-[12px] text-gray-500">Cargando…</div>
+        <p class="ajNota">Viaje típico = la mitad de los viajes tarda menos que eso (de «en camino» a «entregado»). Ganado sale de los cierres de turno.</p>
+      </section>
+      </div>
     </div>
 
     <!-- ═══ TAB MAPA (v46, frente 1 — dale Nico 14-ago): el Fleet completo portado al
@@ -630,8 +662,10 @@ try {
       <section id="pozoCierresSec" class="card p-4 space-y-2">
         <div class="flex items-center justify-between">
           <h3 class="font-semibold text-xs">📋 Cierres de turno</h3>
-          <span id="pozoCierresBal" class="text-[11px] text-gray-500"></span>
+          <span class="flex items-center gap-2"><span id="pozoCierresBal" class="text-[11px] text-gray-500"></span>
+          <button id="pozoCsvBtn" onclick="pozoExportCSV()" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-semibold" style="background:#1c1c28;border:1px solid #3a3a4a;color:#e5e7eb" title="Cierres y sus pedidos del período, para abrir en Excel">⬇ Planilla</button></span>
         </div>
+        <div id="pozoResumen" class="grid grid-cols-2 lg:grid-cols-4 gap-2"></div>
         <div id="pozoByCadete" class="space-y-1 text-xs"></div>
       </section>
     </div>
@@ -653,7 +687,6 @@ try {
     <nav id="ajNav" class="ajNav hidden">
       <button data-ajsub="negocio" onclick="ajIr('negocio')">🏪 Mi negocio</button>
       <button data-ajsub="envios" onclick="ajIr('envios')">🛵 Envíos y zonas</button>
-      <button data-ajsub="cadetes" onclick="ajIr('cadetes')">👥 Cadetes</button>
       <button data-ajsub="lugares" onclick="ajIr('lugares')">⭐ Lugares</button>
     </nav>
     <div id="pane-precios" class="pane">
@@ -737,25 +770,7 @@ try {
         <div class="ajRow"><label for="pfAlert" class="ajL">Alerta de demora <span class="text-gray-500">(pinta el semáforo)</span></label><span class="flex items-center gap-1"><input id="pfAlert" data-aj="acceptance_alert_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span></div>
         <div class="ajRow"><label for="ajMin" class="ajL">Pedido mínimo <span class="text-gray-500">(0 = sin mínimo)</span></label><span class="flex items-center gap-1"><span class="text-[12px] text-gray-500">$</span><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="ajIn" style="width:96px"></span></div>
         <div class="ajRow"><label for="ajTiempo" class="ajL">Tiempo de entrega al cliente</label><span class="flex items-center gap-1"><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span></div>
-        <p class="ajNota">Horarios y tiempos de cocina: en Admin.</p>
-      </section>
-      </div>
-      <div id="ajSub-cadetes" class="ajSubv ajGrid ajGrid2">
-      <section class="card ajCard">
-        <h3 class="ajH">👥 Reglas del equipo</h3>
-        <div class="ajRow">
-          <span class="ajL">Extras (plus)</span>
-          <span class="ajSeg" role="radiogroup" aria-label="Aprobación de extras">
-            <button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="manual" role="radio">Manual</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="auto" role="radio">Automática</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio">Cobro directo</button>
-          </span>
-        </div>
-        <p id="ajPlusDesc" class="ajNota"></p>
-        <div class="ajRow"><label for="ajSoporte" class="ajL">WhatsApp de soporte</label><input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="ajIn" style="width:160px"></div>
-      </section>
-      <section class="card ajCard">
-        <h3 class="ajH">🪪 Fichas de cadetes</h3>
-        <p class="ajNota">Alta, PIN, baja, QR de la app y quién trabaja hoy están en 👥 Equipo, donde se usan a diario.</p>
-        <button onclick="switchTab('equipo')" class="self-start px-3 py-1.5 rounded-lg text-[12px] font-bold" style="background:#1c1c28;border:1px solid #3a3a4a;color:#e5e7eb">Ir a 👥 Equipo →</button>
+        <p class="ajNota">Horarios y tiempos de cocina: en Admin · extras y soporte de cadetes: en 👥 Equipo.</p>
       </section>
       </div>
       <div id="ajSub-lugares" class="ajSubv">
@@ -1151,7 +1166,8 @@ function switchTab(name) {
   // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
   if (name === 'flota') { fleetStart(); } else { fleetStop(); }
   if (name === 'vespa') { if (window.initVespa) initVespa(); else toast('⚠ No cargó el módulo de Vespa: recargá la página', 'err'); }  // v219
-  if (name === 'ajustes') { initAjustes(); ajIr(AJ_SUB, true); }  // v221: Negocio + Ajustes en una pestaña
+  if (name === 'ajustes') { initAjustes(); ajIr(AJ_SUB, true); }
+  if (name === 'equipo') { initAjustes(); eqRendLoad(EQ_REND_DIAS); }  // v222: reglas + rendimiento  // v221: Negocio + Ajustes en una pestaña
   // v84 (rendición congelada 16-ago): entrar a Rendición RE-CONSULTA siempre — el
   // render del boot quedaba clavado horas ("Todos" mostraba la tarde a la madrugada
   // mientras los chips por cadete, que sí re-consultan al click, daban números vivos).
@@ -1470,7 +1486,7 @@ function renderTeam() {
       + '<button class="rT' + (effN ? ' onT' : '') + (rosterEsExcepcion(c.id, 'noche') ? ' exT' : '') + '" data-rshift="noche" data-rid="' + c.id + '" title="' + (rosterEsExcepcion(c.id, 'noche') ? 'EXCEPCIÓN DE HOY (difiere del fijo) — tocá para volver a lo de siempre' : 'Trabaja HOY a la noche' + (fijoHoy ? ' (viene del fijo)' : '')) + '">🌙</button>'
       + '<span class="text-neutral-500 text-[11px] whitespace-nowrap">' + (c.phone || '—') + '</span></div>'
       // Equipo completo (v40): chip de dispositivo + ✏️ editar + QR por cadete
-      + '<div class="flex items-center gap-1 mt-1"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips
+      + '<div class="flex items-center gap-1 mt-1 flex-wrap"><span class="text-[10px] text-gray-600 mr-0.5">📌 fijo</span>' + tplChips
       + '<span class="flex-1"></span>' + repartoChipHtml(c) + apkChipHtml(c) + verChipHtml(c) + devChipHtml(c.id)
       + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="Editar cadete (tarifa, PIN, baja)" onclick="equipoEdit(\'' + c.id + '\')">✏️</button>'
       + '<button class="text-[11px] px-1.5 py-0.5 rounded bg-[#1f1f2b] text-gray-300 border border-[#2b2b36]" title="QR de alta del teléfono de ' + name + '" onclick="equipoQr(\'' + c.id + '\', \'' + name.replace(/'/g, '') + '\', \'' + (c.phone || '') + '\')">QR</button>'
@@ -2631,7 +2647,8 @@ var AJ_SUB = 'negocio';
 function ajIr(sub, desdeTab) {
   AJ_SUB = sub || 'negocio';
   document.querySelectorAll('#ajNav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-ajsub') === AJ_SUB); });
-  ['negocio', 'cadetes', 'lugares'].forEach(function (k) { var el = $('ajSub-' + k); if (el) el.classList.toggle('on', k === AJ_SUB); });
+  if (AJ_SUB === 'cadetes') AJ_SUB = 'negocio';
+  ['negocio', 'lugares'].forEach(function (k) { var el = $('ajSub-' + k); if (el) el.classList.toggle('on', k === AJ_SUB); });
   $('pane-ajustes').classList.toggle('on', AJ_SUB !== 'envios');
   $('pane-precios').classList.toggle('on', AJ_SUB === 'envios');
   if (AJ_SUB === 'envios') initPrecios();
@@ -2688,6 +2705,9 @@ function _ajPintar(msgOk) {
   $('ajPlusDesc').textContent = pd[AJ_VAL.plus_approval_mode] || '';
   var n = Object.keys(_ajCambios()).length, est = $('ajEstado'), btn = $('ajGuardar');
   btn.disabled = n === 0; btn.style.opacity = n === 0 ? '.45' : '1';
+  var eqE = $('eqAjEstado'), eqB = $('eqAjGuardar');
+  if (eqB) { eqB.disabled = n === 0; eqB.style.opacity = n === 0 ? '.45' : '1'; }
+  if (eqE) { eqE.textContent = msgOk ? '✓ Guardado' : (n ? '● ' + n + ' sin guardar' : ''); eqE.style.color = msgOk ? '#6ee7b7' : '#fbbf24'; }
   if (msgOk) { est.textContent = msgOk; est.style.color = '#6ee7b7'; }
   else if (n) { est.textContent = '● Tenés ' + n + ' cambio' + (n === 1 ? '' : 's') + ' sin guardar'; est.style.color = '#fbbf24'; }
   else { est.textContent = 'Sin cambios'; est.style.color = '#9ca3af'; }
@@ -2705,6 +2725,7 @@ async function ajustesGuardar() {
     for (var k in errs) partes.push((AJ_NOMBRES[k] || k) + ': ' + errs[k]);
     est.textContent = '⚠ No se guardó: ' + (partes.length ? partes.join(' · ') : ((res.error && res.error.message) || 'error desconocido'));
     est.style.color = '#f87171'; $('ajGuardar').disabled = false;
+    if ($('eqAjEstado')) { $('eqAjEstado').textContent = '⚠ No se guardó (detalle en ⚙️ Ajustes)'; $('eqAjEstado').style.color = '#f87171'; $('eqAjGuardar').disabled = false; }
     return;
   }
   Object.keys(cambios).forEach(function (k) { AJ_ORIG[k] = AJ_VAL[k]; });
@@ -2719,6 +2740,67 @@ async function ajustesGuardar() {
 
 // v221: el perfil del negocio (nombre, WhatsApp, teléfono, dirección, ciudad, cómo entran, alerta) se guarda con
 // ajustesGuardar() — misma RPC auditada set_business_profile, un solo botón.
+
+// ── 📈 RENDIMIENTO POR CADETE (v222) — orders entregados del período (paginado: cap 1000 de PostgREST)
+// + delivery_settlements para lo ganado. Día operativo = corte 6 AM ART.
+var EQ_REND_DIAS = 30, EQ_REND_SEQ = 0;
+function _eqDiaOp(ts) { return new Date(new Date(ts).getTime() - (3 + 6) * 3600000).toISOString().slice(0, 10); }
+async function _eqPaginado(mk) {
+  var out = [], from = 0, PAGE = 1000;
+  for (;;) {
+    var r = await mk().range(from, from + PAGE - 1);
+    if (r.error) throw r.error;
+    out = out.concat(r.data || []);
+    if (!r.data || r.data.length < PAGE) return out;
+    from += PAGE;
+  }
+}
+async function eqRendLoad(dias) {
+  EQ_REND_DIAS = dias || 30;
+  var seq = ++EQ_REND_SEQ, el = $('eqRend');
+  document.querySelectorAll('.eqRendP').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-dias')) === EQ_REND_DIAS); });
+  el.textContent = 'Cargando…';
+  var desde = new Date(Date.now() - EQ_REND_DIAS * 86400000);
+  var desdeIso = desde.toISOString(), desdeDia = _eqDiaOp(desde);
+  try {
+    var ords = await _eqPaginado(function () {
+      return db.from('orders').select('id, driver_id, delivering_at, delivered_at, total')
+        .eq('business_id', BIZ).eq('status', 'delivered').not('driver_id', 'is', null)
+        .gte('delivered_at', desdeIso).order('delivered_at', { ascending: true }).order('id', { ascending: true });
+    });
+    var sets = await _eqPaginado(function () {
+      return db.from('delivery_settlements').select('id, driver_id, base_pay, zone_bonuses, plus_total')
+        .eq('business_id', BIZ).gte('date', desdeDia).order('id', { ascending: true });
+    });
+  } catch (e) {
+    if (seq !== EQ_REND_SEQ) return;
+    el.innerHTML = '<span class="text-red-400">⚠ No se pudo calcular el rendimiento: ' + pozoEsc(e.message || e) + '</span>';
+    return;
+  }
+  if (seq !== EQ_REND_SEQ) return;
+  var st = {};
+  ords.forEach(function (o) {
+    var s2 = st[o.driver_id] || (st[o.driver_id] = { n: 0, cob: 0, dias: {}, viajes: [], gan: 0 });
+    s2.n++; s2.cob += Number(o.total) || 0; s2.dias[_eqDiaOp(o.delivered_at)] = 1;
+    if (o.delivering_at) { var m = (new Date(o.delivered_at) - new Date(o.delivering_at)) / 60000; if (m > 0 && m < 180) s2.viajes.push(m); }
+  });
+  sets.forEach(function (r) { var s2 = st[r.driver_id]; if (s2) s2.gan += (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0); });
+  var ids = Object.keys(st).sort(function (a, b) { return st[b].n - st[a].n; });
+  if (!ids.length) { el.innerHTML = '<div class="text-center py-2">Sin entregas en los últimos ' + EQ_REND_DIAS + ' días.</div>'; return; }
+  var tot = ords.length;
+  function med(a) { if (!a.length) return null; a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.floor(a.length / 2)]; }
+  var th = function (t, al) { return '<th class="px-2 py-1.5 font-semibold text-gray-500 text-[11px]" style="text-align:' + (al || 'right') + '">' + t + '</th>'; };
+  var h = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr>' + th('Cadete', 'left') + th('Entregas') + th('Días') + th('Por día') + th('Viaje típico') + th('Cobrado') + th('Ganado') + '</tr></thead><tbody>';
+  ids.forEach(function (id) {
+    var s2 = st[id], nd = Object.keys(s2.dias).length, md = med(s2.viajes);
+    var td = function (v, al) { return '<td class="px-2 py-1.5 text-gray-200 whitespace-nowrap" style="text-align:' + (al || 'right') + '">' + v + '</td>'; };
+    h += '<tr style="border-top:1px solid #26262f">' +
+      td('<span style="color:' + flColor(id) + '">●</span> ' + pozoEsc(cadeteName(id) || 'Cadete') + ' <span class="text-gray-500 text-[11px]">' + Math.round(100 * s2.n / tot) + '%</span>', 'left') +
+      td(s2.n) + td(nd) + td((s2.n / Math.max(nd, 1)).toFixed(1)) + td(md == null ? '—' : Math.round(md) + ' min') +
+      td(money(s2.cob)) + td(s2.gan ? money(s2.gan) : '—') + '</tr>';
+  });
+  el.innerHTML = h + '</tbody></table></div>';
+}
 
 // ── 🧭 PANEL AVANZADO (v45) — el panel dejó de ser entrada de la puerta única.
 // Se abre desde acá con RE-PIN (regla Sprint 6.1: la sesión de encargado del
@@ -4709,8 +4791,71 @@ async function loadPozo() {
   rows.forEach(function (r) { totBalance += r.balance || 0; });
   var balEl = $('pozoCierresBal');
   if (balEl) balEl.textContent = rows.length ? ('balance total ' + money(totBalance)) : '';
+  pozoResumenRender(rows);
   await ensureTenantPrinter();
   renderPozoByCadete();
+}
+
+// v222 (traído del Panel avanzado › Histórico): totales del período + planilla CSV + ▶ recorrido GPS.
+function pozoResumenRender(rows) {
+  var el = $('pozoResumen'), btn = $('pozoCsvBtn');
+  if (btn) btn.classList.toggle('hidden', !rows.length);
+  if (!el) return;
+  if (!rows.length) { el.innerHTML = ''; return; }
+  var ent = 0, pag = 0, cash = 0;
+  rows.forEach(function (r) { ent += r.total_deliveries || 0; pag += (r.base_pay || 0) + (r.zone_bonuses || 0) + (r.plus_total || 0); cash += r.cash_collected || 0; });
+  var c = function (l, v, col) { return '<div class="rounded-lg p-2" style="background:#0f0f16;border:1px solid #2b2b36"><div class="text-[10px] uppercase tracking-wide text-gray-500">' + l + '</div><div class="text-sm font-bold" style="color:' + col + '">' + v + '</div></div>'; };
+  el.innerHTML = c('Cierres', rows.length, '#a78bfa') + c('Entregas', ent, '#60a5fa') + c('Pagado a cadetes', money(pag), '#4ade80') + c('Efectivo recolectado', money(cash), '#fbbf24');
+}
+async function pozoExportCSV() {
+  if (!POZO_ROWS.length) return;
+  var btn = $('pozoCsvBtn'); btn.disabled = true; btn.textContent = 'Armando…';
+  try {
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var out = [['tipo', 'fecha', 'turno', 'cadete', 'pedido', 'direccion', 'zona', 'metodo', 'total', 'entregas', 'base', 'extras_zona', 'plus', 'efectivo', 'transferencia', 'mp', 'otros', 'balance'].join(',')];
+    var allIds = [];
+    POZO_ROWS.forEach(function (r) { (r.order_ids || []).forEach(function (x) { if (x) allIds.push(x); }); });
+    var byId = {};
+    for (var i = 0; i < allIds.length; i += 150) {
+      var res = await db.from('orders').select('id, order_number, delivery_address, payment_method, total, delivery_zones(name)').in('id', allIds.slice(i, i + 150));
+      if (res.error) throw res.error;
+      (res.data || []).forEach(function (o) { byId[o.id] = o; });
+    }
+    POZO_ROWS.forEach(function (r) {
+      var cad = cadeteName(r.driver_id) || '';
+      out.push(['cierre', r.date, pozoShiftLabel(r.shift), q(cad), '', '', '', '', '', r.total_deliveries || 0, r.base_pay || 0, r.zone_bonuses || 0, r.plus_total || 0,
+        r.cash_collected || 0, r.transfer_collected || 0, r.mp_collected || 0, r.other_collected || 0, r.balance || 0].join(','));
+      (r.order_ids || []).forEach(function (oid) {
+        var o = byId[oid]; if (!o) return;
+        out.push(['pedido', r.date, pozoShiftLabel(r.shift), q(cad), o.order_number, q(o.delivery_address), q(o.delivery_zones && o.delivery_zones.name), q(PAY_METHOD_ES[o.payment_method] || o.payment_method || ''), Number(o.total) || 0, '', '', '', '', '', '', '', '', ''].join(','));
+      });
+    });
+    var blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'cierres-' + ($('pozoPeriod').value === 'dia' ? ($('pozoDay').value || 'dia') : $('pozoPeriod').value) + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('⬇ Planilla descargada (' + POZO_ROWS.length + ' cierres)', 'ok');
+  } catch (e) { toast('⚠ No se pudo armar la planilla: ' + (e.message || e), 'err'); }
+  btn.disabled = false; btn.textContent = '⬇ Planilla';
+}
+var POZO_REPLAY_P = null;
+async function pozoReplay(id) {
+  var r = POZO_ROWS.filter(function (x) { return x.id === id; })[0];
+  if (!r || !r.date) { toast('Este cierre no tiene fecha — no se puede reproducir', 'err'); return; }
+  if (!window.CadeteReplay) {
+    POZO_REPLAY_P = POZO_REPLAY_P || new Promise(function (ok, ko) {
+      var sc = document.createElement('script'); sc.src = '/replay.js?v=222'; sc.async = true;
+      sc.onload = ok; sc.onerror = function () { POZO_REPLAY_P = null; ko(new Error('no cargó replay.js')); };
+      document.head.appendChild(sc);
+    });
+    try { await POZO_REPLAY_P; } catch (e) { toast('⚠ No se pudo cargar el reproductor: recargá la página', 'err'); return; }
+  }
+  window.CadeteReplay.open({
+    db: db, bizId: BIZ, dayValue: r.date, shift: r.shift || 'all', cadeteId: r.driver_id || 'all',
+    colorFor: flColor, nameFor: function (x) { return cadeteName(x) || 'Cadete'; },
+    center: TENANT_META.center || [-35.6605, -63.7542], local: TENANT_META.center || [-35.6605, -63.7542]
+  });
 }
 
 function pozoShiftLabel(s) { return s === 'mediodia' ? 'mediodía' : s === 'noche' ? 'noche' : (s || 'manual'); }
@@ -4821,6 +4966,7 @@ function pozoCierreDescHtml(r) {
   h += '<div class="flex gap-2 mt-2">';
   h += '<button data-wa-cierre="' + r.id + '" class="flex-1 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">📤 WhatsApp</button>';
   if (TENANT_PRINTER_ID) h += '<button data-print-cierre="' + r.id + '" class="flex-1 py-1.5 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-xs font-semibold">🖨️ Imprimir</button>';
+  h += '<button data-replay-cierre="' + r.id + '" class="flex-1 py-1.5 rounded-lg bg-red-600/20 text-red-300 border border-red-500/30 text-xs font-semibold" title="Repetición del recorrido GPS de ese turno">▶ Ver el recorrido</button>';
   h += '</div></div>';
   return h;
 }
@@ -4861,6 +5007,7 @@ function renderPozoByCadete() {
   for (var j = 0; j < waB.length; j++) (function (el) { el.onclick = function (e) { e.stopPropagation(); shareCierreDespacho(el.getAttribute('data-wa-cierre')); }; })(waB[j]);
   var prB = byC.querySelectorAll('[data-print-cierre]');
   for (var k = 0; k < prB.length; k++) (function (el) { el.onclick = function (e) { e.stopPropagation(); imprimirCierreDespacho(el.getAttribute('data-print-cierre')); }; })(prB[k]);
+  byC.querySelectorAll('[data-replay-cierre]').forEach(function (el) { el.onclick = function (e) { e.stopPropagation(); pozoReplay(el.getAttribute('data-replay-cierre')); }; });
 }
 
 // Texto de rendición para WhatsApp (formato §6-ter; settlement guardado = sin cantidades por medio).
