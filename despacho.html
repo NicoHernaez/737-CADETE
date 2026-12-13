@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-sin-zona-mapa-2026-12-12-v215">
+<meta name="build-id" content="despacho-sin-zona-mapa-2026-12-12-v216">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -1892,7 +1892,7 @@ async function loadOrders() {
   // SIEMPRE: rosterDay() + 06:00 ART.
   var day = { startISO: rosterDay() + 'T06:00:00-03:00' };
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, delivered_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, delivered_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, payment_details, delivering_at, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -2286,7 +2286,7 @@ function renderOrder(o, sec) {
   if (_al) { var _ap = alertaPushEstado(_al); chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>' + (_ap && _ap.ok === false ? '<span class="mChip" style="color:#fcd34d" title="' + alertaEsc(_ap.why) + '">📵 no recibido por push</span>' : '')); } else if (sec === 'entregado') {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + ' · ' + horaEnt + '</span>');
     var pc = flPayCat(o.payment_method);
-    chips.push('<span class="mChip">' + (pc === 'cash' ? '💵 efectivo' : pc === 'transfer' ? '🏦 transf.' : pc === 'mp' ? '📱 MP' : '⋯') + '</span>');
+    if (flIsMixed(o)) chips.push('<span class="mChip" style="color:' + PM_MIXTO_COLOR + '">🔀 mixto</span>'); else chips.push('<span class="mChip">' + (pc === 'cash' ? '💵 efectivo' : pc === 'transfer' ? '🏦 transf.' : pc === 'mp' ? '📱 MP' : '⋯') + '</span>');
   } else {
     chips.push('<span class="mChip">' + (sch ? '' : hora) + (sch ? sch.txt : '') + '</span>');
     if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
@@ -2361,7 +2361,7 @@ function renderOrder(o, sec) {
         '<div class="text-xs text-gray-400">📦 ' + itemsToText(o.items) + '</div>' +
         '<div class="flex items-center justify-between gap-2">' +
           '<div class="text-sm font-semibold">' + money(o.total) + '</div>' +
-          '<div>' + payBadge(o.payment_method, o.payment_status) + '</div>' +
+          '<div>' + (flIsMixed(o) ? '<span class="chip" style="color:' + PM_MIXTO_COLOR + ';border-color:' + PM_MIXTO_COLOR + '80">🔀 Mixto · ' + flMixtoTxt(o) + '</span>' : payBadge(o.payment_method, o.payment_status)) + '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -3054,6 +3054,30 @@ function flDownsample(arr, max) {
   for (var i = 0; i < max; i++) out.push(arr[Math.round(i * step)]);
   return out;
 }
+// v216 (13-dic-2026, caso #11312): partes reales del cobro para el DESPACHO. Antes Flota sumaba
+// todo por payment_method: un mixto (Transf $3.000 + Efec $50.000) se rendía como $53.000 por
+// transferencia y el «Cerrar turno» de Flota guardaba el efectivo corto. Misma regla que la app:
+// breakdown del mixto (el vuelto se descuenta del efectivo) + agregado cobrado DESPUÉS de salir.
+function flPayParts(o) {
+  var pd = (o.payment_details && typeof o.payment_details === 'object') ? o.payment_details : {};
+  var ex = Array.isArray(pd.extra_charges) ? pd.extra_charges.filter(function (e) { return e && Number(e.amount) > 0; }) : [];
+  var total = Math.max(0, (Number(o.total) || 0) - ex.reduce(function (a, e) { return a + Number(e.amount); }, 0));
+  var bd = (pd.mixed && Array.isArray(pd.breakdown) && pd.breakdown.length) ? pd.breakdown : null;
+  var parts;
+  if (!bd) parts = [{ m: o.payment_method, cat: flPayCat(o.payment_method), a: total }];
+  else {
+    parts = bd.map(function (b) { return { m: b.method, cat: flPayCat(b.method), a: Number(b.amount) || 0 }; });
+    var excess = parts.reduce(function (s, p) { return s + p.a; }, 0) - total;
+    parts.forEach(function (p) { if (excess > 0 && p.cat === 'cash') { var d = Math.min(p.a, excess); p.a -= d; excess -= d; } });
+  }
+  var salio = o.delivering_at ? Date.parse(o.delivering_at) : NaN;
+  ex.forEach(function (e) { var at = e.at ? Date.parse(e.at) : NaN; if (at >= salio) parts.push({ m: e.method || 'cash', cat: flPayCat(e.method || 'cash'), a: Number(e.amount) }); });
+  return parts.filter(function (p) { return p.a > 0 || parts.length === 1; });
+}
+function flIsMixed(o) { return flPayParts(o).length > 1; }
+var PM_MIXTO_COLOR = '#fb923c';
+var PM_SHORT = { cash: 'Efec', transfer: 'Transf', mp: 'MP', cta: 'CtaC', other: 'Otro' };
+function flMixtoTxt(o) { return flPayParts(o).map(function (p) { return (PM_SHORT[p.cat] || 'Otro') + ' ' + money(p.a); }).join(' + '); }
 function flPayCat(m) {
   if (m === 'cash' || m === 'efectivo' || m === 'contado') return 'cash';
   if (m === 'transfer' || m === 'transferencia') return 'transfer';
@@ -3182,7 +3206,7 @@ async function fleetTick() {
         .eq('business_id', BIZ).eq('delivery_type', 'delivery')
         .neq('status', 'cancelled').is('delivered_at', null).gte('created_at', startISO),
       db.from('orders')
-        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, driver_id, total, payment_method, delivered_at, customers(name)')
+        .select('id, order_number, delivery_address, delivery_lat, delivery_lng, delivery_zone_id, driver_id, total, payment_method, payment_details, delivering_at, delivered_at, customers(name)')
         .eq('business_id', BIZ).eq('delivery_type', 'delivery')
         .eq('status', 'delivered').gte('delivered_at', startISO)
     ]);
@@ -3941,8 +3965,9 @@ function flDetailNumbers() {
   mine.forEach(function (o) {
     var t = Number(o.total) || 0;
     cobrado += t;
-    var cat = flPayCat(o.payment_method);
-    if (cat === 'cash') cash += t; else if (cat === 'transfer') transfer += t; else if (cat === 'mp') mp += t; else other += t;
+    flPayParts(o).forEach(function (p) {
+      if (p.cat === 'cash') cash += p.a; else if (p.cat === 'transfer') transfer += p.a; else if (p.cat === 'mp') mp += p.a; else other += p.a;
+    });
     var z = d.zonesById[o.delivery_zone_id];
     if (z) zoneBonus += Number(z.surcharge) || 0;
     orderIds.push(o.id);
@@ -3995,8 +4020,8 @@ function flRenderDetail() {
     s.orders.slice().sort(function (a, b) { return String(b.delivered_at).localeCompare(String(a.delivered_at)); }).forEach(function (o) {
       var z = d.zonesById[o.delivery_zone_id];
       var hora = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
-      var cat = flPayCat(o.payment_method);
-      var ic = cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '·';
+      var cat = flIsMixed(o) ? 'mixto' : flPayCat(o.payment_method);
+      var ic = cat === 'mixto' ? '🔀' : cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '·';
       h += '<div class="flEnt"><span>' + hora + ' · #' + (o.order_number || '?') + ' · ' + money(o.total) + ' ' + ic + '</span><span class="mut">' + pozoEsc((z && z.name) || '—') + '</span></div>';
     });
   } else {
@@ -4335,7 +4360,7 @@ async function pozoLiveDetail(k) {
   try {
     var win = POZO_LIVE_WIN;
     var q = db.from('orders')
-      .select('id, order_number, total, payment_method, status, delivered_at, created_at, delivery_address')
+      .select('id, order_number, total, payment_method, payment_details, delivering_at, status, delivered_at, created_at, delivery_address')
       .eq('business_id', BIZ).eq('delivery_type', 'delivery').neq('status', 'cancelled');
     q = (k === '_sin') ? q.is('driver_id', null) : q.eq('driver_id', k);
     // entregados en la ventana + (solo hoy) los en curso del día operativo
@@ -4363,8 +4388,8 @@ async function pozoLiveDetail(k) {
     ((rs[2] && rs[2].data) || []).forEach(function (e) { if (e.event_type === 'auto_delivered' && !_undone[e.order_id]) autoSet[e.order_id] = 1; });
     var AUTO_CHIP = ' <span style="color:#6ee7b7;font-size:9px;font-weight:800;border:1px solid rgba(52,211,153,.4);border-radius:5px;padding:0 4px;vertical-align:1px">auto</span>';
     function fila(o, enCurso) {
-      var cat = flPayCat(o.payment_method);
-      var pmIco = cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '⋯';
+      var cat = flIsMixed(o) ? 'mixto' : flPayCat(o.payment_method);
+      var pmIco = cat === 'mixto' ? '🔀' : cat === 'cash' ? '💵' : cat === 'transfer' ? '🏦' : cat === 'mp' ? '📱' : '⋯';
       var hora = enCurso
         ? '<span style="color:#fbbf24">en curso</span>'
         : (o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
@@ -4537,7 +4562,7 @@ function pozoShiftLabel(s) { return s === 'mediodia' ? 'mediodía' : s === 'noch
 
 // v66 (regresiones vs panel viejo, dale Nico): colores de SIEMPRE por método —
 // efectivo VERDE · MercadoPago AZUL · transferencia VIOLETA (+ otros gris).
-var PM_COLORS = { cash: '#4ade80', mp: '#38bdf8', transfer: '#a78bfa', cta: '#f59e0b', other: '#9ca3af' };
+var PM_COLORS = { cash: '#4ade80', mp: '#38bdf8', transfer: '#a78bfa', cta: '#f59e0b', other: '#9ca3af', mixto: '#fb923c' };
 function pmColorOf(method) { return PM_COLORS[flPayCat(method)] || PM_COLORS.other; }
 
 function pozoEsc(s) {
@@ -4558,7 +4583,7 @@ async function fillPozoOrders(id) {
     var ids = (r.order_ids || []).filter(Boolean);
     if (!ids.length) { el.innerHTML = '<span class="text-gray-600">Sin pedidos vinculados a este cierre</span>'; return; }
     var res = await db.from('orders')
-      .select('id, order_number, delivery_address, payment_method, total, delivered_at, delivery_zones(name)')
+      .select('id, order_number, delivery_address, payment_method, payment_details, delivering_at, total, delivered_at, delivery_zones(name)')
       .in('id', ids).order('delivered_at', { ascending: true });
     if (res.error) { el.innerHTML = '<span class="text-red-400">⚠ No se pudieron cargar los pedidos: ' + pozoEsc(res.error.message) + '</span>'; return; }
     orders = res.data || [];
@@ -4579,7 +4604,8 @@ async function fillPozoOrders(id) {
   // del desglose del cierre (los settlements no guardan cantidades por medio).
   var counts = { cash: 0, transfer: 0, mp: 0, cta: 0, other: 0 };
   el.innerHTML = '<div class="text-gray-500 uppercase tracking-wide text-[10px] mb-1">Pedidos del cierre</div>' + orders.map(function (o) {
-    var met = (o.payment_method && (PAY_METHOD_ES[o.payment_method] || o.payment_method)) || '—';
+    var mixto = flIsMixed(o);
+    var met = mixto ? '🔀 Mixto · ' + flMixtoTxt(o) : (o.payment_method && (PAY_METHOD_ES[o.payment_method] || o.payment_method)) || '—';
     var zona = (o.delivery_zones && o.delivery_zones.name) || '—';
     counts[flPayCat(o.payment_method)]++;
     // (cta cte se guarda dentro de other_collected en el settlement → su (n) alimenta la fila "Otros")
@@ -4587,7 +4613,7 @@ async function fillPozoOrders(id) {
       '<span class="text-gray-500">#' + (o.order_number || '?') + ((orders._auto && orders._auto[o.id]) ? ' <span style="color:#6ee7b7;font-size:9px;font-weight:800;border:1px solid rgba(52,211,153,.4);border-radius:5px;padding:0 4px">auto</span>' : '') + '</span>' +
       '<span class="flex-1 truncate">' + pozoEsc(o.delivery_address || '—') + '</span>' +
       '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>' +
-      '<span class="whitespace-nowrap font-semibold" style="color:' + pmColorOf(o.payment_method) + '">' + pozoEsc(met) + '</span>' +
+      '<span class="whitespace-nowrap font-semibold" style="color:' + (mixto ? PM_MIXTO_COLOR : pmColorOf(o.payment_method)) + '">' + pozoEsc(met) + '</span>' +
       '<span class="text-gray-200 whitespace-nowrap">' + money(Number(o.total) || 0) + '</span></div>';
   }).join('');
   var desc = document.getElementById('pozo-desc-' + id);

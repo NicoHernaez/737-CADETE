@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-12-12-rendicion-cobros-extra-v215">
+    <meta name="build-id" content="2026-12-13-pago-mixto-naranja-v216">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -3475,7 +3475,7 @@ function renderDeliveryCard(o) {
     const dirWarningHtml = dirMatch
         ? `<div class="text-xs text-amber-400 mb-1.5 leading-snug">⚠️ Dirección con "<strong>${dirMatch[1].toLowerCase()}</strong>" — verificar pin con el cliente</div>`
         : '';
-    const payStyle = getPayStyle(o.payment_method);
+    const payStyle = getOrderPayStyle(o);
     const total = formatMoney(o.total);
     const timerFrom = o.created_at;
     const items = typeof o.items === 'string' ? JSON.parse(o.items || '[]') : (o.items || []);
@@ -4002,7 +4002,7 @@ async function _renderDeliveredToday(delivered) {
 
     const now = Date.now();
     const cards = list.map(o => {
-        const pay = getPayStyle(o.payment_method);
+        const pay = getOrderPayStyle(o);
         const isAuto = lastEv.get(o.id) === 'auto_delivered';
         const t = new Date(o.delivered_at);
         const time = t.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });   // 24 h, regla del ecosistema
@@ -4340,7 +4340,7 @@ function _showIncomingHandoff(offer) {
         state._handoffShownOffer = offer;
         document.getElementById('handoff-in-from').textContent =
             `${offer.from_name || 'Otro cadete'} te ofrece este pedido:`;
-        const pay = getPayStyle(offer.payment_method);
+        const pay = getOrderPayStyle(offer);
         document.getElementById('handoff-in-detail').innerHTML = `
             <div class="flex justify-between"><span class="font-bold">#${offer.order_number || '—'}</span><span class="font-bold">${formatMoney(offer.total)}</span></div>
             <div>${escHtml(offer.customer_name || '')}</div>
@@ -4458,6 +4458,16 @@ function payParts(o) {
     return parts.filter(p => p.amount > 0 || parts.length === 1);
 }
 function payAmount(o, cat) { return payParts(o).filter(p => p.cat === cat).reduce((s, p) => s + p.amount, 0); }
+// v216 (13-dic-2026, pedido Nico, caso #11312): el pago MIXTO se ve en NARANJA con su desglose
+// ("🔀 Mixto · Transf $3.000 + Efec $50.000"), así el cadete sabe de un vistazo que cobra partido.
+// Naranja ≠ ámbar de Cta. Corriente. Mixto = payParts con más de una parte (misma regla que la rendición).
+const PAY_MIXTO = { label: 'Mixto', icon: '🔀', color: '#fb923c', bg: 'rgba(251,146,60,0.14)', border: 'rgba(251,146,60,0.55)' };
+const PAY_SHORT = { efectivo: 'Efec', mercadopago: 'MP', transferencia: 'Transf', cta_cte: 'CtaC', otros: 'Otro' };
+function getOrderPayStyle(o) {
+    const parts = payParts(o);
+    if (parts.length < 2) return getPayStyle(o.payment_method);
+    return Object.assign({}, PAY_MIXTO, { label: 'Mixto · ' + parts.map(p => (PAY_SHORT[p.cat] || 'Otro') + ' ' + formatMoney(p.amount)).join(' + ') });
+}
 
 function renderSettlement(deliveredOrders) {
     const allDelivered = deliveredOrders || state.orders.filter(o => o.delivered_at);
@@ -4573,7 +4583,7 @@ function renderSettlement(deliveredOrders) {
         historySection.classList.remove('hidden');
         document.getElementById('history-count').textContent = `(${delivered.length})`;
         historyContainer.innerHTML = delivered.map(o => {
-            const pay = getPayStyle(o.payment_method);
+            const pay = getOrderPayStyle(o);
             const problem = o.delivery_problem_type ? ' ⚠️' : '';
             const zone = _zoneForOrder(o);
             const zoneBadge = zone ? `<span class="text-xs px-1.5 py-0.5 rounded" style="background:${zone.color}22;color:${zone.color}">${zone.name}</span>` : '';

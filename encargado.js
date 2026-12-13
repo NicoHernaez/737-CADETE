@@ -3329,7 +3329,7 @@
         const problem = o.delivery_problem_type ? ' <span class="text-amber-400">⚠</span>' : '';
         const time = o.delivered_at ? new Date(o.delivered_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
         const pCat = _payCategory(o.payment_method);
-        const pColor = _isMixed(o) ? '#e5e7eb' : pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
+        const pColor = _isMixed(o) ? '#fb923c' : pCat === 'efectivo' ? '#22c55e' : pCat === 'mercadopago' ? '#38bdf8' : pCat === 'transferencia' ? '#a78bfa' : pCat === 'cta_cte' ? '#f59e0b' : '#9ca3af';
         html += `<div class="flex items-center justify-between py-1.5 text-sm hover:bg-white/5 rounded px-1" style="border-bottom:1px solid rgba(255,255,255,0.04)">
           <div class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer" data-order-id="${o.id}">
             <span class="text-slate-500 text-xs w-10 shrink-0">${time}</span>
