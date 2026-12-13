@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-ajustes-compacta-2026-12-13-v218">
+<meta name="build-id" content="despacho-vespa-2026-12-13-v219">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -26,6 +26,7 @@ try {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/version-check.js"></script>
+<script src="/despacho-vespa.js?v=219" defer></script>
 <style>
   /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
      Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
@@ -61,6 +62,40 @@ try {
      apila con gap (reemplaza al space-y-4 que tenía el div). */
   #pane-precios.on { display:flex; flex-direction:column; gap:16px; }
   .pcol { display:contents; }
+  /* v219 Vespa */
+  #pane-vespa.on { display:flex; flex-direction:column; gap:12px; }
+  .vsSub { display:flex; flex-direction:column; gap:12px; }
+  .vsTab { padding:6px 11px; border-radius:9px; border:1px solid #2d2d3d; background:#16161f; color:#c3c7cf; font-size:12.5px; font-weight:600; cursor:pointer; min-height:36px; }
+  .vsTab.on { border-color:#fbbf24; background:#2a2410; color:#fbbf24; }
+  .vsBadge { color:#fbbf24; font-weight:800; }
+  .vsTiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  @media (min-width:1024px) { .vsTiles { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+  .vsCols { display:flex; flex-direction:column; gap:12px; }
+  @media (min-width:1024px) { .vsCols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
+  .vsCharla { display:flex; flex-direction:column; gap:12px; }
+  @media (min-width:1024px) { .vsCharla { display:grid; grid-template-columns:260px minmax(0,1fr); align-items:start; } }
+  .vsLista { display:flex; flex-direction:column; gap:6px; max-height:38vh; overflow:auto; }
+  @media (min-width:1024px) { .vsLista { max-height:70vh; } }
+  .vsViaje { display:flex; flex-direction:column; gap:2px; text-align:left; padding:8px 10px; border-radius:9px; border:1px solid #26262f; background:#12121a; color:#e5e7eb; font-size:13px; cursor:pointer; }
+  .vsViaje.on { border-color:#fbbf24; background:#1f1b0d; }
+  .vsChip { display:inline-block; font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; background:#1c1c28; border:1px solid #2d2d3d; white-space:nowrap; }
+  .vsNum { font-size:12px; padding:2px 7px; border-radius:7px; background:#1c1c28; border:1px solid #2d2d3d; }
+  .vsNum.hl { border-color:#fbbf24; color:#fbbf24; }
+  .vsPreg { border:1px solid #fbbf24; background:#1a170b; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+  .vsPed { border:1px solid #26262f; border-radius:9px; background:#12121a; }
+  .vsPed.hl { border-color:#a16207; }
+  .vsPedHead { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:none; border:0; color:#e5e7eb; font-size:13px; cursor:pointer; text-align:left; }
+  .vsPedBody { padding:4px 12px 10px; border-top:1px solid #22222c; }
+  .vsGrid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .vsLbl { font-size:10.5px; font-weight:700; color:#8b8b98; text-transform:uppercase; letter-spacing:.04em; margin:4px 0 2px; }
+  .vsTabla { overflow-x:auto; }
+  .vsTabla table { width:100%; border-collapse:collapse; font-size:12px; }
+  .vsTabla th { text-align:left; font-size:10.5px; color:#8b8b98; font-weight:700; padding:5px 6px; border-bottom:1px solid #26262f; white-space:nowrap; }
+  .vsTabla td { padding:5px 6px; border-bottom:1px solid #1c1c26; white-space:nowrap; color:#d1d5db; }
+  .vsMapaWrap { display:flex; flex-direction:column; gap:12px; }
+  @media (min-width:1024px) { .vsMapaWrap { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:start; } }
+  #vsMapaBox { height:62vh; min-height:340px; border-radius:9px; }
+  .vsCelda span { display:block; text-align:center; font:700 11px/18px system-ui,sans-serif; color:#111; text-shadow:0 0 3px #fff,0 0 3px #fff; }
   /* v218 Ajustes compacta */
   #pane-ajustes.on { display:flex; flex-direction:column; gap:12px; }
   .ajGrid { display:flex; flex-direction:column; gap:12px; }
@@ -672,6 +707,9 @@ try {
     <!-- ═══ TAB AJUSTES (v217 → v218 compacta: pedido de Nico 13-dic «que todo aparezca en una sola hoja»).
          Filas angostas etiqueta–control, 3 columnas en compu; el «antes estaba en…» queda en el tooltip (title).
          Mismo dato y misma RPC auditada (set_business_profile); envío gratis con su RPC set_envio_gratis. ═══ -->
+    <!-- ═══ TAB VESPA (v219 — canvas Vespa aprobado por Nico 13-dic): lo arma despacho-vespa.js ═══ -->
+    <div id="pane-vespa" class="pane"></div>
+
     <div id="pane-ajustes" class="pane">
       <section class="card px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h2 class="font-bold text-sm flex-1 sm:flex-none">🔧 Ajustes</h2>
@@ -761,6 +799,7 @@ try {
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Rendición</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
+    <button id="tabbtn-vespa" onclick="switchTab('vespa')"><span class="tic">🧠</span>Vespa</button>
     <button id="tabbtn-ajustes" onclick="switchTab('ajustes')"><span class="tic">🔧</span>Ajustes</button>
   </nav>
 
@@ -1111,7 +1150,7 @@ function logout() {
 }
 
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
-var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'ajustes'];
+var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'vespa', 'ajustes'];
 function switchTab(name) {
   for (var i = 0; i < TAB_NAMES.length; i++) {
     var t = TAB_NAMES[i];
@@ -1123,6 +1162,7 @@ function switchTab(name) {
   // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
   if (name === 'flota') { fleetStart(); } else { fleetStop(); }
   if (name === 'precios') { initPrecios(); }  // v42 (pieza 3): tarifa base + anillos
+  if (name === 'vespa') { if (window.initVespa) initVespa(); else toast('⚠ No cargó el módulo de Vespa: recargá la página', 'err'); }  // v219
   if (name === 'ajustes') { initAjustes(); }  // v217: reglas del negocio en un solo lugar
   // v84 (rendición congelada 16-ago): entrar a Rendición RE-CONSULTA siempre — el
   // render del boot quedaba clavado horas ("Todos" mostraba la tarde a la madrugada
