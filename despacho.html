@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-sesion-vencida-2026-12-13-v220">
+<meta name="build-id" content="despacho-ajustes-unificada-2026-12-13-v221">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -26,7 +26,7 @@ try {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/version-check.js"></script>
-<script src="/despacho-vespa.js?v=220" defer></script>
+<script src="/despacho-vespa.js?v=221" defer></script>
 <style>
   /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
      Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
@@ -96,6 +96,14 @@ try {
   @media (min-width:1024px) { .vsMapaWrap { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:start; } }
   #vsMapaBox { height:62vh; min-height:340px; border-radius:9px; }
   .vsCelda span { display:block; text-align:center; font:700 11px/18px system-ui,sans-serif; color:#111; text-shadow:0 0 3px #fff,0 0 3px #fff; }
+  /* v221 Ajustes = Negocio + Ajustes: 4 botones grandes */
+  .ajNav { display:flex; gap:8px; flex-wrap:wrap; }
+  .ajNav.hidden { display:none; }
+  .ajNav button { flex:1 1 0; min-width:140px; min-height:50px; padding:10px 14px; border-radius:12px; background:#13131a; border:1px solid #2b2b36; color:#e5e7eb; font-size:15px; font-weight:700; cursor:pointer; }
+  .ajNav button.on { background:#2a2108; border-color:#6b4f0c; color:#fcd34d; }
+  .ajSubv { display:none !important; }
+  .ajSubv.on { display:flex !important; }
+  @media (min-width:1024px) { .ajSubv.ajGrid.on { display:grid !important; } .ajGrid2 { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
   /* v218 Ajustes compacta */
   #pane-ajustes.on { display:flex; flex-direction:column; gap:12px; }
   .ajGrid { display:flex; flex-direction:column; gap:12px; }
@@ -335,7 +343,7 @@ try {
     #pane-precios.on .pcol { display:flex; flex-direction:column; gap:16px; }
     #pcolIzq { grid-column:1; grid-row:1; }
     #zonasMapSec { grid-column:2; grid-row:1 / span 2; position:sticky; top:12px; }
-    #zonasMapSec #preciosMap { height:calc(100vh - 240px); min-height:420px; }
+    #zonasMapSec #preciosMap { height:calc(100vh - 330px); min-height:400px; }
     #zonasDataSec { grid-column:1; grid-row:2; align-self:start; }
     #pcolDer { grid-column:3; grid-row:1 / span 2; align-self:start; }
     #pane-pozo.on { display:grid; grid-template-columns:390px minmax(0,1fr); gap:16px; align-items:start; }
@@ -632,15 +640,24 @@ try {
          queda SOLO LECTURA hasta la obra 6.7) ═══ -->
     <!-- v81: wrappers .pcol = columnas reales en desktop, transparentes en celu
          (display:contents) — el orden visual del celu NO cambia. El gap lo pone el pane. -->
+    <!-- ═══ ⚙️ AJUSTES (v221 — maqueta aprobada por Nico 13-dic): UNA pestaña = la vieja «Negocio» + la vieja «Ajustes»,
+         con 4 botones grandes. «Envíos y zonas» reusa el pane-precios (mapa de anillos); el resto vive en pane-ajustes.
+         Datos del negocio y reglas: UN solo «Guardar cambios» (RPC auditada set_business_profile). ═══ -->
+    <section id="ajTop" class="card px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 hidden">
+      <h2 class="font-bold text-sm flex-1 sm:flex-none">⚙️ Ajustes</h2>
+      <span class="hidden sm:inline text-[11px] text-gray-500 flex-1 min-w-0">Cada cambio queda registrado con quién y cuándo</span>
+      <span id="ajEstado" class="text-[12px] text-gray-400">Cargando…</span>
+      <button id="ajGuardar" onclick="ajustesGuardar()" class="px-4 py-1.5 rounded-lg bg-red-600 text-white text-[13px] font-bold" disabled>💾 Guardar cambios</button>
+      <button id="pfPanelCard" onclick="abrirPanelAvanzado()" class="hidden px-3 py-1.5 rounded-lg text-[12px] font-bold" style="border:1px solid rgba(220,38,38,.6);color:#fca5a5;background:#1a0f12" title="Inteligencia, histórico completo, editor fino del mapa y Vespa de pines">🧭 Panel avanzado (PIN)</button>
+    </section>
+    <nav id="ajNav" class="ajNav hidden">
+      <button data-ajsub="negocio" onclick="ajIr('negocio')">🏪 Mi negocio</button>
+      <button data-ajsub="envios" onclick="ajIr('envios')">🛵 Envíos y zonas</button>
+      <button data-ajsub="cadetes" onclick="ajIr('cadetes')">👥 Cadetes</button>
+      <button data-ajsub="lugares" onclick="ajIr('lugares')">⭐ Lugares</button>
+    </nav>
     <div id="pane-precios" class="pane">
       <div class="pcol" id="pcolIzq">
-      <!-- 🧭 PANEL AVANZADO (v46, frente 1 — dale Nico 14-ago): de botón enterrado al pie
-           del perfil a PRIMERA card del tab. Solo tenants con panel_enabled (hoy 7Tres7). -->
-      <section id="pfPanelCard" class="card p-4 space-y-2 hidden" style="border-color:rgba(220,38,38,.55)">
-        <div class="font-bold text-sm">🧭 Panel avanzado</div>
-        <p class="text-[11px] text-gray-400">Inteligencia, histórico completo, editor de mapa y Vespa — la herramienta grande de tu negocio.</p>
-        <button onclick="abrirPanelAvanzado()" class="w-full py-2.5 rounded-lg bg-red-600 text-white text-sm font-bold">Abrir con PIN →</button>
-      </section>
       <section id="tarifaSec" class="card p-4 space-y-3">
         <h2 class="font-semibold text-sm">💲 Tarifa base por viaje</h2>
         <p class="text-[11px] text-gray-500">Lo que gana el cadete por cada envío. Los anillos del mapa suman extra cuando el envío es más lejos.</p>
@@ -651,9 +668,6 @@ try {
         <p id="precioBaseMsg" class="text-[11px] text-gray-500"></p>
       </section>
       </div>
-      <!-- v53 (frente 4, dale Nico): el MAPA manda — 300px fijos murieron. En celu ~60%
-           de pantalla con la lista pegada abajo; en compu mapa a toda la altura a la
-           izquierda y los datos en columna a la derecha (sección partida en dos). -->
       <section id="zonasMapSec" class="card p-3 space-y-2">
         <h2 class="font-semibold text-sm">🗺️ Zonas de recargo</h2>
         <p class="text-[11px] text-gray-500">Arrastrá el punto blanco del borde de cada anillo para agrandarlo o achicarlo. El $ es el extra de esa zona.</p>
@@ -663,64 +677,12 @@ try {
         <div id="preciosZonas" class="space-y-1"></div>
         <button onclick="preciosZonasGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Guardar zonas</button>
         <p id="preciosZonasMsg" class="text-[11px] text-gray-500"></p>
-        <p class="text-[11px] text-gray-600">Quién paga el recargo de zona: <b id="preciosZPaid">—</b> · el envío gratis y quién paga el recargo se cambian en <a href="#" onclick="switchTab('ajustes');return false" class="underline">🔧 Ajustes</a>.</p>
       </section>
 
       <div class="pcol" id="pcolDer">
-      <!-- ⚙️ PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, SIN horarios:
-           quedan para Capa 2/storefront por decisión de mig 98 + dale 13-ago) -->
-      <section id="perfilSec" class="card p-4 space-y-2">
-        <h2 class="font-semibold text-sm">⚙️ Mi negocio</h2>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="col-span-2"><label class="text-[11px] text-gray-500">Nombre</label><input id="pfNombre" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label class="text-[11px] text-gray-500">WhatsApp</label><input id="pfWa" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label class="text-[11px] text-gray-500">Teléfono</label><input id="pfTel" inputmode="tel" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label class="text-[11px] text-gray-500">Dirección</label><input id="pfDir" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-          <div><label class="text-[11px] text-gray-500">Ciudad</label><input id="pfCiudad" class="w-full px-3 py-2 rounded-lg text-sm pfIn"></div>
-        </div>
-        <div class="pt-1 space-y-1">
-          <div class="text-[11px] text-gray-500">📬 Cómo entran los pedidos</div>
-          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pfAcc" value="required"> Pido aceptar cada pedido</label>
-          <label class="flex items-center gap-2 text-sm"><input type="radio" name="pfAcc" value="direct"> Entran directo</label>
-          <div class="flex items-center gap-2 mt-1">
-            <span class="text-[11px] text-gray-500">Alerta de demora</span>
-            <input id="pfAlert" inputmode="numeric" class="px-2 py-1 rounded-lg text-sm text-right pfIn" style="width:64px">
-            <span class="text-[11px] text-gray-500">min — pinta el semáforo y la card ámbar</span>
-          </div>
-        </div>
-        <button onclick="perfilGuardar()" class="w-full py-2 rounded-lg bg-red-600 text-white text-sm font-bold">💾 Guardar cambios</button>
-        <p id="pfMsg" class="text-[11px] text-gray-500"></p>
-      </section>
-
-      <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
-      <section id="lugaresSec" class="card p-4 space-y-2">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold text-sm">⭐ Mis lugares</h2>
-          <button onclick="aliasAdd()" class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold">+ Agregar lugar</button>
-        </div>
-        <p class="text-[11px] text-gray-500">Nombres que el buscador de direcciones resuelve solo. Lugar = dirección completa · barrio 🏘 = fija la zona de cobro.</p>
-        <div id="aliasList" class="space-y-1 text-sm"><span class="text-[11px] text-gray-600">Cargando…</span></div>
-      </section>
-      </div>
-    </div>
-
-    <!-- ═══ TAB AJUSTES (v217 → v218 compacta: pedido de Nico 13-dic «que todo aparezca en una sola hoja»).
-         Filas angostas etiqueta–control, 3 columnas en compu; el «antes estaba en…» queda en el tooltip (title).
-         Mismo dato y misma RPC auditada (set_business_profile); envío gratis con su RPC set_envio_gratis. ═══ -->
-    <!-- ═══ TAB VESPA (v219 — canvas Vespa aprobado por Nico 13-dic): lo arma despacho-vespa.js ═══ -->
-    <div id="pane-vespa" class="pane"></div>
-
-    <div id="pane-ajustes" class="pane">
-      <section class="card px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 class="font-bold text-sm flex-1 sm:flex-none">🔧 Ajustes</h2>
-        <span class="hidden sm:inline text-[11px] text-gray-500 flex-1 min-w-0">Las reglas del negocio en un solo lugar · cada cambio queda registrado con quién y cuándo</span>
-        <span id="ajEstado" class="text-[12px] text-gray-400">Cargando…</span>
-        <button id="ajGuardar" onclick="ajustesGuardar()" class="px-4 py-1.5 rounded-lg bg-red-600 text-white text-[13px] font-bold" disabled>💾 Guardar cambios</button>
-      </section>
-      <div class="ajGrid">
       <section class="card ajCard">
         <h3 class="ajH">💰 Cobro del envío</h3>
-        <div class="ajRow" title="Antes: Panel avanzado › Perfil">
+        <div class="ajRow">
           <span class="ajL">Recargo de zona</span>
           <span class="ajSeg" role="radiogroup" aria-label="Quién paga el recargo de zona">
             <button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="business" role="radio">Local</button><button type="button" class="ajOpt" data-aj="zone_surcharge_paid_by" data-val="customer" role="radio">Cliente</button>
@@ -742,46 +704,69 @@ try {
           </div>
         </div>
       </section>
+      </div>
+    </div>
+
+    <!-- ═══ TAB AJUSTES (v217 → v218 compacta: pedido de Nico 13-dic «que todo aparezca en una sola hoja»).
+         Filas angostas etiqueta–control, 3 columnas en compu; el «antes estaba en…» queda en el tooltip (title).
+         Mismo dato y misma RPC auditada (set_business_profile); envío gratis con su RPC set_envio_gratis. ═══ -->
+    <!-- ═══ TAB VESPA (v219 — canvas Vespa aprobado por Nico 13-dic): lo arma despacho-vespa.js ═══ -->
+    <div id="pane-vespa" class="pane"></div>
+
+    <div id="pane-ajustes" class="pane">
+      <div id="ajSub-negocio" class="ajSubv ajGrid ajGrid2">
       <section class="card ajCard">
-        <h3 class="ajH">🛵 Cadetes y pedidos</h3>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
+        <h3 class="ajH">🏪 Datos del negocio</h3>
+        <div class="ajRow"><label for="pfNombre" class="ajL">Nombre</label><input id="pfNombre" data-aj="business_name" class="ajIn" style="width:220px"></div>
+        <div class="ajRow"><label for="pfWa" class="ajL">WhatsApp</label><input id="pfWa" data-aj="whatsapp" inputmode="tel" class="ajIn" style="width:160px"></div>
+        <div class="ajRow"><label for="pfTel" class="ajL">Teléfono</label><input id="pfTel" data-aj="phone" inputmode="tel" class="ajIn" style="width:160px"></div>
+        <div class="ajRow"><label for="pfDir" class="ajL">Dirección</label><input id="pfDir" data-aj="address" class="ajIn" style="width:220px"></div>
+        <div class="ajRow"><label for="pfCiudad" class="ajL">Ciudad</label><input id="pfCiudad" data-aj="city" class="ajIn" style="width:160px"></div>
+        <div class="ajRow"><label for="ajProv" class="ajL">Provincia</label><input id="ajProv" data-aj="province" class="ajIn" style="width:160px"></div>
+        <div class="ajRow"><label for="ajEmail" class="ajL">Email</label><input id="ajEmail" data-aj="email" inputmode="email" class="ajIn" style="width:220px"></div>
+        <div class="ajRow"><label for="ajCuit" class="ajL">CUIT</label><input id="ajCuit" data-aj="cuit" inputmode="numeric" class="ajIn" style="width:160px"></div>
+      </section>
+      <section class="card ajCard">
+        <h3 class="ajH">📬 Pedidos</h3>
+        <div class="ajRow">
+          <span class="ajL">Cómo entran</span>
+          <span class="ajSeg" role="radiogroup" aria-label="Cómo entran los pedidos">
+            <button type="button" class="ajOpt" data-aj="intake_acceptance_mode" data-val="required" role="radio">Pido aceptar cada uno</button><button type="button" class="ajOpt" data-aj="intake_acceptance_mode" data-val="direct" role="radio">Entran directo</button>
+          </span>
+        </div>
+        <div class="ajRow"><label for="pfAlert" class="ajL">Alerta de demora <span class="text-gray-500">(pinta el semáforo)</span></label><span class="flex items-center gap-1"><input id="pfAlert" data-aj="acceptance_alert_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span></div>
+        <div class="ajRow"><label for="ajMin" class="ajL">Pedido mínimo <span class="text-gray-500">(0 = sin mínimo)</span></label><span class="flex items-center gap-1"><span class="text-[12px] text-gray-500">$</span><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="ajIn" style="width:96px"></span></div>
+        <div class="ajRow"><label for="ajTiempo" class="ajL">Tiempo de entrega al cliente</label><span class="flex items-center gap-1"><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span></div>
+        <p class="ajNota">Horarios y tiempos de cocina: en Admin.</p>
+      </section>
+      </div>
+      <div id="ajSub-cadetes" class="ajSubv ajGrid ajGrid2">
+      <section class="card ajCard">
+        <h3 class="ajH">👥 Reglas del equipo</h3>
+        <div class="ajRow">
           <span class="ajL">Extras (plus)</span>
           <span class="ajSeg" role="radiogroup" aria-label="Aprobación de extras">
             <button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="manual" role="radio">Manual</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="auto" role="radio">Automática</button><button type="button" class="ajOpt" data-aj="plus_approval_mode" data-val="cobro_directo" role="radio">Cobro directo</button>
           </span>
         </div>
         <p id="ajPlusDesc" class="ajNota"></p>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajSoporte" class="ajL">WhatsApp de soporte</label>
-          <input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="ajIn" style="width:150px">
-        </div>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajMin" class="ajL">Pedido mínimo <span class="text-gray-500">(0 = sin mínimo)</span></label>
-          <span class="flex items-center gap-1"><span class="text-[12px] text-gray-500">$</span><input id="ajMin" data-aj="delivery_min_order" inputmode="numeric" class="ajIn" style="width:96px"></span>
-        </div>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajTiempo" class="ajL">Tiempo de entrega al cliente</label>
-          <span class="flex items-center gap-1"><input id="ajTiempo" data-aj="delivery_time_minutes" inputmode="numeric" class="ajIn" style="width:60px"><span class="text-[12px] text-gray-500">min</span></span>
-        </div>
+        <div class="ajRow"><label for="ajSoporte" class="ajL">WhatsApp de soporte</label><input id="ajSoporte" data-aj="cadete_support_whatsapp" inputmode="tel" class="ajIn" style="width:160px"></div>
       </section>
       <section class="card ajCard">
-        <h3 class="ajH">🧾 Datos del negocio</h3>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajEmail" class="ajL">Email</label>
-          <input id="ajEmail" data-aj="email" inputmode="email" class="ajIn" style="width:200px">
+        <h3 class="ajH">🪪 Fichas de cadetes</h3>
+        <p class="ajNota">Alta, PIN, baja, QR de la app y quién trabaja hoy están en 👥 Equipo, donde se usan a diario.</p>
+        <button onclick="switchTab('equipo')" class="self-start px-3 py-1.5 rounded-lg text-[12px] font-bold" style="background:#1c1c28;border:1px solid #3a3a4a;color:#e5e7eb">Ir a 👥 Equipo →</button>
+      </section>
+      </div>
+      <div id="ajSub-lugares" class="ajSubv">
+      <!-- ⭐ MIS LUGARES — ABM de place_aliases (baja SOFT) -->
+      <section id="lugaresSec" class="card p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-sm">⭐ Mis lugares</h2>
+          <button onclick="aliasAdd()" class="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white font-bold">+ Agregar lugar</button>
         </div>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajCuit" class="ajL">CUIT</label>
-          <input id="ajCuit" data-aj="cuit" inputmode="numeric" class="ajIn" style="width:140px">
-        </div>
-        <div class="ajRow" title="Antes: solo en Panel avanzado › Perfil">
-          <label for="ajProv" class="ajL">Provincia</label>
-          <input id="ajProv" data-aj="province" class="ajIn" style="width:140px">
-        </div>
-        <p class="ajNota">Nombre, WhatsApp, teléfono y dirección: ⚙️ Negocio.</p>
-        <div class="ajSub">
-          <div class="ajNota"><b class="text-gray-300">En otro lado:</b> tiempos de cocina y horarios → Admin · auto-entregado y detector de pin → solo base de datos · inteligencia e histórico → Panel avanzado.</div>
-        </div>
+        <p class="text-[11px] text-gray-500">Nombres que el buscador de direcciones resuelve solo. Lugar = dirección completa · barrio 🏘 = fija la zona de cobro.</p>
+        <div id="aliasList" class="space-y-1 text-sm"><span class="text-[11px] text-gray-600">Cargando…</span></div>
       </section>
       </div>
     </div>
@@ -798,9 +783,8 @@ try {
     <button id="tabbtn-pedidos" class="on" onclick="switchTab('pedidos')"><span class="tic">📦</span>Pedidos</button>
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Rendición</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
-    <button id="tabbtn-precios" onclick="switchTab('precios')"><span class="tic">⚙️</span>Negocio</button>
     <button id="tabbtn-vespa" onclick="switchTab('vespa')"><span class="tic">🧠</span>Vespa</button>
-    <button id="tabbtn-ajustes" onclick="switchTab('ajustes')"><span class="tic">🔧</span>Ajustes</button>
+    <button id="tabbtn-ajustes" onclick="switchTab('ajustes')"><span class="tic">⚙️</span>Ajustes</button>
   </nav>
 
 <script>
@@ -1152,18 +1136,22 @@ function logout() {
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
 var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'vespa', 'ajustes'];
 function switchTab(name) {
+  // v221: «precios» ya no es pestaña: es Ajustes › Envíos y zonas (mismo pane, mismo mapa).
+  if (name === 'precios') { AJ_SUB = 'envios'; name = 'ajustes'; }
+  var paneOn = name === 'ajustes' && AJ_SUB === 'envios' ? 'precios' : name;
   for (var i = 0; i < TAB_NAMES.length; i++) {
     var t = TAB_NAMES[i];
     var pane = $('pane-' + t), btn = $('tabbtn-' + t);
-    if (pane) pane.classList.toggle('on', t === name);
+    if (pane) pane.classList.toggle('on', t === paneOn);
     if (btn) btn.classList.toggle('on', t === name);
   }
+  $('ajTop').classList.toggle('hidden', name !== 'ajustes');
+  $('ajNav').classList.toggle('hidden', name !== 'ajustes');
   // Leaflet dentro de un pane oculto nace con size 0 → recalcular al mostrarlo.
   // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
   if (name === 'flota') { fleetStart(); } else { fleetStop(); }
-  if (name === 'precios') { initPrecios(); }  // v42 (pieza 3): tarifa base + anillos
   if (name === 'vespa') { if (window.initVespa) initVespa(); else toast('⚠ No cargó el módulo de Vespa: recargá la página', 'err'); }  // v219
-  if (name === 'ajustes') { initAjustes(); }  // v217: reglas del negocio en un solo lugar
+  if (name === 'ajustes') { initAjustes(); ajIr(AJ_SUB, true); }  // v221: Negocio + Ajustes en una pestaña
   // v84 (rendición congelada 16-ago): entrar a Rendición RE-CONSULTA siempre — el
   // render del boot quedaba clavado horas ("Todos" mostraba la tarde a la madrugada
   // mientras los chips por cadete, que sí re-consultan al click, daban números vivos).
@@ -2499,31 +2487,15 @@ function _prEastPoint(center, radiusM) {
 async function initPrecios() {
   try {
     var fq = await db.from('business_config')
-      .select('delivery_base_fee, zone_surcharge_paid_by, business_name, whatsapp, phone, address, city, intake_acceptance_mode, acceptance_alert_minutes, panel_enabled')
+      .select('delivery_base_fee, zone_surcharge_paid_by')
       .eq('id', BIZ).limit(1);
     var row = fq.data && fq.data[0];
     $('precioBase').value = row && row.delivery_base_fee != null ? Number(row.delivery_base_fee) : '';
-    $('preciosZPaid').textContent = row && row.zone_surcharge_paid_by === 'customer' ? 'el cliente' : 'tu negocio';
-    // Perfil (v43, pieza 4)
-    if (row) {
-      $('pfNombre').value = row.business_name || '';
-      $('pfWa').value = row.whatsapp || '';
-      $('pfTel').value = row.phone || '';
-      $('pfDir').value = row.address || '';
-      $('pfCiudad').value = row.city || '';
-      $('pfAlert').value = row.acceptance_alert_minutes != null ? row.acceptance_alert_minutes : 10;
-      var accEls = document.querySelectorAll('input[name="pfAcc"]');
-      for (var ai = 0; ai < accEls.length; ai++) accEls[ai].checked = (accEls[ai].value === (row.intake_acceptance_mode || 'required'));
-      // v46 (frente 1): el Panel avanzado es la PRIMERA card del tab (antes: botón
-      // enterrado al pie del perfil — Nico no lo encontró). Solo tenants panel_enabled.
-      if (row.panel_enabled === true) $('pfPanelCard').classList.remove('hidden');
-    }
   } catch (e) {
     // v46: antes este catch era MUDO y el Panel avanzado desaparecía en silencio.
     console.error('[precios]', e);
     toast('⚠ No se pudo cargar la config del negocio: ' + ((e && e.message) || e), 'err');
   }
-  aliasRender();
   var zq = await db.from('delivery_zones').select('id, name, surcharge, polygon').eq('business_id', BIZ).eq('is_active', true);
   var zones = (zq.data || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle' && z.polygon.center; })
     .sort(function (a, b) { return Number(a.polygon.radius) - Number(b.polygon.radius); });
@@ -2651,13 +2623,27 @@ async function preciosZonasGuardar() {
 
 // ═══ TAB AJUSTES (v217) — mismo dato que Panel avanzado › Perfil, por la RPC auditada set_business_profile.
 // Manda SOLO los campos que cambiaron; errores por campo a la vista (nada falla callado).
-var AJ_CAMPOS = ['zone_surcharge_paid_by', 'plus_approval_mode', 'cadete_support_whatsapp', 'delivery_min_order', 'delivery_time_minutes', 'email', 'cuit', 'province'];
+var AJ_CAMPOS = ['business_name', 'whatsapp', 'phone', 'address', 'city', 'province', 'email', 'cuit',
+                 'intake_acceptance_mode', 'acceptance_alert_minutes', 'delivery_min_order', 'delivery_time_minutes',
+                 'zone_surcharge_paid_by', 'plus_approval_mode', 'cadete_support_whatsapp'];
+var AJ_SUB = 'negocio';
+// v221: sub-sección de Ajustes. «envios» muestra el pane del mapa de anillos (antes pestaña Negocio).
+function ajIr(sub, desdeTab) {
+  AJ_SUB = sub || 'negocio';
+  document.querySelectorAll('#ajNav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-ajsub') === AJ_SUB); });
+  ['negocio', 'cadetes', 'lugares'].forEach(function (k) { var el = $('ajSub-' + k); if (el) el.classList.toggle('on', k === AJ_SUB); });
+  $('pane-ajustes').classList.toggle('on', AJ_SUB !== 'envios');
+  $('pane-precios').classList.toggle('on', AJ_SUB === 'envios');
+  if (AJ_SUB === 'envios') initPrecios();
+  if (AJ_SUB === 'lugares') aliasRender();
+  if (!desdeTab) window.scrollTo(0, 0);
+}
 var AJ_ORIG = null, AJ_VAL = {}, AJ_WIRED = false;
 function _ajNorm(v) { return v == null ? '' : String(v).trim(); }
 async function initAjustes() {
   var est = $('ajEstado');
   est.textContent = 'Cargando…'; est.style.color = '#9ca3af';
-  var r = await db.from('business_config').select(AJ_CAMPOS.join(', ')).eq('id', BIZ).limit(1);
+  var r = await db.from('business_config').select(AJ_CAMPOS.join(', ') + ', panel_enabled').eq('id', BIZ).limit(1);
   if (r.error || !r.data || !r.data[0]) {
     est.textContent = '⚠ No se pudo leer la configuración: ' + ((r.error && r.error.message) || 'sin fila del negocio');
     est.style.color = '#f87171';
@@ -2668,14 +2654,19 @@ async function initAjustes() {
   AJ_CAMPOS.forEach(function (k) { AJ_ORIG[k] = _ajNorm(row[k]); });
   if (!AJ_ORIG.zone_surcharge_paid_by) AJ_ORIG.zone_surcharge_paid_by = 'business';
   if (!AJ_ORIG.plus_approval_mode) AJ_ORIG.plus_approval_mode = 'manual';
+  if (!AJ_ORIG.intake_acceptance_mode) AJ_ORIG.intake_acceptance_mode = 'required';
+  if (AJ_ORIG.acceptance_alert_minutes === '') AJ_ORIG.acceptance_alert_minutes = '10';
+  // v46→v221: el Panel avanzado (solo tenants panel_enabled) queda como botón en la cabecera de Ajustes
+  // hasta que exista la pestaña 🧭 Avanzado.
+  $('pfPanelCard').classList.toggle('hidden', row.panel_enabled !== true);
   AJ_VAL = Object.assign({}, AJ_ORIG);
-  document.querySelectorAll('#pane-ajustes input[data-aj]').forEach(function (el) { el.value = AJ_VAL[el.getAttribute('data-aj')]; });
+  document.querySelectorAll('input[data-aj]').forEach(function (el) { el.value = AJ_VAL[el.getAttribute('data-aj')]; });
   if (!AJ_WIRED) {
     AJ_WIRED = true;
-    document.querySelectorAll('#pane-ajustes .ajOpt').forEach(function (b) {
+    document.querySelectorAll('.ajOpt').forEach(function (b) {
       b.addEventListener('click', function () { AJ_VAL[b.getAttribute('data-aj')] = b.getAttribute('data-val'); _ajPintar(); });
     });
-    document.querySelectorAll('#pane-ajustes input[data-aj]').forEach(function (el) {
+    document.querySelectorAll('input[data-aj]').forEach(function (el) {
       el.addEventListener('input', function () { AJ_VAL[el.getAttribute('data-aj')] = _ajNorm(el.value); _ajPintar(); });
     });
   }
@@ -2689,7 +2680,7 @@ function _ajCambios() {
   return c;
 }
 function _ajPintar(msgOk) {
-  document.querySelectorAll('#pane-ajustes .ajOpt').forEach(function (b) {
+  document.querySelectorAll('.ajOpt').forEach(function (b) {
     var on = AJ_VAL[b.getAttribute('data-aj')] === b.getAttribute('data-val');
     b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
   });
@@ -2701,11 +2692,12 @@ function _ajPintar(msgOk) {
   else if (n) { est.textContent = '● Tenés ' + n + ' cambio' + (n === 1 ? '' : 's') + ' sin guardar'; est.style.color = '#fbbf24'; }
   else { est.textContent = 'Sin cambios'; est.style.color = '#9ca3af'; }
 }
-var AJ_NOMBRES = { zone_surcharge_paid_by: 'quién paga el recargo', plus_approval_mode: 'aprobación de extras', cadete_support_whatsapp: 'WhatsApp de soporte', delivery_min_order: 'pedido mínimo', delivery_time_minutes: 'tiempo de entrega', email: 'email', cuit: 'CUIT', province: 'provincia' };
+var AJ_NOMBRES = { business_name: 'nombre', whatsapp: 'WhatsApp', phone: 'teléfono', address: 'dirección', city: 'ciudad', intake_acceptance_mode: 'cómo entran los pedidos', acceptance_alert_minutes: 'alerta de demora', zone_surcharge_paid_by: 'quién paga el recargo', plus_approval_mode: 'aprobación de extras', cadete_support_whatsapp: 'WhatsApp de soporte', delivery_min_order: 'pedido mínimo', delivery_time_minutes: 'tiempo de entrega', email: 'email', cuit: 'CUIT', province: 'provincia' };
 async function ajustesGuardar() {
   var cambios = _ajCambios(), est = $('ajEstado');
   if (!Object.keys(cambios).length) return;
   if ('delivery_min_order' in cambios && cambios.delivery_min_order === '') cambios.delivery_min_order = 0;
+  if ('acceptance_alert_minutes' in cambios) cambios.acceptance_alert_minutes = parseInt(cambios.acceptance_alert_minutes, 10) || 0;
   est.textContent = 'Guardando…'; est.style.color = '#9ca3af'; $('ajGuardar').disabled = true;
   var res = await db.rpc('set_business_profile', { p_business_id: BIZ, p_changes: cambios });
   if (res.error || !res.data || res.data.ok !== true) {
@@ -2719,41 +2711,14 @@ async function ajustesGuardar() {
   var hh = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   _ajPintar('✓ Guardado a las ' + hh + ' (' + Object.keys(cambios).length + ' cambio' + (Object.keys(cambios).length === 1 ? '' : 's') + ', queda registrado)');
   if ('zone_surcharge_paid_by' in cambios) envioGratisCargar({ zone_surcharge_paid_by: AJ_VAL.zone_surcharge_paid_by });
+  // el semáforo y la card ámbar leen el umbral/ciudad de TENANT_META (antes lo hacía perfilGuardar)
+  if ('acceptance_alert_minutes' in cambios) TENANT_META.alert_minutes = cambios.acceptance_alert_minutes || TENANT_META.alert_minutes;
+  if ('city' in cambios) TENANT_META.city = cambios.city || TENANT_META.city;
+  if ('acceptance_alert_minutes' in cambios || 'intake_acceptance_mode' in cambios) loadOrders();
 }
 
-// ── PERFIL DEL NEGOCIO (v43, pieza 4 — mockup aprobado, sin horarios) ──
-// Todo va por el RPC AUDITADO set_business_profile (migs 98/140/141): whitelist,
-// validación server-side, errores POR CAMPO, fila de audit por cambio real.
-async function perfilGuardar() {
-  var msg = $('pfMsg');
-  var acc = document.querySelector('input[name="pfAcc"]:checked');
-  var cambios = {
-    business_name: ($('pfNombre').value || '').trim(),
-    whatsapp: ($('pfWa').value || '').trim(),
-    phone: ($('pfTel').value || '').trim(),
-    address: ($('pfDir').value || '').trim(),
-    city: ($('pfCiudad').value || '').trim(),
-    intake_acceptance_mode: acc ? acc.value : 'required',
-    acceptance_alert_minutes: parseInt($('pfAlert').value, 10) || 0
-  };
-  msg.textContent = 'Guardando…'; msg.className = 'text-[11px] text-gray-400';
-  var res = await db.rpc('set_business_profile', { p_business_id: BIZ, p_changes: cambios });
-  if (res.error || !res.data || res.data.ok !== true) {
-    var errs = (res.data && res.data.errors) || {};
-    var partes = [];
-    for (var k in errs) partes.push(k + ': ' + errs[k]);
-    msg.textContent = '⚠ ' + (partes.length ? partes.join(' · ') : ((res.error && res.error.message) || 'no se pudo guardar'));
-    msg.className = 'text-[11px] text-red-400';
-    return;
-  }
-  var changed = (res.data.changed || []).length;
-  msg.textContent = changed ? ('✓ Guardado (' + changed + ' cambio' + (changed === 1 ? '' : 's') + ', auditado).') : '✓ Sin cambios que guardar.';
-  msg.className = 'text-[11px] text-emerald-400';
-  // El semáforo y la card ámbar leen el umbral de TENANT_META — refrescar al toque
-  TENANT_META.alert_minutes = cambios.acceptance_alert_minutes || TENANT_META.alert_minutes;
-  TENANT_META.city = cambios.city || TENANT_META.city;
-  loadOrders();
-}
+// v221: el perfil del negocio (nombre, WhatsApp, teléfono, dirección, ciudad, cómo entran, alerta) se guarda con
+// ajustesGuardar() — misma RPC auditada set_business_profile, un solo botón.
 
 // ── 🧭 PANEL AVANZADO (v45) — el panel dejó de ser entrada de la puerta única.
 // Se abre desde acá con RE-PIN (regla Sprint 6.1: la sesión de encargado del
@@ -4995,6 +4960,8 @@ $('refreshBtn').onclick = function () {
   loadAll();
   var pp = $('pane-precios');
   if (pp && pp.classList.contains('on')) initPrecios();
+  var pa = $('pane-ajustes');
+  if (pa && pa.classList.contains('on')) { initAjustes(); if (AJ_SUB === 'lugares') aliasRender(); }
   // v79 (reporte Nico "no anda el ↻"): también refresca el MAPA al toque (antes solo
   // esperaba su tick de 8s → parecía muerto ahí) y SIEMPRE avisa que hizo algo.
   var pf = $('pane-flota');
