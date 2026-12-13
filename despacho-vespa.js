@@ -10,7 +10,13 @@
   function plata(n) { return '$' + Number(n || 0).toLocaleString('es-AR'); }
   function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
   function fechaCorta(d) { if (!d) return '—'; var p = String(d).slice(0, 10).split('-'); var dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']; var dt = new Date(+p[0], +p[1] - 1, +p[2]); return dias[dt.getDay()] + ' ' + (+p[2]) + '/' + (+p[1]); }
-  function errBox(el, msg) { el.innerHTML = '<div class="card p-4 text-[13px]" style="border-color:#7f1d1d;color:#fca5a5">⚠ ' + esc(msg) + '</div>'; }
+  function errBox(el, msg) {
+    var ses = /sesi[oó]n requerida|token/i.test(String(msg));
+    el.innerHTML = '<div class="card p-4 text-[13px]" style="border-color:#7f1d1d;color:#fca5a5">⚠ ' + esc(msg) +
+      (ses ? '<div class="mt-2 text-gray-300">Tu sesión del despacho venció. Salí y volvé a entrar con tu PIN para ver Vespa.</div>' +
+             '<button class="mt-2 px-3 py-1.5 rounded bg-red-600 text-white font-semibold" onclick="logout()">Salir y volver a entrar</button>' : '') +
+      '</div>';
+  }
   async function rpc(nombre, args) {
     var r = await db.rpc(nombre, Object.assign({ p_business_id: BIZ }, args || {}));
     if (r.error) throw new Error(r.error.message || String(r.error));
