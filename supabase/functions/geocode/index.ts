@@ -90,6 +90,7 @@ async function geocodeGoogle(
   address: string,
   city: string,
   key: string,
+  gs?: { estado: string | null },
 ): Promise<{ lat: number; lng: number; formatted: string } | null> {
   const fullAddr = `${address}, ${city}`;
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -100,8 +101,16 @@ async function geocodeGoogle(
   url.searchParams.set("key", key);
 
   const res = await fetch(url.toString());
-  if (!res.ok) return null;
+  if (!res.ok) { if (gs) gs.estado = `http_${res.status}`; return null; }
   const data = await res.json();
+
+  // 14-dic-2026 (mig 00169): anotar si Google RESPONDIÓ (OK / ZERO_RESULTS) o FALLÓ (sin permiso,
+  // sin cupo, error) → el edge lo registra en geocoder_estado y Caja prende el aviso rojo.
+  if (gs) {
+    gs.estado = (data.status === "OK" || data.status === "ZERO_RESULTS")
+      ? "ok"
+      : `${data.status ?? "desconocido"}${data.error_message ? ": " + String(data.error_message).slice(0, 120) : ""}`;
+  }
 
   if (data.status !== "OK" || !data.results?.length) {
     if (data.status === "REQUEST_DENIED" || data.status === "INVALID_REQUEST") {
@@ -289,9 +298,10 @@ Deno.serve(async (req: Request) => {
   const reordered = hasDirectional ? reorderDirectional(geocodeAddress) : geocodeAddress;
   const reorderApplied = reordered !== geocodeAddress;
 
+  const gs: { estado: string | null } = { estado: null };
   if (googleKey) {
     try {
-      result = await geocodeGoogle(reordered, city, googleKey);
+      result = await geocodeGoogle(reordered, city, googleKey, gs);
       // Si Google devolvio solo el centro de la ciudad, no sirve
       if (result && isGenericCityResult(result.formatted)) {
         console.warn("[geocode] Google returned generic city for:", geocodeAddress);
@@ -300,7 +310,7 @@ Deno.serve(async (req: Request) => {
       if (result) source = "google";
       // Si reordenamos y no hubo match, intentar con la forma sin reordenar
       if (!result && reorderApplied) {
-        const r2 = await geocodeGoogle(geocodeAddress, city, googleKey);
+        const r2 = await geocodeGoogle(geocodeAddress, city, googleKey, gs);
         if (r2 && !isGenericCityResult(r2.formatted)) {
           result = r2;
           source = "google";
@@ -308,7 +318,7 @@ Deno.serve(async (req: Request) => {
       }
       // NEVER WORSE: si canonizamos y el canónico no matcheó, probar el ORIGINAL crudo (comportamiento viejo)
       if (!result && canonicalApplied) {
-        const r3 = await geocodeGoogle(address, city, googleKey);
+        const r3 = await geocodeGoogle(address, city, googleKey, gs);
         if (r3 && !isGenericCityResult(r3.formatted)) {
           result = r3;
           source = "google";
@@ -316,6 +326,17 @@ Deno.serve(async (req: Request) => {
       }
     } catch (e) {
       console.error("[geocode] Google error:", (e as Error).message);
+      gs.estado = `error: ${(e as Error).message}`.slice(0, 150);
+    }
+    // Registrar el estado de Google (mig 00169). Nunca rompe el geocode: si falla, solo se avisa.
+    if (gs.estado) {
+      try {
+        const ok = gs.estado === "ok";
+        const { error: eErr } = await supabase.rpc("geocoder_estado_registrar", { p_ok: ok, p_detalle: ok ? null : gs.estado });
+        if (eErr) console.warn("[geocode] geocoder_estado_registrar:", eErr.message);
+      } catch (e) {
+        console.warn("[geocode] geocoder_estado_registrar threw:", (e as Error).message);
+      }
     }
   }
 
