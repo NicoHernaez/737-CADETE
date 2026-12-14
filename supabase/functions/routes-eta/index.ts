@@ -27,7 +27,12 @@
 //   · La respuesta suma `cached: true|false` y, en fallback, `reason`. Los clientes no cambian.
 // 14-dic (v19, revisión de seguridad): el freno de 30 min es SOLO para el cupo diario (texto «per day»
 //   del error de Google). Cualquier otro 429 (ráfaga por minuto, que un tercero puede provocar) frena
-//   60 s. Pendiente aparte (previo a este cambio): el edge es público sin límite por llamador.
+//   60 s.
+// 14-dic (v20): LÍMITE POR LLAMADOR (Brigada mig 00167, routes_eta_rate + routes_eta_rate_hit). El edge
+//   es público (lo usa seguimiento.html) → cualquiera podía gastar el cupo de Google. Se cuentan SOLO
+//   las llamadas que van a Google, por IP y minuto; pasadas LIMITE_POR_MIN se responde el estimado
+//   (reason:'limite'). Además un tope GLOBAL de 120/min entre todos (si alguien rota de IP).
+//   Uso real del local: pico ~7/min en total. Si el contador falla, se deja pasar.
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -40,6 +45,29 @@ const TTL_RUTA_MS = 3 * 60 * 1000;
 const TTL_OPT_MS = 10 * 60 * 1000;
 const FRENO_CUPO_MS = 30 * 60 * 1000;   // cupo DIARIO agotado (mensaje «per day»)
 const FRENO_MINUTO_MS = 60 * 1000;       // cualquier otro 429 (por minuto / ráfaga): freno corto
+const LIMITE_POR_MIN = 40;               // llamadas a Google por IP y minuto
+const LIMITE_GLOBAL_MIN = 120;           // tope entre TODOS (por si alguien rota de IP para saltear el de arriba)
+
+async function contar(k: string): Promise<number> {
+  const { data, error } = await sb!.rpc("routes_eta_rate_hit", { p_key: k });
+  if (error) throw error;
+  return Number(data) || 0;
+}
+
+async function pasaLimite(req: Request): Promise<boolean> {
+  if (!sb) return true;
+  try {
+    // Primero los encabezados que pone la plataforma; x-forwarded-for (inventable) al final.
+    const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") ||
+      (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "sin-ip";
+    const minuto = new Date().toISOString().slice(0, 16);
+    const nIp = await contar("ip|" + ip + "|" + minuto);
+    if (nIp > LIMITE_POR_MIN) { if (nIp === LIMITE_POR_MIN + 1) console.warn("[routes-eta] límite por llamador alcanzado:", ip); return false; }
+    const nTot = await contar("total|" + minuto);
+    if (nTot > LIMITE_GLOBAL_MIN) { if (nTot === LIMITE_GLOBAL_MIN + 1) console.error("[routes-eta] TOPE GLOBAL por minuto alcanzado — posible abuso"); return false; }
+    return true;
+  } catch (_) { return true; }  // el contador es una protección, nunca una condición para andar
+}
 
 function claveCache(origin: number[], destinations: number[][], optimize: boolean): string {
   const o = origin.map((v) => Number(v).toFixed(3)).join(",");
@@ -63,6 +91,7 @@ async function guardarCache(k: string, response: unknown): Promise<void> {
     await sb.from("routes_eta_cache").upsert({ cache_key: k, response, created_at: new Date().toISOString() });
     if (Math.random() < 0.03) {  // limpieza de lo viejo, de a poco
       await sb.from("routes_eta_cache").delete().lt("created_at", new Date(Date.now() - 2 * 3600 * 1000).toISOString()).not("cache_key", "in", "(quota,quota_min)");
+      await sb.from("routes_eta_rate").delete().lt("created_at", new Date(Date.now() - 3600 * 1000).toISOString());
     }
   } catch (_) { /* el cache es un ahorro, nunca una condición */ }
 }
@@ -153,6 +182,13 @@ Deno.serve(async (req: Request) => {
   // 2) ¿Google ya dijo «sin cupo»? → estimado sin llamarlo (se reintenta cada 30 min).
   if (await leerCache("quota", FRENO_CUPO_MS) || await leerCache("quota_min", FRENO_MINUTO_MS)) {
     return new Response(JSON.stringify(estimateFallback(origin, destinations, "quota")), {
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+
+  // 3) Límite por llamador: solo cuenta lo que de verdad va a gastar cupo de Google.
+  if (!(await pasaLimite(req))) {
+    return new Response(JSON.stringify(estimateFallback(origin, destinations, "limite")), {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
   }
