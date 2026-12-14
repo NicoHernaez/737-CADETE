@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-seguridad-csv-replay-2026-12-13-v223">
+<meta name="build-id" content="despacho-vespa-maqueta-fiel-2026-12-13-v224">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -26,7 +26,7 @@ try {
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/version-check.js"></script>
-<script src="/despacho-vespa.js?v=222" defer></script>
+<script src="/despacho-vespa.js?v=224" defer></script>
 <style>
   /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
      Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
@@ -62,40 +62,108 @@ try {
      apila con gap (reemplaza al space-y-4 que tenía el div). */
   #pane-precios.on { display:flex; flex-direction:column; gap:16px; }
   .pcol { display:contents; }
-  /* v219 Vespa */
-  #pane-vespa.on { display:flex; flex-direction:column; gap:12px; }
-  .vsSub { display:flex; flex-direction:column; gap:12px; }
-  .vsTab { padding:6px 11px; border-radius:9px; border:1px solid #2d2d3d; background:#16161f; color:#c3c7cf; font-size:12.5px; font-weight:600; cursor:pointer; min-height:36px; }
-  .vsTab.on { border-color:#fbbf24; background:#2a2410; color:#fbbf24; }
-  .vsBadge { color:#fbbf24; font-weight:800; }
-  .vsTiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  @media (min-width:1024px) { .vsTiles { grid-template-columns:repeat(5,minmax(0,1fr)); } }
-  .vsCols { display:flex; flex-direction:column; gap:12px; }
-  @media (min-width:1024px) { .vsCols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
-  .vsCharla { display:flex; flex-direction:column; gap:12px; }
-  @media (min-width:1024px) { .vsCharla { display:grid; grid-template-columns:260px minmax(0,1fr); align-items:start; } }
-  .vsLista { display:flex; flex-direction:column; gap:6px; max-height:38vh; overflow:auto; }
-  @media (min-width:1024px) { .vsLista { max-height:70vh; } }
-  .vsViaje { display:flex; flex-direction:column; gap:2px; text-align:left; padding:8px 10px; border-radius:9px; border:1px solid #26262f; background:#12121a; color:#e5e7eb; font-size:13px; cursor:pointer; }
-  .vsViaje.on { border-color:#fbbf24; background:#1f1b0d; }
-  .vsChip { display:inline-block; font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; background:#1c1c28; border:1px solid #2d2d3d; white-space:nowrap; }
-  .vsNum { font-size:12px; padding:2px 7px; border-radius:7px; background:#1c1c28; border:1px solid #2d2d3d; }
-  .vsNum.hl { border-color:#fbbf24; color:#fbbf24; }
-  .vsPreg { border:1px solid #fbbf24; background:#1a170b; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
-  .vsPed { border:1px solid #26262f; border-radius:9px; background:#12121a; }
-  .vsPed.hl { border-color:#a16207; }
-  .vsPedHead { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:none; border:0; color:#e5e7eb; font-size:13px; cursor:pointer; text-align:left; }
-  .vsPedBody { padding:4px 12px 10px; border-top:1px solid #22222c; }
-  .vsGrid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  .vsLbl { font-size:10.5px; font-weight:700; color:#8b8b98; text-transform:uppercase; letter-spacing:.04em; margin:4px 0 2px; }
-  .vsTabla { overflow-x:auto; }
-  .vsTabla table { width:100%; border-collapse:collapse; font-size:12px; }
-  .vsTabla th { text-align:left; font-size:10.5px; color:#8b8b98; font-weight:700; padding:5px 6px; border-bottom:1px solid #26262f; white-space:nowrap; }
-  .vsTabla td { padding:5px 6px; border-bottom:1px solid #1c1c26; white-space:nowrap; color:#d1d5db; }
-  .vsMapaWrap { display:flex; flex-direction:column; gap:12px; }
+  /* v224 Vespa — PORTADO FIEL de las maquetas del canvas (tokens de la maqueta, no del resto de la app) */
+  #pane-vespa.on { display:flex; flex-direction:column; gap:0; }
+  body:has(#pane-vespa.on) #app { max-width:none; }
+  #pane-vespa { color:#e5e7eb; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+  .vsWrap { width:100%; max-width:1360px; margin:0 auto; box-sizing:border-box; padding:4px 0 32px; display:flex; flex-direction:column; gap:22px; }
+  .vsSub { display:block; }
+  .vsNav { display:flex; flex-wrap:wrap; gap:6px; padding:6px 0 18px; }
+  .vsTab { padding:7px 14px; border:1px solid #2d2d3d; border-radius:10px; background:transparent; color:#9ca3af; font-size:13px; cursor:pointer; min-height:36px; display:inline-flex; align-items:center; gap:6px; }
+  .vsTab.on { border-color:#fbbf24; color:#fbbf24; font-weight:600; }
+  .vsBadge { padding:1px 7px; border-radius:999px; background:#fbbf24; color:#1a1405; font-size:11px; font-weight:700; }
+  .vsBadge:empty { display:none; }
+  .vsHead { display:flex; flex-direction:column; gap:6px; }
+  .vsEyebrow { font-size:13px; color:#fbbf24; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+  .vsH1 { margin:0; font-size:30px; font-weight:700; color:#f3f4f6; line-height:1.2; }
+  .vsLead { margin:0; font-size:15px; color:#9ca3af; line-height:1.5; }
+  .vsC { background:#16161f; border:1px solid #2d2d3d; border-radius:12px; padding:20px; display:flex; flex-direction:column; gap:14px; box-sizing:border-box; }
+  .vsC h2 { margin:0; font-size:17px; color:#f3f4f6; font-weight:700; }
+  .vsNote { margin:0; font-size:13px; color:#9ca3af; line-height:1.5; }
+  .vsAviso { width:100%; text-align:left; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; border-color:#6b5313; background:#1a1708; cursor:pointer; padding:16px 20px; color:#e5e7eb; }
+  .vsKpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  .vsK { background:#16161f; border:1px solid #2d2d3d; border-radius:12px; padding:18px 20px; display:flex; flex-direction:column; gap:6px; }
+  .vsK strong { font-size:34px; color:#fbbf24; line-height:1.15; }
+  .vsKl { font-size:13px; color:#9ca3af; }
+  .vsKs { font-size:13px; color:#c3c7cf; line-height:1.45; }
+  .vsRow { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; }
+  .vsColx { flex:1 1 520px; min-width:0; display:flex; flex-direction:column; gap:20px; }
+  .vsBars { display:grid; gap:10px 12px; align-items:center; font-size:14px; }
+  .vsTrack { height:14px; background:#232332; border-radius:999px; overflow:hidden; }
+  .vsTrack > div { height:14px; border-radius:999px; }
+  .vsT { width:100%; border-collapse:collapse; font-size:14px; }
+  .vsT th { padding:8px 10px; font-weight:500; color:#9ca3af; text-align:left; white-space:nowrap; }
+  .vsT th:first-child, .vsT td:first-child { padding-left:0; }
+  .vsT td { padding:10px; border-top:1px solid #2b2b36; }
+  .vsTn td { padding:8px 10px; }
+  .vsAm { color:#fbbf24; font-weight:600; }
+  .vsCheck { display:flex; gap:10px; align-items:flex-start; font-size:14px; line-height:1.45; }
+  .vsBox { flex:0 0 18px; height:18px; border-radius:4px; background:#fbbf24; color:#1a1405; font-size:12px; font-weight:800; display:flex; align-items:center; justify-content:center; margin-top:1px; }
+  .vsBox.off { background:transparent; border:1px solid #4b4b5c; }
+  .vsLec, .vsLec2 { border-top:1px solid #2b2b36; padding-top:10px; display:flex; flex-direction:column; gap:4px; font-size:14px; color:#e5e7eb; }
+  .vsLec > span:first-child, .vsLec2 > span:first-child { font-size:12px; font-weight:700; }
+  .vsFuente { font-size:12px; color:#8b8b98; }
+  .vsFuente:empty { display:none; }
+  .vsVers { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .vsVer { border-radius:12px; padding:18px 20px; display:flex; flex-direction:column; gap:6px; border:1px solid #2d2d3d; background:#16161f; }
+  .vsVer.verde { background:#10231b; border-color:#1f5c43; }
+  .vsVer.ambar { background:#2a2410; border-color:#6b5313; }
+  .vsVer strong { font-size:22px; color:#f3f4f6; }
+  .vsVl { font-size:13px; font-weight:600; }
+  .vsVs { font-size:14px; color:#c3c7cf; line-height:1.5; }
+  .vsIn { padding:6px 10px; border-radius:10px; border:1px solid #2d2d3d; background:#0f0f16; color:#e5e7eb; font-size:13px; color-scheme:dark; }
+  .vsTa { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1px solid #2d2d3d; background:#0f0f16; color:#e5e7eb; font:inherit; font-size:15px; resize:vertical; }
+  .vsBtnP { min-height:44px; padding:8px 18px; border:0; border-radius:10px; background:#fbbf24; color:#1a1405; font-size:14px; font-weight:700; cursor:pointer; }
+  .vsBtnS { min-height:36px; padding:6px 14px; border:1px solid #2d2d3d; border-radius:10px; background:#1c1c28; color:#e5e7eb; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .vsLink { background:none; border:0; color:#9ca3af; font-size:12px; text-decoration:underline; cursor:pointer; padding:4px; }
+  .vsSr { position:absolute; left:-9999px; }
+  /* Charla */
+  .vsCh { display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; }
+  .vsChNav { flex:0 0 250px; display:flex; flex-direction:column; gap:8px; }
+  .vsChMid { flex:1 1 640px; min-width:0; display:flex; flex-direction:column; gap:16px; }
+  .vsChAside { flex:1 1 300px; min-width:0; max-width:380px; display:flex; flex-direction:column; gap:14px; }
+  .vsViaje { text-align:left; min-height:56px; padding:10px 12px; border-radius:10px; border:1px solid #2d2d3d; background:#16161f; color:#e5e7eb; cursor:pointer; display:flex; flex-direction:column; gap:3px; }
+  .vsViaje.on { border-color:#fbbf24; background:#22202e; }
+  .vsViajeTop { display:flex; justify-content:space-between; gap:8px; font-size:15px; }
+  .vsViajeTop span { font-size:12px; font-weight:700; }
+  .vsViajeSub { font-size:12px; color:#9ca3af; }
+  .vsPlan { background:#1c1c28; border-radius:10px; padding:10px 14px; font-size:14px; color:#c3c7cf; display:flex; flex-wrap:wrap; gap:6px 24px; }
+  .vsPed { border:1px solid #2b2b36; border-radius:10px; background:#13131b; overflow:hidden; }
+  .vsPedHead { width:100%; min-height:52px; padding:10px 14px; border:0; background:transparent; color:#e5e7eb; cursor:pointer; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; text-align:left; font-size:14px; }
+  .vsPedBody { border-top:1px solid #2b2b36; padding:12px 14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; font-size:14px; }
+  .vsPedCol { display:flex; flex-direction:column; gap:4px; }
+  .vsLbl { font-size:12px; color:#9ca3af; font-weight:600; }
+  .vsChip { padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; display:inline-block; }
+  .vsPregC { border-color:#6b5313; padding:18px; gap:12px; }
+  .vsBotRow { display:flex; gap:12px; align-items:flex-start; }
+  .vsAvatar { flex:0 0 34px; height:34px; border-radius:999px; background:#fbbf24; color:#1a1405; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .vsBotMsg { margin:0; font-size:15px; line-height:1.5; background:#1a1708; border:1px solid #6b5313; border-radius:12px; padding:12px 14px; }
+  .vsYoMsg { margin:0; max-width:560px; font-size:15px; background:#182234; border-radius:12px; padding:10px 14px; }
+  .vsOps { display:flex; gap:8px; flex-wrap:wrap; }
+  .vsOp { min-height:44px; padding:8px 14px; border:1px solid #2d2d3d; border-radius:999px; background:#1c1c28; color:#e5e7eb; font-size:14px; cursor:pointer; }
+  .vsOp.prim { background:#fbbf24; border-color:#fbbf24; color:#1a1405; font-weight:600; }
+  .vsHecho { margin-left:46px; border:1px solid #1f5c43; background:#10231b; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .vsRazones { margin:0; padding-left:18px; font-size:14px; line-height:1.55; color:#c3c7cf; display:flex; flex-direction:column; gap:4px; }
+  .vsRazones strong, .vsRazones b { color:#e5e7eb; }
+  /* En vivo */
+  .vsParada { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; background:#1c1c28; border-radius:10px; font-size:15px; }
+  .vsSugiere { border:1px solid #fbbf24; border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:12px; background:#1a1708; }
+  /* Clientes (mapa) */
+  .vsSeg { display:inline-flex; border:1px solid #2d2d3d; border-radius:10px; overflow:hidden; }
+  .vsSeg button { padding:7px 12px; background:transparent; border:0; color:#9ca3af; font-size:13px; cursor:pointer; min-height:36px; }
+  .vsSeg button.on { background:#2a2410; color:#fbbf24; font-weight:600; }
+  .vsMapaWrap { display:flex; flex-direction:column; gap:16px; }
   @media (min-width:1024px) { .vsMapaWrap { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:start; } }
   #vsMapaBox { height:62vh; min-height:340px; border-radius:9px; }
   .vsCelda span { display:block; text-align:center; font:700 11px/18px system-ui,sans-serif; color:#111; text-shadow:0 0 3px #fff,0 0 3px #fff; }
+  @media (max-width:640px) {
+    .vsH1 { font-size:24px; }
+    .vsK strong { font-size:28px; }
+    .vsC { padding:16px; }
+    .vsChNav { flex:1 1 100%; }
+    .vsChAside { max-width:none; }
+    .vsHecho { margin-left:0; }
+  }
   /* v221 Ajustes = Negocio + Ajustes: 4 botones grandes */
   .ajNav { display:flex; gap:8px; flex-wrap:wrap; }
   .ajNav.hidden { display:none; }
