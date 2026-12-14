@@ -16,9 +16,52 @@
 // salvo el allow-list CORS (fix headers custom).
 // 30-sep-2026: + x-sesion-token (sesión firmada del hardening; el cliente v192 ya no lo manda a edges,
 // pero el allow-list lo admite para que un cliente futuro no muera en el preflight).
+// 14-dic-2026 (v18): CACHE COMPARTIDO + FRENO DE CUPO (Brigada mig 00166, tabla routes_eta_cache).
+//   · El cupo diario de Google ComputeRoutes se agotaba en pleno servicio (518× 429 el 13-dic).
+//     Despacho (cada dispositivo), app cadete, panel y seguimiento piden la MISMA ruta por separado.
+//   · Clave = optimize + origen redondeado a ~100 m + destinos redondeados a ~1 m. Se guarda SOLO
+//     la respuesta de Google: 3 min (ruta) / 10 min (optimize). Un cache que falla NO rompe nada:
+//     se sigue a Google como antes.
+//   · Si Google responde 429 por cupo: se anota 'quota' 30 min y mientras tanto se responde el
+//     estimado SIN llamar a Google (reason:'quota'). Ruidoso: console.error al activarse el freno.
+//   · La respuesta suma `cached: true|false` y, en fallback, `reason`. Los clientes no cambian.
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const SB_URL = Deno.env.get("SUPABASE_URL");
+const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }) : null;
+const TTL_RUTA_MS = 3 * 60 * 1000;
+const TTL_OPT_MS = 10 * 60 * 1000;
+const FRENO_CUPO_MS = 30 * 60 * 1000;
+
+function claveCache(origin: number[], destinations: number[][], optimize: boolean): string {
+  const o = origin.map((v) => Number(v).toFixed(3)).join(",");
+  const d = destinations.map((p) => p.map((v) => Number(v).toFixed(5)).join(",")).join("|");
+  return (optimize ? "opt" : "ruta") + ":" + o + ">" + d;
+}
+
+async function leerCache(k: string, ttlMs: number): Promise<any | null> {
+  if (!sb) return null;
+  try {
+    const { data } = await sb.from("routes_eta_cache").select("response, created_at").eq("cache_key", k).maybeSingle();
+    if (!data) return null;
+    if (Date.now() - new Date(data.created_at).getTime() > ttlMs) return null;
+    return data.response;
+  } catch (_) { return null; }
+}
+
+async function guardarCache(k: string, response: unknown): Promise<void> {
+  if (!sb) return;
+  try {
+    await sb.from("routes_eta_cache").upsert({ cache_key: k, response, created_at: new Date().toISOString() });
+    if (Math.random() < 0.03) {  // limpieza de lo viejo, de a poco
+      await sb.from("routes_eta_cache").delete().lt("created_at", new Date(Date.now() - 2 * 3600 * 1000).toISOString()).neq("cache_key", "quota");
+    }
+  } catch (_) { /* el cache es un ahorro, nunca una condición */ }
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,7 +82,7 @@ function haversine(lat1: number, lng1: number, lat2: number, lng2: number): numb
 }
 
 // Fallback: estima duración a 40 km/h promedio (calles urbanas GP)
-function estimateFallback(origin: number[], destinations: number[][]) {
+function estimateFallback(origin: number[], destinations: number[][], reason = "error") {
   const speedMps = 40 * 1000 / 3600; // 40 km/h en m/s
   let totalDist = 0;
   const legs: any[] = [];
@@ -57,6 +100,8 @@ function estimateFallback(origin: number[], destinations: number[][]) {
     optimizedOrder: null,
     polyline: null,
     source: "fallback",
+    reason,
+    cached: false,
   };
 }
 
@@ -88,7 +133,22 @@ Deno.serve(async (req: Request) => {
 
   const key = Deno.env.get("GOOGLE_MAPS_KEY");
   if (!key) {
-    return new Response(JSON.stringify(estimateFallback(origin, destinations)), {
+    return new Response(JSON.stringify(estimateFallback(origin, destinations, "sin_key")), {
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+
+  // 1) ¿Ya la pidió otro hace un rato? → misma respuesta, sin gastar cupo.
+  const ck = claveCache(origin, destinations, optimize);
+  const enCache = await leerCache(ck, optimize ? TTL_OPT_MS : TTL_RUTA_MS);
+  if (enCache) {
+    return new Response(JSON.stringify({ ...enCache, cached: true }), {
+      headers: { ...CORS, "Content-Type": "application/json" },
+    });
+  }
+  // 2) ¿Google ya dijo «sin cupo»? → estimado sin llamarlo (se reintenta cada 30 min).
+  if (await leerCache("quota", FRENO_CUPO_MS)) {
+    return new Response(JSON.stringify(estimateFallback(origin, destinations, "quota")), {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
   }
@@ -125,6 +185,13 @@ Deno.serve(async (req: Request) => {
     if (!res.ok) {
       const errText = await res.text();
       console.warn("[routes-eta] HTTP", res.status, errText.slice(0, 200));
+      if (res.status === 429 && /quota/i.test(errText)) {
+        console.error("[routes-eta] CUPO DIARIO DE GOOGLE AGOTADO — rutas en modo estimado, se reintenta en 30 min");
+        await guardarCache("quota", { at: new Date().toISOString(), status: 429 });
+        return new Response(JSON.stringify(estimateFallback(origin, destinations, "quota")), {
+          headers: { ...CORS, "Content-Type": "application/json" },
+        });
+      }
       return new Response(JSON.stringify(estimateFallback(origin, destinations)), {
         headers: { ...CORS, "Content-Type": "application/json" },
       });
@@ -143,7 +210,7 @@ Deno.serve(async (req: Request) => {
       return parseInt(String(s).replace(/[^\d]/g, ""), 10) || 0;
     };
 
-    return new Response(JSON.stringify({
+    const salida = {
       totalDurationSec: parseDur(route.duration),
       totalDistanceMeters: route.distanceMeters || 0,
       legs: (route.legs || []).map((l: any) => ({
@@ -153,7 +220,9 @@ Deno.serve(async (req: Request) => {
       optimizedOrder: route.optimizedIntermediateWaypointIndex || null,
       polyline: route.polyline?.encodedPolyline || null,
       source: "google",
-    }), {
+    };
+    await guardarCache(ck, salida);
+    return new Response(JSON.stringify({ ...salida, cached: false }), {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
   } catch (e) {
