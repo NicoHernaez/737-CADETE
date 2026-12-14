@@ -141,7 +141,7 @@ async function geocodeNominatim(
 
   const res = await fetch(url.toString(), {
     headers: {
-      "User-Agent": "BrigadaAI-Geocoder/1.0 (contact: nicohernaez22@gmail.com)",
+      "User-Agent": "BrigadaAI-Geocoder/1.0 (+https://737-cadete.vercel.app)",
     },
   });
   if (!res.ok) return null;
