@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-avanzado-zonas-2026-12-14-v228">
+<meta name="build-id" content="despacho-aviso-sin-ubicacion-2026-12-14-v229">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -2089,7 +2089,7 @@ async function loadOrders() {
   // SIEMPRE: rosterDay() + 06:00 ART.
   var day = { startISO: rosterDay() + 'T06:00:00-03:00' };
   var res = await db.from('orders')
-    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, delivered_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, payment_details, delivering_at, customers(name)')
+    .select('id, order_number, status, origin_label, pickup_address, pickup_notes, delivery_address, delivery_notes, customer_notes, items, total, payment_method, payment_status, driver_id, created_at, delivered_at, scheduled_for, accepted_at, accepted_eta_minutes, sender_phone_digits, payment_details, delivering_at, delivery_lat, delivery_lng, delivery_zone_id, customers(name)')
     .eq('business_id', BIZ)
     .eq('delivery_type', 'delivery')
     .neq('status', 'cancelled')
@@ -2478,6 +2478,16 @@ function renderOrder(o, sec) {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + '</span>');
     chips.push('<span class="mChip' + (sch ? ' ' + sch.cls : '') + '">' + (sch ? sch.txt : elapsedLabel(o.created_at)) + '</span>');
     if (o.accepted_eta_minutes) chips.push('<span class="mChip" style="color:#6ee7b7">✓ ' + o.accepted_eta_minutes + "'</span>");
+  }
+  // v229 (14-dic): pedido SIN UBICACIÓN o fuera de zona → chip rojo que late y abre «Corregir
+  // dirección». Así salieron 26 pedidos sin recargo en un mes (Google no encontró la dirección y
+  // nadie puso el pin). Solo avisa: no bloquea nada.
+  // Margen de 3 min: la zona se asigna sola al entrar (cola de geocodificación) — antes sería ruido.
+  if (sec !== 'entregado' && o.delivery_zone_id == null && o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 60 * 1000) {
+    var _sinPin = o.delivery_lat == null || o.delivery_lng == null;
+    chips.push('<span class="mChip" role="button" style="color:#fca5a5;border-color:#ef4444;cursor:pointer;animation:alertaPulse 1.4s ease-in-out infinite" ' +
+      'title="Sin zona no se cobra el recargo ni se calcula lo del cadete" onclick="event.stopPropagation(); resolverOpen(\'' + o.id + '\')">' +
+      (_sinPin ? '📍 sin ubicación — poné el pin' : '⚠ sin zona — revisá el pin') + '</span>');
   }
   var _al = ALERTS_BY_ORDER[o.id];
   if (_al) { var _ap = alertaPushEstado(_al); chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>' + (_ap && _ap.ok === false ? '<span class="mChip" style="color:#fcd34d" title="' + alertaEsc(_ap.why) + '">📵 no recibido por push</span>' : '')); } else if (sec === 'entregado') {
