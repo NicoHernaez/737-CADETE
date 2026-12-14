@@ -25,6 +25,9 @@
 //   · Si Google responde 429 por cupo: se anota 'quota' 30 min y mientras tanto se responde el
 //     estimado SIN llamar a Google (reason:'quota'). Ruidoso: console.error al activarse el freno.
 //   · La respuesta suma `cached: true|false` y, en fallback, `reason`. Los clientes no cambian.
+// 14-dic (v19, revisión de seguridad): el freno de 30 min es SOLO para el cupo diario (texto «per day»
+//   del error de Google). Cualquier otro 429 (ráfaga por minuto, que un tercero puede provocar) frena
+//   60 s. Pendiente aparte (previo a este cambio): el edge es público sin límite por llamador.
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -35,7 +38,8 @@ const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }) : null;
 const TTL_RUTA_MS = 3 * 60 * 1000;
 const TTL_OPT_MS = 10 * 60 * 1000;
-const FRENO_CUPO_MS = 30 * 60 * 1000;
+const FRENO_CUPO_MS = 30 * 60 * 1000;   // cupo DIARIO agotado (mensaje «per day»)
+const FRENO_MINUTO_MS = 60 * 1000;       // cualquier otro 429 (por minuto / ráfaga): freno corto
 
 function claveCache(origin: number[], destinations: number[][], optimize: boolean): string {
   const o = origin.map((v) => Number(v).toFixed(3)).join(",");
@@ -58,7 +62,7 @@ async function guardarCache(k: string, response: unknown): Promise<void> {
   try {
     await sb.from("routes_eta_cache").upsert({ cache_key: k, response, created_at: new Date().toISOString() });
     if (Math.random() < 0.03) {  // limpieza de lo viejo, de a poco
-      await sb.from("routes_eta_cache").delete().lt("created_at", new Date(Date.now() - 2 * 3600 * 1000).toISOString()).neq("cache_key", "quota");
+      await sb.from("routes_eta_cache").delete().lt("created_at", new Date(Date.now() - 2 * 3600 * 1000).toISOString()).not("cache_key", "in", "(quota,quota_min)");
     }
   } catch (_) { /* el cache es un ahorro, nunca una condición */ }
 }
@@ -147,7 +151,7 @@ Deno.serve(async (req: Request) => {
     });
   }
   // 2) ¿Google ya dijo «sin cupo»? → estimado sin llamarlo (se reintenta cada 30 min).
-  if (await leerCache("quota", FRENO_CUPO_MS)) {
+  if (await leerCache("quota", FRENO_CUPO_MS) || await leerCache("quota_min", FRENO_MINUTO_MS)) {
     return new Response(JSON.stringify(estimateFallback(origin, destinations, "quota")), {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
@@ -185,9 +189,11 @@ Deno.serve(async (req: Request) => {
     if (!res.ok) {
       const errText = await res.text();
       console.warn("[routes-eta] HTTP", res.status, errText.slice(0, 200));
-      if (res.status === 429 && /quota/i.test(errText)) {
-        console.error("[routes-eta] CUPO DIARIO DE GOOGLE AGOTADO — rutas en modo estimado, se reintenta en 30 min");
-        await guardarCache("quota", { at: new Date().toISOString(), status: 429 });
+      if (res.status === 429) {
+        const diario = /per\s*day/i.test(errText);
+        if (diario) console.error("[routes-eta] CUPO DIARIO DE GOOGLE AGOTADO — rutas en modo estimado, se reintenta en 30 min");
+        else console.warn("[routes-eta] 429 de Google (no diario) — freno de 60 s");
+        await guardarCache(diario ? "quota" : "quota_min", { at: new Date().toISOString(), status: 429 });
         return new Response(JSON.stringify(estimateFallback(origin, destinations, "quota")), {
           headers: { ...CORS, "Content-Type": "application/json" },
         });
