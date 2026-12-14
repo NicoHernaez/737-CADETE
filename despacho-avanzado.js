@@ -1,4 +1,4 @@
-/* ═══ 🧭 AVANZADO (despacho v225) — lo del Panel avanzado, como pestaña visible al lado de Vespa.
+/* ═══ 🧭 AVANZADO (despacho v225; v226 = etapa 2 📊 Números + mapa de clientes) — lo del Panel avanzado, como pestaña visible al lado de Vespa.
    Maqueta aprobada por Nico 13-dic («Maqueta · Ajustes y Avanzado del despacho»): PIN una vez,
    3 botones grandes: 📋 Historial de pedidos · 📊 Números · ✏️ Zonas avanzado.
    Etapa 1 (esta): Historial de pedidos de cualquier fecha + 📍 Pines a revisar. Corregir dirección,
@@ -101,15 +101,16 @@
     }
     var SUBS = [['historial', '📋 Historial de pedidos'], ['numeros', '📊 Números'], ['zonas', '✏️ Zonas avanzado']];
     var nav = '<nav class="avSub">' + SUBS.map(function (s) { return '<button class="' + (AV.sub === s[0] ? 'on' : '') + '" onclick="avIr(\'' + s[0] + '\')">' + s[1] + '</button>'; }).join('') + '</nav>';
-    var body = AV.sub === 'historial' ? '<div class="avPanel" id="avHist"></div>' : '<div class="avPanel">' + proximaEtapa(AV.sub) + '</div>';
+    var body = AV.sub === 'historial' ? '<div class="avPanel" id="avHist"></div>'
+      : AV.sub === 'numeros' ? '<div class="avPanel" id="avNum"></div><div class="avPanel" id="avMapa"></div>'
+      : '<div class="avPanel">' + proximaEtapa(AV.sub) + '</div>';
     pane.innerHTML = nav + body;
     if (AV.sub === 'historial') { if (!AV.rows.length && !AV.cargando && !AV.msg) cargar(); else pintarHist(); }
+    if (AV.sub === 'numeros') { if (!NU.rows && !NU.cargando && !NU.msg) cargarNumeros(); else pintarNumeros(); montarMapa(); }
   }
 
   function proximaEtapa(sub) {
-    var t = sub === 'numeros'
-      ? ['📊 Números', 'cómo viene el delivery: pedidos, facturado, ticket, clientes y rankings por zona, barrio, hora, día, cadete, cliente y pago — con el mapa de clientes']
-      : ['✏️ Zonas avanzado', 'herramientas finas del mapa: anillos por fórmula, barrios dibujados y plano de fondo'];
+    var t = ['✏️ Zonas avanzado', 'herramientas finas del mapa: anillos por fórmula, barrios dibujados y plano de fondo'];
     return '<div class="avHead"><h2>' + t[0] + '</h2><span class="s">' + esc(t[1]) + '</span></div>' +
       '<p style="color:#c3c7cf;font-size:14px;margin:6px 0 12px">Esta sección llega a esta pestaña en la próxima etapa. Mientras tanto sigue en el Panel avanzado, igual que siempre.</p>' +
       '<button class="avBtn p" style="padding:8px 14px;font-size:13.5px" onclick="abrirPanelAvanzado()">Abrir en el Panel avanzado</button>';
@@ -352,6 +353,175 @@
     }
     toast('✓ Dirección marcada como correcta', 'ok');
     cargar();
+  };
+
+
+  // ═══ 📊 NÚMEROS (v226 — etapa 2; port de Panel avanzado › Inteligencia) ═══
+  // Pedidos ENTREGADOS del período por delivered_at, paginado (cap 1000 de Supabase).
+  // Rankings: zonas · barrios (si el negocio los tiene dibujados) · horas · días · cadetes ·
+  // clientes · pagos. Horas y días en hora argentina; el día es el OPERATIVO (arranca 06:00).
+  // Debajo, el mapa de clientes (antes Vespa › Clientes) con el mismo período.
+  var NU = { dias: '30', cadete: 'all', zona: 'all', pago: 'all', rank: 'zonas', rows: null, barrios: null, cargando: false, msg: '' };
+  var DIAS_L = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  var fmtH = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hour12: false });
+  var fmtD = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'short' });
+  var WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  function horaAR(iso) { return parseInt(fmtH.format(new Date(iso)), 10) % 24; }
+  function diaOperativo(iso) { return WD[fmtD.format(new Date(new Date(iso).getTime() - 6 * 3600000))]; }
+
+  function enPoligono(pt, poly) {
+    if (!poly) return false;
+    if (poly.type === 'rectangle' && poly.bounds) {
+      var s = poly.bounds[0][0], w = poly.bounds[0][1], n = poly.bounds[1][0], e = poly.bounds[1][1];
+      return pt[0] >= Math.min(s, n) && pt[0] <= Math.max(s, n) && pt[1] >= Math.min(w, e) && pt[1] <= Math.max(w, e);
+    }
+    var vs = Array.isArray(poly) ? poly : (Array.isArray(poly.coordinates) ? poly.coordinates : null);
+    if (!vs) return false;
+    var x = pt[0], y = pt[1], dentro = false;
+    for (var i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+      var xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) dentro = !dentro;
+    }
+    return dentro;
+  }
+
+  async function cargarNumeros() {
+    NU.cargando = true; NU.msg = '';
+    pintarNumeros();
+    try {
+      if (window._rsvEnsureData) await _rsvEnsureData();
+      if (NU.barrios == null) {
+        var br = await db.from('delivery_zones').select('id, name, polygon').eq('business_id', BIZ).eq('is_active', true).eq('description', 'barrio');
+        if (br.error) throw new Error('barrios: ' + br.error.message);
+        NU.barrios = br.data || [];
+      }
+      var hoy = window.rosterDay ? rosterDay() : new Date().toISOString().slice(0, 10);
+      var desde = diaISO(sumarDias(hoy, -(parseInt(NU.dias, 10) - 1)));
+      var filas = [], PAGE = 1000;
+      for (var from = 0; from < 20000; from += PAGE) {
+        var res = await db.from('orders')
+          .select('id, customer_id, customers(name), driver_id, delivery_lat, delivery_lng, delivery_zone_id, total, payment_method, delivered_at')
+          .eq('business_id', BIZ).eq('delivery_type', 'delivery').eq('status', 'delivered')
+          .gte('delivered_at', desde).order('id', { ascending: true }).range(from, from + PAGE - 1);
+        if (res.error) throw res.error;
+        filas = filas.concat(res.data || []);
+        if (!res.data || res.data.length < PAGE) break;
+      }
+      NU.rows = filas;
+    } catch (e) { NU.msg = (e && e.message) || String(e); }
+    NU.cargando = false;
+    pintarNumeros();
+  }
+
+  function numFiltradas() {
+    return (NU.rows || []).filter(function (o) {
+      if (NU.cadete !== 'all' && o.driver_id !== NU.cadete) return false;
+      if (NU.zona === 'none' ? !!o.delivery_zone_id : (NU.zona !== 'all' && o.delivery_zone_id !== NU.zona)) return false;
+      if (NU.pago !== 'all' && (o.payment_method || '') !== NU.pago) return false;
+      return true;
+    });
+  }
+
+  function agrupar(rows, clave) {
+    var m = {};
+    rows.forEach(function (o) {
+      var k = clave(o); if (k == null) return;
+      var g = m[k] || (m[k] = { k: k, n: 0, plata: 0 });
+      g.n++; g.plata += Number(o.total) || 0;
+    });
+    return Object.keys(m).map(function (k) { return m[k]; });
+  }
+
+  function ranking(rows) {
+    var tot = rows.length || 1, r = NU.rank, lista, col = 'Nombre', orden = 'n', limite = 0;
+    if (r === 'zonas') { col = 'Zona'; lista = agrupar(rows, function (o) { return zonaNombre(o.delivery_zone_id) || 'sin zona'; }); }
+    else if (r === 'barrios') {
+      col = 'Barrio';
+      lista = agrupar(rows, function (o) {
+        if (o.delivery_lat == null) return 'sin ubicación';
+        var pt = [Number(o.delivery_lat), Number(o.delivery_lng)];
+        for (var i = 0; i < NU.barrios.length; i++) if (enPoligono(pt, NU.barrios[i].polygon)) return NU.barrios[i].name;
+        return 'fuera de los barrios';
+      });
+    }
+    else if (r === 'horas') { col = 'Hora'; orden = 'k'; lista = agrupar(rows, function (o) { return o.delivered_at ? horaAR(o.delivered_at) : null; }); lista.forEach(function (g) { g.label = String(g.k).padStart(2, '0') + ':00 a ' + String((+g.k + 1) % 24).padStart(2, '0') + ':00'; }); }
+    else if (r === 'dias') { col = 'Día (operativo)'; lista = agrupar(rows, function (o) { return o.delivered_at ? diaOperativo(o.delivered_at) : null; }); lista.forEach(function (g) { g.label = DIAS_L[g.k]; }); }
+    else if (r === 'cadetes') { col = 'Cadete'; lista = agrupar(rows, function (o) { return o.driver_id || null; }); lista.forEach(function (g) { g.label = cad(g.k); }); }
+    else if (r === 'clientes') { col = 'Cliente'; orden = 'plata'; limite = 25; var nom = {}; rows.forEach(function (o) { if (o.customer_id) nom[o.customer_id] = (o.customers && o.customers.name) || '—'; }); lista = agrupar(rows, function (o) { return o.customer_id || null; }); lista.forEach(function (g) { g.label = nom[g.k]; }); }
+    else { col = 'Forma de pago'; lista = agrupar(rows, function (o) { return o.payment_method || 'sin dato'; }); lista.forEach(function (g) { g.label = (window.PAY_METHOD_ES && PAY_METHOD_ES[g.k]) || g.k; }); }
+    lista.sort(orden === 'k' ? function (a, b) { return ((+a.k + 18) % 24) - ((+b.k + 18) % 24); } : function (a, b) { return b[orden] - a[orden]; });
+    if (limite) lista = lista.slice(0, limite);
+    var max = lista.reduce(function (m, g) { return Math.max(m, g.n); }, 0) || 1;
+    NU.ultimo = { col: col, lista: lista, tot: tot };
+    return '<div class="avTblWrap"><table class="avTbl"><thead><tr><th>' + esc(col) + '</th><th style="text-align:right">Pedidos</th><th style="width:30%"></th><th style="text-align:right">% del total</th><th style="text-align:right">Facturado</th><th style="text-align:right">Ticket</th></tr></thead><tbody>' +
+      lista.map(function (g) {
+        return '<tr><td style="white-space:nowrap">' + esc(g.label != null ? g.label : g.k) + '</td><td style="text-align:right;font-weight:700">' + g.n.toLocaleString('es-AR') + '</td>' +
+          '<td><div style="height:10px;border-radius:5px;background:#232332"><div style="height:10px;border-radius:5px;background:#fbbf24;width:' + Math.round(100 * g.n / max) + '%"></div></div></td>' +
+          '<td style="text-align:right;color:#c3c7cf">' + Math.round(100 * g.n / tot) + ' %</td><td style="text-align:right">' + plata(g.plata) + '</td><td style="text-align:right;color:#c3c7cf">' + plata(g.n ? g.plata / g.n : 0) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (r === 'clientes' ? '<div class="avMini">Los 25 clientes que más facturaron en el período.</div>' : '') +
+      (r === 'dias' ? '<div class="avMini">Un pedido entregado a la 1 de la madrugada del domingo cuenta para el sábado (el día arranca a las 6).</div>' : '');
+  }
+
+  function pintarNumeros() {
+    var box = $('avNum');
+    if (!box) return;
+    var head = '<div class="avHead"><h2>📊 Números</h2><span class="s">cómo viene el delivery · pedidos entregados</span></div>';
+    var cadetes = [['all', 'Todos los cadetes']], vistos = {};
+    (NU.rows || []).forEach(function (o) { if (o.driver_id && !vistos[o.driver_id]) { vistos[o.driver_id] = 1; cadetes.push([o.driver_id, cad(o.driver_id)]); } });
+    var zonas = [['all', 'Todas las zonas']].concat((window.DESP_ZONES || []).map(function (z) { return [z.id, zonaNombre(z.id)]; }).sort(function (x, y) { return String(x[1]).localeCompare(String(y[1]), 'es', { numeric: true }); })).concat([['none', 'Sin zona']]);
+    var pagos = [['all', 'Todos los pagos']], pv = {};
+    (NU.rows || []).forEach(function (o) { var m = o.payment_method || ''; if (m && !pv[m]) { pv[m] = 1; pagos.push([m, (window.PAY_METHOD_ES && PAY_METHOD_ES[m]) || m]); } });
+    var filtros = '<div class="avChips">' +
+      '<select class="avIn" onchange="nuSet(\'dias\',this.value)">' + opciones([['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['365', 'Último año']], NU.dias) + '</select>' +
+      '<select class="avIn" onchange="nuSet(\'cadete\',this.value,1)">' + opciones(cadetes, NU.cadete) + '</select>' +
+      '<select class="avIn" onchange="nuSet(\'zona\',this.value,1)">' + opciones(zonas, NU.zona) + '</select>' +
+      '<select class="avIn" onchange="nuSet(\'pago\',this.value,1)">' + opciones(pagos, NU.pago) + '</select>' +
+      '<button class="avBtn" style="margin-left:auto" onclick="nuCSV()"' + (NU.rows && NU.rows.length ? '' : ' disabled') + '>⬇ CSV del ranking</button></div>';
+    if (NU.cargando) { box.innerHTML = head + filtros + '<div class="avMini">Cargando números…</div>'; return; }
+    if (NU.msg) { box.innerHTML = head + filtros + '<div style="color:#f87171;font-size:13.5px;margin-top:8px">⚠ No se pudieron cargar los números: ' + esc(NU.msg) + '</div><button class="avBtn" style="margin-top:8px" onclick="nuRecargar()">Reintentar</button>'; return; }
+    var rows = numFiltradas();
+    var tot = rows.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
+    var cli = {}; rows.forEach(function (o) { if (o.customer_id) cli[o.customer_id] = 1; });
+    var kpis = '<div class="avKpis">' +
+      '<div class="avKpi"><b>' + rows.length.toLocaleString('es-AR') + '</b><span class="avMini" style="margin:0">pedidos</span></div>' +
+      '<div class="avKpi"><b>' + plata(tot) + '</b><span class="avMini" style="margin:0">facturado</span></div>' +
+      '<div class="avKpi"><b>' + plata(rows.length ? tot / rows.length : 0) + '</b><span class="avMini" style="margin:0">ticket</span></div>' +
+      '<div class="avKpi"><b>' + Object.keys(cli).length.toLocaleString('es-AR') + '</b><span class="avMini" style="margin:0">clientes</span></div></div>';
+    var RK = [['zonas', 'Zonas']].concat(NU.barrios && NU.barrios.length ? [['barrios', 'Barrios']] : []).concat([['horas', 'Horas'], ['dias', 'Días'], ['cadetes', 'Cadetes'], ['clientes', 'Clientes'], ['pagos', 'Pagos']]);
+    if (NU.rank === 'barrios' && !(NU.barrios && NU.barrios.length)) NU.rank = 'zonas';
+    var chips = '<div class="avChips">' + RK.map(function (k) { return '<button class="avChip ' + (NU.rank === k[0] ? 'on' : '') + '" onclick="nuRank(\'' + k[0] + '\')">' + k[1] + '</button>'; }).join('') + '</div>';
+    box.innerHTML = head + filtros + kpis + chips + (rows.length ? ranking(rows) : '<div class="avMini" style="font-size:13.5px">No hay pedidos entregados con estos filtros.</div>');
+  }
+
+  function montarMapa() {
+    var el = $('avMapa');
+    if (!el) return;
+    if (window.mapaClientesEn) mapaClientesEn(el, { dias: NU.dias });
+    else el.innerHTML = '<div style="color:#f87171;font-size:13.5px">⚠ No cargó el mapa de clientes: recargá la página.</div>';
+  }
+
+  window.nuSet = function (k, v, soloFiltro) {
+    NU[k] = v;
+    if (soloFiltro) { pintarNumeros(); return; }
+    NU.cadete = 'all'; NU.pago = 'all';
+    cargarNumeros();
+    montarMapa();
+  };
+  window.nuRank = function (k) { NU.rank = k; pintarNumeros(); };
+  window.nuRecargar = function () { cargarNumeros(); };
+  window.nuCSV = function () {
+    var u = NU.ultimo;
+    if (!u || !u.lista.length) return;
+    var q = function (v) { var t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    var out = [[q(u.col), 'pedidos', 'porcentaje', 'facturado', 'ticket'].join(',')];
+    u.lista.forEach(function (g) { out.push([q(g.label != null ? g.label : g.k), g.n, Math.round(100 * g.n / u.tot), Math.round(g.plata), Math.round(g.n ? g.plata / g.n : 0)].join(',')); });
+    var blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'numeros-' + NU.rank + '-' + NU.dias + 'dias-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('⬇ Planilla descargada', 'ok');
   };
 
   // ── CSV (todos los pedidos filtrados; celdas que arrancan con = + - @ → texto, seguridad 13-dic) ──

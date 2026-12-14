@@ -65,7 +65,7 @@
   }
 
   // ─── Estructura ─────────────────────────────────────────────────────────────
-  var SUBS = [['panel', 'Lo que aprendió'], ['noche', 'La noche'], ['charla', 'Charla'], ['noches', 'Noches de Manuel'], ['vivo', 'En vivo'], ['mapa', 'Clientes']];
+  var SUBS = [['panel', 'Lo que aprendió'], ['noche', 'La noche'], ['charla', 'Charla'], ['noches', 'Noches de Manuel'], ['vivo', 'En vivo']];  // v226: «Clientes» se mudó a 🧭 Avanzado › Números
   function montar() {
     var pane = $('pane-vespa');
     if (!pane || pane.getAttribute('data-ok')) return;
@@ -86,7 +86,6 @@
     if (sub === 'charla') cargarCharla(VS.fecha);
     if (sub === 'noches') cargarNoches();
     if (sub === 'vivo') pintarVivo();
-    if (sub === 'mapa') cargarMapa();
   }
   window.initVespa = function () { montar(); ir(VS.sub); };
   window.vespaIr = function (sub) { montar(); ir(sub); };
@@ -539,18 +538,28 @@
     el.querySelectorAll('.vsVivoM').forEach(function (b) { b.addEventListener('click', function () { VS.vivo = 'motivo'; VS.vivoMotivo = b.getAttribute('data-m'); pintarVivo(); }); });
   }
 
-  // ─── 6 · CLIENTES (mapa; se muda a 🧭 Avanzado › Números) ───────────────────
+  // ─── 6 · CLIENTES — v226: vive en 🧭 Avanzado › Números (lo monta window.mapaClientesEn).
+  // El período lo manda Números (opts.dias), así hay UN solo selector de fechas en la pantalla.
   var COL_ZONA = ['#9ca3af', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7'];
   function colorZona(z) { var m = /zona\s*(\d)/i.exec(z || ''); return m ? COL_ZONA[Math.min(+m[1], 5)] : '#e5e7eb'; }
   var COL_CAD = ['#38bdf8', '#f472b6', '#a3e635', '#fbbf24', '#c084fc', '#fb7185'];
+  window.mapaClientesEn = function (el, opts) {
+    if (!el) return;
+    if (opts && opts.dias) VS.mapaCfg.dias = +opts.dias;
+    VS.mapaEl = el;
+    cargarMapa();
+  };
   async function cargarMapa() {
-    var el = $('vsSub-mapa'), cfg = VS.mapaCfg;
-    if (!$('vsMapaBox')) {
+    var el = VS.mapaEl, cfg = VS.mapaCfg;
+    if (!el) return;
+    if (!el.querySelector('#vsMapaBox')) {
+      // contenedor nuevo (Avanzado re-pinta su panel): el mapa viejo quedó huérfano → se descarta
+      if (VS.mapa) { try { VS.mapa.remove(); } catch (e) {} VS.mapa = null; VS.capa = null; }
       var seg = function (k, ops) { return '<span class="vsSeg">' + ops.map(function (o) { return '<button type="button" class="vsMcfg" data-k="' + k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</span>'; };
       el.innerHTML = '<div class="vsWrap" style="gap:16px">' +
-        '<div class="vsHead"><h1 class="vsH1">De dónde piden los clientes</h1><p class="vsLead">A · el mapa de calles con cada dirección del período · B · la ciudad en cuadrados de unas 5 × 5 cuadras con el número exacto de pedidos.</p></div>' +
+        '<div class="vsHead"><h2 style="font-size:19px;font-weight:800">De dónde piden los clientes</h2><p class="vsLead" style="font-size:14px">A · el mapa de calles con cada dirección del período · B · la ciudad en cuadrados de unas 5 × 5 cuadras con el número exacto de pedidos.</p></div>' +
         '<section class="vsC" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px">' +
-          seg('vista', [['calles', 'A · Calles'], ['cuadras', 'B · Cuadras']]) + seg('dias', [['7', 'Semana'], ['30', 'Mes'], ['90', '3 meses'], ['365', 'Año']]) +
+          seg('vista', [['calles', 'A · Calles'], ['cuadras', 'B · Cuadras']]) +
           seg('horario', [['todo', 'Todo el día'], ['mediodia', 'Mediodía'], ['noche', 'Noche']]) + seg('color', [['zona', 'Por zona'], ['cadete', 'Por cadete']]) +
           '<span id="vsMapaTot" style="font-size:14px;color:#9ca3af;margin-left:auto"></span>' +
         '</section>' +
@@ -574,7 +583,7 @@
   }
   function dibujarMapa() {
     var d = VS.mapaData, cfg = VS.mapaCfg; if (!d || !VS.mapa) return;
-    document.querySelectorAll('#vsSub-mapa .vsMcfg').forEach(function (b) { b.classList.toggle('on', String(cfg[b.getAttribute('data-k')]) === b.getAttribute('data-v')); });
+    if (VS.mapaEl) VS.mapaEl.querySelectorAll('.vsMcfg').forEach(function (b) { b.classList.toggle('on', String(cfg[b.getAttribute('data-k')]) === b.getAttribute('data-v')); });
     if (VS.capa) { VS.mapa.removeLayer(VS.capa); }
     VS.capa = L.layerGroup().addTo(VS.mapa);
     var cads = {}; (d.cadetes || []).forEach(function (c, i) { cads[c.cadete] = COL_CAD[i % COL_CAD.length]; });
@@ -624,6 +633,6 @@
     if (d.sin_zona) li.push('<b>' + d.sin_zona + ' pedidos quedaron sin zona</b> (no cobraron recargo): conviene revisar esos pines.');
     $('vsLee').innerHTML = li.map(function (t) { return '<li>' + t + '</li>'; }).join('') || '<li>Sin pedidos en este período.</li>';
     $('vsZonas').innerHTML = '<thead><tr><th>Zona</th><th>Pedidos</th><th>vs antes</th><th>Mediodía</th><th>Noche</th><th>Demora</th><th>Ticket</th></tr></thead><tbody>' +
-      (d.zonas || []).map(function (z) { var c = z.prev ? Math.round(100 * (z.n - z.prev) / z.prev) : null; return '<tr><td><span style="color:' + colorZona(z.zona) + '">●</span> ' + esc(z.zona) + '</td><td><b>' + z.n + '</b></td><td style="color:' + (c == null ? '#9ca3af' : c >= 0 ? '#6ee7b7' : '#fca5a5') + '">' + (c == null ? '—' : (c >= 0 ? '+' : '') + c + ' %') + '</td><td>' + z.md + '</td><td>' + z.nc + '</td><td>' + (z.demora || '—') + ' min</td><td>' + plata(z.ticket) + '</td></tr>'; }).join('') + '</tbody>';
+      (d.zonas || []).map(function (z) { var c = z.prev ? Math.round(100 * (z.n - z.prev) / z.prev) : null; return '<tr><td style="white-space:nowrap"><span style="color:' + colorZona(z.zona) + '">●</span> ' + esc(z.zona) + '</td><td><b>' + z.n + '</b></td><td style="color:' + (c == null ? '#9ca3af' : c >= 0 ? '#6ee7b7' : '#fca5a5') + '">' + (c == null ? '—' : (c >= 0 ? '+' : '') + c + ' %') + '</td><td>' + z.md + '</td><td>' + z.nc + '</td><td>' + (z.demora || '—') + ' min</td><td>' + plata(z.ticket) + '</td></tr>'; }).join('') + '</tbody>';
   }
 })();
