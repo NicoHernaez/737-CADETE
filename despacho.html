@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-vespa-maqueta-fiel-2026-12-13-v224">
+<meta name="build-id" content="despacho-avanzado-historial-2026-12-13-v225">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -27,6 +27,7 @@ try {
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/version-check.js"></script>
 <script src="/despacho-vespa.js?v=224" defer></script>
+<script src="/despacho-avanzado.js?v=225" defer></script>
 <style>
   /* B-thin — superficie de despacho LIVIANA y SCOPEADA por tenant (business_id).
      Mismo lenguaje visual dark que intake-form / app cadete. Mobile-first estricto. */
@@ -813,6 +814,8 @@ try {
          Mismo dato y misma RPC auditada (set_business_profile); envío gratis con su RPC set_envio_gratis. ═══ -->
     <!-- ═══ TAB VESPA (v219 — canvas Vespa aprobado por Nico 13-dic): lo arma despacho-vespa.js ═══ -->
     <div id="pane-vespa" class="pane"></div>
+    <!-- ═══ TAB 🧭 AVANZADO (v225 — maqueta «Ajustes y Avanzado» aprobada 13-dic): lo arma despacho-avanzado.js ═══ -->
+    <div id="pane-avanzado" class="pane"></div>
 
     <div id="pane-ajustes" class="pane">
       <div id="ajSub-negocio" class="ajSubv ajGrid ajGrid2">
@@ -867,6 +870,7 @@ try {
     <button id="tabbtn-pozo" onclick="switchTab('pozo')"><span class="tic">💰</span>Rendición</button>
     <button id="tabbtn-equipo" onclick="switchTab('equipo')"><span class="tic">👥</span>Equipo</button>
     <button id="tabbtn-vespa" onclick="switchTab('vespa')"><span class="tic">🧠</span>Vespa</button>
+    <button id="tabbtn-avanzado" onclick="switchTab('avanzado')"><span class="tic">🧭</span>Avanzado</button>
     <button id="tabbtn-ajustes" onclick="switchTab('ajustes')"><span class="tic">⚙️</span>Ajustes</button>
   </nav>
 
@@ -1217,7 +1221,7 @@ function logout() {
 }
 
 // ─── TABS (obra 22-jul, cajón A) — Pedidos · Equipo · Flota · Pozo ───────────
-var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'vespa', 'ajustes'];
+var TAB_NAMES = ['pedidos', 'equipo', 'flota', 'pozo', 'precios', 'vespa', 'avanzado', 'ajustes'];
 function switchTab(name) {
   // v221: «precios» ya no es pestaña: es Ajustes › Envíos y zonas (mismo pane, mismo mapa).
   if (name === 'precios') { AJ_SUB = 'envios'; name = 'ajustes'; }
@@ -1234,6 +1238,7 @@ function switchTab(name) {
   // v46: el tab Mapa tiene ciclo de vida propio — polling 8s SOLO con el tab abierto.
   if (name === 'flota') { fleetStart(); } else { fleetStop(); }
   if (name === 'vespa') { if (window.initVespa) initVespa(); else toast('⚠ No cargó el módulo de Vespa: recargá la página', 'err'); }  // v219
+  if (name === 'avanzado') { if (window.initAvanzado) initAvanzado(); else toast('⚠ No cargó el módulo Avanzado: recargá la página', 'err'); }  // v225
   if (name === 'ajustes') { initAjustes(); ajIr(AJ_SUB, true); }
   if (name === 'equipo') { initAjustes(); eqRendLoad(EQ_REND_DIAS); }  // v222: reglas + rendimiento  // v221: Negocio + Ajustes en una pestaña
   // v84 (rendición congelada 16-ago): entrar a Rendición RE-CONSULTA siempre — el
@@ -3269,8 +3274,10 @@ async function resolverConfirmD() {
       else { toast('💾 Lugar guardado', 'ok'); DESP_ALIASES = null; }
     }
     var _fromPozo = !!RSV.fromPozo;
+    var _fromAv = !!RSV.fromAv;   // v225: corregido desde 🧭 Avanzado › Historial → recargar esa lista
     resolverCloseD();
     await loadOrders();
+    if (_fromAv && window.avRefrescar) avRefrescar();
     if (_fromPozo) { try { await loadPozo(); } catch (pe) { toast('Zona guardada, pero no pude recargar la rendición: ' + ((pe && pe.message) || pe), 'err'); } }
   } catch (e) {
     toast('Error guardando: ' + ((e && e.message) || e), 'err');
