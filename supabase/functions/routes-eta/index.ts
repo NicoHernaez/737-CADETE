@@ -32,7 +32,9 @@
 //   es público (lo usa seguimiento.html) → cualquiera podía gastar el cupo de Google. Se cuentan SOLO
 //   las llamadas que van a Google, por IP y minuto; pasadas LIMITE_POR_MIN se responde el estimado
 //   (reason:'limite'). Además un tope GLOBAL de 120/min entre todos (si alguien rota de IP).
-//   Uso real del local: pico ~7/min en total. Si el contador falla, se deja pasar.
+//   Uso real del local: pico ~7/min en total.
+// 14-dic (v21, revisión de seguridad): si el contador de la base falla, el límite NO se abre: sigue
+//   con un contador de respaldo en memoria (mismos topes, por instancia del edge).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -54,19 +56,36 @@ async function contar(k: string): Promise<number> {
   return Number(data) || 0;
 }
 
+// Respaldo en memoria (por instancia) para cuando el contador de la base no responde.
+const memoria = new Map<string, number>();
+function contarEnMemoria(k: string): number {
+  if (memoria.size > 5000) memoria.clear();
+  const n = (memoria.get(k) || 0) + 1;
+  memoria.set(k, n);
+  return n;
+}
+
 async function pasaLimite(req: Request): Promise<boolean> {
-  if (!sb) return true;
+  // Primero los encabezados que pone la plataforma; x-forwarded-for (inventable) al final.
+  const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") ||
+    (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "sin-ip";
+  const minuto = new Date().toISOString().slice(0, 16);
+  const enMemoria = () => {
+    for (const k of memoria.keys()) if (!k.endsWith(minuto)) memoria.delete(k);
+    return contarEnMemoria("ip|" + ip + "|" + minuto) <= LIMITE_POR_MIN &&
+      contarEnMemoria("total|" + minuto) <= LIMITE_GLOBAL_MIN;
+  };
+  if (!sb) return enMemoria();
   try {
-    // Primero los encabezados que pone la plataforma; x-forwarded-for (inventable) al final.
-    const ip = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") ||
-      (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "sin-ip";
-    const minuto = new Date().toISOString().slice(0, 16);
     const nIp = await contar("ip|" + ip + "|" + minuto);
     if (nIp > LIMITE_POR_MIN) { if (nIp === LIMITE_POR_MIN + 1) console.warn("[routes-eta] límite por llamador alcanzado:", ip); return false; }
     const nTot = await contar("total|" + minuto);
     if (nTot > LIMITE_GLOBAL_MIN) { if (nTot === LIMITE_GLOBAL_MIN + 1) console.error("[routes-eta] TOPE GLOBAL por minuto alcanzado — posible abuso"); return false; }
     return true;
-  } catch (_) { return true; }  // el contador es una protección, nunca una condición para andar
+  } catch (_) {
+    console.warn("[routes-eta] contador de la base no responde — límite en memoria");
+    return enMemoria();
+  }
 }
 
 function claveCache(origin: number[], destinations: number[][], optimize: boolean): string {
