@@ -177,7 +177,7 @@
         else if (Array.isArray(p)) capa = L.polygon(p, { color: '#a855f7', weight: 1.5, fillOpacity: 0.15 });
         else if (p && Array.isArray(p.coordinates)) capa = L.polygon(p.coordinates, { color: '#a855f7', weight: 1.5, fillOpacity: 0.15 });
       } catch (e) { capa = null; }
-      if (capa) capa.bindTooltip(String(b.name || 'barrio')).addTo(grupo);
+      if (capa) capa.bindTooltip(esc(String(b.name || 'barrio'))).addTo(grupo);  // Leaflet interpreta el texto como HTML
     });
     L.circleMarker(c, { radius: 7, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1 }).addTo(ZV.mapa).bindTooltip('El local');
     setTimeout(function () {
