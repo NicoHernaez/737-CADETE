@@ -104,7 +104,15 @@
     } catch (_) { _bizId = 'd162fbc2-7dfc-4afb-88d0-75c491876ca5'; }
     await _loadZones();
     _initMap();
-    _switchTab('fleet');
+    // v227: el despacho (🧭 Avanzado › ✏️ Zonas avanzado) puede pedir abrir directo en el
+    // editor. One-shot y con lista cerrada de pestañas: cualquier otro valor → Fleet como siempre.
+    let _tabInicial = 'fleet';
+    try {
+      const _t = sessionStorage.getItem('cadeteok_enc_tab_v1');
+      sessionStorage.removeItem('cadeteok_enc_tab_v1');
+      if (_t === 'editor') _tabInicial = 'editor';
+    } catch (_) {}
+    _switchTab(_tabInicial);
     _startSidebarUpdates();
     return true;
   }

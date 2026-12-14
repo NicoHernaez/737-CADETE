@@ -45,10 +45,11 @@
 
   // ── estilos (fieles a la maqueta: .sub / .panel / .chips / tabla) ──
   function css() {
+    var ZCSS = '.avZonasGrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}#avZonasMapa{height:440px;border-radius:12px;overflow:hidden;border:1px solid #26262f}@media (max-width:760px){.avZonasGrid{grid-template-columns:1fr}#avZonasMapa{height:300px}}';
     if ($('avCss')) return;
     var s = document.createElement('style');
     s.id = 'avCss';
-    s.textContent =
+    s.textContent = ZCSS +
       '#pane-avanzado{color:#e5e7eb;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
       '#pane-avanzado.on{display:flex;flex-direction:column;gap:12px}' +
       '.avSub{display:flex;gap:8px;flex-wrap:wrap}' +
@@ -103,18 +104,100 @@
     var nav = '<nav class="avSub">' + SUBS.map(function (s) { return '<button class="' + (AV.sub === s[0] ? 'on' : '') + '" onclick="avIr(\'' + s[0] + '\')">' + s[1] + '</button>'; }).join('') + '</nav>';
     var body = AV.sub === 'historial' ? '<div class="avPanel" id="avHist"></div>'
       : AV.sub === 'numeros' ? '<div class="avPanel" id="avNum"></div><div class="avPanel" id="avMapa"></div>'
-      : '<div class="avPanel">' + proximaEtapa(AV.sub) + '</div>';
+      : '<div class="avPanel" id="avZonas"></div>';
     pane.innerHTML = nav + body;
     if (AV.sub === 'historial') { if (!AV.rows.length && !AV.cargando && !AV.msg) cargar(); else pintarHist(); }
+    if (AV.sub === 'zonas') pintarZonas();
     if (AV.sub === 'numeros') { if (!NU.rows && !NU.cargando && !NU.msg) cargarNumeros(); else pintarNumeros(); montarMapa(); }
   }
 
-  function proximaEtapa(sub) {
-    var t = ['✏️ Zonas avanzado', 'herramientas finas del mapa: anillos por fórmula, barrios dibujados y plano de fondo'];
-    return '<div class="avHead"><h2>' + t[0] + '</h2><span class="s">' + esc(t[1]) + '</span></div>' +
-      '<p style="color:#c3c7cf;font-size:14px;margin:6px 0 12px">Esta sección llega a esta pestaña en la próxima etapa. Mientras tanto sigue en el Panel avanzado, igual que siempre.</p>' +
-      '<button class="avBtn p" style="padding:8px 14px;font-size:13.5px" onclick="abrirPanelAvanzado()">Abrir en el Panel avanzado</button>';
+  // ═══ ✏️ ZONAS AVANZADO (v227 — etapa 3) ═══
+  // El editor fino (anillos por fórmula, barrios dibujados, plano de fondo) sigue siendo el del
+  // Panel avanzado: es el que GUARDA y no se duplica (dos editores = dos lógicas de guardado que
+  // se desincronizan). Acá: vista de cómo están las zonas hoy + botón que abre ESE editor directo,
+  // con el PIN que ya se puso en esta pestaña (no lo vuelve a pedir).
+  var ZV = { mapa: null, barrios: null, msg: '' };
+  var ZCOL = ['#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7', '#38bdf8'];  // mismo orden que el mapa de clientes
+  async function pintarZonas() {
+    var box = $('avZonas');
+    if (!box) return;
+    box.innerHTML = '<div class="avHead"><h2>✏️ Zonas avanzado</h2><span class="s">cómo están hoy los anillos y los barrios</span>' +
+      '<button class="avBtn p" style="margin-left:auto;padding:8px 14px;font-size:13.5px" onclick="avEditorZonas()">✏️ Abrir el editor de zonas</button></div>' +
+      '<div id="avZonasCuerpo" class="avMini">Cargando zonas…</div>';
+    try {
+      if (window._rsvEnsureData) await _rsvEnsureData();
+      if (ZV.barrios == null) {
+        var br = await db.from('delivery_zones').select('id, name, color, polygon').eq('business_id', BIZ).eq('is_active', true).eq('description', 'barrio');
+        if (br.error) throw new Error(br.error.message);
+        ZV.barrios = br.data || [];
+      }
+      if (ZV.base == null) {
+        var bf = await db.from('business_config').select('delivery_base_fee').eq('id', BIZ).limit(1);
+        ZV.base = (!bf.error && bf.data && bf.data[0] && Number(bf.data[0].delivery_base_fee)) || 0;
+      }
+    } catch (e) { $('avZonasCuerpo').innerHTML = '<span style="color:#f87171">⚠ No se pudieron cargar las zonas: ' + esc((e && e.message) || e) + '</span>'; return; }
+    var anillos = (window.DESP_ZONES || []).filter(function (z) { return z.polygon && z.polygon.type === 'circle'; })
+      .sort(function (x, y) { return (x.polygon.radius || 0) - (y.polygon.radius || 0); });
+    var base = ZV.base || 0;
+    var filas = anillos.map(function (z, i) {
+      var rec = Number(z.surcharge) || 0;
+      return '<tr><td style="white-space:nowrap"><span style="color:' + ZCOL[i % ZCOL.length] + '">●</span> ' + esc(zonaNombre(z.id) || z.name) + '</td>' +
+        '<td style="text-align:right">' + (Number(z.polygon.radius) || 0).toLocaleString('es-AR') + ' m</td>' +
+        '<td style="text-align:right;color:' + (rec > 0 ? '#fbbf24' : rec < 0 ? '#6ee7b7' : '#c3c7cf') + '">' + (rec > 0 ? '+' : rec < 0 ? '−' : '') + plata(Math.abs(rec)) + '</td>' +
+        (base ? '<td style="text-align:right;font-weight:700">' + plata(base + rec) + '</td>' : '') + '</tr>';
+    }).join('');
+    $('avZonasCuerpo').outerHTML =
+      '<div class="avZonasGrid"><div id="avZonasMapa"></div><div>' +
+        '<div class="avTblWrap"><table class="avTbl"><thead><tr><th>Anillo</th><th style="text-align:right">Hasta</th><th style="text-align:right">Recargo</th>' + (base ? '<th style="text-align:right">Envío total</th>' : '') + '</tr></thead><tbody>' +
+        (filas || '<tr><td colspan="4" style="color:#9ca3af">No hay anillos cargados.</td></tr>') + '</tbody></table></div>' +
+        '<div class="avMini" style="font-size:13.5px;margin-top:10px">' + (ZV.barrios.length ? '<b>' + ZV.barrios.length + ' barrio' + (ZV.barrios.length === 1 ? '' : 's') + ' dibujado' + (ZV.barrios.length === 1 ? '' : 's') + '</b> (en violeta en el mapa).' : 'No hay barrios dibujados.') + '</div>' +
+        '<div class="avMini" style="font-size:13.5px;line-height:1.5;margin-top:10px">En el editor podés:<br>· armar los anillos con una <b>fórmula</b> (alcance, paso y recargo) o uno por uno<br>· <b>dibujar barrios</b> sobre el mapa<br>· usar el <b>plano de Pico</b> de fondo como guía' +
+        '<br><br>El precio base del envío se cambia en <b>⚙️ Ajustes › Envíos y zonas</b>.</div>' +
+      '</div></div>';
+    dibujarZonas(anillos);
   }
+  function dibujarZonas(anillos) {
+    var el = $('avZonasMapa');
+    if (!el || !window.L) return;
+    if (ZV.mapa) { try { ZV.mapa.remove(); } catch (e) {} ZV.mapa = null; }
+    var c = (window.TENANT_META && TENANT_META.center) || [-35.6606, -63.7539];
+    ZV.mapa = L.map(el, { zoomControl: true, scrollWheelZoom: false, zoomSnap: 0.25 }).setView(c, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(ZV.mapa);
+    var grupo = L.featureGroup().addTo(ZV.mapa);
+    var maxR = 0;
+    for (var i = anillos.length - 1; i >= 0; i--) {
+      var z = anillos[i], ctr = z.polygon.center || c, rad = Number(z.polygon.radius) || 0;
+      maxR = Math.max(maxR, rad);
+      L.circle(ctr, { radius: rad, color: ZCOL[i % ZCOL.length], weight: 2.5, fillColor: ZCOL[i % ZCOL.length], fillOpacity: 0.07, interactive: false }).addTo(grupo);
+    }
+    (ZV.barrios || []).forEach(function (b) {
+      var p = b.polygon, capa = null;
+      try {
+        if (p && p.type === 'rectangle' && p.bounds) capa = L.rectangle(p.bounds, { color: '#a855f7', weight: 1.5, fillOpacity: 0.15 });
+        else if (Array.isArray(p)) capa = L.polygon(p, { color: '#a855f7', weight: 1.5, fillOpacity: 0.15 });
+        else if (p && Array.isArray(p.coordinates)) capa = L.polygon(p.coordinates, { color: '#a855f7', weight: 1.5, fillOpacity: 0.15 });
+      } catch (e) { capa = null; }
+      if (capa) capa.bindTooltip(String(b.name || 'barrio')).addTo(grupo);
+    });
+    L.circleMarker(c, { radius: 7, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1 }).addTo(ZV.mapa).bindTooltip('El local');
+    setTimeout(function () {
+      if (!ZV.mapa) return;
+      ZV.mapa.invalidateSize();
+      // encuadre por cuenta propia (el getBounds de círculos depende del zoom del momento)
+      var r = Math.max(maxR, 800) * 1.08, dLat = r / 111320, dLng = r / (111320 * Math.cos(c[0] * Math.PI / 180));
+      ZV.mapa.fitBounds([[c[0] - dLat, c[1] - dLng], [c[0] + dLat, c[1] + dLng]], { padding: [8, 8] });
+    }, 120);
+  }
+  window.avEditorZonas = function () {
+    var r = AV.enc;
+    if (!r) { abrirPanelAvanzado(); return; }
+    var session = { id: r.id, name: r.name, phone: r.phone, role: r.role, trip_fee: r.trip_fee != null ? parseFloat(r.trip_fee) : null, business_id: r.business_id || null };
+    try {
+      sessionStorage.setItem('cadeteok_handoff_v1', JSON.stringify({ session: session, at: new Date().toISOString() }));
+      sessionStorage.setItem('cadeteok_enc_tab_v1', 'editor');  // encargado.js abre directo en el editor (one-shot)
+    } catch (e) {}
+    location.href = (location.hostname === 'app.cadeteok.com') ? '/app' : '/';
+  };
 
   window.avIr = function (sub) { AV.sub = sub; pintar(); };
 
@@ -132,6 +215,7 @@
       })[0];
       if (!row) { if (msg) { msg.style.color = '#f87171'; msg.textContent = 'PIN incorrecto'; } if (inp) { inp.value = ''; inp.focus(); } return; }
       AV.ok = true;
+      AV.enc = row;  // solo en memoria: lo usa «Abrir el editor de zonas» para no pedir el PIN otra vez
       pintar();
     } catch (e) {
       if (msg) { msg.style.color = '#f87171'; msg.textContent = 'No se pudo verificar: ' + ((e && e.message) || e); }
