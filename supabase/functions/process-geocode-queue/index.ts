@@ -38,6 +38,12 @@
 // 7. Paralelismo: Promise.all sobre las 10 filas. Suficientemente
 //    bajo para no levantar abuse en Google, suficientemente
 //    rapido para no quedarse cerca del timeout.
+// 8. (14-dic-2026, Brigada mig 00168) ANTES de geocodear: si el MISMO
+//    cliente ya tuvo un pin PUESTO A MANO en la misma calle y numero
+//    (RPC ubicacion_manual_conocida, ignora «entre/esquina/depto»), se usa
+//    ese pin sin preguntarle a Google (source 'cliente'). Solo pines a mano:
+//    los de Google viejos estaban mal en 14/14 discrepancias. Si el RPC
+//    falla, se sigue como siempre (geocode).
 // ============================================================
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -66,7 +72,7 @@ interface ProcessOutcome {
   order_id: string;
   address: string;
   status_final: "done" | "needs_review" | "failed" | "pending" | "infra_retry";
-  source: "cache" | "google" | "nominatim" | null;
+  source: "cache" | "google" | "nominatim" | "cliente" | null;
   duration_ms: number;
   business_id?: string | null;
   error?: string;
@@ -135,13 +141,25 @@ async function processOne(
     found: boolean;
     lat: number | null;
     lng: number | null;
-    source: "cache" | "google" | "nominatim" | null;
+    source: "cache" | "google" | "nominatim" | "cliente" | null;
     formatted_address: string | null;
     suspect?: boolean;
     suspect_reason?: string | null;
   } | null = null;
 
+  // 0) ¿El mismo cliente ya tiene un pin a mano en esta calle y número?
   try {
+    const { data: conocida, error: cErr } = await supabase.rpc("ubicacion_manual_conocida", { p_order_id: row.order_id });
+    if (cErr) {
+      console.warn(JSON.stringify({ fn: "process-geocode-queue", warn: "ubicacion_conocida_failed", order_id: row.order_id, error: cErr.message }));
+    } else if (conocida?.[0]?.lat != null && conocida?.[0]?.lng != null) {
+      geo = { found: true, lat: conocida[0].lat, lng: conocida[0].lng, source: "cliente", formatted_address: null };
+    }
+  } catch (e) {
+    console.warn(JSON.stringify({ fn: "process-geocode-queue", warn: "ubicacion_conocida_threw", order_id: row.order_id, error: (e as Error).message }));
+  }
+
+  if (!geo) try {
     const { data, error } = await supabase.functions.invoke("geocode", {
       body: { address: row.address },
     });
@@ -414,6 +432,7 @@ Deno.serve(async (req: Request) => {
     cache_hits: outcomes.filter((o) => o.source === "cache").length,
     google_hits: outcomes.filter((o) => o.source === "google").length,
     nominatim_hits: outcomes.filter((o) => o.source === "nominatim").length,
+    cliente_hits: outcomes.filter((o) => o.source === "cliente").length,
     duration_ms: Date.now() - startTotal,
     dry_run: dryRun,
     would_have: dryRun
