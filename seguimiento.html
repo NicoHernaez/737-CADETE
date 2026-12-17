@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="build-id" content="seguimiento-2026-10-09-v5">
+<meta name="build-id" content="seguimiento-en-la-puerta-2026-12-17-v6">
 <meta name="robots" content="noindex, nofollow">
 <!-- El token va en la URL: que no viaje como Referer a los tiles del mapa ni a ningún enlace -->
 <meta name="referrer" content="no-referrer">
@@ -71,6 +71,7 @@
   .msg h1 { font-size:18px; margin-bottom:6px; }
   .msg p { font-size:14px; color:var(--mut); }
   footer { text-align:center; font-size:11px; color:#4b5563; margin-top:18px; }
+  .puerta { background:#22c55e; color:#052e16; border-radius:14px; padding:20px 12px; text-align:center; font-size:26px; font-weight:800; line-height:1.15; margin:10px 0 8px; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -85,6 +86,7 @@
     <div class="card">
       <div class="num" id="numero"></div>
       <div class="estado" id="estado"></div>
+      <div class="puerta hidden" id="puerta" role="status" aria-live="assertive">Tu pedido está en la puerta</div>
       <div class="sub" id="detalle"></div>
       <div class="eta hidden" id="eta"></div>
       <div class="pasos" id="pasos">
@@ -131,7 +133,7 @@
   'use strict';
   var SUPABASE_URL = 'https://yfdustfjfmifvgybwinr.supabase.co';
   var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZHVzdGZqZm1pZnZneWJ3aW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMzU3ODQsImV4cCI6MjA4NTgxMTc4NH0.YcLo7YXePi0_okJxtPuYLaMQI2-P4C8UxNzXnLfQoBY';
-  var REFRESCO_MS = 20000;
+  var REFRESCO_MS = 20000, REFRESCO_CAMINO_MS = 10000, enCamino = false;   // en camino más seguido: se entera rápido de «en la puerta»
   var TILE_ESTILO = encodeURIComponent('s.t:2|p.v:off,s.t:4|p.v:off');   // feature 2 = poi, 4 = transit
 
   // Token: ?t= o /s/<token> (con el rewrite de Vercel el navegador NO ve el ?t=, solo la ruta)
@@ -380,6 +382,25 @@
     if (notas.length) { var sm = document.createElement('small'); sm.textContent = notas.join(' · '); el.appendChild(sm); }
   }
 
+  // «En la puerta» (mig 00173). El navegador solo deja sonar/vibrar si la persona ya tocó la página.
+  var audio = null, yaAviso = false;
+  document.addEventListener('pointerdown', function () {
+    try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (_) {}
+  });
+  function pintarPuerta(en, cadete) {
+    $('puerta').classList.toggle('hidden', !en);
+    $('estado').classList.toggle('hidden', en);
+    if (!en) { yaAviso = false; return; }
+    $('detalle').textContent = (cadete || 'El cadete') + ' te está esperando afuera.';
+    if (yaAviso) return;
+    yaAviso = true;
+    try { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); } catch (_) {}
+    if (audio && audio.state === 'running') [0, 0.25, 0.5].forEach(function (t) {
+      var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 1000; g.gain.value = 0.2; o.connect(g); g.connect(audio.destination);
+      o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.16);
+    });
+  }
+
   function pintar(d) {
     $('vista-msg').classList.add('hidden');
     $('vista-pedido').classList.remove('hidden');
@@ -393,13 +414,16 @@
     else if (p.etapa === 'cancelado') det = 'Si tenés dudas, escribile al comercio.';
     else if (p.tipo === 'pickup') det = 'Para retirar en el local.';
     $('detalle').textContent = det;
+    enCamino = p.etapa === 'en_camino';
+    var puerta = enCamino && !!p.en_puerta_at;
+    pintarPuerta(puerta, d.cadete);
     var idx = et.paso ? ORDEN.indexOf(et.paso) : -1;
     Array.prototype.forEach.call(document.querySelectorAll('#pasos .paso'), function (el) {
       el.classList.toggle('on', idx >= 0 && ORDEN.indexOf(el.getAttribute('data-p')) <= idx);
     });
     $('pasos').classList.toggle('hidden', p.etapa === 'cancelado');
     pintarMapa(p.etapa === 'en_camino' ? d.ubicacion : null, d.destino, d.cadete, d.paradas_antes, p.etapa === 'en_camino' ? d.gps : null);
-    pintarEta(p.etapa === 'en_camino' ? d.eta : null);
+    pintarEta(enCamino && !puerta ? d.eta : null);
     prepararInvitar(d.invitar);
     // d.bloque_comercio: interruptor por comercio para la etapa de escalar (vender / agregar algo). Hoy no se muestra nada.
     if (!vistaEnviada) { vistaEnviada = true; try { rpc('seguimiento_evento', { p_token: TOKEN, p_evento: 'vista', p_bloque: 'pagina' }); } catch (_) {} }
@@ -423,7 +447,7 @@
       programar();
     });
   }
-  function programar() { clearTimeout(timer); timer = setTimeout(function () { if (document.visibilityState !== 'hidden') cargar(); else programar(); }, REFRESCO_MS); }
+  function programar() { clearTimeout(timer); timer = setTimeout(function () { if (document.visibilityState !== 'hidden') cargar(); else programar(); }, enCamino ? REFRESCO_CAMINO_MS : REFRESCO_MS); }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && TOKEN) { clearTimeout(timer); cargar(); } });
 
   cargar();

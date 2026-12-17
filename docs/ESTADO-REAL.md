@@ -1,5 +1,11 @@
 # ESTADO-REAL.md — Inventario de reconciliación (28-jul-2026)
 
+## Tramo 17-dic-2026 — v230, v231, migs 00172 y 00173
+
+- **v230 «Ubicar PIN»** (despacho): se sigue exigiendo en entregados, rendición en vivo y turnos cerrados. Mig **00172** aplicada: ubicar después del cierre suma el extra y corrige el saldo del cadete. Arnés `test-harness-ubicar-pin.mjs` 12/12.
+- **v231 «Estoy afuera»** (app, despacho, seguimiento v6) + Caja v47.48 + mig **00173**. APAGADO: se enciende por comercio o por persona en `estoy_afuera_config`. El cadete toca, el local manda el WhatsApp desde el teléfono del negocio, el cliente lo ve en su enlace. Con la función activa se van los 💬 al cliente. Arnés `test-harness-estoy-afuera.mjs` 24/24 (las cuatro pantallas).
+- Pendiente: prueba de Nico en su celular → encender para todos · «Abortar viaje»: 4 decisiones de Nico.
+
 ## 📌 PENDIENTES (sección ÚNICA — regla Nico 14-ago: todo ítem anotado en sesión entra acá con [qué | quién | gatillo]; ningún cierre de sesión está completo sin barrer esta lista; lo que no está acá NO EXISTE)
 
 > Barrido inicial 14-ago sobre las sesiones 12-13-14 ago. 🔥 = huérfano al momento del barrido (gatillo asignado recién ahora).

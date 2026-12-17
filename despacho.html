@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-ubicar-pin-entregados-2026-12-17-v230">
+<meta name="build-id" content="despacho-estoy-afuera-2026-12-17-v231">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -570,6 +570,9 @@ try {
         <button id="logoutBtn" class="px-3 py-2 rounded-lg bg-[#1f1f2b] text-gray-400 text-xs">Salir</button>
       </div>
     </header>
+
+    <!-- v231 «Estoy afuera»: visible en todas las solapas -->
+    <div id="afuera-box"></div>
 
     <!-- ═══ TAB PEDIDOS (default) — intake arriba + lista colapsada (obra 22-jul) ═══ -->
     <div id="pane-pedidos" class="pane on space-y-4">
@@ -1295,6 +1298,7 @@ async function enterApp() {
   // de loadTenantMeta — para que el mapa nazca centrado en el tenant, no en el default.
   switchTab('flota');
   await loadAll();
+  iniciarAfuera();
   // Aceptación v7: polling 30s (decisión aprobada) — el despacho NO tenía auto-refresh
   // (solo el botón ↻) y un pendiente tiene que aparecer YA.
   if (!window._ordersPollTimer) {
@@ -2279,7 +2283,9 @@ var _waWin = null; // la ÚNICA pestaña de aviso WhatsApp del despacho (se reus
 function waAvisoRemitente(o, msg) {
   var digits = String((o && o.sender_phone_digits) || '').replace(/\D/g, '');
   if (digits.length < 8) return;
-  var phone = '549' + digits.slice(-10);
+  waAbrir('549' + digits.slice(-10), msg);
+}
+function waAbrir(phone, msg) {
   if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
     // MÓVIL: comportamiento de siempre — el SO intercepta wa.me y salta a la app nativa.
     try { window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank'); } catch (e) {}
@@ -2321,6 +2327,85 @@ function msgAceptado(o, minutes, driverName) {
 function msgRechazado(motivo) {
   var quien = SESSION.name || SESSION.business_name || 'Cadete';
   return '✕ No pude tomar tu pedido' + (motivo ? ' — ' + motivo : '') + '. Reintentá más tarde o llamame. — ' + quien + ' · Cadete OK';
+}
+// ── «ESTOY AFUERA» (mig 00173, maqueta aprobada por Nico 17-dic) ────────────────────────────────
+// El cadete avisa que llegó → franja fija con sonido → un toque abre el WhatsApp del NEGOCIO con el texto listo.
+// La base decide quién fue el primero en avisar: la otra pantalla lo ve como avisado y no manda el mensaje dos veces.
+// Se va sola cuando el pedido se entrega. Sin la mig o con error: no se muestra nada y queda en la consola.
+var AFUERA = { llegadas: [], sonadas: {}, offset: 0, warned: false, canal: null, timer: null };
+function afueraEsc(s) { return String(s == null ? '' : s).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+async function loadAfuera() {
+  try {
+    var r = await db.rpc('estoy_afuera_estado');
+    if (r.error) throw r.error;
+    if (!r.data || !r.data.ok) throw new Error((r.data && r.data.error) || 'sin respuesta');
+    AFUERA.offset = new Date(r.data.ahora).getTime() - Date.now();
+    AFUERA.llegadas = r.data.llegadas || [];
+    var nuevas = AFUERA.llegadas.filter(function (a) { return !a.avisado_at && !AFUERA.sonadas[a.id]; });
+    nuevas.forEach(function (a) { AFUERA.sonadas[a.id] = 1; });
+    if (nuevas.length) afueraSonar();
+    AFUERA.warned = false;
+  } catch (e) {
+    if (!AFUERA.warned) { AFUERA.warned = true; console.warn('[estoy afuera] no se pudo leer:', (e && e.message) || e); }
+  }
+  renderAfuera();
+}
+function afueraHace(iso) {
+  var s = Math.max(0, Math.round((Date.now() + AFUERA.offset - new Date(iso).getTime()) / 1000));
+  return s < 60 ? 'llegó recién' : 'espera hace ' + Math.floor(s / 60) + ' min';
+}
+function afueraHora(iso) { return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }); }
+function afueraTel(a) { return argPhoneD(a.telefono).length === 10 ? '549' + argPhoneD(a.telefono) : ''; }
+function renderAfuera() {
+  var box = document.getElementById('afuera-box'); if (!box) return;
+  var ahora = Date.now() + AFUERA.offset;
+  box.innerHTML = AFUERA.llegadas.filter(function (a) { return !a.avisado_at || ahora - new Date(a.avisado_at).getTime() < 120000; }).map(function (a) {
+    var cli = afueraEsc(a.cliente || 'el cliente'), id = afueraEsc(a.id), num = afueraEsc(a.numero);
+    var fila = 'display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 16px;border-radius:12px;margin-bottom:8px;';
+    if (a.avisado_at) return '<div data-afuera="' + id + '" style="' + fila + 'background:#0f2a1c;border:1px solid #1f7a48;color:#a7f3d0;font-size:14px"><span><b>✓ ' + cli + ' (#' + num + ') avisado a las ' + afueraHora(a.avisado_at) + '</b> · desde ' + (a.avisado_desde === 'caja' ? 'Caja' : 'Despacho') + '</span>' +
+      (afueraTel(a) ? '<button onclick="afueraWhatsApp(\'' + id + '\')" style="text-decoration:underline;font-weight:700;min-height:36px">Abrir WhatsApp de nuevo</button>' : '') + '</div>';
+    return '<div data-afuera="' + id + '" role="alert" style="' + fila + 'background:#facc15;color:#1c1917"><div style="min-width:0"><div style="font-weight:800;font-size:17px">📍 ' + afueraEsc(a.cadete || 'El cadete') + ' está afuera: ' + cli + ', #' + num + '</div>' +
+      '<div style="font-size:14px">' + afueraEsc(a.direccion || 'Sin dirección') + ' · ' + afueraHace(a.arrived_at) + (afueraTel(a) ? '' : ' · <b>sin teléfono cargado</b>') + '</div></div>' +
+      '<button onclick="afueraAvisar(\'' + id + '\', this)" style="background:#fff;color:#166534;font-weight:800;border-radius:9px;padding:10px 15px;min-height:44px">' + (afueraTel(a) ? 'Avisar a ' + cli + ' que llegó' : 'Ya le avisé') + '</button></div>';
+  }).join('');
+}
+function afueraWhatsApp(id) {
+  var a = AFUERA.llegadas.find(function (x) { return x.id === id; }), tel = a && afueraTel(a); if (!tel) return;
+  waAbrir(tel, 'Hola' + (a.cliente ? ' ' + a.cliente : '') + '! ' + (a.cadete || 'El cadete') + ' ya está en la puerta con tu pedido #' + a.numero + '.');
+}
+async function afueraAvisar(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Abriendo WhatsApp…'; }
+  var r;
+  try { r = await db.rpc('llegada_avisada', { p_arrival_id: id, p_desde: 'despacho' }); } catch (e) { r = { error: e }; }
+  if (r.error) {   // el cliente se tiene que enterar igual: se abre el WhatsApp y se avisa que no quedó marcado
+    console.error('[estoy afuera] llegada_avisada:', r.error);
+    afueraWhatsApp(id);
+    toast('⚠ No quedó marcado como avisado — si la otra pantalla lo muestra, no lo mandes de nuevo', 'err', 7000);
+    return renderAfuera();
+  }
+  var a = AFUERA.llegadas.find(function (x) { return x.id === id; });
+  if (a) { a.avisado_at = r.data.avisado_at; a.avisado_desde = r.data.avisado_desde; }
+  if (r.data.primero) afueraWhatsApp(id);
+  else toast('Ya lo avisaron desde ' + (r.data.avisado_desde === 'caja' ? 'Caja' : 'Despacho'), 'ok', 4000);
+  renderAfuera();
+}
+function iniciarAfuera() {
+  if (AFUERA.timer) return;
+  loadAfuera();
+  AFUERA.timer = setInterval(loadAfuera, 20000);   // respaldo si Realtime se cae
+  try {
+    AFUERA.canal = db.channel('despacho-afuera').on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_arrivals' }, function () { loadAfuera(); }).subscribe();
+  } catch (e) { console.warn('[estoy afuera] realtime', e); }
+}
+function afueraSonar() {
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1100, 880].forEach(function (f, i) {
+      var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.25); o.stop(ctx.currentTime + i * 0.25 + 0.2);
+    });
+    setTimeout(function () { ctx.close(); }, 1500);
+  } catch (e) { console.warn('[estoy afuera] sonido', e); }
 }
 // §7-quater: selección del panel (tiempo + cadete) + fila de chips de la card pendiente.
 var _accSel = {};

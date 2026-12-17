@@ -106,7 +106,7 @@
 
     _onPosition(pos) {
       const { latitude, longitude, accuracy, speed, heading } = pos.coords;
-      this.lastPosition = { lat: latitude, lng: longitude };
+      this.lastPosition = { lat: latitude, lng: longitude, accuracy: accuracy ?? null, at: Date.now() };
 
       const distance = haversine(latitude, longitude, this.targetLat, this.targetLng);
       this._throttledSaveLocation(latitude, longitude, accuracy, speed, heading, pos.timestamp);

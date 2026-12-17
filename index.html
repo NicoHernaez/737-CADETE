@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#dc2626">
     <title>Cadete OK</title>
-    <meta name="build-id" content="2026-12-13-pago-mixto-naranja-v216">
+    <meta name="build-id" content="2026-12-17-estoy-afuera-v231">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <script>
     // PUERTA ÚNICA — guard TEMPRANO, en <head> ANTES del primer paint (fix 23-jul,
@@ -2326,6 +2326,7 @@ async function loadOrders() {
         if (error) throw error;
         state.orders = data || [];
         _cacheOrders(state.orders);
+        loadAfuera();   // v231: no bloquea la lista
         // Aceptación v7 (mig 121): pendientes del TENANT (sin dueño todavía).
         // v184 (auditoría Nico 16-ago): el gate deja de ser el hardcode de 7Tres7 y pasa
         // al flag REAL del tenant (intake_acceptance_mode==='required'); el hardcode
@@ -2710,6 +2711,123 @@ async function _flushAlertAcks() {
 // Reconexión: red que vuelve / app que vuelve al frente → mandar vistos pendientes y traer lo que llegó mientras tanto.
 window.addEventListener('online', () => { if (_alertEsCadete()) loadAlertas('online'); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && _alertEsCadete()) loadAlertas('foreground'); });
+// ─── v231 «ESTOY AFUERA» (mig Brigada 00173, maqueta aprobada por Nico 17-dic) ───────────────────────────────────────
+// El cadete toca el botón en la puerta → cadete_llego → en Caja/Despacho aparece el aviso y el WhatsApp sale del
+// teléfono del NEGOCIO, nunca del cadete. Por eso, con la función activa, se van los botones 💬 al cliente.
+// A 50 m el botón se enciende y vibra, pero SIEMPRE lo confirma el cadete. No toca el auto-entregado.
+// Apagado por defecto (estoy_afuera_config): sin la mig o con error, la app queda exactamente como antes.
+const AFUERA_COLA_KEY = 'cadete_afuera_cola_v1', AFUERA_CERCA_M = 50, AFUERA_LEJOS_M = 300;
+const _afuera = { activo: false, llegadas: new Map(), cerca: new Set(), enviando: new Set(), leidoAt: 0, cargando: null, warned: false };
+function _afueraCola() { try { return JSON.parse(localStorage.getItem(AFUERA_COLA_KEY) || '[]').filter(x => x && state.session && x.staff_id === state.session.id); } catch (_) { return []; } }
+function _afueraColaSet(q) { try { localStorage.setItem(AFUERA_COLA_KEY, JSON.stringify(q)); } catch (_) {} }
+function _afueraWarn(e) { if (!_afuera.warned) { _afuera.warned = true; console.warn('[estoy afuera] no disponible:', (e && e.message) || e); } }
+async function loadAfuera(forzar) {
+    if (!_alertEsCadete()) return;
+    if (!forzar && !_afuera.activo && Date.now() - _afuera.leidoAt < 300000) return;   // apagado: se vuelve a mirar cada 5 min
+    if (_afuera.cargando) return _afuera.cargando;
+    _afuera.cargando = (async () => {
+        try {
+            await _afueraFlush();
+            const { data, error } = await db.rpc('estoy_afuera_estado', { p_staff_id: state.session.id });
+            if (error) throw error;
+            if (!data || !data.ok) throw new Error((data && data.error) || 'sin respuesta');
+            const antes = _afuera.activo;
+            _afuera.activo = !!data.activo;
+            _afuera.llegadas = new Map((data.llegadas || []).filter(a => a.driver_id === state.session.id).map(a => [a.order_id, a]));
+            _afuera.leidoAt = Date.now();
+            if (antes !== _afuera.activo) renderOrders(); else _afueraPintar();
+        } catch (e) { _afuera.leidoAt = Date.now(); _afueraWarn(e); }
+        finally { _afuera.cargando = null; }
+    })();
+    return _afuera.cargando;
+}
+async function _afueraRpc(it) {
+    const s = state.session;
+    const { data, error } = await db.rpc('cadete_llego', { p_order_id: it.order_id, p_staff_id: s.id, p_phone_digits: String(s.phone || '').replace(/\D/g, ''),
+        p_epoch: s.epoch ?? null, p_lat: it.lat ?? null, p_lng: it.lng ?? null, p_accuracy: it.accuracy ?? null, p_at: it.at });
+    if (error) throw error;
+    return data;
+}
+let _afueraFlushing = false;
+async function _afueraFlush() {
+    if (_afueraFlushing || !navigator.onLine) return;
+    _afueraFlushing = true;
+    try {
+        for (const it of _afueraCola()) {
+            try { await _afueraRpc(it); }
+            catch (e) {
+                if (_alertEsErrorDeRed(e)) return;   // sigue sin red: queda en cola
+                showToast('El aviso «Estoy afuera» no salió: ' + ((e && e.message) || e), 'error', 6000);
+            }
+            _afueraColaSet(_afueraCola().filter(x => x.order_id !== it.order_id));
+        }
+    } finally { _afueraFlushing = false; }
+}
+function _afueraDist(o) {
+    const p = state.geofence && state.geofence.lastPosition;
+    if (!p || !p.at || Date.now() - p.at > 90000 || o.delivery_lat == null || o.delivery_lng == null) return null;
+    const R = 6371000, r = Math.PI / 180, dLa = (o.delivery_lat - p.lat) * r, dLo = (o.delivery_lng - p.lng) * r;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(p.lat * r) * Math.cos(o.delivery_lat * r) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+}
+function _afueraHtml(o) {
+    if (!_afuera.activo || o.status !== 'delivering' || o.delivered_at) return '';
+    return `<div data-afuera="${o.id}">${_afueraInner(o)}</div>`;
+}
+function _afueraInner(o) {
+    const caja = (l1, l2, c) => `<div class="w-full mt-2 py-3 px-3 rounded-lg text-center text-sm" style="background:${c[0]};border:1px solid ${c[1]};color:${c[2]}"><div class="font-bold">${l1}</div><div>${l2}</div></div>`;
+    const a = _afuera.llegadas.get(o.id);
+    if (a) {
+        const min = Math.max(0, Math.floor((Date.now() - new Date(a.arrived_at).getTime()) / 60000));
+        return caja('✓ Avisaste que estás afuera', (min ? `Esperando hace ${min} min` : 'Recién llegaste') + ' · ' + (a.avisado_at ? 'el local ya le escribió' : 'el local está por escribirle'), ['#0f2a1c', '#1f7a48', '#a7f3d0']);
+    }
+    if (_afueraCola().some(x => x.order_id === o.id)) return caja('Sin señal', 'El aviso sale solo apenas vuelva la red. Si podés, llamalo.', ['#422006', '#b45309', '#fde68a']);
+    const env = _afuera.enviando.has(o.id), cerca = _afuera.cerca.has(o.id);
+    const est = cerca ? 'background:#facc15;color:#1c1917;font-size:19px;min-height:60px;box-shadow:0 0 0 4px rgba(250,204,21,.3),0 0 26px rgba(250,204,21,.45)'
+                      : 'background:rgba(250,204,21,.12);color:#fde047;font-size:16px;min-height:52px;border:1px solid rgba(250,204,21,.45)';
+    return `<button type="button" data-act="afuera" ${env ? 'disabled' : ''} class="w-full mt-2 rounded-lg font-extrabold" style="${est}">${env ? '⏳ Avisando al local…' : '📍 ESTOY AFUERA'}</button>`;
+}
+function _afueraPintar() {
+    document.querySelectorAll('[data-afuera]').forEach(el => {
+        const o = state.orders.find(x => x.id === el.getAttribute('data-afuera')); if (!o) return;
+        const h = _afueraInner(o); if (el._h === h) return;
+        el._h = h; el.innerHTML = h; _afueraWire(el, o);
+    });
+}
+function _afueraWire(el, o) { el.querySelector('[data-act="afuera"]')?.addEventListener('click', () => avisarAfuera(o.id)); }
+async function avisarAfuera(orderId) {
+    const o = state.orders.find(x => x.id === orderId);
+    if (!o || _afuera.enviando.has(orderId) || _afuera.llegadas.has(orderId)) return;
+    const d = _afueraDist(o);
+    if (d != null && d > AFUERA_LEJOS_M && !window.confirm(`Estás a ${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d / 10) * 10 + ' m'} de la dirección. ¿Avisar igual que estás afuera?`)) return;
+    const p = d != null ? state.geofence.lastPosition : null;
+    const it = { order_id: orderId, staff_id: state.session.id, lat: p && p.lat, lng: p && p.lng, accuracy: p && p.accuracy, at: new Date().toISOString() };
+    _afuera.enviando.add(orderId); _afueraPintar();
+    try {
+        if (!navigator.onLine) throw new TypeError('Failed to fetch (sin red)');
+        const r = await _afueraRpc(it);
+        _afuera.llegadas.set(orderId, { order_id: orderId, driver_id: state.session.id, arrived_at: r.arrived_at, avisado_at: r.avisado_at });
+        showToast('✓ El local ya sabe que estás afuera', 'success', 3500);
+        [8000, 20000].forEach(ms => setTimeout(() => loadAfuera(true), ms));   // para ver «el local ya le escribió»
+    } catch (e) {
+        if (_alertEsErrorDeRed(e)) { _afueraColaSet(_afueraCola().filter(x => x.order_id !== orderId).concat(it)); }
+        else showToast('No se pudo avisar: ' + ((e && e.message) || e), 'error', 6000);
+    } finally { _afuera.enviando.delete(orderId); _afueraPintar(); }
+}
+document.addEventListener('geofence:tick', () => {
+    if (!_afuera.activo) return;
+    state.orders.forEach(o => {
+        if (o.status !== 'delivering' || o.delivered_at) return;
+        const d = _afueraDist(o); if (d == null) return;
+        if (d <= AFUERA_CERCA_M && !_afuera.cerca.has(o.id)) {
+            _afuera.cerca.add(o.id);
+            if (!_afuera.llegadas.has(o.id) && navigator.vibrate) { try { navigator.vibrate([300, 120, 300]); } catch (_) {} }
+        } else if (d > 150) _afuera.cerca.delete(o.id);
+    });
+    _afueraPintar();
+});
+setInterval(() => { if (_afuera.activo && document.visibilityState === 'visible') _afueraPintar(); }, 15000);
+window.addEventListener('online', () => { loadAfuera(true); });
 function stopOrdersPolling() {
     if (_ordersPollingTimer) { clearInterval(_ordersPollingTimer); _ordersPollingTimer = null; }
 }
@@ -3486,8 +3604,9 @@ function renderDeliveryCard(o) {
     const phoneBtns = phone ? `
         <div class="flex gap-2 mb-3">
             <a href="tel:${encodeURIComponent(phone)}" class="btn-glow-green flex-1 py-2.5 rounded-lg font-semibold text-center text-sm">📞 Llamar ${escHtml(phone)}</a>
-            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm">💬</a>
+            <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" class="btn-ghost px-4 py-2.5 rounded-lg text-sm${_afuera.activo ? ' hidden' : ''}" data-wa-cliente>💬</a>
         </div>` : '';
+    const afueraHtml = _afueraHtml(o);
 
     return `
       <div class="glass-card-amber order-card p-4" data-order-id="${o.id}">
@@ -3514,7 +3633,8 @@ function renderDeliveryCard(o) {
         <div id="minimap-${o.id}" class="rounded-lg overflow-hidden mb-2" style="height:140px;background:#1a1a2e"></div>
         ${renderItemsList(items)}
         ${phoneBtns}
-        <div class="grid grid-cols-2 gap-2 ${phone ? '' : 'mt-3'}">
+        ${afueraHtml}
+        <div class="grid grid-cols-2 gap-2 ${afueraHtml ? 'mt-2' : phone ? '' : 'mt-3'}">
             <button data-act="navigate" class="btn-glow-blue py-3 rounded-lg font-semibold" ${_hasExactPin(o) ? 'title="Va al pin exacto corregido por el local"' : ''}>🗺️ Navegar${_hasExactPin(o) ? ' 📍' : ''}</button>
             <button data-act="delivered" class="btn-glow-green py-3 rounded-lg font-semibold">✅ Entregado</button>
         </div>
@@ -3541,6 +3661,7 @@ function wireDeliveryCard(o) {
         renderOrders();
     });
     card.querySelector('[data-act="navigate"]')?.addEventListener('click', () => openNavigation(o));
+    _afueraWire(card, o);
     card.querySelector('[data-act="delivered"]')?.addEventListener('click', () => triggerDelivery(o.id));
     card.querySelector('[data-act="problem"]')?.addEventListener('click', () => openProblemModal(o));
     card.querySelector('[data-act="edit"]')?.addEventListener('click', () => openEditOrderModal(o.id));
@@ -4020,7 +4141,7 @@ async function _renderDeliveredToday(delivered) {
         const closeChip = inClose ? '<span class="text-[10px] px-1.5 py-0.5 rounded font-bold" style="background:#f59e0b22;color:#fcd34d">en cierre</span>' : '';
         const phoneBtns = phone
             ? `<a href="tel:${encodeURIComponent(phone)}" class="btn-ghost done-act">📞 Llamar</a>
-               <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" rel="noopener" class="btn-ghost done-act">💬 WhatsApp</a>`
+               <a href="https://wa.me/549${normalizePhone(phone).slice(-10)}?text=${waMsg}" target="_blank" rel="noopener" class="btn-ghost done-act${_afuera.activo ? ' hidden' : ''}" data-wa-cliente>💬 WhatsApp</a>`
             : '';
         const undoBtn = canUndo
             ? `<button type="button" data-act="undo" class="done-act done-undo" data-undo-deadline="${deadline}">↶ Deshacer entrega <span class="text-[11px] font-normal opacity-80" data-undo-left></span></button>`
