@@ -3,8 +3,8 @@
 ## Tramo 17-dic-2026 — v230, v231, migs 00172 y 00173
 
 - **v230 «Ubicar PIN»** (despacho): se sigue exigiendo en entregados, rendición en vivo y turnos cerrados. Mig **00172** aplicada: ubicar después del cierre suma el extra y corrige el saldo del cadete. Arnés `test-harness-ubicar-pin.mjs` 12/12.
-- **v231 «Estoy afuera»** (app, despacho, seguimiento v6) + Caja v47.48 + mig **00173**. APAGADO: se enciende por comercio o por persona en `estoy_afuera_config`. El cadete toca, el local manda el WhatsApp desde el teléfono del negocio, el cliente lo ve en su enlace. Con la función activa se van los 💬 al cliente. Arnés `test-harness-estoy-afuera.mjs` 24/24 (las cuatro pantallas).
-- Pendiente: prueba de Nico en su celular → encender para todos · «Abortar viaje»: 4 decisiones de Nico.
+- **v231 «Estoy afuera»** (app, despacho, seguimiento v6) + Caja v47.48 + mig **00173**. ✅ ENCENDIDO en 7Tres7 el 17-dic 14:39 (migs 00173-00175; exige sesión firmada): se enciende por comercio o por persona en `estoy_afuera_config`. El cadete toca, el local manda el WhatsApp desde el teléfono del negocio, el cliente lo ve en su enlace. Con la función activa se van los 💬 al cliente. Arnés `test-harness-estoy-afuera.mjs` 24/24 (las cuatro pantallas).
+- Pendientes: en la tabla de abajo.
 
 ## 📌 PENDIENTES (sección ÚNICA — regla Nico 14-ago: todo ítem anotado en sesión entra acá con [qué | quién | gatillo]; ningún cierre de sesión está completo sin barrer esta lista; lo que no está acá NO EXISTE)
 
@@ -12,6 +12,11 @@
 
 | Qué | Quién lo pidió | Gatillo o fecha |
 |---|---|---|
+| «Estoy afuera»: primer uso real en la calle + captura de la franja en Caja/despacho | Nico | primer pedido con delivery |
+| «Abortar viaje»: 4 definiciones (¿se reasignan todos los pedidos?, ¿a quién se le paga si ya retiró?, reasignación manual con alerta a los 3 min, teléfonos 911/local). Sin código | Nico | cuando responda |
+| Aviso urgente de Manuel: la repetición está apagada en `driver_alert_repeat_off` desde el 1-oct (se caía la app en el J7); reactivar y probar con la app cerrada | Nico + Claude | con el teléfono de Manuel al lado |
+| Ana/Nico: volver a iniciar sesión y probar un aviso urgente | Nico | cuando abra la app |
+| Ubicar #11409, #11453, #11462 y #11472 con «Ubicar PIN» + captura en producción | Nico | cuando entre a la Rendición |
 | ✅ **Capturas de Nico RECIBIDAS 14-dic** (10 capturas, despacho v221–v229: ⚙️ Ajustes, 🧭 Avanzado ×3 + PIN, 🧠 Vespa ×5) → pestañas nuevas CERRADAS | Regla Nico | — |
 | ✅ **26 pedidos entregados sin zona → LAUDO Nico 14-dic: quedan como están** (no se corrige pin, zona ni plata). A futuro: **v229** chip rojo «📍 sin ubicación — poné el pin» en el despacho · **Caja v47.41** franja roja cuando Google no ubica · **process-geocode-queue v17 + mig 00168** reusa el pin a mano del mismo cliente (misma calle y número) · **213 pines a mano viejos** grabados como ubicación fija en `geocode_cache` (manual_pin). Puntos naranjas dentro del anillo verde (zona ≠ distancia): sigue para mirar | Claude 13-dic, laudo Nico 14-dic | 👁 próximo servicio: contar pedidos ubicados por pin conocido |
 | ⏳ **Verificar `routes-eta` v21 con Google respondiendo** (v18 cache compartido + freno de cupo, mig 00166 · v19 freno de 30 min SOLO con cupo diario agotado, otro rechazo 60 s · v20 límite 40/min por conexión y 120/min total, mig 00167 · v21 contador en memoria si la base no responde). **Bloqueado: desde el 14-dic 06:25 Google responde 403 en rutas/geocoder/snap — Nico: «google no lo estoy pagando»** → las rutas salen en línea recta con ETA estimado. Falta ver `source:google` + 2ª igual con `cached:true` y comparar rechazos vs 518 del 13-dic. Rollback = redeploy v17 | Claude 14-dic | Cuando Nico pague Google Cloud |
