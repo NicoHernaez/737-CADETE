@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#dc2626">
 <title>Cadete OK · Despacho</title>
-<meta name="build-id" content="despacho-aviso-sin-ubicacion-2026-12-14-v229">
+<meta name="build-id" content="despacho-ubicar-pin-entregados-2026-12-17-v230">
 <meta name="robots" content="noindex">
 <script>
 // PUERTA ÚNICA — guard TEMPRANO en <head> (v8): sin sesión de organizador, a /entrar
@@ -2445,6 +2445,18 @@ function wireChips(root) {
     })(mores[m]);
   }
 }
+// v230: ¿hay que exigir el pin? En la calle: sin zona pasados 3 min (la zona se asigna sola al entrar).
+// Entregado: nunca tuvo pin. Los de antes del 14-dic quedan como están (laudo Nico 14-dic).
+var PIN_EXIGE_DESDE = Date.parse('2026-12-14T06:00:00-03:00');
+function faltaPin(o, entregado) {
+  if (o.delivery_zone_id != null) return false;
+  if (entregado) return (o.delivery_lat == null || o.delivery_lng == null) && Date.parse(o.delivered_at || o.created_at) >= PIN_EXIGE_DESDE;
+  return !!o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 60 * 1000;
+}
+function btnUbicarPin(id, fn) {
+  return '<button type="button" class="mChip" data-ubicar-pin="' + id + '" style="color:#fff;background:#dc2626;border-color:#f87171;font-size:12px;font-weight:800;padding:4px 11px;cursor:pointer;box-shadow:0 0 10px rgba(239,68,68,.45)" ' +
+    'title="Sin el pin no se sabe la zona ni el extra del cadete" onclick="event.stopPropagation(); ' + fn + '(\'' + id + '\')">📍 Ubicar PIN</button>';
+}
 function renderOrder(o, sec) {
   var cust = (o.customer_notes || '').replace(/</g, '&lt;');
   var hora = o.created_at ? new Date(o.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
@@ -2483,12 +2495,8 @@ function renderOrder(o, sec) {
   // dirección». Así salieron 26 pedidos sin recargo en un mes (Google no encontró la dirección y
   // nadie puso el pin). Solo avisa: no bloquea nada.
   // Margen de 3 min: la zona se asigna sola al entrar (cola de geocodificación) — antes sería ruido.
-  if (sec !== 'entregado' && o.delivery_zone_id == null && o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 60 * 1000) {
-    var _sinPin = o.delivery_lat == null || o.delivery_lng == null;
-    chips.push('<span class="mChip" role="button" style="color:#fca5a5;border-color:#ef4444;cursor:pointer;animation:alertaPulse 1.4s ease-in-out infinite" ' +
-      'title="Sin zona no se cobra el recargo ni se calcula lo del cadete" onclick="event.stopPropagation(); resolverOpen(\'' + o.id + '\')">' +
-      (_sinPin ? '📍 sin ubicación — poné el pin' : '⚠ sin zona — revisá el pin') + '</span>');
-  }
+  // v230 (17-dic, pedido Nico): se sigue exigiendo DESPUÉS de entregado, hasta que alguien ponga el pin.
+  if (faltaPin(o, sec === 'entregado')) chips.push(btnUbicarPin(o.id, "resolverOpen"));
   var _al = ALERTS_BY_ORDER[o.id];
   if (_al) { var _ap = alertaPushEstado(_al); chips.push(_al.seen_at ? '<span class="mChip" style="color:#6ee7b7">🚨 visto ' + alertaHora(_al.seen_at) + '</span>' : '<span class="mChip" style="color:#fca5a5;animation:alertaPulse 1.4s ease-in-out infinite">🚨 sin ver</span>' + (_ap && _ap.ok === false ? '<span class="mChip" style="color:#fcd34d" title="' + alertaEsc(_ap.why) + '">📵 no recibido por push</span>' : '')); } else if (sec === 'entregado') {
     chips.push('<span class="mChip">' + pozoEsc(cadeteName(o.driver_id) || '—') + ' · ' + horaEnt + '</span>');
@@ -3289,6 +3297,7 @@ async function resolverConfirmD() {
     resolverCloseD();
     await loadOrders();
     if (_fromAv && window.avRefrescar) avRefrescar();
+    POZO_ORDERS_CACHE = {};   // v230: la lista del cierre mostraba el pedido sin zona aunque ya se ubicó
     if (_fromPozo) { try { await loadPozo(); } catch (pe) { toast('Zona guardada, pero no pude recargar la rendición: ' + ((pe && pe.message) || pe), 'err'); } }
   } catch (e) {
     toast('Error guardando: ' + ((e && e.message) || e), 'err');
@@ -4637,6 +4646,14 @@ async function loadPozoLive(win) {
     // por zona vs efectivo cobrado), marcada "en vivo · sin cerrar" para que JAMÁS
     // se confunda con el cierre oficial de abajo.
     if (POZO_CADETE && win.isHoy && done.length) h += await pozoLiveResumenHtml(done, cash);
+    // v230: los entregados sin pin se exigen con cualquier filtro y período, esté o no cerrado el turno.
+    var sinPin = done.filter(function (o) { return faltaPin(o, true); });
+    if (sinPin.length) h += '<div class="rounded-lg p-2 mt-1 space-y-1" data-sin-pin="' + sinPin.length + '" style="border:1px solid #ef4444;background:rgba(239,68,68,.1)">' +
+      '<div class="text-xs font-bold" style="color:#fecaca">⚠ ' + sinPin.length + ' entregado' + (sinPin.length === 1 ? '' : 's') + ' sin ubicar — extras incompletos</div>' +
+      sinPin.map(function (o) {
+        POZO_SINZONA[o.id] = o;
+        return '<div class="flex items-center justify-between gap-2 text-[11.5px]"><span class="truncate" style="min-width:0">#' + (o.order_number || '?') + ' · ' + pozoEsc(o.delivery_address || 'sin dirección') + ' <span class="text-gray-400">· ' + pozoEsc(cadeteName(o.driver_id) || '—') + '</span></span>' + btnUbicarPin(o.id, 'pozoUbicarSinZona') + '</div>';
+      }).join('') + '</div>';
     // v72 (pedido Nico 16-ago): las filas por cadete del EN VIVO son EXPANDIBLES —
     // el desglose por pedido NO espera al cierre de turno (antes solo existía
     // expandiendo un cierre del Historial). Obra 19-ago: también CON cadete filtrado
@@ -4771,11 +4788,11 @@ async function pozoLiveResumenHtml(done, cash) {
     var fee = (tf > 0) ? tf : await pozoBaseFee();
     var zonesById = {};
     (DESP_ZONES || []).forEach(function (z) { zonesById[z.id] = z; });
-    var zoneBonus = 0, sinZona = 0, sinZonaList = [];
+    var zoneBonus = 0, sinZona = 0;
     done.forEach(function (o) {
       var z = o.delivery_zone_id && zonesById[o.delivery_zone_id];
       if (z) zoneBonus += Number(z.surcharge) || 0;
-      else if (o.delivery_zone_id == null) { sinZona++; sinZonaList.push(o); }
+      else if (o.delivery_zone_id == null) sinZona++;
     });
     var base = done.length * fee;
     var ganado = base + zoneBonus;
@@ -4787,14 +4804,8 @@ async function pozoLiveResumenHtml(done, cash) {
         '<span class="text-[9px] font-bold uppercase tracking-wide ml-auto" style="color:#fbbf24;border:1px solid rgba(251,191,36,.4);border-radius:5px;padding:0 5px">⏳ en vivo · sin cerrar</span></div>' +
       ln('Viajes ' + done.length + ' × ' + money(fee), money(base)) +
       (zoneBonus ? ln('Extras por zona', (zoneBonus >= 0 ? '+' : '−') + money(Math.abs(zoneBonus))) : '') +
-      // v214 (pedido Nico, rendición de Manuel): decir CUÁLES pedidos no tienen zona (número + dirección)
-      (sinZona ? '<div class="text-[10px]" style="color:#fbbf24">⚠ ' + sinZona + ' pedido' + (sinZona === 1 ? '' : 's') + ' sin zona asignada — extras incompletos: ' +
-        sinZonaList.map(function (o) {
-          // v215 (pedido Nico): cada pedido sin zona se toca y abre el mismo «Corregir dirección» del despacho
-          // (buscar o pin a mano → zona por anillos). Al guardar se recalcula esta rendición.
-          if (o.id) POZO_SINZONA[o.id] = o;
-          return '<button type="button" onclick="pozoUbicarSinZona(\'' + alertaEsc(o.id || '') + '\')" class="underline decoration-dotted" style="color:#fde68a">📍 #' + alertaEsc(o.order_number || "?") + (o.delivery_address ? " (" + alertaEsc(String(o.delivery_address).slice(0, 40)) + ")" : "") + '</button>';
-        }).join(' · ') + ' <span class="text-gray-500">— tocá uno para ubicarlo en el mapa</span></div>' : '') +
+      // v230: CUÁLES faltan se listan una sola vez, con su botón «Ubicar PIN», debajo de este bloque.
+      (sinZona ? '<div class="text-[10px]" style="color:#fbbf24">⚠ ' + sinZona + ' pedido' + (sinZona === 1 ? '' : 's') + ' sin zona — extras incompletos</div>' : '') +
       ln('Total ganado', money(ganado)) +
       ln('Efectivo cobrado', money(cash)) +
       (bal > 0 ? ln('Te rendiría al local', money(bal), 'text-emerald-400 font-bold border-t border-[#26262f] pt-0.5 mt-0.5')
@@ -4970,7 +4981,7 @@ async function fillPozoOrders(id) {
     var ids = (r.order_ids || []).filter(Boolean);
     if (!ids.length) { el.innerHTML = '<span class="text-gray-600">Sin pedidos vinculados a este cierre</span>'; return; }
     var res = await db.from('orders')
-      .select('id, order_number, delivery_address, payment_method, payment_details, delivering_at, total, delivered_at, delivery_zones(name)')
+      .select('id, order_number, delivery_address, payment_method, payment_details, delivering_at, total, delivered_at, delivery_zone_id, delivery_lat, delivery_lng, delivery_zones(name)')
       .in('id', ids).order('delivered_at', { ascending: true });
     if (res.error) { el.innerHTML = '<span class="text-red-400">⚠ No se pudieron cargar los pedidos: ' + pozoEsc(res.error.message) + '</span>'; return; }
     orders = res.data || [];
@@ -4999,7 +5010,7 @@ async function fillPozoOrders(id) {
     return '<div class="flex justify-between gap-2 border-t border-[#26262f] py-0.5 text-gray-300">' +
       '<span class="text-gray-500">#' + (o.order_number || '?') + ((orders._auto && orders._auto[o.id]) ? ' <span style="color:#6ee7b7;font-size:9px;font-weight:800;border:1px solid rgba(52,211,153,.4);border-radius:5px;padding:0 4px">auto</span>' : '') + '</span>' +
       '<span class="flex-1 truncate">' + pozoEsc(o.delivery_address || '—') + '</span>' +
-      '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>' +
+      (faltaPin(o, true) ? (POZO_SINZONA[o.id] = o, btnUbicarPin(o.id, 'pozoUbicarSinZona')) : '<span class="text-gray-500 whitespace-nowrap">' + pozoEsc(zona) + '</span>') +
       '<span class="whitespace-nowrap font-semibold" style="color:' + (mixto ? PM_MIXTO_COLOR : pmColorOf(o.payment_method)) + '">' + pozoEsc(met) + '</span>' +
       '<span class="text-gray-200 whitespace-nowrap">' + money(Number(o.total) || 0) + '</span></div>';
   }).join('');

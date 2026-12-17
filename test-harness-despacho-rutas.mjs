@@ -185,25 +185,7 @@ try {
     `2ª vuelta: ${inc.length} request con created_at=gt.<último> → ${tr2.n} fixes; clave nueva del snap con el último fix (${tr2.keys.length} claves)`);
   await pg.screenshot({ path: path.join(OUT, 'rutas-3-trazado-2500.png') });
 
-  // ═══ v215: pedidos SIN ZONA de la rendición en vivo → se tocan y abren «Corregir dirección» ═══
-  const sz = await pg.evaluate(async (mid) => {
-    POZO_CADETE = mid;
-    const done = [
-      { id: 'aaaaaaaa-0000-4000-8000-000000000001', order_number: 9001, delivery_address: 'Calle 306 1205', delivery_lat: null, delivery_lng: null, delivery_zone_id: null, total: 10000 },
-      { id: 'aaaaaaaa-0000-4000-8000-000000000002', order_number: 9002, delivery_address: 'Calle 20 500', delivery_lat: -35.66, delivery_lng: -63.75, delivery_zone_id: null, total: 8000 } ];
-    const html = await pozoLiveResumenHtml(done, 18000);
-    const box = document.createElement('div'); box.id = 'sz-test'; box.innerHTML = html; document.body.appendChild(box);
-    const btns = Array.from(box.querySelectorAll('button')).map(b => b.textContent);
-    if (!btns.length) return { btns, html: html.slice(0, 600) };
-    box.querySelectorAll('button')[0].click();
-    await new Promise(r => setTimeout(r, 700));
-    return { btns, modal: !!document.getElementById('rsv-map'), title: (document.body.innerText.match(/Corregir dirección — #\d+/) || [''])[0],
-      input: (document.getElementById('rsv-input') || {}).value, fromPozo: !!(typeof RSV !== 'undefined' && RSV && RSV.fromPozo) };
-  }, MANUEL.id);
-  ok('Z1_sin_zona_tocable', sz.btns.length === 2 && /📍 #9001 \(Calle 306 1205\)/.test(sz.btns[0]) && sz.modal && /#9001/.test(sz.title) && sz.input === 'Calle 306 1205' && sz.fromPozo,
-    `botones ${JSON.stringify(sz.btns)} → abre "${sz.title}" con la dirección "${sz.input}" (recarga la rendición al guardar: ${sz.fromPozo}) ${sz.html || ''}`);
-  await pg.screenshot({ path: path.join(OUT, 'rutas-4-sin-zona-mapa.png') });
-  await pg.evaluate(() => resolverCloseD());
+  // v230: los pedidos sin zona de la rendición («Ubicar PIN») se prueban en test-harness-ubicar-pin.mjs
   await ctx.close();
 } catch (e) {
   ok('X_excepcion', false, String(e.message || e).slice(0, 1500));
